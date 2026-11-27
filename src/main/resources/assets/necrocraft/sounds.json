@@ -1,0 +1,17 @@
+{
+  "lair.hollow": {"sounds":[{"name":"necrocraft:lair/hollow","stream":true}]},
+  "lair.matriarch": {"sounds":[{"name":"necrocraft:lair/matriarch","stream":true}]},
+  "lair.matriarch_drums": {"sounds":[{"name":"necrocraft:lair/matriarch_drums","stream":true}]},
+  "lair.portal_pulse": {"sounds":["necrocraft:lair/portal_pulse"]},
+  "lair.drip": {"sounds":["necrocraft:lair/drip"]},
+  "lair.moss": {"sounds":[{"name":"necrocraft:lair/moss","stream":true}]},
+  "lair.venom": {"sounds":[{"name":"necrocraft:lair/venom","stream":true}]},
+  "lair.nest": {"sounds":[{"name":"necrocraft:lair/nest","stream":true}]},
+  "lair.guard": {"sounds":[{"name":"necrocraft:lair/guard","stream":true}]},
+  "lair.arena": {"sounds":[{"name":"necrocraft:lair/arena","stream":true}]},
+  "lair.acid_bubbles": {"sounds":["necrocraft:lair/acid_bubbles"]},
+  "lair.silk_rustle": {"sounds":["necrocraft:lair/silk_rustle"]},
+  "lair.guard_steps": {"sounds":["necrocraft:lair/guard_steps"]},
+  "lair.arena_echo": {"sounds":["necrocraft:lair/arena_echo"]},
+  "lair.queen_roar": {"sounds":["necrocraft:lair/queen_roar"]}
+}

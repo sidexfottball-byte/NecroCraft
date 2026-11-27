@@ -1,0 +1,260 @@
+package studio.osx2.necrocraft;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockHorizontal;
+import net.minecraft.block.state.BlockFaceShape;
+import net.minecraft.block.SoundType;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.properties.PropertyBool;
+import net.minecraft.block.properties.PropertyInteger;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.block.state.BlockStateContainer;
+import net.minecraft.client.renderer.block.model.ModelResourceLocation;
+import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumBlockRenderType;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.Mirror;
+import net.minecraft.util.Rotation;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.IBlockAccess;
+import net.minecraft.world.World;
+import net.minecraftforge.client.event.ModelRegistryEvent;
+import net.minecraftforge.client.model.ModelLoader;
+import net.minecraftforge.event.RegistryEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.registry.GameRegistry;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+
+import javax.annotation.Nullable;
+import java.util.Random;
+
+@Mod.EventBusSubscriber(modid = NecroCraft.ID)
+public final class LairDecor {
+    static final Block TORCH = new Fixture("lair_torch", .93F, new AxisAlignedBB(.24, 0, .24, .76, .96, .76));
+    static final Block LAMP = new Fixture("lair_lamp", .96F, Block.FULL_BLOCK_AABB);
+    static final Block CAGE = new Fixture("lair_cage_lamp", 1F, new AxisAlignedBB(.20, .08, .20, .80, 1, .80));
+    static final Block IDOL = new Fixture("lair_spider_idol", .27F, new AxisAlignedBB(.07, 0, .07, .93, .95, .93));
+    static final Block BONES = new Fixture("lair_bones", 0, new AxisAlignedBB(.08, 0, .08, .92, .40, .92));
+    static final Block WALL_TORCH = new WallFixture("lair_wall_torch", .96F);
+    static final PropertyBool LIT = PropertyBool.create("lit");
+    private static final PropertyInteger HEAP_SIZE = PropertyInteger.create("size", 0, 3);
+    static final Block RED_TORCH = new RedFixture();
+    static final Block WALL_WEB = new WallFixture("lair_wall_web", 0);
+    static final Block BONE_HEAP = new HeapFixture();
+    static final Block CHAIN = new Fixture("lair_chain", 0, new AxisAlignedBB(.31, 0, .31, .69, 1, .69));
+    static final Block CHAINED_SKELETON = new WallFixture("lair_chained_skeleton", 0,
+            new AxisAlignedBB(.05, 0, .05, .95, 1.95, .95));
+    private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
+            BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH};
+
+    private LairDecor() {}
+
+    static void registerTile() {
+        GameRegistry.registerTileEntity(Remains.class, new ResourceLocation(NecroCraft.ID, "lair_remains"));
+    }
+
+    public static final class Remains extends TileEntity {
+        public boolean heap() { return getBlockType() == BONE_HEAP; }
+
+        public int heapSize() { return world.getBlockState(pos).getValue(HEAP_SIZE); }
+
+        @Override public AxisAlignedBB getRenderBoundingBox() {
+            return heap() ? new AxisAlignedBB(pos.add(-2, 0, -2), pos.add(3, 7, 3))
+                    : new AxisAlignedBB(pos, pos.add(1, 2, 1));
+        }
+    }
+
+    @SubscribeEvent
+    public static void registerBlocks(RegistryEvent.Register<Block> event) {
+        event.getRegistry().registerAll(BLOCKS);
+    }
+
+    @SubscribeEvent
+    public static void registerItems(RegistryEvent.Register<Item> event) {
+        for (Block block : BLOCKS) event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
+    }
+
+    @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
+    public static final class Models {
+        @SubscribeEvent
+        public static void register(ModelRegistryEvent event) {
+            for (Block block : BLOCKS) {
+                ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(block), 0,
+                        new ModelResourceLocation(block.getRegistryName(), "inventory"));
+            }
+        }
+    }
+
+    static IBlockState onWall(Block block, EnumFacing towardRoom) {
+        return block.getDefaultState().withProperty(BlockHorizontal.FACING, towardRoom);
+    }
+
+    static boolean overlapsHeap(World world, AxisAlignedBB area) {
+        BlockPos from = new BlockPos(area.minX - 2, area.minY - 7, area.minZ - 2);
+        BlockPos to = new BlockPos(area.maxX + 2, area.maxY, area.maxZ + 2);
+        for (BlockPos pos : BlockPos.getAllInBoxMutable(from, to)) {
+            if (!world.isBlockLoaded(pos)) continue;
+            IBlockState state = world.getBlockState(pos);
+            if (state.getBlock() == BONE_HEAP && state.getBoundingBox(world, pos).offset(pos).intersects(area)) return true;
+        }
+        return false;
+    }
+
+    static IBlockState heap(int size) {
+        return BONE_HEAP.getDefaultState().withProperty(HEAP_SIZE, size);
+    }
+
+    private static final class HeapFixture extends Fixture {
+        HeapFixture() {
+            super("lair_bone_heap", 0, new AxisAlignedBB(-1.10, 0, -1.10, 2.10, 6.5, 2.10));
+            setDefaultState(blockState.getBaseState().withProperty(HEAP_SIZE, 0));
+        }
+
+        @Override protected BlockStateContainer createBlockState() {
+            return new BlockStateContainer(this, HEAP_SIZE);
+        }
+
+        @Override public IBlockState getStateFromMeta(int meta) { return heap(meta & 3); }
+        @Override public int getMetaFromState(IBlockState state) { return state.getValue(HEAP_SIZE); }
+
+        @Override public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
+            int size = state.getValue(HEAP_SIZE);
+            double halfWidth = size == 1 ? .88 : size == 3 ? 1.75 : 1.30;
+            return new AxisAlignedBB(.5 - halfWidth, 0, .5 - halfWidth, .5 + halfWidth, size == 1 ? 2 : size == 3 ? 6.3 : 4.6,
+                    .5 + halfWidth);
+        }
+    }
+
+    private static class Fixture extends Block {
+        private final AxisAlignedBB bounds;
+
+        Fixture(String id, float light, AxisAlignedBB bounds) {
+            super(Material.ROCK);
+            this.bounds = bounds;
+            setRegistryName(NecroCraft.ID, id);
+            setUnlocalizedName(NecroCraft.ID + "." + id);
+            setCreativeTab(CreativeTabs.DECORATIONS);
+            setHardness(1.45F);
+            setResistance(5);
+            setSoundType(SoundType.STONE);
+            setLightOpacity(bounds == FULL_BLOCK_AABB ? 255 : 0);
+            setLightLevel(light);
+        }
+
+        @Override public boolean isOpaqueCube(IBlockState state) { return isFullCube(state); }
+        @Override public boolean isFullCube(IBlockState state) { return bounds == FULL_BLOCK_AABB; }
+        @Override public boolean isFullBlock(IBlockState state) { return isFullCube(state); }
+        @Override public boolean hasTileEntity(IBlockState state) { return this == BONE_HEAP || this == CHAINED_SKELETON; }
+
+        @Nullable @Override public TileEntity createTileEntity(World world, IBlockState state) {
+            return hasTileEntity(state) ? new Remains() : null;
+        }
+
+        @Override public EnumBlockRenderType getRenderType(IBlockState state) {
+            return hasTileEntity(state) ? EnumBlockRenderType.INVISIBLE : EnumBlockRenderType.MODEL;
+        }
+
+        @Override
+        public BlockFaceShape getBlockFaceShape(IBlockAccess world, IBlockState state, BlockPos pos, EnumFacing face) {
+            return isFullCube(state) ? BlockFaceShape.SOLID : BlockFaceShape.UNDEFINED;
+        }
+
+        @Override
+        public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
+            return bounds;
+        }
+
+        @Nullable @Override
+        public AxisAlignedBB getCollisionBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
+            return isFullCube(state) ? FULL_BLOCK_AABB : NULL_AABB;
+        }
+
+        @SideOnly(Side.CLIENT) @Override
+        public void randomDisplayTick(IBlockState state, World world, BlockPos pos, Random random) {
+            if (this != TORCH || random.nextInt(3) != 0) return;
+            double x = pos.getX() + .5, y = pos.getY() + .86, z = pos.getZ() + .5;
+            world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, x, y, z, 0, .033, 0);
+            if (random.nextBoolean()) {
+                world.spawnParticle(EnumParticleTypes.FLAME, x + (random.nextDouble() - .5) * .13, y - .08, z,
+                        0, .012, 0);
+            }
+        }
+    }
+
+    private static final class RedFixture extends WallFixture {
+        RedFixture() {
+            super("lair_red_torch", 0);
+            setDefaultState(getDefaultState().withProperty(LIT, false));
+        }
+
+        @Override protected BlockStateContainer createBlockState() {
+            return new BlockStateContainer(this, BlockHorizontal.FACING, LIT);
+        }
+
+        @Override public IBlockState getStateFromMeta(int meta) {
+            return super.getStateFromMeta(meta).withProperty(LIT, (meta & 4) != 0);
+        }
+
+        @Override public int getMetaFromState(IBlockState state) {
+            return super.getMetaFromState(state) | (state.getValue(LIT) ? 4 : 0);
+        }
+
+        @Override public int getLightValue(IBlockState state, IBlockAccess world, BlockPos pos) {
+            return state.getValue(LIT) ? 15 : 0;
+        }
+    }
+
+    private static class WallFixture extends Fixture {
+        WallFixture(String id, float light) {
+            this(id, light, new AxisAlignedBB(.08, .05, .08, .92, 1, .92));
+        }
+
+        WallFixture(String id, float light, AxisAlignedBB bounds) {
+            super(id, light, bounds);
+            setDefaultState(blockState.getBaseState().withProperty(BlockHorizontal.FACING, EnumFacing.NORTH));
+        }
+
+        @Override protected BlockStateContainer createBlockState() {
+            return new BlockStateContainer(this, BlockHorizontal.FACING);
+        }
+
+        @Override public IBlockState getStateFromMeta(int meta) { return onWall(this, EnumFacing.getHorizontal(meta & 3)); }
+        @Override public int getMetaFromState(IBlockState state) { return state.getValue(BlockHorizontal.FACING).getHorizontalIndex(); }
+
+        @Override public IBlockState withRotation(IBlockState state, Rotation rotation) {
+            return state.withProperty(BlockHorizontal.FACING, rotation.rotate(state.getValue(BlockHorizontal.FACING)));
+        }
+
+        @Override public IBlockState withMirror(IBlockState state, Mirror mirror) {
+            return withRotation(state, mirror.toRotation(state.getValue(BlockHorizontal.FACING)));
+        }
+
+        @Override public IBlockState getStateForPlacement(World world, BlockPos pos, EnumFacing side,
+                float hitX, float hitY, float hitZ, int meta, EntityLivingBase user) {
+            return onWall(this, side.getAxis().isHorizontal() ? side : user.getHorizontalFacing().getOpposite());
+        }
+
+        @SideOnly(Side.CLIENT) @Override
+        public void randomDisplayTick(IBlockState state, World world, BlockPos pos, Random random) {
+            if ((this != WALL_TORCH && (this != RED_TORCH || !state.getValue(LIT))) || random.nextInt(3) != 0) return;
+            EnumFacing face = state.getValue(BlockHorizontal.FACING);
+            double x = pos.getX() + .5 - face.getFrontOffsetX() * .07;
+            double z = pos.getZ() + .5 - face.getFrontOffsetZ() * .07;
+            if (this == RED_TORCH) {
+                world.spawnParticle(EnumParticleTypes.REDSTONE, x, pos.getY() + .91, z, 1, .13, .09);
+            } else {
+                world.spawnParticle(EnumParticleTypes.FLAME, x, pos.getY() + .91, z, 0, .012, 0);
+            }
+            world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, x, pos.getY() + .97, z, 0, .025, 0);
+        }
+    }
+}

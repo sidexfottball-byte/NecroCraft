@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "necrocraft:lair_wall_torch",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "necrocraft:lair_wall_torch",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "necrocraft:lair_wall_torch",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "necrocraft:lair_wall_torch",
+      "y": 270
+    }
+  }
+}

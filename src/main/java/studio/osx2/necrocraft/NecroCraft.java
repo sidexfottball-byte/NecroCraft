@@ -1,0 +1,87 @@
+package studio.osx2.necrocraft;
+
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.FMLInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
+import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
+import net.minecraftforge.fml.common.registry.EntityRegistry;
+import net.minecraftforge.fml.relauncher.Side;
+import studio.osx2.necrocraft.client.BestiaryClient;
+
+@Mod(modid = NecroCraft.ID, name = NecroCraft.NAME, version = "0.2.0",
+        acceptedMinecraftVersions = "[1.12.2]", dependencies = "required-after:forge@[14.23.5.2859,)")
+public final class NecroCraft {
+    public static final String ID = "necrocraft";
+    public static final String NAME = "2OSXStudio's NecroCraft";
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        BestiaryProgress.register();
+        CloudFleeceBlock.registerTile();
+        SpiderGate.registerTile();
+        LairDecor.registerTile();
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "decoy_egg"), EntityDecoyEgg.class,
+                "decoy_egg", 0, this, 48, 20, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "zombie_effect"), EntityZombieEffect.class,
+                "zombie_effect", 1, this, 48, 1, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "cow_phantom"), EntityCowPhantom.class,
+                "cow_phantom", 2, this, 48, 1, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "pig_roll"), EntityPigRollVisual.class,
+                "pig_roll", 3, this, 48, 1, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "mushroom_cap"), EntityMushroomCap.class,
+                "mushroom_cap", 4, this, 48, 20, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "creeper_mine"), EntityCreeperMineVisual.class,
+                "creeper_mine", 5, this, 48, 20, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "lair_portal"), EntityLairPortal.class,
+                "lair_portal", 6, this, 64, 20, false);
+        EntityRegistry.registerModEntity(EntitySpiderQueen.ID, EntitySpiderQueen.class,
+                "spider_queen", 7, this, 80, 1, true);
+        EntityRegistry.registerModEntity(QueenMarker.ID, QueenMarker.class,
+                "queen_marker", 8, this, 64, 1, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "queen_web_shot"), QueenWebShot.class,
+                "queen_web_shot", 9, this, 64, 1, true);
+        EntityRegistry.registerModEntity(QueenAcidShot.ID, QueenAcidShot.class,
+                "queen_acid_shot", 10, this, 64, 2, false);
+        if (event.getSide() == Side.CLIENT) {
+            BestiaryClient.registerEntityRenderers();
+        }
+    }
+
+    @Mod.EventHandler
+    public void init(FMLInitializationEvent event) {
+        BestiaryProgressNetwork.register();
+        if (event.getSide() == Side.CLIENT) {
+            BestiaryClient.registerKey();
+        }
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        event.registerServerCommand(new SpiderLairCommand());
+        event.registerServerCommand(new LairPortalCommand());
+    }
+
+    @Mod.EventHandler
+    public void serverStopped(FMLServerStoppedEvent event) {
+        BestiaryKills.clearSession();
+        Servants.clearSession();
+        DecoyEggSkill.clearSession();
+        HenPanicSkill.clearSession();
+        ParachuteSkill.clearSession();
+        RopeArrowSkill.clearSession();
+        ProjectileInterceptSkill.clearSession();
+        PinArrowSkill.clearSession();
+        WhistleArrowSkill.clearSession();
+        ZombieSkills.clearSession();
+        CowGrazingSkill.clearSession();
+        CowBellSkill.clearSession();
+        LivingWallSkill.clearSession();
+        SheepSkills.clearSession();
+        PigSkills.clearSession();
+        MooshroomSkills.clearSession();
+        CreeperSkills.clearSession();
+        ParrotSkills.clearSession();
+    }
+}

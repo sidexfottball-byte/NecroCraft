@@ -1,0 +1,106 @@
+package studio.osx2.necrocraft;
+
+public final class SoulProgress {
+    public static final int MAX_LEVEL = 30;
+    public static final int SKILL_COUNT = 5;
+    public static final int MAX_RANK = 6;
+    private static final int[] SKILL_LEVELS = {1, 5, 10, 15, 20};
+    private static final int[] LEVEL_EXPERIENCE = new int[MAX_LEVEL + 1];
+
+    static {
+        for (int level = 1; level < MAX_LEVEL; level++) {
+            LEVEL_EXPERIENCE[level + 1] = LEVEL_EXPERIENCE[level] + experienceForNextLevel(level);
+        }
+    }
+
+    public static final SoulProgress EMPTY = new SoulProgress(0, new int[SKILL_COUNT]);
+
+    private final int experience;
+    private final int[] ranks;
+
+    private SoulProgress(int experience, int[] ranks) {
+        this.experience = experience;
+        this.ranks = ranks;
+    }
+
+    public static int experienceForNextLevel(int level) {
+        return level >= MAX_LEVEL ? 0 : 10 + 5 * level;
+    }
+
+    public static int levelAt(int experience) {
+        int level = 1;
+        while (level < MAX_LEVEL && experience >= LEVEL_EXPERIENCE[level + 1]) {
+            level++;
+        }
+        return level;
+    }
+
+    public static int experienceInLevel(int experience) {
+        return experience - LEVEL_EXPERIENCE[levelAt(experience)];
+    }
+
+    static int cappedExperience(long experience) {
+        return (int) Math.max(0, Math.min(LEVEL_EXPERIENCE[MAX_LEVEL], experience));
+    }
+
+    public static int requiredLevel(int skill) {
+        return SKILL_LEVELS[skill];
+    }
+
+    public int experience() {
+        return experience;
+    }
+
+    public int level() {
+        return levelAt(experience);
+    }
+
+    public int rank(int skill) {
+        return ranks[skill];
+    }
+
+    public int freePoints() {
+        int points = level();
+        for (int rank : ranks) {
+            points -= rank;
+        }
+        return points;
+    }
+
+    public boolean canRaise(int skill) {
+        return skill >= 0 && skill < SKILL_COUNT && level() >= requiredLevel(skill)
+                && ranks[skill] < MAX_RANK && freePoints() > 0;
+    }
+
+    SoulProgress raise(int skill) {
+        if (!canRaise(skill)) {
+            return this;
+        }
+        int[] next = ranks.clone();
+        next[skill]++;
+        return new SoulProgress(experience, next);
+    }
+
+    SoulProgress gain(int amount) {
+        int next = cappedExperience((long) experience + Math.max(0, amount));
+        return next == experience ? this : new SoulProgress(next, ranks);
+    }
+
+    int[] savedRanks() {
+        return ranks.clone();
+    }
+
+    static SoulProgress restore(int experience, int[] savedRanks) {
+        int xp = cappedExperience(experience);
+        int level = levelAt(xp);
+        int remaining = level;
+        int[] ranks = new int[SKILL_COUNT];
+        for (int skill = 0; skill < Math.min(savedRanks.length, SKILL_COUNT); skill++) {
+            if (level >= requiredLevel(skill)) {
+                ranks[skill] = Math.max(0, Math.min(remaining, Math.min(MAX_RANK, savedRanks[skill])));
+                remaining -= ranks[skill];
+            }
+        }
+        return new SoulProgress(xp, ranks);
+    }
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "modid": "necrocraft",
+    "name": "2OSXStudio's NecroCraft",
+    "description": "NecroCraft mod scaffold.",
+    "version": "0.2.0",
+    "mcversion": "1.12.2",
+    "authorList": ["2OSXStudio"]
+  }
+]

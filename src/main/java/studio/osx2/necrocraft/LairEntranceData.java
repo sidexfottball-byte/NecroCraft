@@ -1,0 +1,159 @@
+package studio.osx2.necrocraft;
+
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.WorldServer;
+import net.minecraft.world.storage.WorldSavedData;
+
+import javax.annotation.Nullable;
+import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Arrays;
+import java.util.List;
+
+public final class LairEntranceData extends WorldSavedData {
+    private static final String NAME = "necrocraft_lair_entrance";
+    @Nullable BlockPos entrance;
+    EnumFacing forward = EnumFacing.NORTH;
+    SpiderLairLayout layout = SpiderLairLayout.LEGACY;
+    long lastPortalCheck = -1;
+    long automaticEntranceUntil;
+    @Nullable UUID queen;
+    boolean queenDefeated;
+    boolean arenaGateInstalled;
+    private static final String[] ROOM_TAGS = {"FirstRoom", "SecondRoom", "ThirdRoom", "FourthRoom"};
+    final List<Set<UUID>> occupants = Arrays.asList(new HashSet<>(), new HashSet<>(), new HashSet<>(), new HashSet<>());
+    int wavesStarted;
+    int chestsInstalled;
+    int bonusChests;
+    int enhancedChests;
+    int lightingInstalled;
+    int lootCocoonsPlaced;
+    int chestsMoved;
+    int sideDecorInstalled;
+    long corridorIgnited = -1;
+    long arenaIgnited = -1;
+    int corridorTorchStep;
+    int arenaTorchStep;
+    final Set<Long> playerBlocks = new HashSet<>();
+    long leftAt = -1;
+
+    public LairEntranceData(String name) { super(name); }
+
+    static LairEntranceData get(WorldServer world) {
+        LairEntranceData data = (LairEntranceData) world.getPerWorldStorage().getOrLoadData(LairEntranceData.class, NAME);
+        if (data == null) {
+            data = new LairEntranceData(NAME);
+            world.getPerWorldStorage().setData(NAME, data);
+        }
+        return data;
+    }
+
+    void record(BlockPos entrance, EnumFacing forward, SpiderLairLayout layout) {
+        if (!entrance.equals(this.entrance) || forward != this.forward || layout != this.layout) {
+            queen = null;
+            queenDefeated = false;
+            arenaGateInstalled = false;
+            occupants.forEach(Set::clear);
+            wavesStarted = 0;
+            chestsInstalled = 0;
+            bonusChests = 0;
+            enhancedChests = lightingInstalled = 0;
+            lootCocoonsPlaced = 0;
+            chestsMoved = sideDecorInstalled = corridorTorchStep = arenaTorchStep = 0;
+            corridorIgnited = arenaIgnited = -1;
+            playerBlocks.clear();
+            leftAt = -1;
+        }
+        this.entrance = entrance;
+        this.forward = forward;
+        this.layout = layout;
+        markDirty();
+    }
+
+    @Override
+    public void readFromNBT(NBTTagCompound nbt) {
+        entrance = nbt.hasKey("Entrance") ? BlockPos.fromLong(nbt.getLong("Entrance")) : null;
+        forward = EnumFacing.getHorizontal(nbt.getInteger("Facing"));
+        layout = nbt.getBoolean("DeepLayout") ? SpiderLairLayout.DEEP
+                : nbt.getBoolean("ExpandedLayout") ? SpiderLairLayout.EXPANDED : SpiderLairLayout.LEGACY;
+        lastPortalCheck = nbt.hasKey("LastPortalCheck") ? nbt.getLong("LastPortalCheck") : -1;
+        automaticEntranceUntil = nbt.getLong("AutomaticEntranceUntil");
+        queen = nbt.hasUniqueId("ArenaQueen") ? nbt.getUniqueId("ArenaQueen") : null;
+        queenDefeated = nbt.getBoolean("ArenaQueenDefeated");
+        arenaGateInstalled = nbt.getBoolean("ArenaGateInstalled");
+        wavesStarted = nbt.getInteger("WavesStarted");
+        chestsInstalled = nbt.getInteger("RoomChests");
+        bonusChests = nbt.getInteger("RoomBonusLoot");
+        enhancedChests = nbt.getInteger("RoomEnhancedLoot");
+        lightingInstalled = nbt.getInteger("LairRemainsFixtures");
+        lootCocoonsPlaced = nbt.getInteger("LairLootCocoons");
+        chestsMoved = nbt.getInteger("LairSideChests");
+        sideDecorInstalled = nbt.getInteger("LairSideDecor");
+        corridorIgnited = nbt.hasKey("CorridorIgnited") ? nbt.getLong("CorridorIgnited") : -1;
+        arenaIgnited = nbt.hasKey("ArenaIgnited") ? nbt.getLong("ArenaIgnited") : -1;
+        corridorTorchStep = nbt.getInteger("CorridorTorchStep");
+        arenaTorchStep = nbt.getInteger("ArenaTorchStep");
+        playerBlocks.clear();
+        NBTTagList placed = nbt.getTagList("LairPlayerBlocks", 10);
+        for (int i = 0; i < placed.tagCount(); i++) playerBlocks.add(placed.getCompoundTagAt(i).getLong("Pos"));
+        leftAt = nbt.hasKey("LastExpeditionExit") ? nbt.getLong("LastExpeditionExit") : -1;
+        for (int i = 0; i < ROOM_TAGS.length; i++) readRoom(nbt.getTagList(ROOM_TAGS[i], 10), occupants.get(i));
+    }
+
+    @Override
+    public NBTTagCompound writeToNBT(NBTTagCompound nbt) {
+        if (entrance != null) nbt.setLong("Entrance", entrance.toLong());
+        nbt.setInteger("Facing", forward.getHorizontalIndex());
+        nbt.setBoolean("ExpandedLayout", layout.expanded());
+        nbt.setBoolean("DeepLayout", layout == SpiderLairLayout.DEEP);
+        nbt.setLong("LastPortalCheck", lastPortalCheck);
+        nbt.setLong("AutomaticEntranceUntil", automaticEntranceUntil);
+        if (queen != null) nbt.setUniqueId("ArenaQueen", queen);
+        nbt.setBoolean("ArenaQueenDefeated", queenDefeated);
+        nbt.setBoolean("ArenaGateInstalled", arenaGateInstalled);
+        nbt.setInteger("WavesStarted", wavesStarted);
+        nbt.setInteger("RoomChests", chestsInstalled);
+        nbt.setInteger("RoomBonusLoot", bonusChests);
+        nbt.setInteger("RoomEnhancedLoot", enhancedChests);
+        nbt.setInteger("LairRemainsFixtures", lightingInstalled);
+        nbt.setInteger("LairLootCocoons", lootCocoonsPlaced);
+        nbt.setInteger("LairSideChests", chestsMoved);
+        nbt.setInteger("LairSideDecor", sideDecorInstalled);
+        if (corridorIgnited >= 0) nbt.setLong("CorridorIgnited", corridorIgnited);
+        if (arenaIgnited >= 0) nbt.setLong("ArenaIgnited", arenaIgnited);
+        nbt.setInteger("CorridorTorchStep", corridorTorchStep);
+        nbt.setInteger("ArenaTorchStep", arenaTorchStep);
+        NBTTagList placed = new NBTTagList();
+        for (long pos : playerBlocks) {
+            NBTTagCompound entry = new NBTTagCompound();
+            entry.setLong("Pos", pos);
+            placed.appendTag(entry);
+        }
+        nbt.setTag("LairPlayerBlocks", placed);
+        if (leftAt >= 0) nbt.setLong("LastExpeditionExit", leftAt);
+        for (int i = 0; i < ROOM_TAGS.length; i++) nbt.setTag(ROOM_TAGS[i], writeRoom(occupants.get(i)));
+        return nbt;
+    }
+
+    private static void readRoom(NBTTagList list, Set<UUID> occupants) {
+        occupants.clear();
+        for (int i = 0; i < list.tagCount(); i++) {
+            NBTTagCompound entry = list.getCompoundTagAt(i);
+            if (entry.hasUniqueId("Mob")) occupants.add(entry.getUniqueId("Mob"));
+        }
+    }
+
+    private static NBTTagList writeRoom(Set<UUID> occupants) {
+        NBTTagList list = new NBTTagList();
+        for (UUID id : occupants) {
+            NBTTagCompound entry = new NBTTagCompound();
+            entry.setUniqueId("Mob", id);
+            list.appendTag(entry);
+        }
+        return list;
+    }
+}

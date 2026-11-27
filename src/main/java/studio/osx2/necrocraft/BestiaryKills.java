@@ -1,0 +1,178 @@
+package studio.osx2.necrocraft;
+
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.EntityList;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.boss.EntityDragon;
+import net.minecraft.entity.monster.IMob;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingEvent.LivingUpdateEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent;
+
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+
+@Mod.EventBusSubscriber(modid = NecroCraft.ID)
+public final class BestiaryKills {
+    static final String SERVANT_OWNER_TAG = "necrocraft.owner";
+    private static final ResourceLocation DRAGON = new ResourceLocation("ender_dragon");
+    private static final ResourceLocation WITHER = new ResourceLocation("wither");
+    private static final ResourceLocation ELDER_GUARDIAN = new ResourceLocation("elder_guardian");
+
+    private static final Map<EntityDragon, UUID> DRAGON_KILLERS = new WeakHashMap<>();
+
+    private BestiaryKills() {}
+
+    public static int requiredKills(ResourceLocation mob) {
+        return DRAGON.equals(mob) || WITHER.equals(mob) || ELDER_GUARDIAN.equals(mob) || EntitySpiderQueen.ID.equals(mob) ? 2 : 5;
+    }
+
+    static void clearSession() {
+        DRAGON_KILLERS.clear();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDeath(LivingDeathEvent event) {
+        EntityLivingBase victim = event.getEntityLiving();
+        if (victim.world.isRemote || !(victim instanceof EntityLiving) || victim instanceof EntityDragon
+                || victim instanceof EntitySpiderQueen || SpiderQueenEvents.isHelper(victim)
+                || CaveSpiderSkills.isHelper(victim) || isServant(victim)) {
+            return;
+        }
+        Entity killer = event.getSource().getTrueSource();
+        if (killer instanceof EntityPlayerMP) {
+            recordPlayerKill((EntityPlayerMP) killer, victim);
+        } else if (killer instanceof EntityCreature && victim instanceof IMob && Servants.ownerOf(killer) != null) {
+            rewardServantKill((EntityCreature) killer, victim);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDragonDamage(LivingDamageEvent event) {
+        EntityLivingBase victim = event.getEntityLiving();
+        if (victim.world.isRemote || !(victim instanceof EntityDragon) || isServant(victim)
+                || event.getAmount() <= 0 || event.getAmount() < victim.getHealth()) {
+            return;
+        }
+        EntityDragon dragon = (EntityDragon) victim;
+        // The fatal hit can start the vanilla dying flight at 1 HP. Credit it when the death animation starts.
+        Entity killer = event.getSource().getTrueSource();
+        if (killer instanceof EntityPlayerMP) {
+            DRAGON_KILLERS.put(dragon, killer.getUniqueID());
+        } else {
+            DRAGON_KILLERS.remove(dragon);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onDragonUpdate(LivingUpdateEvent event) {
+        EntityLivingBase entity = event.getEntityLiving();
+        if (entity.world.isRemote || !(entity instanceof EntityDragon) || ((EntityDragon) entity).deathTicks != 1) {
+            return;
+        }
+        UUID killer = DRAGON_KILLERS.remove(entity);
+        if (killer != null && !isServant(entity)) {
+            EntityPlayerMP player = entity.getServer().getPlayerList().getPlayerByUUID(killer);
+            if (player != null) {
+                recordPlayerKill(player, entity);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerLoggedOutEvent event) {
+        if (event.player instanceof EntityPlayerMP) {
+            UUID player = event.player.getUniqueID();
+            DRAGON_KILLERS.values().removeIf(player::equals);
+        }
+    }
+
+    private static boolean isServant(EntityLivingBase mob) {
+        return mob.getEntityData().hasUniqueId(SERVANT_OWNER_TAG);
+    }
+
+    static void recordQueenVictory(EntityPlayerMP player) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress != null) {
+            boolean recorded = progress.recordKill(EntitySpiderQueen.ID);
+            if (!recorded) progress.gainSoulExperience(EntitySpiderQueen.ID, 87);
+            progress.gainPlayerExperience(175);
+            progress.queenVictoryBonus();
+            BestiaryProgressNetwork.sendProgress(player, recorded && progress.hasUnlocked(EntitySpiderQueen.ID) ? EntitySpiderQueen.ID : null);
+        }
+    }
+
+    private static void recordPlayerKill(EntityPlayerMP player, EntityLivingBase victim) {
+        if (player.getServer().getPlayerList().getPlayerByUUID(player.getUniqueID()) != player) {
+            return;
+        }
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress == null) {
+            return;
+        }
+        ResourceLocation mob = EntityList.getKey(victim);
+        boolean changed = false;
+        ResourceLocation unlockedSoul = null;
+        if (mob != null && "minecraft".equals(mob.getResourceDomain())) {
+            changed = progress.recordKill(mob);
+            if (changed && progress.hasUnlocked(mob)) {
+                unlockedSoul = mob;
+            } else if (!changed) {
+                changed = progress.gainSoulExperience(mob, (int) victim.getMaxHealth() / 4);
+            }
+        }
+        if (victim instanceof IMob) {
+            changed |= progress.gainPlayerExperience((int) victim.getMaxHealth() / 2);
+        }
+        if (changed) {
+            BestiaryProgressNetwork.sendProgress(player, unlockedSoul);
+        }
+    }
+
+    private static void rewardServantKill(EntityCreature killer, EntityLivingBase victim) {
+        WorldServer world = (WorldServer) victim.world;
+        EntityPlayerMP owner = world.getMinecraftServer().getPlayerList().getPlayerByUUID(Servants.ownerOf(killer));
+        if (owner == null || owner.world != world || !Servants.servantsOf(owner).contains(killer)) {
+            return;
+        }
+        BestiaryProgress progress = BestiaryProgress.get(owner);
+        if (progress == null) {
+            return;
+        }
+        int experience = (int) victim.getMaxHealth() / 2;
+        boolean changed = progress.gainPlayerExperience(experience);
+        ResourceLocation killerSoul = EntityList.getKey(killer);
+        if (killerSoul != null) {
+            changed |= progress.gainSoulExperience(killerSoul, experience);
+        }
+        // Copies of the same species share one soul and must only credit it once.
+        if (experience >= 2) {
+            Set<ResourceLocation> rewarded = new HashSet<>();
+            rewarded.add(killerSoul);
+            for (EntityCreature ally : Servants.servantsOf(owner)) {
+                if (ally.world == world && ally.isEntityAlive() && ally.getDistanceSq(killer) <= 16 * 16
+                        && world.getEntityFromUuid(ally.getUniqueID()) == ally) {
+                    ResourceLocation soul = EntityList.getKey(ally);
+                    if (soul != null && rewarded.add(soul)) {
+                        changed |= progress.gainSoulExperience(soul, experience / 2);
+                    }
+                }
+            }
+        }
+        if (changed) {
+            BestiaryProgressNetwork.sendProgress(owner);
+        }
+    }
+}

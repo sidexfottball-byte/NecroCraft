@@ -1,0 +1,925 @@
+package studio.osx2.necrocraft;
+
+import io.netty.buffer.ByteBuf;
+import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fml.common.network.ByteBufUtils;
+import net.minecraftforge.fml.common.network.NetworkRegistry;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
+import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
+import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
+import net.minecraftforge.fml.relauncher.Side;
+import studio.osx2.necrocraft.client.BestiaryClient;
+import studio.osx2.necrocraft.client.FungalMarks;
+import studio.osx2.necrocraft.client.LairMusic;
+import studio.osx2.necrocraft.client.ParrotScoutCamera;
+import studio.osx2.necrocraft.client.QueenGripOverlay;
+
+import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+public final class BestiaryProgressNetwork {
+    private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(NecroCraft.ID);
+
+    private BestiaryProgressNetwork() {}
+
+    static void register() {
+        CHANNEL.registerMessage(RequestHandler.class, Request.class, 0, Side.SERVER);
+        CHANNEL.registerMessage(ProgressHandler.class, Progress.class, 1, Side.CLIENT);
+        CHANNEL.registerMessage(ArmyActionHandler.class, ArmyAction.class, 2, Side.SERVER);
+        CHANNEL.registerMessage(RankUpgradeHandler.class, RankUpgrade.class, 3, Side.SERVER);
+        CHANNEL.registerMessage(DecoyRequestHandler.class, DecoyRequest.class, 4, Side.SERVER);
+        CHANNEL.registerMessage(EatGoldenEggHandler.class, EatGoldenEgg.class, 5, Side.SERVER);
+        CHANNEL.registerMessage(GoldenEggStateHandler.class, GoldenEggState.class, 6, Side.CLIENT);
+        CHANNEL.registerMessage(ParachuteStateHandler.class, ParachuteState.class, 7, Side.CLIENT);
+        CHANNEL.registerMessage(RopeArrowRequestHandler.class, RopeArrowRequest.class, 8, Side.SERVER);
+        CHANNEL.registerMessage(ZombieCommandHandler.class, ZombieCommand.class, 9, Side.SERVER);
+        CHANNEL.registerMessage(SpiderCommandHandler.class, SpiderCommand.class, 10, Side.SERVER);
+        CHANNEL.registerMessage(CowCommandHandler.class, CowCommand.class, 11, Side.SERVER);
+        CHANNEL.registerMessage(SheepCommandHandler.class, SheepCommand.class, 12, Side.SERVER);
+        CHANNEL.registerMessage(PigCommandHandler.class, PigCommand.class, 13, Side.SERVER);
+        CHANNEL.registerMessage(MooshroomCommandHandler.class, MooshroomCommand.class, 14, Side.SERVER);
+        CHANNEL.registerMessage(FungalMarksHandler.class, FungalMarksState.class, 15, Side.CLIENT);
+        CHANNEL.registerMessage(CreeperCommandHandler.class, CreeperCommand.class, 16, Side.SERVER);
+        CHANNEL.registerMessage(ArmyMenuQueryHandler.class, ArmyMenuQuery.class, 17, Side.SERVER);
+        CHANNEL.registerMessage(ArmyMenuResultHandler.class, ArmyMenuResult.class, 18, Side.CLIENT);
+        CHANNEL.registerMessage(RecallOneHandler.class, RecallOne.class, 19, Side.SERVER);
+        CHANNEL.registerMessage(TameQueenHandler.class, TameQueen.class, 20, Side.SERVER);
+        CHANNEL.registerMessage(BuyPlayerUpgradeHandler.class, BuyPlayerUpgrade.class, 21, Side.SERVER);
+        CHANNEL.registerMessage(LairSceneHandler.class, LairSceneMessage.class, 22, Side.CLIENT);
+        CHANNEL.registerMessage(CaveCommandHandler.class, CaveCommand.class, 23, Side.SERVER);
+        CHANNEL.registerMessage(ParrotCommandHandler.class, ParrotCommand.class, 24, Side.SERVER);
+        CHANNEL.registerMessage(ParrotScoutHandler.class, ParrotScout.class, 25, Side.CLIENT);
+        CHANNEL.registerMessage(QueenGripHandler.class, QueenGrip.class, 26, Side.CLIENT);
+    }
+
+    static void sendLairScene(EntityPlayerMP player, LairSoundscape.Scene scene) {
+        CHANNEL.sendTo(new LairSceneMessage(scene.ordinal()), player);
+    }
+
+    public static final class LairSceneMessage implements IMessage {
+        private int scene;
+        public LairSceneMessage() {}
+        private LairSceneMessage(int scene) { this.scene = scene; }
+        @Override public void fromBytes(ByteBuf buffer) { scene = buffer.readUnsignedByte(); }
+        @Override public void toBytes(ByteBuf buffer) { buffer.writeByte(scene); }
+    }
+
+    public static final class LairSceneHandler implements IMessageHandler<LairSceneMessage, IMessage> {
+        @Override public IMessage onMessage(LairSceneMessage message, MessageContext context) {
+            LairMusic.receive(message.scene);
+            return null;
+        }
+    }
+
+    public static void requestProgress() {
+        CHANNEL.sendToServer(new Request());
+    }
+
+    static void sendProgress(EntityPlayerMP player) {
+        sendProgress(player, null);
+    }
+
+    static void sendProgress(EntityPlayerMP player, @Nullable ResourceLocation unlockedSoul) {
+        BestiaryProgress data = BestiaryProgress.get(player);
+        if (data != null) {
+            CHANNEL.sendTo(new Progress(data.snapshot(), data.mana(), Servants.activeCount(player),
+                    data.playerExperience(), data.soulSnapshot(), data.queenTameChance(), data.upgradeSnapshot(), unlockedSoul), player);
+        }
+    }
+
+    public static void requestSummon(ServantType type) {
+        CHANNEL.sendToServer(new ArmyAction(false, type));
+    }
+
+    public static void requestQueenTaming() { CHANNEL.sendToServer(new TameQueen()); }
+    public static void requestPlayerUpgrade(PlayerUpgrade upgrade) { CHANNEL.sendToServer(new BuyPlayerUpgrade(upgrade)); }
+
+    public static final class BuyPlayerUpgrade implements IMessage {
+        private int slot;
+        public BuyPlayerUpgrade() {}
+        private BuyPlayerUpgrade(PlayerUpgrade upgrade) { slot = upgrade.ordinal(); }
+        @Override public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
+        @Override public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
+    }
+
+    public static final class BuyPlayerUpgradeHandler implements IMessageHandler<BuyPlayerUpgrade, IMessage> {
+        @Override public IMessage onMessage(BuyPlayerUpgrade message, MessageContext context) {
+            onServer(context, player -> {
+                PlayerUpgrade[] upgrades = PlayerUpgrade.values();
+                BestiaryProgress progress = BestiaryProgress.get(player);
+                if (progress != null && player.isEntityAlive() && !player.isSpectator()
+                        && message.slot < upgrades.length && progress.purchaseUpgrade(player, upgrades[message.slot])) {
+                    sendProgress(player);
+                }
+            });
+            return null;
+        }
+    }
+
+    public static final class TameQueen implements IMessage {
+        @Override public void fromBytes(ByteBuf buffer) {}
+        @Override public void toBytes(ByteBuf buffer) {}
+    }
+
+    public static final class TameQueenHandler implements IMessageHandler<TameQueen, IMessage> {
+        @Override public IMessage onMessage(TameQueen message, MessageContext context) {
+            onServer(context, SpiderQueenTaming::attempt);
+            return null;
+        }
+    }
+
+    public static void requestRecall() {
+        CHANNEL.sendToServer(new ArmyAction(true, null));
+    }
+
+    public static void requestRecallOne(UUID id) {
+        CHANNEL.sendToServer(new RecallOne(id));
+    }
+
+    public static final class RecallOne implements IMessage {
+        private UUID servant;
+
+        public RecallOne() {}
+
+        private RecallOne(UUID servant) { this.servant = servant; }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) { servant = new UUID(buffer.readLong(), buffer.readLong()); }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            buffer.writeLong(servant.getMostSignificantBits());
+            buffer.writeLong(servant.getLeastSignificantBits());
+        }
+    }
+
+    public static final class RecallOneHandler implements IMessageHandler<RecallOne, IMessage> {
+        @Override
+        public IMessage onMessage(RecallOne message, MessageContext context) {
+            onServer(context, player -> Servants.recallOne(player, message.servant));
+            return null;
+        }
+    }
+
+    public static void requestArmyMenu(int requestId, int entityId) {
+        CHANNEL.sendToServer(new ArmyMenuQuery(requestId, entityId));
+    }
+
+    public static final class ArmyMenuQuery implements IMessage {
+        private int requestId;
+        private int entityId;
+
+        public ArmyMenuQuery() {}
+
+        private ArmyMenuQuery(int requestId, int entityId) {
+            this.requestId = requestId;
+            this.entityId = entityId;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) {
+            requestId = buffer.readInt();
+            entityId = buffer.readInt();
+        }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            buffer.writeInt(requestId);
+            buffer.writeInt(entityId);
+        }
+    }
+
+    public static final class ArmyMenuQueryHandler implements IMessageHandler<ArmyMenuQuery, IMessage> {
+        @Override
+        public IMessage onMessage(ArmyMenuQuery message, MessageContext context) {
+            onServer(context, player -> {
+                EntityCreature servant = player.isEntityAlive() && !player.isSpectator()
+                        ? Servants.recallTarget(player, message.entityId) : null;
+                ServantType type = servant == null ? null : ServantType.of(servant);
+                CHANNEL.sendTo(new ArmyMenuResult(message.requestId, type, type == null ? null : servant.getUniqueID()), player);
+                sendProgress(player);
+            });
+            return null;
+        }
+    }
+
+    public static final class ArmyMenuResult implements IMessage {
+        private int requestId;
+        @Nullable private ServantType type;
+        @Nullable private UUID servant;
+
+        public ArmyMenuResult() {}
+
+        private ArmyMenuResult(int requestId, @Nullable ServantType type, @Nullable UUID servant) {
+            this.requestId = requestId;
+            this.type = type;
+            this.servant = servant;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) {
+            requestId = buffer.readInt();
+            if (buffer.readBoolean()) {
+                type = ServantType.byId(new ResourceLocation(ByteBufUtils.readUTF8String(buffer)));
+                servant = new UUID(buffer.readLong(), buffer.readLong());
+            }
+        }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            buffer.writeInt(requestId);
+            buffer.writeBoolean(type != null && servant != null);
+            if (type != null && servant != null) {
+                ByteBufUtils.writeUTF8String(buffer, type.id.toString());
+                buffer.writeLong(servant.getMostSignificantBits());
+                buffer.writeLong(servant.getLeastSignificantBits());
+            }
+        }
+    }
+
+    public static final class ArmyMenuResultHandler implements IMessageHandler<ArmyMenuResult, IMessage> {
+        @Override
+        public IMessage onMessage(ArmyMenuResult message, MessageContext context) {
+            BestiaryClient.receiveArmyMenu(context.netHandler, message.requestId, message.type, message.servant);
+            return null;
+        }
+    }
+
+    public static void requestRank(ResourceLocation mob, int skill) {
+        CHANNEL.sendToServer(new RankUpgrade(mob, skill));
+    }
+
+    public static void requestDecoyEgg() {
+        CHANNEL.sendToServer(new DecoyRequest());
+    }
+
+    public static void requestRopeArrow() {
+        CHANNEL.sendToServer(new RopeArrowRequest());
+    }
+
+    public static void requestZombieSkill(int slot) {
+        CHANNEL.sendToServer(new ZombieCommand(slot));
+    }
+
+    public static void requestCreeperSkill(int slot, boolean alternate) {
+        CHANNEL.sendToServer(new CreeperCommand(slot, alternate));
+    }
+
+    public static final class CreeperCommand implements IMessage {
+        private int slot;
+        private boolean alternate;
+
+        public CreeperCommand() {}
+
+        private CreeperCommand(int slot, boolean alternate) {
+            this.slot = slot;
+            this.alternate = alternate;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) {
+            slot = buffer.readUnsignedByte();
+            alternate = buffer.readBoolean();
+        }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            buffer.writeByte(slot);
+            buffer.writeBoolean(alternate);
+        }
+    }
+
+    public static final class CreeperCommandHandler implements IMessageHandler<CreeperCommand, IMessage> {
+        @Override
+        public IMessage onMessage(CreeperCommand message, MessageContext context) {
+            onServer(context, player -> CreeperSkills.command(player, message.slot, message.alternate));
+            return null;
+        }
+    }
+
+    public static void requestMooshroomSkill(int slot) {
+        CHANNEL.sendToServer(new MooshroomCommand(slot));
+    }
+
+    static void sendFungalMarks(EntityPlayerMP player, int[] ids, int duration) {
+        CHANNEL.sendTo(new FungalMarksState(ids, duration), player);
+    }
+
+    public static final class MooshroomCommand implements IMessage {
+        private int slot;
+
+        public MooshroomCommand() {}
+
+        private MooshroomCommand(int slot) { this.slot = slot; }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
+
+        @Override
+        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
+    }
+
+    public static final class MooshroomCommandHandler implements IMessageHandler<MooshroomCommand, IMessage> {
+        @Override
+        public IMessage onMessage(MooshroomCommand message, MessageContext context) {
+            onServer(context, player -> MooshroomSkills.command(player, message.slot));
+            return null;
+        }
+    }
+
+    public static final class FungalMarksState implements IMessage {
+        private int[] ids;
+        private int duration;
+
+        public FungalMarksState() {}
+
+        private FungalMarksState(int[] ids, int duration) {
+            this.ids = ids;
+            this.duration = duration;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) {
+            duration = buffer.readInt();
+            int count = buffer.readUnsignedShort();
+            if (count > FungalNetworkSkill.MAX_MARKS || buffer.readableBytes() != count * Integer.BYTES) {
+                throw new IllegalArgumentException("Invalid fungal marks list");
+            }
+            ids = new int[count];
+            for (int i = 0; i < count; i++) ids[i] = buffer.readInt();
+        }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            buffer.writeInt(duration);
+            buffer.writeShort(ids.length);
+            for (int id : ids) buffer.writeInt(id);
+        }
+    }
+
+    public static final class FungalMarksHandler implements IMessageHandler<FungalMarksState, IMessage> {
+        @Override
+        public IMessage onMessage(FungalMarksState message, MessageContext context) {
+            FungalMarks.receive(context.netHandler, message.ids, message.duration);
+            return null;
+        }
+    }
+
+    public static void requestPigSkill(int slot) {
+        CHANNEL.sendToServer(new PigCommand(slot));
+    }
+
+    public static final class PigCommand implements IMessage {
+        private int slot;
+
+        public PigCommand() {}
+
+        private PigCommand(int slot) { this.slot = slot; }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
+
+        @Override
+        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
+    }
+
+    public static final class PigCommandHandler implements IMessageHandler<PigCommand, IMessage> {
+        @Override
+        public IMessage onMessage(PigCommand message, MessageContext context) {
+            onServer(context, player -> PigSkills.command(player, message.slot));
+            return null;
+        }
+    }
+
+    public static void requestSheepSkill(int slot) {
+        CHANNEL.sendToServer(new SheepCommand(slot));
+    }
+
+    public static final class SheepCommand implements IMessage {
+        private int slot;
+
+        public SheepCommand() {}
+
+        private SheepCommand(int slot) { this.slot = slot; }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
+
+        @Override
+        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
+    }
+
+    public static final class SheepCommandHandler implements IMessageHandler<SheepCommand, IMessage> {
+        @Override
+        public IMessage onMessage(SheepCommand message, MessageContext context) {
+            onServer(context, player -> SheepSkills.command(player, message.slot));
+            return null;
+        }
+    }
+
+    public static void requestCowSkill(int slot) {
+        CHANNEL.sendToServer(new CowCommand(slot));
+    }
+
+    public static final class CowCommand implements IMessage {
+        private int slot;
+
+        public CowCommand() {}
+
+        private CowCommand(int slot) { this.slot = slot; }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
+
+        @Override
+        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
+    }
+
+    public static final class CowCommandHandler implements IMessageHandler<CowCommand, IMessage> {
+        @Override
+        public IMessage onMessage(CowCommand message, MessageContext context) {
+            onServer(context, player -> CowSkills.command(player, message.slot));
+            return null;
+        }
+    }
+
+    public static void requestSpiderSkill(int slot) {
+        CHANNEL.sendToServer(new SpiderCommand(slot));
+    }
+
+    public static final class SpiderCommand implements IMessage {
+        private int slot;
+
+        public SpiderCommand() {}
+
+        private SpiderCommand(int slot) { this.slot = slot; }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
+
+        @Override
+        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
+    }
+
+    public static final class SpiderCommandHandler implements IMessageHandler<SpiderCommand, IMessage> {
+        @Override
+        public IMessage onMessage(SpiderCommand message, MessageContext context) {
+            onServer(context, player -> SpiderSkills.command(player, message.slot));
+            return null;
+        }
+    }
+
+    static void sendQueenGrip(EntityPlayerMP player, int remaining) {
+        CHANNEL.sendTo(new QueenGrip(remaining), player);
+    }
+
+    public static final class QueenGrip implements IMessage {
+        private int remaining;
+
+        public QueenGrip() {}
+
+        private QueenGrip(int remaining) { this.remaining = remaining; }
+
+        @Override public void fromBytes(ByteBuf buffer) { remaining = buffer.readUnsignedByte(); }
+        @Override public void toBytes(ByteBuf buffer) { buffer.writeByte(remaining); }
+    }
+
+    public static final class QueenGripHandler implements IMessageHandler<QueenGrip, IMessage> {
+        @Override public IMessage onMessage(QueenGrip message, MessageContext context) {
+            QueenGripOverlay.receive(message.remaining);
+            return null;
+        }
+    }
+
+    public static void requestParrotSkill(int slot) {
+        CHANNEL.sendToServer(new ParrotCommand(slot));
+    }
+
+    public static final class ParrotCommand implements IMessage {
+        private int slot;
+
+        public ParrotCommand() {}
+        private ParrotCommand(int slot) { this.slot = slot; }
+
+        @Override public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
+        @Override public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
+    }
+
+    public static final class ParrotCommandHandler implements IMessageHandler<ParrotCommand, IMessage> {
+        @Override
+        public IMessage onMessage(ParrotCommand message, MessageContext context) {
+            onServer(context, player -> ParrotSkills.command(player, message.slot));
+            return null;
+        }
+    }
+
+    static void sendParrotScout(EntityPlayerMP player, int entityId, int ticks) {
+        CHANNEL.sendTo(new ParrotScout(entityId, ticks), player);
+    }
+
+    public static final class ParrotScout implements IMessage {
+        private int entityId;
+        private int ticks;
+
+        public ParrotScout() {}
+
+        private ParrotScout(int entityId, int ticks) {
+            this.entityId = entityId;
+            this.ticks = ticks;
+        }
+
+        @Override public void fromBytes(ByteBuf buffer) {
+            entityId = buffer.readInt();
+            ticks = buffer.readUnsignedShort();
+        }
+
+        @Override public void toBytes(ByteBuf buffer) {
+            buffer.writeInt(entityId);
+            buffer.writeShort(ticks);
+        }
+    }
+
+    public static final class ParrotScoutHandler implements IMessageHandler<ParrotScout, IMessage> {
+        @Override
+        public IMessage onMessage(ParrotScout message, MessageContext context) {
+            ParrotScoutCamera.receive(message.entityId, message.ticks);
+            return null;
+        }
+    }
+
+    public static void requestCaveSkill(int slot) {
+        CHANNEL.sendToServer(new CaveCommand(slot));
+    }
+
+    public static final class CaveCommand implements IMessage {
+        private int slot;
+
+        public CaveCommand() {}
+
+        private CaveCommand(int slot) { this.slot = slot; }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
+
+        @Override
+        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
+    }
+
+    public static final class CaveCommandHandler implements IMessageHandler<CaveCommand, IMessage> {
+        @Override
+        public IMessage onMessage(CaveCommand message, MessageContext context) {
+            onServer(context, player -> CaveSpiderSkills.command(player, message.slot));
+            return null;
+        }
+    }
+
+    public static final class ZombieCommand implements IMessage {
+        private int slot;
+
+        public ZombieCommand() {}
+
+        private ZombieCommand(int slot) { this.slot = slot; }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
+
+        @Override
+        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
+    }
+
+    public static final class ZombieCommandHandler implements IMessageHandler<ZombieCommand, IMessage> {
+        @Override
+        public IMessage onMessage(ZombieCommand message, MessageContext context) {
+            onServer(context, player -> ZombieSkills.command(player, message.slot));
+            return null;
+        }
+    }
+
+    public static void requestEatGoldenEgg() {
+        CHANNEL.sendToServer(new EatGoldenEgg());
+    }
+
+    static void sendGoldenEggState(EntityPlayerMP player, boolean ready) {
+        CHANNEL.sendTo(new GoldenEggState(ready), player);
+    }
+
+    static void sendParachute(EntityPlayerMP player, int duration, double speed) {
+        CHANNEL.sendTo(new ParachuteState(duration, speed), player);
+    }
+
+    private static void onServer(MessageContext context, Consumer<EntityPlayerMP> action) {
+        EntityPlayerMP player = context.getServerHandler().player;
+        player.getServerWorld().addScheduledTask(() -> {
+            if (player.getServer().getPlayerList().getPlayerByUUID(player.getUniqueID()) == player) {
+                action.accept(player);
+            }
+        });
+    }
+
+    public static final class Request implements IMessage {
+        @Override
+        public void fromBytes(ByteBuf buffer) {}
+
+        @Override
+        public void toBytes(ByteBuf buffer) {}
+    }
+
+    public static final class RequestHandler implements IMessageHandler<Request, IMessage> {
+        @Override
+        public IMessage onMessage(Request message, MessageContext context) {
+            onServer(context, player -> {
+                sendProgress(player);
+                BestiaryProgress progress = BestiaryProgress.get(player);
+                if (progress != null) {
+                    sendGoldenEggState(player, progress.goldenEggReady());
+                }
+            });
+            return null;
+        }
+    }
+
+    public static final class DecoyRequest implements IMessage {
+        @Override
+        public void fromBytes(ByteBuf buffer) {}
+
+        @Override
+        public void toBytes(ByteBuf buffer) {}
+    }
+
+    public static final class DecoyRequestHandler implements IMessageHandler<DecoyRequest, IMessage> {
+        @Override
+        public IMessage onMessage(DecoyRequest message, MessageContext context) {
+            onServer(context, ServantSkills::activateDecoyEgg);
+            return null;
+        }
+    }
+
+    public static final class RopeArrowRequest implements IMessage {
+        @Override
+        public void fromBytes(ByteBuf buffer) {}
+
+        @Override
+        public void toBytes(ByteBuf buffer) {}
+    }
+
+    public static final class RopeArrowRequestHandler implements IMessageHandler<RopeArrowRequest, IMessage> {
+        @Override
+        public IMessage onMessage(RopeArrowRequest message, MessageContext context) {
+            onServer(context, SkeletonArrowSkills::activateRope);
+            return null;
+        }
+    }
+
+    public static final class EatGoldenEgg implements IMessage {
+        @Override
+        public void fromBytes(ByteBuf buffer) {}
+
+        @Override
+        public void toBytes(ByteBuf buffer) {}
+    }
+
+    public static final class EatGoldenEggHandler implements IMessageHandler<EatGoldenEgg, IMessage> {
+        @Override
+        public IMessage onMessage(EatGoldenEgg message, MessageContext context) {
+            onServer(context, ServantSkills::eatGoldenEgg);
+            return null;
+        }
+    }
+
+    public static final class GoldenEggState implements IMessage {
+        private boolean ready;
+
+        public GoldenEggState() {}
+
+        private GoldenEggState(boolean ready) {
+            this.ready = ready;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) {
+            ready = buffer.readBoolean();
+        }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            buffer.writeBoolean(ready);
+        }
+    }
+
+    public static final class GoldenEggStateHandler implements IMessageHandler<GoldenEggState, IMessage> {
+        @Override
+        public IMessage onMessage(GoldenEggState message, MessageContext context) {
+            BestiaryClient.receiveGoldenEggState(context.netHandler, message.ready);
+            return null;
+        }
+    }
+
+    public static final class ParachuteState implements IMessage {
+        private int duration;
+        private double speed;
+
+        public ParachuteState() {}
+
+        private ParachuteState(int duration, double speed) {
+            this.duration = duration;
+            this.speed = speed;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) {
+            duration = buffer.readInt();
+            speed = buffer.readDouble();
+        }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            buffer.writeInt(duration);
+            buffer.writeDouble(speed);
+        }
+    }
+
+    public static final class ParachuteStateHandler implements IMessageHandler<ParachuteState, IMessage> {
+        @Override
+        public IMessage onMessage(ParachuteState message, MessageContext context) {
+            BestiaryClient.receiveParachute(context.netHandler, message.duration, message.speed);
+            return null;
+        }
+    }
+
+    public static final class Progress implements IMessage {
+        private Map<ResourceLocation, Integer> counts;
+        private int mana;
+        private int active;
+        private int playerExperience;
+        private int queenTameChance;
+        private int[] upgrades;
+        private Map<ResourceLocation, SoulProgress> souls;
+        @Nullable
+        private ResourceLocation unlockedSoul;
+
+        public Progress() {}
+
+        private Progress(Map<ResourceLocation, Integer> counts, int mana, int active,
+                         int playerExperience, Map<ResourceLocation, SoulProgress> souls,
+                         int queenTameChance, int[] upgrades, @Nullable ResourceLocation unlockedSoul) {
+            this.counts = counts;
+            this.mana = mana;
+            this.active = active;
+            this.playerExperience = playerExperience;
+            this.souls = souls;
+            this.queenTameChance = queenTameChance;
+            this.upgrades = upgrades;
+            this.unlockedSoul = unlockedSoul;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) {
+            mana = buffer.readUnsignedShort();
+            active = buffer.readUnsignedByte();
+            int size = buffer.readUnsignedByte();
+            counts = new HashMap<>(size);
+            for (int i = 0; i < size; i++) {
+                ResourceLocation mob = new ResourceLocation(ByteBufUtils.readUTF8String(buffer));
+                int kills = buffer.readUnsignedByte();
+                counts.put(mob, kills);
+            }
+            playerExperience = SoulProgress.cappedExperience(buffer.readUnsignedShort());
+            int soulCount = buffer.readUnsignedByte();
+            souls = new HashMap<>(soulCount);
+            for (int i = 0; i < soulCount; i++) {
+                ResourceLocation mob = new ResourceLocation(ByteBufUtils.readUTF8String(buffer));
+                int experience = buffer.readUnsignedShort();
+                int[] ranks = new int[SoulProgress.SKILL_COUNT];
+                for (int slot = 0; slot < ranks.length; slot++) {
+                    ranks[slot] = buffer.readUnsignedByte();
+                }
+                souls.put(mob, SoulProgress.restore(experience, ranks));
+            }
+            queenTameChance = buffer.readUnsignedByte();
+            upgrades = new int[PlayerUpgrade.values().length];
+            for (int i = 0; i < upgrades.length; i++) upgrades[i] = buffer.readUnsignedByte();
+            unlockedSoul = buffer.isReadable() ? new ResourceLocation(ByteBufUtils.readUTF8String(buffer)) : null;
+        }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            buffer.writeShort(mana);
+            buffer.writeByte(active);
+            buffer.writeByte(counts.size());
+            for (Map.Entry<ResourceLocation, Integer> entry : counts.entrySet()) {
+                ByteBufUtils.writeUTF8String(buffer, entry.getKey().toString());
+                buffer.writeByte(entry.getValue());
+            }
+            buffer.writeShort(playerExperience);
+            buffer.writeByte(souls.size());
+            for (Map.Entry<ResourceLocation, SoulProgress> entry : souls.entrySet()) {
+                ByteBufUtils.writeUTF8String(buffer, entry.getKey().toString());
+                SoulProgress soul = entry.getValue();
+                buffer.writeShort(soul.experience());
+                for (int i = 0; i < SoulProgress.SKILL_COUNT; i++) {
+                    buffer.writeByte(soul.rank(i));
+                }
+            }
+            buffer.writeByte(queenTameChance);
+            for (int rank : upgrades) buffer.writeByte(rank);
+            if (unlockedSoul != null) {
+                ByteBufUtils.writeUTF8String(buffer, unlockedSoul.toString());
+            }
+        }
+    }
+
+    public static final class ProgressHandler implements IMessageHandler<Progress, IMessage> {
+        @Override
+        public IMessage onMessage(Progress message, MessageContext context) {
+            BestiaryClient.receiveProgress(context.netHandler, message.counts, message.mana, message.active,
+                    message.playerExperience, message.souls, message.queenTameChance, message.upgrades, message.unlockedSoul);
+            return null;
+        }
+    }
+
+    public static final class ArmyAction implements IMessage {
+        private boolean recall;
+        @Nullable
+        private ServantType type;
+
+        public ArmyAction() {}
+
+        private ArmyAction(boolean recall, @Nullable ServantType type) {
+            this.recall = recall;
+            this.type = type;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) {
+            recall = buffer.readBoolean();
+            if (!recall) {
+                type = buffer.isReadable() ? ServantType.byId(new ResourceLocation(ByteBufUtils.readUTF8String(buffer)))
+                        : ServantType.ZOMBIE;
+            }
+        }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            buffer.writeBoolean(recall);
+            if (!recall && type != null) {
+                ByteBufUtils.writeUTF8String(buffer, type.id.toString());
+            }
+        }
+    }
+
+    public static final class ArmyActionHandler implements IMessageHandler<ArmyAction, IMessage> {
+        @Override
+        public IMessage onMessage(ArmyAction message, MessageContext context) {
+            if (message.recall) {
+                onServer(context, Servants::recall);
+            } else if (message.type != null) {
+                onServer(context, player -> Servants.summon(player, message.type));
+            }
+            return null;
+        }
+    }
+
+    public static final class RankUpgrade implements IMessage {
+        private ResourceLocation mob;
+        private int skill;
+
+        public RankUpgrade() {}
+
+        private RankUpgrade(ResourceLocation mob, int skill) {
+            this.mob = mob;
+            this.skill = skill;
+        }
+
+        @Override
+        public void fromBytes(ByteBuf buffer) {
+            mob = new ResourceLocation(ByteBufUtils.readUTF8String(buffer));
+            skill = buffer.readUnsignedByte();
+        }
+
+        @Override
+        public void toBytes(ByteBuf buffer) {
+            ByteBufUtils.writeUTF8String(buffer, mob.toString());
+            buffer.writeByte(skill);
+        }
+    }
+
+    public static final class RankUpgradeHandler implements IMessageHandler<RankUpgrade, IMessage> {
+        @Override
+        public IMessage onMessage(RankUpgrade message, MessageContext context) {
+            onServer(context, player -> {
+                BestiaryProgress progress = BestiaryProgress.get(player);
+                if (progress != null && player.isEntityAlive() && !player.isSpectator()
+                        && progress.raiseRank(message.mob, message.skill)) {
+                    sendProgress(player);
+                }
+            });
+            return null;
+        }
+    }
+}

@@ -1,71 +1,83 @@
 package studio.osx2.necrocraft.client;
 
-/** Cuboids in ModelBiped space. Each pivot is relative to the named bone. */
+import net.minecraft.client.model.ModelRenderer;
+
+/** Mirrored carapace in ModelBiped space, with independently articulated pauldrons. */
 final class QueenChestGeometry {
     private QueenChestGeometry() {}
 
+    private static final int EDGE = 0, SHELL = 1, IVORY = 2, IVORY_ROOT = 3, LINER = 4;
+    private static final int CHANNEL = 5, RIDGE = 6, GLINT = 7, CORE = 8, CREST = 9;
+
     static void addTo(QueenChestModel model, boolean emissive) {
+        ModelRenderer body = model.bipedBody;
         if (emissive) {
-            model.plate(model.bipedBody, "R Glowing fault", -2.39F, 2.78F, -3.685F, -0.2F, -0.22F, -0.035F, 0.2F, 0.22F, 0.035F, -45F, 7);
-            model.plate(model.bipedBody, "R Dorsal light", -1.515F, 4.235F, 3.555F, -0.235F, -0.235F, -0.045F, 0.235F, 0.235F, 0.045F, -45F, 8);
-            model.plate(model.bipedRightArm, "R Hot pauldron joint", -2.05F, -0.725F, -3.665F, -0.22F, -0.235F, -0.035F, 0.22F, 0.235F, 0.035F, -45F, 7);
-            model.plate(model.bipedBody, "L Glowing fault", 2.39F, 2.78F, -3.685F, -0.2F, -0.22F, -0.035F, 0.2F, 0.22F, 0.035F, 45F, 7);
-            model.plate(model.bipedBody, "L Dorsal light", 1.515F, 4.235F, 3.555F, -0.235F, -0.235F, -0.045F, 0.235F, 0.235F, 0.045F, 45F, 8);
-            model.plate(model.bipedLeftArm, "L Hot pauldron joint", 2.05F, -0.725F, -3.665F, -0.22F, -0.235F, -0.035F, 0.22F, 0.235F, 0.035F, 45F, 7);
-            model.plate(model.bipedBody, "Front crystal", 0F, 3.42F, -4.04F, -0.84F, -0.84F, -0.11F, 0.84F, 0.84F, 0.11F, 45F, 8);
-            model.plate(model.bipedBody, "Back crystal", 0F, 6.31F, 3.49F, -0.57F, -0.57F, -0.09F, 0.57F, 0.57F, 0.09F, 45F, 8);
+            model.plate(body, "Heart light", 0, 3.8F, -3.8F, .95F, .95F, .12F, 1, 45, CORE);
+            for (int side : new int[]{-1, 1}) {
+                ModelRenderer arm = side < 0 ? model.bipedRightArm : model.bipedLeftArm;
+                half(model, body, side, "Pectoral pulse", 2.25F, 3.08F, -3.34F, .28F, 1.18F, .08F, .72F, 45, GLINT);
+                half(model, body, side, "Dorsal pulse", .83F, 4.35F, 3.27F, .24F, .96F, .08F, .8F, 22.5F, GLINT);
+                half(model, arm, side, "Pauldron eye", 1.67F, -.7F, -3.48F, .43F, .56F, .10F, .46F, 22.5F, CORE);
+            }
             return;
         }
-        model.plate(model.bipedBody, "Underlayer", 0F, 5.59F, 0F, -4.18F, -5.81F, -2.18F, 4.18F, 5.81F, 2.18F, 0F, 4);
-        model.plate(model.bipedBody, "Pectoral carapace", 0F, 2.625F, -2.525F, -4.62F, -2.775F, -0.425F, 4.62F, 2.775F, 0.425F, 0F, 1);
-        model.plate(model.bipedBody, "Back carapace", 0F, 2.89F, 2.53F, -4.5F, -3.01F, -0.45F, 4.5F, 3.01F, 0.45F, 0F, 0);
-        model.plate(model.bipedBody, "R Raised collar", -2.8F, 0.54F, -2.635F, -1.95F, -0.76F, -0.715F, 1.95F, 0.76F, 0.715F, 22.5F, 9);
-        model.plate(model.bipedBody, "R Pectoral shard", -2.775F, 2.335F, -2.95F, -1.625F, -1.085F, -0.5F, 1.625F, 1.085F, 0.5F, 22.5F, 1);
-        model.plate(model.bipedBody, "R Lower carapace", -2.525F, 6.58F, -2.62F, -1.525F, -1.8F, -0.49F, 1.525F, 1.8F, 0.49F, -22.5F, 0);
-        model.plate(model.bipedBody, "R Ivory rib crown", -2.875F, 6.385F, -3.23F, -0.675F, -1.995F, -0.32F, 0.675F, 1.995F, 0.32F, 22.5F, 3);
-        model.plate(model.bipedBody, "R Ivory rib point", -1.775F, 8.285F, -3.37F, -0.445F, -1.635F, -0.29F, 0.445F, 1.635F, 0.29F, 22.5F, 3);
-        model.plate(model.bipedBody, "R Lower ivory shard", -2.84F, 9.36F, -2.85F, -0.39F, -1.49F, -0.3F, 0.39F, 1.49F, 0.3F, 22.5F, 2);
-        model.plate(model.bipedBody, "R Side lames", -3.785F, 8.425F, -0.11F, -0.585F, -2.225F, -2.79F, 0.585F, 2.225F, 2.79F, 0F, 9);
-        model.plate(model.bipedBody, "R Dorsal bevel", -2.41F, 4.18F, 3.065F, -1.61F, -1.56F, -0.225F, 1.61F, 1.56F, 0.225F, -22.5F, 1);
-        model.plate(model.bipedBody, "R Back rib", -1.815F, 8.2F, 2.595F, -0.525F, -1.95F, -0.375F, 0.525F, 1.95F, 0.375F, -22.5F, 0);
-        model.plate(model.bipedBody, "R Cracked socket", -2.425F, 2.815F, -3.51F, -0.435F, -0.435F, -0.14F, 0.435F, 0.435F, 0.14F, -45F, 5);
-        model.plate(model.bipedBody, "R Dorsal red socket", -1.515F, 4.235F, 3.36F, -0.415F, -0.415F, -0.16F, 0.415F, 0.415F, 0.16F, -45F, 5);
-        model.plate(model.bipedRightArm, "R Shoulder foundation", -0.93F, -0.725F, 0F, -2.51F, -1.875F, -2.91F, 2.51F, 1.875F, 2.91F, 0F, 0);
-        model.plate(model.bipedRightArm, "R Rounded pauldron cap", -1.255F, -1.85F, -0.03F, -2.395F, -1.08F, -3.26F, 2.395F, 1.08F, 3.26F, -22.5F, 1);
-        model.plate(model.bipedRightArm, "R Outer edge", -2.36F, -0.545F, -0.03F, -1.52F, -0.945F, -3.51F, 1.52F, 0.945F, 3.51F, -22.5F, 9);
-        model.plate(model.bipedRightArm, "R Inner lap", -0.285F, 1.125F, -0.035F, -1.145F, -0.965F, -3.165F, 1.145F, 0.965F, 3.165F, 0F, 4);
-        model.plate(model.bipedRightArm, "R Outer lap", -2.56F, 1.44F, -0.05F, -1F, -1.26F, -3.23F, 1F, 1.26F, 3.23F, -22.5F, 5);
-        model.plate(model.bipedRightArm, "R Rear plate", -0.89F, 0.08F, 2.985F, -1.55F, -1.5F, -0.545F, 1.55F, 1.5F, 0.545F, 0F, 1);
-        model.plate(model.bipedRightArm, "R Ivory horn root", -2.36F, -3.505F, 0.015F, -0.8F, -1.045F, -0.915F, 0.8F, 1.045F, 0.915F, -22.5F, 3);
-        model.plate(model.bipedRightArm, "R Ivory horn tip", -3.065F, -4.985F, 0.035F, -0.505F, -1.035F, -0.555F, 0.505F, 1.035F, 0.555F, -22.5F, 3);
-        model.plate(model.bipedRightArm, "R Inner bone spur", 0.08F, -3.445F, -1.2F, -0.6F, -1.055F, -0.55F, 0.6F, 1.055F, 0.55F, 22.5F, 3);
-        model.plate(model.bipedRightArm, "R Dorsal spur", -1.405F, -2.855F, 2.23F, -0.505F, -0.945F, -0.56F, 0.505F, 0.945F, 0.56F, -22.5F, 2);
-        model.plate(model.bipedRightArm, "R Raised red socket", -2.06F, -0.71F, -3.44F, -0.46F, -0.47F, -0.19F, 0.46F, 0.47F, 0.19F, -45F, 5);
-        model.plate(model.bipedBody, "L Raised collar", 2.8F, 0.54F, -2.635F, -1.95F, -0.76F, -0.715F, 1.95F, 0.76F, 0.715F, -22.5F, 9);
-        model.plate(model.bipedBody, "L Pectoral shard", 2.775F, 2.335F, -2.95F, -1.625F, -1.085F, -0.5F, 1.625F, 1.085F, 0.5F, -22.5F, 1);
-        model.plate(model.bipedBody, "L Lower carapace", 2.525F, 6.58F, -2.62F, -1.525F, -1.8F, -0.49F, 1.525F, 1.8F, 0.49F, 22.5F, 0);
-        model.plate(model.bipedBody, "L Ivory rib crown", 2.875F, 6.385F, -3.23F, -0.675F, -1.995F, -0.32F, 0.675F, 1.995F, 0.32F, -22.5F, 3);
-        model.plate(model.bipedBody, "L Ivory rib point", 1.775F, 8.285F, -3.37F, -0.445F, -1.635F, -0.29F, 0.445F, 1.635F, 0.29F, -22.5F, 3);
-        model.plate(model.bipedBody, "L Lower ivory shard", 2.84F, 9.36F, -2.85F, -0.39F, -1.49F, -0.3F, 0.39F, 1.49F, 0.3F, -22.5F, 2);
-        model.plate(model.bipedBody, "L Side lames", 3.785F, 8.425F, -0.11F, -0.585F, -2.225F, -2.79F, 0.585F, 2.225F, 2.79F, 0F, 9);
-        model.plate(model.bipedBody, "L Dorsal bevel", 2.41F, 4.18F, 3.065F, -1.61F, -1.56F, -0.225F, 1.61F, 1.56F, 0.225F, 22.5F, 1);
-        model.plate(model.bipedBody, "L Back rib", 1.815F, 8.2F, 2.595F, -0.525F, -1.95F, -0.375F, 0.525F, 1.95F, 0.375F, 22.5F, 0);
-        model.plate(model.bipedBody, "L Cracked socket", 2.425F, 2.815F, -3.51F, -0.435F, -0.435F, -0.14F, 0.435F, 0.435F, 0.14F, 45F, 5);
-        model.plate(model.bipedBody, "L Dorsal red socket", 1.515F, 4.235F, 3.36F, -0.415F, -0.415F, -0.16F, 0.415F, 0.415F, 0.16F, 45F, 5);
-        model.plate(model.bipedLeftArm, "L Shoulder foundation", 0.93F, -0.725F, 0F, -2.51F, -1.875F, -2.91F, 2.51F, 1.875F, 2.91F, 0F, 0);
-        model.plate(model.bipedLeftArm, "L Rounded pauldron cap", 1.255F, -1.85F, -0.03F, -2.395F, -1.08F, -3.26F, 2.395F, 1.08F, 3.26F, 22.5F, 1);
-        model.plate(model.bipedLeftArm, "L Outer edge", 2.36F, -0.545F, -0.03F, -1.52F, -0.945F, -3.51F, 1.52F, 0.945F, 3.51F, 22.5F, 9);
-        model.plate(model.bipedLeftArm, "L Inner lap", 0.285F, 1.125F, -0.035F, -1.145F, -0.965F, -3.165F, 1.145F, 0.965F, 3.165F, 0F, 4);
-        model.plate(model.bipedLeftArm, "L Outer lap", 2.56F, 1.44F, -0.05F, -1F, -1.26F, -3.23F, 1F, 1.26F, 3.23F, 22.5F, 5);
-        model.plate(model.bipedLeftArm, "L Rear plate", 0.89F, 0.08F, 2.985F, -1.55F, -1.5F, -0.545F, 1.55F, 1.5F, 0.545F, 0F, 1);
-        model.plate(model.bipedLeftArm, "L Ivory horn root", 2.36F, -3.505F, 0.015F, -0.8F, -1.045F, -0.915F, 0.8F, 1.045F, 0.915F, 22.5F, 3);
-        model.plate(model.bipedLeftArm, "L Ivory horn tip", 3.065F, -4.985F, 0.035F, -0.505F, -1.035F, -0.555F, 0.505F, 1.035F, 0.555F, 22.5F, 3);
-        model.plate(model.bipedLeftArm, "L Inner bone spur", -0.08F, -3.445F, -1.2F, -0.6F, -1.055F, -0.55F, 0.6F, 1.055F, 0.55F, -22.5F, 3);
-        model.plate(model.bipedLeftArm, "L Dorsal spur", 1.405F, -2.855F, 2.23F, -0.505F, -0.945F, -0.56F, 0.505F, 0.945F, 0.56F, 22.5F, 2);
-        model.plate(model.bipedLeftArm, "L Raised red socket", 2.06F, -0.71F, -3.44F, -0.46F, -0.47F, -0.19F, 0.46F, 0.47F, 0.19F, 45F, 5);
-        model.plate(model.bipedBody, "Lower breastplate", 0F, 8.95F, -2.705F, -1.46F, -2.85F, -0.485F, 1.46F, 2.85F, 0.485F, 0F, 4);
-        model.plate(model.bipedBody, "Front crystal surround", 0F, 3.42F, -3.255F, -1.8F, -1.8F, -0.465F, 1.8F, 1.8F, 0.465F, 45F, 9);
-        model.plate(model.bipedBody, "Front ruby setting", 0F, 3.42F, -3.81F, -1.18F, -1.18F, -0.13F, 1.18F, 1.18F, 0.13F, 45F, 5);
-        model.plate(model.bipedBody, "Back crystal surround", 0F, 6.31F, 3.19F, -0.99F, -0.99F, -0.24F, 0.99F, 0.99F, 0.24F, 45F, 5);
+
+        model.plate(body, "Segment liner", 0, 5.93F, 0, 8.36F, 12.22F, 4.37F, .97F, 0, LINER);
+        model.plate(body, "Ventral keel", 0, 7.86F, -2.49F, 2.25F, 7.1F, 1.01F, .60F, 0, EDGE);
+        model.plate(body, "Sternal bevel", 0, 5.25F, -3.09F, 1.9F, 4.05F, .44F, .36F, 0, CREST);
+        model.plate(body, "Recessed heart setting", 0, 3.8F, -3.53F, 1.58F, 1.58F, .44F, 1, 45, CHANNEL);
+        model.plate(body, "Dorsal keel", 0, 5.76F, 2.52F, 1.81F, 10.24F, 1.04F, .54F, 0, SHELL);
+        model.plate(body, "Dorsal keel ridge", 0, 5.25F, 3.04F, .64F, 7.2F, .55F, .42F, 0, CREST);
+
+        for (int side : new int[]{-1, 1}) {
+            torso(model, body, side);
+            shoulder(model, side < 0 ? model.bipedRightArm : model.bipedLeftArm, side);
+        }
+    }
+
+    private static void torso(QueenChestModel model, ModelRenderer body, int side) {
+        half(model, body, side, "Collar flange", 2.76F, .69F, -2.12F, 2.86F, 1.63F, 1.72F, .82F, -22.5F, CREST);
+        half(model, body, side, "Collar ridge", 2.28F, .36F, -2.94F, .44F, 2.46F, .37F, .42F, 45, RIDGE);
+        half(model, body, side, "Outer breastplate", 2.52F, 2.6F, -2.34F, 3.22F, 3.9F, 1.36F, .62F, 22.5F, SHELL);
+        half(model, body, side, "Pectoral bevel", 2.36F, 2.46F, -3.02F, 2.43F, 1.7F, .49F, .55F, 22.5F, EDGE);
+        half(model, body, side, "Pectoral channel", 2.25F, 3.08F, -3.23F, .57F, 1.55F, .24F, .65F, 45, CHANNEL);
+        half(model, body, side, "Upper sloping lame", 2.48F, 5.13F, -2.39F, 2.77F, 2.81F, 1.15F, .58F, 22.5F, SHELL);
+        half(model, body, side, "Median sloping lame", 2.51F, 7.17F, -2.27F, 2.73F, 2.58F, 1.18F, .59F, 22.5F, CREST);
+        half(model, body, side, "Lower sloping lame", 2.59F, 9.32F, -2.22F, 2.54F, 2.62F, 1.16F, .61F, 22.5F, SHELL);
+        half(model, body, side, "Waist flange", 3.51F, 10.61F, -.18F, 1.60F, 2.72F, 5.36F, .51F, 0, EDGE);
+        half(model, body, side, "Upper fang root", 3.13F, 4.06F, -3.03F, .79F, 1.47F, .55F, .75F, 22.5F, IVORY_ROOT);
+        half(model, body, side, "Upper swept fang", 2.65F, 5.09F, -3.10F, .62F, 1.55F, .54F, .15F, 45, IVORY);
+        half(model, body, side, "Lower swept fang", 3.04F, 7.92F, -2.91F, .58F, 1.59F, .49F, .18F, 45, IVORY);
+        half(model, body, side, "Hem barb", 3.17F, 10.29F, -2.69F, .36F, 1.29F, .44F, .2F, 22.5F, IVORY_ROOT);
+        half(model, body, side, "Scapular shingle", 2.42F, 2.2F, 2.37F, 3.1F, 3.5F, 1.19F, .71F, 22.5F, CREST);
+        half(model, body, side, "Dorsal lamella", 2.46F, 4.77F, 2.38F, 2.9F, 3.12F, 1.12F, .58F, 22.5F, SHELL);
+        half(model, body, side, "Lower dorsal lamella", 2.33F, 7.42F, 2.36F, 2.69F, 3.01F, 1.05F, .55F, 22.5F, EDGE);
+        half(model, body, side, "Lumbar shingle", 2.51F, 9.73F, 2.23F, 2.24F, 2.35F, .94F, .54F, 22.5F, SHELL);
+        half(model, body, side, "Scapular ridge", 2.33F, 2.76F, 3.02F, .51F, 2.40F, .42F, .23F, 45, RIDGE);
+        half(model, body, side, "Dorsal channel", .83F, 4.35F, 3.14F, .47F, 1.32F, .24F, .8F, 22.5F, CHANNEL);
+    }
+
+    private static void shoulder(QueenChestModel model, ModelRenderer arm, int side) {
+        half(model, arm, side, "Pauldron socket", .88F, -.19F, 0, 4.89F, 3.87F, 5.62F, .89F, 0, LINER);
+        half(model, arm, side, "Pauldron crown", 1.08F, -1.85F, 0, 4.59F, 2.51F, 6.1F, .88F, 22.5F, CREST);
+        half(model, arm, side, "Outer lip", 2.44F, -.96F, .04F, 2.48F, 1.46F, 6.63F, .70F, 22.5F, EDGE);
+        half(model, arm, side, "Sliding upper guard", 2.28F, .63F, .04F, 2.81F, 2.03F, 6.31F, .80F, 22.5F, SHELL);
+        half(model, arm, side, "Sliding lower guard", 2.07F, 2.17F, .04F, 2.72F, 2.11F, 5.68F, .74F, 22.5F, CREST);
+        half(model, arm, side, "Upper-arm scales", 1.54F, 3.44F, 0, 2.45F, 2.18F, 4.9F, .82F, 0, EDGE);
+        half(model, arm, side, "Anterior scute", .91F, -.95F, -2.94F, 3.66F, 1.5F, .82F, .67F, 22.5F, SHELL);
+        half(model, arm, side, "Posterior scute", 1.21F, -.62F, 2.91F, 3.05F, 2.41F, .71F, .53F, 22.5F, SHELL);
+        half(model, arm, side, "Pauldron eye socket", 1.67F, -.7F, -3.31F, .79F, .91F, .32F, .63F, 22.5F, CHANNEL);
+        half(model, arm, side, "Carapace crown ridge", 1.43F, -3.00F, .38F, 1.54F, .68F, 3.86F, .68F, 22.5F, RIDGE);
+        half(model, arm, side, "Horn ferrule", 2.29F, -2.96F, .63F, 1.40F, 1.21F, 1.53F, .87F, 22.5F, EDGE);
+        half(model, arm, side, "Ivory horn base", 2.46F, -3.70F, .63F, .76F, 1.6F, .94F, 1.6F, 22.5F, IVORY_ROOT);
+        half(model, arm, side, "Ivory horn tip", 2.98F, -4.68F, .63F, .19F, 1.28F, .59F, 4.1F, 45, IVORY);
+        half(model, arm, side, "Secondary crown barb", 1.36F, -3.64F, -1.56F, .22F, 1.32F, .64F, 3.0F, 22.5F, IVORY);
+        half(model, arm, side, "Rear crown barb", 2.15F, -3.25F, 2.03F, .23F, 1.16F, .72F, 3.2F, 22.5F, IVORY_ROOT);
+    }
+
+    private static void half(QueenChestModel model, ModelRenderer bone, int side, String name,
+                             float x, float y, float z, float width, float height, float depth,
+                             float foot, float angle, int pigment) {
+        model.plate(bone, name, side * x, y, z, width, height, depth, foot, side * angle, pigment);
     }
 }

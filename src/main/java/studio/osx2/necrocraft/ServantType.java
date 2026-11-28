@@ -52,6 +52,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 
 import javax.annotation.Nullable;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
@@ -105,8 +106,10 @@ public enum ServantType {
     EVOKER("evocation_illager", 60, 3, 12, EntityEvoker::new),
     ILLUSIONER("illusion_illager", 60, 3, 12, EntityIllusionIllager::new),
 
-    SPIDER_QUEEN("necrocraft:spider_queen", Category.BOSS, NecroCraftConfig.SPIDER_QUEEN.servantMana,
-            NecroCraftConfig.SPIDER_QUEEN.servantSlots, NecroCraftConfig.SPIDER_QUEEN.servantLevel, true, EntitySpiderQueen::new);
+    SPIDER_QUEEN(QueenVariant.CRIMSON),
+    PLAGUE_QUEEN(QueenVariant.PLAGUE),
+    VOID_QUEEN(QueenVariant.VOID),
+    ABYSS_QUEEN(QueenVariant.ABYSS);
 
     public enum Category {
         ANIMAL(10, 1, 1, false), COMPANION(10, 1, 1, false), UNDEAD(20, 1, 1, true),
@@ -126,10 +129,12 @@ public enum ServantType {
     }
 
     private static final Map<ResourceLocation, ServantType> BY_ID = new HashMap<>();
+    private static final Map<QueenVariant, ServantType> QUEENS = new EnumMap<>(QueenVariant.class);
 
     static {
         for (ServantType type : values()) {
             BY_ID.put(type.id, type);
+            if (type.queenVariant != null) QUEENS.put(type.queenVariant, type);
         }
     }
 
@@ -138,9 +143,16 @@ public enum ServantType {
     public final int manaCost;
     public final int armySlots;
     public final int requiredPlayerLevel;
+    @Nullable public final QueenVariant queenVariant;
     final boolean hostile;
     final boolean legacyAi;
     private final Function<World, EntityLiving> factory;
+
+    ServantType(QueenVariant variant) {
+        this(variant.soulId, Category.BOSS, NecroCraftConfig.SPIDER_QUEEN.servantMana,
+                NecroCraftConfig.SPIDER_QUEEN.servantSlots, NecroCraftConfig.SPIDER_QUEEN.servantLevel,
+                true, EntitySpiderQueen::new, variant);
+    }
 
     ServantType(String id, Category category, Function<World, EntityLiving> factory) {
         this(id, category, false, factory);
@@ -156,7 +168,13 @@ public enum ServantType {
 
     ServantType(String id, Category category, int manaCost, int armySlots, int requiredPlayerLevel,
                 boolean legacyAi, Function<World, EntityLiving> factory) {
-        this.id = new ResourceLocation(id);
+        this(new ResourceLocation(id), category, manaCost, armySlots, requiredPlayerLevel, legacyAi, factory, null);
+    }
+
+    ServantType(ResourceLocation id, Category category, int manaCost, int armySlots, int requiredPlayerLevel,
+                boolean legacyAi, Function<World, EntityLiving> factory, @Nullable QueenVariant queenVariant) {
+        this.id = id;
+        this.queenVariant = queenVariant;
         this.category = category;
         this.manaCost = manaCost;
         this.armySlots = armySlots;
@@ -166,8 +184,18 @@ public enum ServantType {
         this.factory = factory;
     }
 
-    EntityLiving create(World world) {
-        return factory.apply(world);
+    public EntityLiving create(World world) {
+        EntityLiving entity = factory.apply(world);
+        if (queenVariant != null) ((EntitySpiderQueen) entity).setVariant(queenVariant);
+        return entity;
+    }
+
+    public boolean isQueen() {
+        return queenVariant != null;
+    }
+
+    static ServantType forQueen(QueenVariant variant) {
+        return QUEENS.get(variant);
     }
 
     public boolean hasSkills() {
@@ -185,6 +213,7 @@ public enum ServantType {
 
     @Nullable
     static ServantType of(Entity entity) {
-        return byId(EntityList.getKey(entity));
+        return entity instanceof EntitySpiderQueen ? forQueen(((EntitySpiderQueen) entity).variant())
+                : byId(EntityList.getKey(entity));
     }
 }

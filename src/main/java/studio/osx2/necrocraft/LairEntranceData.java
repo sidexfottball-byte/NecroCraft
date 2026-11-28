@@ -4,6 +4,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.storage.WorldSavedData;
 
@@ -34,6 +35,9 @@ public final class LairEntranceData extends WorldSavedData {
     int lootCocoonsPlaced;
     int chestsMoved;
     int sideDecorInstalled;
+    int retiredFixturesPending;
+    boolean checkRetiredFixtures;
+    static final int FIXTURE_BITS_PER_SECTION = 4;
     long corridorIgnited = -1;
     long arenaIgnited = -1;
     int corridorTorchStep;
@@ -44,12 +48,26 @@ public final class LairEntranceData extends WorldSavedData {
     public LairEntranceData(String name) { super(name); }
 
     static LairEntranceData get(WorldServer world) {
-        LairEntranceData data = (LairEntranceData) world.getPerWorldStorage().getOrLoadData(LairEntranceData.class, NAME);
+        LairEntranceData data = find(world);
         if (data == null) {
             data = new LairEntranceData(NAME);
             world.getPerWorldStorage().setData(NAME, data);
         }
         return data;
+    }
+
+    @Nullable
+    static LairEntranceData find(WorldServer world) {
+        return (LairEntranceData) world.getPerWorldStorage().getOrLoadData(LairEntranceData.class, NAME);
+    }
+
+    static boolean intersectsExisting(WorldServer world, AxisAlignedBB bounds) {
+        LairEntranceData data = find(world);
+        if (data == null || data.entrance == null) return false;
+        for (SpiderLairLayout.Section section : data.layout.sections) {
+            if (section.bounds(data).intersects(bounds)) return true;
+        }
+        return false;
     }
 
     void record(BlockPos entrance, EnumFacing forward, SpiderLairLayout layout) {
@@ -64,6 +82,8 @@ public final class LairEntranceData extends WorldSavedData {
             enhancedChests = lightingInstalled = 0;
             lootCocoonsPlaced = 0;
             chestsMoved = sideDecorInstalled = corridorTorchStep = arenaTorchStep = 0;
+            retiredFixturesPending = 0;
+            checkRetiredFixtures = false;
             corridorIgnited = arenaIgnited = -1;
             playerBlocks.clear();
             leftAt = -1;
@@ -94,6 +114,12 @@ public final class LairEntranceData extends WorldSavedData {
         lootCocoonsPlaced = nbt.getInteger("LairLootCocoons");
         chestsMoved = nbt.getInteger("LairSideChests");
         sideDecorInstalled = nbt.getInteger("LairSideDecor");
+        // Earlier dress passes could leave fixtures in loaded chunks even before setting their completion bits.
+        int roomBits = (1 << (layout.rooms.length * FIXTURE_BITS_PER_SECTION)) - 1;
+        int arenaBits = 15 << (SpiderLairLayout.QUEEN_STAGE * FIXTURE_BITS_PER_SECTION);
+        retiredFixturesPending = entrance == null ? 0 : nbt.hasKey("RetiredFixturesPending")
+                ? nbt.getInteger("RetiredFixturesPending") & (roomBits | arenaBits) : roomBits | arenaBits;
+        checkRetiredFixtures = retiredFixturesPending != 0;
         corridorIgnited = nbt.hasKey("CorridorIgnited") ? nbt.getLong("CorridorIgnited") : -1;
         arenaIgnited = nbt.hasKey("ArenaIgnited") ? nbt.getLong("ArenaIgnited") : -1;
         corridorTorchStep = nbt.getInteger("CorridorTorchStep");
@@ -125,6 +151,7 @@ public final class LairEntranceData extends WorldSavedData {
         nbt.setInteger("LairLootCocoons", lootCocoonsPlaced);
         nbt.setInteger("LairSideChests", chestsMoved);
         nbt.setInteger("LairSideDecor", sideDecorInstalled);
+        nbt.setInteger("RetiredFixturesPending", retiredFixturesPending);
         if (corridorIgnited >= 0) nbt.setLong("CorridorIgnited", corridorIgnited);
         if (arenaIgnited >= 0) nbt.setLong("ArenaIgnited", arenaIgnited);
         nbt.setInteger("CorridorTorchStep", corridorTorchStep);

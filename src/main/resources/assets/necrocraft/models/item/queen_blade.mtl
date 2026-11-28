@@ -1,0 +1,7 @@
+newmtl shell
+Kd 1.0 1.0 1.0
+map_Kd necrocraft:items/queen_blade_shell
+
+newmtl emissive
+Kd 1.0 1.0 1.0
+map_Kd necrocraft:items/queen_blade_emissive

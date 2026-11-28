@@ -320,7 +320,7 @@ public final class BestiaryClient {
 
     public static void receiveProgress(INetHandler connection, Map<ResourceLocation, Integer> counts,
                                        int currentMana, int active, int playerExperience,
-                                       Map<ResourceLocation, SoulProgress> souls, int queenTameChance, int[] upgrades,
+                                       Map<ResourceLocation, SoulProgress> souls, int[] queenTameChances, int[] upgrades,
                                        @Nullable ResourceLocation unlockedSoul) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
@@ -333,7 +333,7 @@ public final class BestiaryClient {
             MANA_GAUGE.update(mana, maxMana);
             if (client.currentScreen instanceof BestiaryScreen) {
                 ((BestiaryScreen) client.currentScreen).setProgress(counts, currentMana, active, playerExperience, souls);
-                ((BestiaryScreen) client.currentScreen).setQueenTameChance(queenTameChance);
+                ((BestiaryScreen) client.currentScreen).setQueenTameChances(queenTameChances);
                 ((BestiaryScreen) client.currentScreen).setPlayerUpgrades(upgrades);
             }
             if (unlockedSoul != null && PENDING_REVEALS.add(unlockedSoul)) {

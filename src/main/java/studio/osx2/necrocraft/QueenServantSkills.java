@@ -48,14 +48,16 @@ final class QueenServantSkills {
         EntityPlayerMP owner = (EntityPlayerMP) world.getPlayerEntityByUUID(Servants.ownerOf(queen));
         BestiaryProgress progress = BestiaryProgress.get(owner);
         if (progress == null) return;
+        ServantType type = ServantType.forQueen(queen.variant());
+        SoulProgress soul = progress.soul(type.id);
         for (int offset = 0; offset < SKILLS.length; offset++) {
             int slot = (nextSkill + offset) % SKILLS.length;
-            int rank = progress.soul(EntitySpiderQueen.ID).rank(slot);
-            if (rank < 1 || now < progress.skillReadyAt(ServantType.SPIDER_QUEEN, slot)) continue;
+            int rank = soul.rank(slot);
+            if (rank < 1 || now < progress.skillReadyAt(type, slot)) continue;
             if (!SKILLS[slot].cast(this, queen, target, rank, now)) continue;
             int[] configured = EntitySpiderQueen.CONFIG.servantCooldownSeconds;
             int cooldown = slot < configured.length ? Math.max(1, configured[slot]) : DEFAULT_COOLDOWNS[slot];
-            progress.setSkillReadyAt(ServantType.SPIDER_QUEEN, slot, now + 20L * cooldown);
+            progress.setSkillReadyAt(type, slot, now + 20L * cooldown);
             nextSkill = (slot + 1) % SKILLS.length;
             readyAt = now + 22;
             return;

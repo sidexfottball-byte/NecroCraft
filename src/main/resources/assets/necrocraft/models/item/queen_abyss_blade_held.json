@@ -1,0 +1,7 @@
+{
+  "parent": "necrocraft:item/queen_blade_held",
+  "textures": {
+    "shell": "necrocraft:items/queen_abyss_blade_shell",
+    "emissive": "necrocraft:items/queen_abyss_blade_emissive"
+  }
+}

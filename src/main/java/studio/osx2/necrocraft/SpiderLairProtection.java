@@ -47,11 +47,13 @@ public final class SpiderLairProtection {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void rememberPlayerPlacement(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getWorld() instanceof WorldServer) || !(event.getEntity() instanceof EntityPlayer)) return;
-        LairEntranceData data = LairEntranceData.get((WorldServer) event.getWorld());
+        WorldServer world = (WorldServer) event.getWorld();
+        LairEntranceData data = LairEntranceData.get(world);
         for (BlockSnapshot snapshot : snapshots(event)) {
             BlockPos pos = snapshot.getPos();
-            if (snapshot.getCurrentBlock().getBlock() != Blocks.AIR && SpiderLairCommand.contains(data, pos)
-                    && data.playerBlocks.add(pos.toLong())) data.markDirty();
+            if (snapshot.getCurrentBlock().getBlock() == Blocks.AIR) continue;
+            if (SpiderLairCommand.contains(data, pos) && data.playerBlocks.add(pos.toLong())) data.markDirty();
+            QueenDungeons.trackPlacement(world, pos);
         }
     }
 
@@ -64,6 +66,7 @@ public final class SpiderLairProtection {
     static void forgetPlacement(WorldServer world, BlockPos pos) {
         LairEntranceData data = LairEntranceData.get(world);
         if (data.playerBlocks.remove(pos.toLong())) data.markDirty();
+        QueenDungeons.forgetPlacement(world, pos);
     }
 
     private static List<BlockSnapshot> snapshots(BlockEvent.EntityPlaceEvent event) {
@@ -78,19 +81,17 @@ public final class SpiderLairProtection {
     public static void onExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getWorld() instanceof WorldServer)) return;
         WorldServer world = (WorldServer) event.getWorld();
-        LairEntranceData lair = LairEntranceData.get(world);
         event.getAffectedBlocks().removeIf(pos -> world.getBlockState(pos).getBlock() != QueenWeb.BLOCK
-                && SpiderLairCommand.contains(lair, pos) && !lair.playerBlocks.contains(pos.toLong()));
-        // Remove permissions before an explosion can leave a saved marker at an empty position.
-        boolean changed = false;
-        for (BlockPos pos : event.getAffectedBlocks()) changed |= lair.playerBlocks.remove(pos.toLong());
-        if (changed) lair.markDirty();
+                && protectedAt(world, pos));
+        for (BlockPos pos : event.getAffectedBlocks()) forgetPlacement(world, pos);
     }
 
     @SubscribeEvent
     public static void onMobDestroy(LivingDestroyBlockEvent event) {
-        if (event.getEntity().world instanceof WorldServer
-                && contains((WorldServer) event.getEntity().world, event.getPos())) event.setCanceled(true);
+        if (!(event.getEntity().world instanceof WorldServer)) return;
+        WorldServer world = (WorldServer) event.getEntity().world;
+        if (event.getEntity() instanceof EntitySpiderQueen
+                ? !mayShatter(world, event.getPos()) : contains(world, event.getPos())) event.setCanceled(true);
     }
 
     @SubscribeEvent
@@ -113,22 +114,25 @@ public final class SpiderLairProtection {
         if (!(event.getWorld() instanceof WorldServer)) return;
         IBlockState state = event.getPlacedBlock();
         if (!(state.getBlock() instanceof BlockPistonBase)) return;
-        LairEntranceData lair = LairEntranceData.get((WorldServer) event.getWorld());
+        WorldServer world = (WorldServer) event.getWorld();
         EnumFacing facing = state.getValue(BlockPistonBase.FACING);
         for (int distance = 0; distance <= 13; distance++) {
-            if (SpiderLairCommand.contains(lair, event.getPos().offset(facing, distance))) {
+            if (contains(world, event.getPos().offset(facing, distance))) {
                 event.setCanceled(true);
                 return;
             }
         }
     }
 
+    static boolean mayShatter(WorldServer world, BlockPos pos) { return !protectedAt(world, pos); }
+
     private static boolean protectedAt(WorldServer world, BlockPos pos) {
         LairEntranceData data = LairEntranceData.get(world);
-        return SpiderLairCommand.contains(data, pos) && !data.playerBlocks.contains(pos.toLong());
+        return (SpiderLairCommand.contains(data, pos) && !data.playerBlocks.contains(pos.toLong()))
+                || QueenDungeons.protectedAt(world, pos);
     }
 
     private static boolean contains(WorldServer world, BlockPos pos) {
-        return SpiderLairCommand.contains(LairEntranceData.get(world), pos);
+        return SpiderLairCommand.contains(LairEntranceData.get(world), pos) || QueenDungeons.contains(world, pos);
     }
 }

@@ -17,6 +17,7 @@ import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent;
 
+import javax.annotation.Nullable;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -35,7 +36,7 @@ public final class BestiaryKills {
     private BestiaryKills() {}
 
     public static int requiredKills(ResourceLocation mob) {
-        return DRAGON.equals(mob) || WITHER.equals(mob) || ELDER_GUARDIAN.equals(mob) || EntitySpiderQueen.ID.equals(mob) ? 2 : 5;
+        return DRAGON.equals(mob) || WITHER.equals(mob) || ELDER_GUARDIAN.equals(mob) || QueenVariant.fromSoul(mob) != null ? 2 : 5;
     }
 
     static void clearSession() {
@@ -102,14 +103,15 @@ public final class BestiaryKills {
         return mob.getEntityData().hasUniqueId(SERVANT_OWNER_TAG);
     }
 
-    static void recordQueenVictory(EntityPlayerMP player) {
+    static void recordQueenVictory(EntityPlayerMP player, QueenVariant variant) {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress != null) {
-            boolean recorded = progress.recordKill(EntitySpiderQueen.ID);
-            if (!recorded) progress.gainSoulExperience(EntitySpiderQueen.ID, 87);
+            ResourceLocation soul = variant.soulId;
+            boolean recorded = progress.recordKill(soul);
+            if (!recorded) progress.gainSoulExperience(soul, 87);
             progress.gainPlayerExperience(175);
-            progress.queenVictoryBonus();
-            BestiaryProgressNetwork.sendProgress(player, recorded && progress.hasUnlocked(EntitySpiderQueen.ID) ? EntitySpiderQueen.ID : null);
+            progress.queenVictoryBonus(variant);
+            BestiaryProgressNetwork.sendProgress(player, recorded && progress.hasUnlocked(soul) ? soul : null);
         }
     }
 
@@ -156,7 +158,7 @@ public final class BestiaryKills {
         }
         int experience = (int) victim.getMaxHealth() / 2;
         boolean changed = progress.gainPlayerExperience(experience);
-        ResourceLocation killerSoul = EntityList.getKey(killer);
+        ResourceLocation killerSoul = servantSoul(killer);
         if (killerSoul != null) {
             changed |= progress.gainSoulExperience(killerSoul, experience);
         }
@@ -167,7 +169,7 @@ public final class BestiaryKills {
             for (EntityLiving ally : Servants.servantsOf(owner)) {
                 if (ally.world == world && ally.isEntityAlive() && ally.getDistanceSq(killer) <= 16 * 16
                         && world.getEntityFromUuid(ally.getUniqueID()) == ally) {
-                    ResourceLocation soul = EntityList.getKey(ally);
+                    ResourceLocation soul = servantSoul(ally);
                     if (soul != null && rewarded.add(soul)) {
                         changed |= progress.gainSoulExperience(soul, experience / 2);
                     }
@@ -177,5 +179,11 @@ public final class BestiaryKills {
         if (changed) {
             BestiaryProgressNetwork.sendProgress(owner);
         }
+    }
+
+    @Nullable
+    private static ResourceLocation servantSoul(EntityLiving servant) {
+        ServantType type = ServantType.of(servant);
+        return type == null ? null : type.id;
     }
 }

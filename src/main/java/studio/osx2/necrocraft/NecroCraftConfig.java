@@ -10,6 +10,15 @@ public final class NecroCraftConfig {
     @Config.Name("mobs")
     public static final Mobs MOBS = new Mobs();
 
+    @Config.Name("qa")
+    public static final Qa QA = new Qa();
+
+    public static final class Qa {
+        @Config.Comment("Register /necro_qa for operators. Use a separate test world.")
+        @Config.RequiresMcRestart
+        public boolean enableCommands = false;
+    }
+
     public static final class Mobs {
         @Config.Comment("Allow unlocking and summoning Illusioners. Does not add natural spawning.")
         @Config.RequiresMcRestart
@@ -120,9 +129,12 @@ public final class NecroCraftConfig {
         @Config.RangeInt(min = 0, max = 1023) public int lairHealthBonus = 50;
         @Config.RangeInt(min = 0, max = 100) public int victoryLevels = 10;
         @Config.RangeInt(min = 3, max = 12) public int grabRange = 7;
-        @Config.RangeInt(min = 5, max = 7) public int grabSneakPresses = 6;
-        @Config.Comment("Base grip duration; the Queen's lift sequence adds 24 ticks to the total.")
-        @Config.RangeInt(min = 50, max = 80) public int grabHoldTicks = 64;
+        @Config.Comment("Time from the start of the grip to the crush windup, in ticks.")
+        @Config.RangeInt(min = 40, max = 200) public int grabQteTicks = 80;
+        @Config.Comment("Escape meter points gained per accepted left mouse click.")
+        @Config.RangeDouble(min = 1, max = 100) public double grabClickGain = 8;
+        @Config.Comment("Escape meter points lost per second while held.")
+        @Config.RangeDouble(min = 0, max = 100) public double grabDecayPerSecond = 10;
         @Config.RangeInt(min = 5, max = 90) public int grabCooldownSeconds = 13;
         @Config.RangeInt(min = 8, max = 30) public int grabFlightTicks = 22;
         @Config.Comment("Horizontal throw impulse. The original default of 1.65 uses the new default of 2.35.")

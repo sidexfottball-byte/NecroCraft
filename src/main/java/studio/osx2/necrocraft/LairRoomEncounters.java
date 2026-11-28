@@ -32,12 +32,14 @@ import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingEvent.LivingUpdateEvent;
 import net.minecraftforge.event.entity.living.LivingSpawnEvent;
 import net.minecraftforge.event.world.BlockEvent;
+import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.Event.Result;
@@ -90,6 +92,13 @@ public final class LairRoomEncounters {
     }
 
     @SubscribeEvent
+    public static void onChunkLoad(ChunkEvent.Load event) {
+        if (!(event.getWorld() instanceof WorldServer)) return;
+        LairEntranceData data = LairEntranceData.find((WorldServer) event.getWorld());
+        if (data != null && data.retiredFixturesPending != 0) data.checkRetiredFixtures = true;
+    }
+
+    @SubscribeEvent
     public static void tick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)
                 || event.world.getTotalWorldTime() % 5 != 0) return;
@@ -101,6 +110,7 @@ public final class LairRoomEncounters {
                 && !data.occupants.get(1).isEmpty()) poisonPools(world, data, now);
         LairTorchSequence.tick(world, data, now);
         if (now % 20 != 0) return;
+        if (data.checkRetiredFixtures) removeRetiredFixtures(world, data);
         if (world.getDifficulty() == EnumDifficulty.PEACEFUL && data.wavesStarted != 0) resetExpedition(world, data);
         boolean inside = data.layout.sections.stream().anyMatch(section -> hasVisitor(world, section.bounds(data), false));
         if (!inside && data.wavesStarted != 0 && data.leftAt < 0) {
@@ -132,6 +142,39 @@ public final class LairRoomEncounters {
             placeLootCocoons(world, data, data.layout.arena, 4);
             ambience(world, data, data.layout.arena, 4, now);
         }
+    }
+
+    private static void removeRetiredFixtures(WorldServer world, LairEntranceData data) {
+        int pending = data.retiredFixturesPending;
+        data.checkRetiredFixtures = false;
+        for (int room = 0; room < data.layout.rooms.length; room++) {
+            removeRetiredFixtures(world, data, data.layout.rooms[room], room);
+        }
+        removeRetiredFixtures(world, data, data.layout.arena, SpiderLairLayout.QUEEN_STAGE);
+        if (data.retiredFixturesPending != pending) data.markDirty();
+    }
+
+    private static void removeRetiredFixtures(WorldServer world, LairEntranceData data, SpiderLairLayout.Section section, int room) {
+        int firstBit = 1 << (room * LairEntranceData.FIXTURE_BITS_PER_SECTION);
+        if ((data.retiredFixturesPending & (15 * firstBit)) == 0) return;
+        // These are the original dressSection/dressSides floor slots, not all blocks of those types.
+        removeRetiredFixture(world, data, firstBit, section.left + 3, section.end - 5, LairDecor.IDOL);
+        removeRetiredFixture(world, data, firstBit << 1, section.right - 3, section.end - 5, LairDecor.IDOL);
+        removeRetiredFixture(world, data, firstBit << 2, section.left + 3, section.start + 8, LairDecor.BONES);
+        removeRetiredFixture(world, data, firstBit << 3, section.right - 3, section.end - 8, LairDecor.BONES);
+    }
+
+    private static void removeRetiredFixture(WorldServer world, LairEntranceData data, int bit, int x, int depth, Block block) {
+        if ((data.retiredFixturesPending & bit) == 0) return;
+        BlockPos pos = at(data, x, depth);
+        Chunk chunk = world.getChunkProvider().getLoadedChunk(pos.getX() >> 4, pos.getZ() >> 4);
+        if (chunk == null) return;
+        if (!data.playerBlocks.contains(pos.toLong()) && chunk.getBlockState(pos).getBlock() == block
+                && !world.setBlockState(pos, Blocks.AIR.getDefaultState(), 2)) {
+            data.checkRetiredFixtures = true;
+            return;
+        }
+        data.retiredFixturesPending &= ~bit;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -347,7 +390,6 @@ public final class LairRoomEncounters {
         int center = (section.start + section.end) / 2;
         for (int x : new int[]{section.left + 3, section.right - 3}) {
             loaded &= removeOldTorch(world, at(data, x, section.start + 3));
-            loaded &= installFixture(world, at(data, x, section.end - 5), LairDecor.IDOL, false);
         }
 
         for (int x : new int[]{section.left + 1, section.right - 1}) {
@@ -418,8 +460,6 @@ public final class LairRoomEncounters {
                 loaded &= installWallFixture(world, SpiderLairLayout.at(data, outer, 4 + Math.abs(delta), depth + delta),
                         LairDecor.WALL_WEB, face);
             }
-            BlockPos scrap = at(data, x, depth + (side == 0 ? 2 : -2));
-            loaded &= installFixture(world, scrap, LairDecor.BONES, false);
         }
         if (loaded) {
             data.sideDecorInstalled |= bit;
@@ -469,19 +509,6 @@ public final class LairRoomEncounters {
             world.setBlockState(pos, LairDecor.onWall(fixture, towardRoom), 3);
         } else {
             prepareRemainsTile(world, pos, fixture);
-        }
-        return true;
-    }
-
-    private static boolean installFixture(WorldServer world, BlockPos pos, Block fixture, boolean hanging) {
-        if (!world.isBlockLoaded(pos)) return false;
-        if (!world.isAirBlock(pos)) {
-            prepareRemainsTile(world, pos, fixture);
-            return true;
-        }
-        EnumFacing supportFace = hanging ? EnumFacing.DOWN : EnumFacing.UP;
-        if (world.isSideSolid(pos.offset(supportFace.getOpposite()), supportFace, false)) {
-            world.setBlockState(pos, fixture.getDefaultState(), 3);
         }
         return true;
     }

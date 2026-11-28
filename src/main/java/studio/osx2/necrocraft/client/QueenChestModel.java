@@ -15,32 +15,53 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 import studio.osx2.necrocraft.NecroCraft;
+import studio.osx2.necrocraft.QueenVariant;
+
+import java.util.EnumMap;
 
 public final class QueenChestModel extends ModelBiped {
-    private static final ResourceLocation BASE = new ResourceLocation(NecroCraft.ID, "textures/models/armor/queen_chitin_layer_1.png");
-    private static final ResourceLocation EMISSIVE = new ResourceLocation(NecroCraft.ID, "textures/models/armor/queen_chitin_emissive.png");
-
+    private final ResourceLocation base;
+    private final ResourceLocation emissive;
+    private final String armorTexture;
     private final QueenChestModel glow;
 
-    public static ModelBiped wornModel() { return Holder.WORN; }
+    public static ModelBiped wornModel(QueenVariant variant) { return Holder.model(variant); }
+
+    public static String armorTexture(QueenVariant variant) { return Holder.model(variant).armorTexture; }
 
     private static final class Holder {
-        static final QueenChestModel WORN = new QueenChestModel(false);
+        private static final EnumMap<QueenVariant, QueenChestModel> WORN = new EnumMap<>(QueenVariant.class);
+
+        static QueenChestModel model(QueenVariant variant) {
+            return WORN.computeIfAbsent(variant, QueenChestModel::new);
+        }
     }
 
-    private QueenChestModel(boolean emissive) {
+    private QueenChestModel(QueenVariant variant) {
+        this("textures/models/armor/queen_" + (variant == QueenVariant.CRIMSON ? "" : variant.id + "_") + "chitin");
+    }
+
+    private QueenChestModel(String path) {
+        this(new ResourceLocation(NecroCraft.ID, path + "_layer_1.png"),
+                new ResourceLocation(NecroCraft.ID, path + "_emissive.png"), false);
+    }
+
+    private QueenChestModel(ResourceLocation base, ResourceLocation emissive, boolean glowPass) {
         super(0, 0, 64, 64);
         for (ModelRenderer part : new ModelRenderer[]{bipedBody, bipedRightArm, bipedLeftArm}) part.cubeList.clear();
-        QueenChestGeometry.addTo(this, emissive);
-        glow = emissive ? null : new QueenChestModel(true);
+        this.base = base;
+        this.emissive = emissive;
+        this.armorTexture = base.toString();
+        QueenChestGeometry.addTo(this, glowPass);
+        glow = glowPass ? null : new QueenChestModel(base, emissive, true);
     }
 
-    void plate(ModelRenderer root, String name, float px, float py, float pz, float x0, float y0, float z0,
-               float x1, float y1, float z1, float rotation, int palette) {
+    void plate(ModelRenderer root, String name, float px, float py, float pz,
+               float width, float height, float depth, float foot, float rotation, int palette) {
         ModelRenderer cuboid = new ModelRenderer(this, name);
         cuboid.setRotationPoint(px, py, pz);
         cuboid.rotateAngleZ = (float) Math.toRadians(rotation);
-        cuboid.cubeList.add(new PaletteBox(cuboid, x0, y0, z0, x1, y1, z1, palette));
+        cuboid.cubeList.add(new PaletteBox(cuboid, width, height, depth, foot, palette));
         root.addChild(cuboid);
     }
 
@@ -50,9 +71,9 @@ public final class QueenChestModel extends ModelBiped {
         if (glow == null) return;
 
         TextureManager textures = Minecraft.getMinecraft().getTextureManager();
-        ITextureObject base = textures.getTexture(BASE);
+        ITextureObject bound = textures.getTexture(base);
         // Vanilla calls this model again for the enchantment pass. Emit light only over the actual armor texture.
-        if (base == null || GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D) != base.getGlTextureId()) return;
+        if (bound == null || GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D) != bound.getGlTextureId()) return;
         float lightX = OpenGlHelper.lastBrightnessX, lightY = OpenGlHelper.lastBrightnessY;
         boolean wasLit = GL11.glIsEnabled(GL11.GL_LIGHTING);
         boolean wroteDepth = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
@@ -63,13 +84,13 @@ public final class QueenChestModel extends ModelBiped {
         glow.bipedRightArm.showModel = bipedRightArm.showModel;
         glow.bipedLeftArm.showModel = bipedLeftArm.showModel;
         try {
-            textures.bindTexture(EMISSIVE);
+            textures.bindTexture(emissive);
             GlStateManager.disableLighting();
             GlStateManager.depthMask(false);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
             glow.render(entity, stride, speed, age, yaw, pitch, scale);
         } finally {
-            textures.bindTexture(BASE);
+            textures.bindTexture(base);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, lightX, lightY);
             GlStateManager.depthMask(wroteDepth);
             if (wasLit) GlStateManager.enableLighting();
@@ -79,17 +100,19 @@ public final class QueenChestModel extends ModelBiped {
     private static final class PaletteBox extends ModelBox {
         private final TexturedQuad[] faces;
 
-        PaletteBox(ModelRenderer part, float x0, float y0, float z0, float x1, float y1, float z1, int palette) {
-            super(part, 0, 0, x0, y0, z0, 0, 0, 0, 0);
-            PositionTextureVertex a = vertex(x0, y0, z0), b = vertex(x1, y0, z0);
-            PositionTextureVertex c = vertex(x1, y1, z0), d = vertex(x0, y1, z0);
-            PositionTextureVertex e = vertex(x0, y0, z1), f = vertex(x1, y0, z1);
-            PositionTextureVertex g = vertex(x1, y1, z1), h = vertex(x0, y1, z1);
-            int eastOrUp = palette == 0 ? 9 : palette;
-            int westOrDown = palette == 1 ? 0 : palette == 2 ? 4 : palette;
+        PaletteBox(ModelRenderer part, float width, float height, float depth, float foot, int palette) {
+            super(part, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            float x = width * .5F, y = height * .5F, z = depth * .5F;
+            float tip = x * foot;
+            PositionTextureVertex a = vertex(-x, -y, -z), b = vertex(x, -y, -z);
+            PositionTextureVertex c = vertex(tip, y, -z), d = vertex(-tip, y, -z);
+            PositionTextureVertex e = vertex(-x, -y, z), f = vertex(x, -y, z);
+            PositionTextureVertex g = vertex(tip, y, z), h = vertex(-tip, y, z);
+            int crown = palette == 0 ? 9 : palette == 4 ? 0 : palette;
+            int hem = palette == 1 || palette == 9 ? 0 : palette == 2 ? 3 : palette;
             faces = new TexturedQuad[]{
-                    quad(eastOrUp, f, b, c, g), quad(westOrDown, a, e, h, d),
-                    quad(eastOrUp, f, e, a, b), quad(westOrDown, c, d, h, g),
+                    quad(hem, f, b, c, g), quad(hem, a, e, h, d),
+                    quad(crown, f, e, a, b), quad(hem, c, d, h, g),
                     quad(palette, b, a, d, c), quad(palette, e, f, g, h)
             };
         }

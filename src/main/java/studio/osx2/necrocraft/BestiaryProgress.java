@@ -27,9 +27,7 @@ import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class BestiaryProgress {
-    private boolean queenTamed;
-    private boolean queenVictoryBonus;
-    private int bossTamingFailures;
+    private final Map<QueenVariant, QueenTaming> queenTaming = new EnumMap<>(QueenVariant.class);
     private final int[] playerUpgrades = new int[PlayerUpgrade.values().length];
     private static final ResourceLocation KEY = new ResourceLocation(NecroCraft.ID, "bestiary_progress");
 
@@ -91,9 +89,8 @@ public final class BestiaryProgress {
             replacement.goldenEggReady = original.goldenEggReady;
             replacement.nextSheepBlue = original.nextSheepBlue;
             replacement.goldenEggLastSecond = original.goldenEggLastSecond;
-            replacement.queenTamed = original.queenTamed;
-            replacement.queenVictoryBonus = original.queenVictoryBonus;
-            replacement.bossTamingFailures = original.bossTamingFailures;
+            replacement.queenTaming.clear();
+            replacement.queenTaming.putAll(original.queenTaming);
             System.arraycopy(original.playerUpgrades, 0, replacement.playerUpgrades, 0, original.playerUpgrades.length);
         }
     }
@@ -154,21 +151,29 @@ public final class BestiaryProgress {
         return counts.getOrDefault(mob, 0) >= BestiaryKills.requiredKills(mob);
     }
 
-    int queenTameChance() {
-        if (queenTamed) return 0;
+    boolean hasTamedQueen(QueenVariant variant) {
+        return queenTaming.getOrDefault(variant, QueenTaming.EMPTY).tamed;
+    }
+
+    int queenTameChance(QueenVariant variant) {
+        QueenTaming state = queenTaming.getOrDefault(variant, QueenTaming.EMPTY);
+        if (state.tamed) return 0;
         NecroCraftConfig.SpiderQueen config = NecroCraftConfig.SPIDER_QUEEN;
-        int chance = (int) Math.min(config.tameChanceCap, config.tameBaseChance + (long) config.tameFailureBonus * bossTamingFailures);
-        return queenVictoryBonus ? Math.min(config.tameVictoryCap, chance + config.tameVictoryBonus) : chance;
+        int chance = (int) Math.min(config.tameChanceCap, config.tameBaseChance + (long) config.tameFailureBonus * state.failures);
+        return state.victoryBonus ? Math.min(config.tameVictoryCap, chance + config.tameVictoryBonus) : chance;
     }
 
-    void queenTameAttempt(boolean success) {
-        queenTamed = success;
-        queenVictoryBonus = false;
-        if (!success && bossTamingFailures < Integer.MAX_VALUE) bossTamingFailures++;
+    void queenTameAttempt(QueenVariant variant, boolean success) {
+        QueenTaming state = queenTaming.getOrDefault(variant, QueenTaming.EMPTY);
+        int failures = !success && state.failures < Integer.MAX_VALUE ? state.failures + 1 : state.failures;
+        queenTaming.put(variant, new QueenTaming(success, false, failures));
     }
 
-    void queenVictoryBonus() {
-        if (bossTamingFailures > 0 && !queenTamed) queenVictoryBonus = true;
+    void queenVictoryBonus(QueenVariant variant) {
+        QueenTaming state = queenTaming.get(variant);
+        if (state != null && state.failures > 0 && !state.tamed && !state.victoryBonus) {
+            queenTaming.put(variant, new QueenTaming(false, true, state.failures));
+        }
     }
 
     int upgradeRank(PlayerUpgrade upgrade) { return playerUpgrades[upgrade.ordinal()]; }
@@ -200,11 +205,16 @@ public final class BestiaryProgress {
     }
 
     boolean canSummon(ServantType type, long now) {
-        return now >= summonReadyAt.getOrDefault(type, 0L);
+        return now >= summonReadyAt.getOrDefault(summonCooldownType(type), 0L);
     }
 
     void delaySummon(ServantType type, long readyAt) {
-        summonReadyAt.put(type, readyAt);
+        summonReadyAt.put(summonCooldownType(type), readyAt);
+    }
+
+    private static ServantType summonCooldownType(ServantType type) {
+        // All Queens share the existing death cooldown and its original save key.
+        return type.isQueen() ? ServantType.SPIDER_QUEEN : type;
     }
 
     long skillReadyAt(ServantType type, int slot) {
@@ -259,6 +269,19 @@ public final class BestiaryProgress {
         return true;
     }
 
+    private static final class QueenTaming {
+        static final QueenTaming EMPTY = new QueenTaming(false, false, 0);
+        final boolean tamed;
+        final boolean victoryBonus;
+        final int failures;
+
+        QueenTaming(boolean tamed, boolean victoryBonus, int failures) {
+            this.tamed = tamed;
+            this.victoryBonus = victoryBonus;
+            this.failures = Math.max(0, failures);
+        }
+    }
+
     private static final class Storage implements Capability.IStorage<BestiaryProgress> {
         @Override
         public NBTTagCompound writeNBT(Capability<BestiaryProgress> type, BestiaryProgress progress, EnumFacing side) {
@@ -294,9 +317,15 @@ public final class BestiaryProgress {
             data.setInteger("GoldenEggSeconds", progress.goldenEggSeconds);
             data.setBoolean("GoldenEggReady", progress.goldenEggReady);
             data.setBoolean("NextSheepBlue", progress.nextSheepBlue);
-            data.setBoolean("QueenTamed", progress.queenTamed);
-            data.setBoolean("QueenVictoryBonus", progress.queenVictoryBonus);
-            data.setInteger("BossTamingFailures", progress.bossTamingFailures);
+            NBTTagCompound taming = new NBTTagCompound();
+            progress.queenTaming.forEach((variant, state) -> {
+                NBTTagCompound entry = new NBTTagCompound();
+                entry.setBoolean("Tamed", state.tamed);
+                entry.setBoolean("VictoryBonus", state.victoryBonus);
+                entry.setInteger("Failures", state.failures);
+                taming.setTag(variant.id, entry);
+            });
+            data.setTag("QueenTaming", taming);
             data.setIntArray("PlayerUpgrades", progress.playerUpgrades);
             return data;
         }
@@ -314,17 +343,25 @@ public final class BestiaryProgress {
             progress.goldenEggReady = false;
             progress.nextSheepBlue = false;
             progress.goldenEggLastSecond = Long.MIN_VALUE;
-            progress.queenTamed = false;
-            progress.queenVictoryBonus = false;
-            progress.bossTamingFailures = 0;
+            progress.queenTaming.clear();
             java.util.Arrays.fill(progress.playerUpgrades, 0);
             if (!(nbt instanceof NBTTagCompound)) {
                 return;
             }
             NBTTagCompound data = (NBTTagCompound) nbt;
-            progress.queenTamed = data.getBoolean("QueenTamed");
-            progress.queenVictoryBonus = data.getBoolean("QueenVictoryBonus");
-            progress.bossTamingFailures = Math.max(0, data.getInteger("BossTamingFailures"));
+            if (data.hasKey("QueenTaming", NBT.TAG_COMPOUND)) {
+                NBTTagCompound taming = data.getCompoundTag("QueenTaming");
+                for (QueenVariant variant : QueenVariant.values()) {
+                    if (taming.hasKey(variant.id, NBT.TAG_COMPOUND)) {
+                        NBTTagCompound entry = taming.getCompoundTag(variant.id);
+                        progress.queenTaming.put(variant, new QueenTaming(entry.getBoolean("Tamed"),
+                                entry.getBoolean("VictoryBonus"), entry.getInteger("Failures")));
+                    }
+                }
+            } else if (data.hasKey("QueenTamed") || data.hasKey("QueenVictoryBonus") || data.hasKey("BossTamingFailures")) {
+                progress.queenTaming.put(QueenVariant.CRIMSON, new QueenTaming(data.getBoolean("QueenTamed"),
+                        data.getBoolean("QueenVictoryBonus"), data.getInteger("BossTamingFailures")));
+            }
             int[] ranks = data.getIntArray("PlayerUpgrades");
             if (ranks.length == 0) ranks = new int[]{data.getInteger("BossLootLuck")};
             for (int i = 0; i < Math.min(ranks.length, progress.playerUpgrades.length); i++) {
@@ -364,10 +401,11 @@ public final class BestiaryProgress {
             NBTTagCompound counts = data.hasKey("Kills", NBT.TAG_COMPOUND) ? data.getCompoundTag("Kills") : data;
             for (String key : counts.getKeySet()) {
                 ResourceLocation mob = new ResourceLocation(key);
-                Class<? extends Entity> entity = EntityList.getClass(mob);
-                if ((!"minecraft".equals(mob.getResourceDomain()) && !EntitySpiderQueen.ID.equals(mob)) || entity == null
-                        || !EntityLiving.class.isAssignableFrom(entity) || !counts.hasKey(key, NBT.TAG_INT)) {
-                    continue;
+                if (!counts.hasKey(key, NBT.TAG_INT)) continue;
+                if (QueenVariant.fromSoul(mob) == null) {
+                    if (!"minecraft".equals(mob.getResourceDomain())) continue;
+                    Class<? extends Entity> entity = EntityList.getClass(mob);
+                    if (entity == null || !EntityLiving.class.isAssignableFrom(entity)) continue;
                 }
                 int kills = Math.min(counts.getInteger(key), BestiaryKills.requiredKills(mob));
                 if (kills > 0) {

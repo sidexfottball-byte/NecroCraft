@@ -19,6 +19,7 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
     static final ResourceLocation ID = new ResourceLocation(NecroCraft.ID, "queen_acid_shot");
     private EntitySpiderQueen queen;
     private BlockPos intendedBlock;
+    private Vec3d plagueAim;
     private EntitySpiderQueen.AcidTarget intendedCover;
 
     public QueenAcidShot(World world) {
@@ -34,6 +35,17 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
         this.queen = queen;
         this.intendedBlock = intendedBlock;
         this.intendedCover = intendedCover;
+        launch(mouth, aim);
+    }
+
+    QueenAcidShot(WorldServer world, EntitySpiderQueen queen, Vec3d mouth, Vec3d aim) {
+        this(world);
+        this.queen = queen;
+        plagueAim = aim;
+        launch(mouth, aim);
+    }
+
+    private void launch(Vec3d mouth, Vec3d aim) {
         setPosition(mouth.x, mouth.y, mouth.z);
         Vec3d course = aim.subtract(mouth).normalize().scale(1.48);
         motionX = course.x;
@@ -45,6 +57,9 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
         super.onUpdate();
         Vec3d start = getPositionVector();
         Vec3d end = start.addVector(motionX, motionY, motionZ);
+        boolean reached = plagueAim != null && (plagueAim.x - end.x) * motionX
+                + (plagueAim.y - end.y) * motionY + (plagueAim.z - end.z) * motionZ <= 0;
+        if (reached) end = plagueAim;
         if (!world.isRemote && (queen == null || !queen.fighting() || ticksExisted > 20
                 || !world.isBlockLoaded(new BlockPos(end)))) {
             setDead();
@@ -52,10 +67,21 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
         }
         RayTraceResult collision = world.rayTraceBlocks(start, end, false, true, false);
         if (collision != null && collision.typeOfHit == RayTraceResult.Type.BLOCK) {
+            if (!world.isRemote && plagueAim != null) {
+                Vec3d impact = collision.hitVec.add(new Vec3d(collision.sideHit.getDirectionVec()).scale(.08));
+                queen.variantAcidImpact(impact);
+                setDead();
+                return;
+            }
             if (!world.isRemote) splash((WorldServer) world, collision);
             setPosition(collision.hitVec.x, collision.hitVec.y, collision.hitVec.z);
             motionX = motionY = motionZ = 0;
             if (!world.isRemote) setDead();
+            return;
+        }
+        if (reached) {
+            queen.variantAcidImpact(plagueAim);
+            setDead();
             return;
         }
         if (world.isRemote) trail(start, end);

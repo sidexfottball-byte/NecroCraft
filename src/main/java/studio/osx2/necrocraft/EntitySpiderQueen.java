@@ -2,11 +2,12 @@ package studio.osx2.necrocraft;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.command.CommandException;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.MoverType;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.EntityAISwimming;
+import net.minecraft.entity.monster.EntityCaveSpider;
 import net.minecraft.entity.monster.EntitySpider;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -29,6 +30,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.util.text.translation.I18n;
 import net.minecraft.world.BossInfo;
 import net.minecraft.world.BossInfoServer;
 import net.minecraft.world.World;
@@ -37,11 +39,13 @@ import net.minecraftforge.event.ForgeEventFactory;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -56,6 +60,8 @@ public final class EntitySpiderQueen extends EntitySpider {
     private static final DataParameter<Integer> POSE_DURATION = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.VARINT);
     private static final DataParameter<Boolean> CROUCH = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.BOOLEAN);
     private static final DataParameter<Boolean> SUMMONED = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.BOOLEAN);
+    private static final DataParameter<Integer> VARIANT = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.VARINT);
+    private static final DataParameter<Boolean> DECOY = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.BOOLEAN);
     private static final QueenPose[] POSES = QueenPose.values();
     private final BossInfoServer bar = new BossInfoServer(new TextComponentTranslation("entity.necrocraft.spider_queen.name"),
             BossInfo.Color.PURPLE, BossInfo.Overlay.PROGRESS);
@@ -65,6 +71,14 @@ public final class EntitySpiderQueen extends EntitySpider {
     private final Map<BlockPos, AcidTarget> acidTargets = new LinkedHashMap<>();
     private BlockPos home;
     private boolean arenaBoss;
+    private boolean dungeonBoss;
+    private long decoyUntil;
+    @Nullable private QueenVariantCombat variantCombat;
+    private boolean shadowLeap;
+    private boolean qaScreamCocoon;
+    private boolean qaBoss, qaAutomatic;
+    @Nullable private Vec3d qaHome;
+    @Nullable private List<Entity> qaArtifacts;
     private int phase = 1;
     private int attacks;
     private long started;
@@ -90,7 +104,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     private int lastImpact = Integer.MIN_VALUE;
     private boolean doubleLeap;
     private boolean leapHit;
-    private boolean tossNext = true;
+    private boolean ruinNext = true;
     private Vec3d leapHeading = Vec3d.ZERO;
     private double leapSpeed;
     private final QueenServantSkills servantSkills = new QueenServantSkills();
@@ -134,12 +148,238 @@ public final class EntitySpiderQueen extends EntitySpider {
         dataManager.register(POSE_DURATION, 0);
         dataManager.register(CROUCH, false);
         dataManager.register(SUMMONED, false);
+        dataManager.register(VARIANT, QueenVariant.CRIMSON.ordinal());
+        dataManager.register(DECOY, false);
     }
+
+    public QueenVariant variant() { return QueenVariant.fromOrdinal(dataManager.get(VARIANT)); }
+
+    @Override
+    public String getName() {
+        return hasCustomName() ? getCustomNameTag() : I18n.translateToLocal(variant().nameKey());
+    }
+
+    public void setVariant(QueenVariant variant) {
+        dataManager.set(VARIANT, variant.ordinal());
+        bar.setName(new TextComponentTranslation(variant.nameKey()));
+        switch (variant) {
+            case PLAGUE: bar.setColor(BossInfo.Color.GREEN); break;
+            case ABYSS: bar.setColor(BossInfo.Color.WHITE); break;
+            default: bar.setColor(BossInfo.Color.PURPLE); break;
+        }
+    }
+
+    public void setDungeonHome(BlockPos home, QueenVariant variant) {
+        setArenaHome(home);
+        dungeonBoss = true;
+        setVariant(variant);
+        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(baseBossHealth());
+        setHealth(getMaxHealth());
+    }
+
+    private int baseBossHealth() { return dungeonBoss ? CONFIG.health : CONFIG.bossHealth(); }
+
+    public boolean isDecoy() { return dataManager.get(DECOY); }
+
+    void prepareDecoy(Vec3d position, float yaw, QueenPose mimic, long until) {
+        setVariant(QueenVariant.VOID);
+        dataManager.set(DECOY, true);
+        setNoAI(true);
+        setNoGravity(true);
+        setPosition(position.x, position.y, position.z);
+        rotationYaw = rotationYawHead = renderYawOffset = yaw;
+        decoyUntil = until;
+        setPose(mimic);
+    }
+
+    @Override public boolean writeToNBTOptional(NBTTagCompound nbt) {
+        return !isDecoy() && super.writeToNBTOptional(nbt);
+    }
+
+    @Override public boolean canBePushed() { return !isDecoy() && super.canBePushed(); }
 
     void setArenaHome(BlockPos home) {
         this.home = home;
         arenaBoss = true;
         setPosition(home.getX() + .5, home.getY(), home.getZ() + .5);
+    }
+
+    void prepareQa() {
+        qaBoss = true;
+        qaAutomatic = false;
+        arenaBoss = false;
+        dungeonBoss = false;
+        home = getPosition();
+        qaHome = getPositionVector();
+        enablePersistence();
+    }
+
+    boolean isQaBoss() { return qaBoss; }
+
+    void qaAutomatic(boolean value) {
+        if (!qaBoss || qaAutomatic == value) return;
+        qaAutomatic = value;
+        if (!value && pose() == QueenPose.IDLE) {
+            getNavigator().clearPath();
+            motionX = motionZ = 0;
+        }
+    }
+
+    void qaReset() {
+        if (!qaBoss || !isEntityAlive()) return;
+        if (home == null) home = getPosition();
+        resetFight();
+    }
+
+    void qaRemove() {
+        if (qaBoss) setDead();
+    }
+
+    String qaStatus() {
+        EntityLivingBase target = getAttackTarget();
+        return String.format(Locale.ROOT, "mode=%s phase=%d pose=%s health=%.1f/%.1f target=%s brood=%d pools=%d",
+                qaAutomatic ? "auto" : "manual", phase, pose().name().toLowerCase(Locale.ROOT), getHealth(),
+                getMaxHealth(), target == null ? "none" : target.getName(), brood.size(), pools.size());
+    }
+
+    void qaPhase(int requested) throws CommandException {
+        if (requested < 1 || requested > 3) throw new CommandException("Queen phase must be 1, 2, or 3.");
+        requireQaIdle();
+        phase = requested;
+        setHealth(getMaxHealth() * (phase == 1 ? 1F : thresholdRatio(phase - 1)));
+        getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(CONFIG.armor);
+    }
+
+    void qaAttack(String action, EntityPlayerMP target) throws CommandException {
+        requireQaIdle();
+        String attackId = action.toLowerCase(Locale.ROOT);
+        if (attackId.equals("special") || QueenVariantCombat.isQaAttack(attackId)) {
+            qaVariantAttack(attackId, target);
+            return;
+        }
+        QueenPose requested;
+        double range;
+        switch (attackId) {
+            case "scream": requested = QueenPose.SCREAM; range = CONFIG.encounterRange; break;
+            case "bite": requested = QueenPose.BITE; range = 5; break;
+            case "sweep": requested = QueenPose.SWEEP; range = 5.5; break;
+            case "toss": requested = QueenPose.TOSS; range = 5.5; break;
+            case "claw_strike": requested = QueenPose.CLAW_WINDUP; range = 5.25; break;
+            case "ruin_slam": requested = QueenPose.RUIN_WINDUP; range = 6.2; break;
+            case "leap": requested = QueenPose.AIM_LEAP; range = 15; break;
+            case "web": requested = QueenPose.WEB; range = 12; break;
+            case "web_shot": requested = QueenPose.WEB_SHOT; range = 16; break;
+            case "venom": requested = QueenPose.VENOM; range = 15; break;
+            case "harpoon": requested = QueenPose.HARPOON; range = CONFIG.grappleRange; break;
+            case "brood": requested = QueenPose.BROOD; range = 16; break;
+            case "grab": requested = QueenPose.GRAB_WINDUP; range = CONFIG.grabRange; break;
+            case "blink": requested = QueenPose.BLINK_WINDUP; range = 24; break;
+            case "cocoon": requested = QueenPose.COCOON; range = CONFIG.encounterRange; break;
+            default: throw new CommandException("Unknown Queen QA attack: " + action);
+        }
+        if (!QueenGrapple.valid(this, target)) {
+            throw new CommandException("Choose a living Survival or Adventure player in this world.");
+        }
+        if (insideRealLair(getEntityBoundingBox()) || insideRealLair(target.getEntityBoundingBox())) {
+            throw new CommandException("Queen QA attacks cannot take place in the real Spider Lair.");
+        }
+        if (home == null) home = getPosition();
+        if (!withinEncounter(target)) throw new CommandException("Target is outside the QA Queen's encounter area.");
+        if (getDistanceSq(target) > range * range) {
+            throw new CommandException("Target is out of range for " + action + " (maximum " + range + " blocks).");
+        }
+        if (requested != QueenPose.SCREAM && requested != QueenPose.COCOON && requested != QueenPose.BLINK_WINDUP
+                && !canEntityBeSeen(target)) throw new CommandException("Queen needs a clear line of sight to the target.");
+        if (requested == QueenPose.AIM_LEAP || requested == QueenPose.GRAB_WINDUP
+                || requested == QueenPose.BLINK_WINDUP || requested == QueenPose.BROOD || requested == QueenPose.COCOON
+                || requested == QueenPose.CLAW_WINDUP || requested == QueenPose.RUIN_WINDUP) {
+            if (!onGround) throw new CommandException("Queen must be on the ground for " + action + ".");
+            if (squeezed() && (requested == QueenPose.AIM_LEAP || requested == QueenPose.GRAB_WINDUP
+                    || requested == QueenPose.CLAW_WINDUP || requested == QueenPose.RUIN_WINDUP)) {
+                throw new CommandException("Queen needs space to stand at full size for " + action + ".");
+            }
+        }
+        if (requested == QueenPose.GRAB_WINDUP && !QueenGrapple.available(target)) {
+            throw new CommandException("Target is mounted, carrying a rider, or already in a Queen grapple.");
+        }
+        if (requested == QueenPose.BLINK_WINDUP && isInvisible()) {
+            throw new CommandException("Queen cannot blink while invisible.");
+        }
+        if (requested == QueenPose.BROOD && !hasHelperSlot()) {
+            throw new CommandException("Queen already has the maximum number of brood helpers.");
+        }
+
+        long now = world.getTotalWorldTime();
+        party.add(target.getUniqueID());
+        setAttackTarget(target);
+        lastTarget = target.getUniqueID();
+        switchTargetAt = now + 160;
+        getNavigator().clearPath();
+        switch (requested) {
+            case SCREAM:
+                setPose(QueenPose.SCREAM);
+                qaScreamCocoon = true;
+                break;
+            case GRAB_WINDUP:
+                beginGrab(target, now);
+                break;
+            case BLINK_WINDUP:
+                beginBlink(now);
+                break;
+            case COCOON:
+                beginHealingCocoon((WorldServer) world, now);
+                break;
+            default:
+                startPatternAttack(requested, target);
+        }
+    }
+
+    private void qaVariantAttack(String action, EntityPlayerMP target) throws CommandException {
+        if (variant() == QueenVariant.CRIMSON) throw new CommandException("Choose a themed Queen for this attack.");
+        if (!QueenGrapple.valid(this, target) || !withinEncounter(target) || insideRealLair(getEntityBoundingBox())) {
+            throw new CommandException("Choose a living Survival or Adventure player within the QA encounter area.");
+        }
+        WorldServer server = (WorldServer) world;
+        long now = server.getTotalWorldTime();
+        if (!variantAttacks().qaAttack(server, action, target, nearbyPlayers(), phase, now)) {
+            throw new CommandException("Attack unavailable for this Queen, phase or position: " + action);
+        }
+        party.add(target.getUniqueID());
+        setAttackTarget(target);
+        lastTarget = target.getUniqueID();
+        switchTargetAt = now + 160;
+    }
+
+    private void requireQaIdle() throws CommandException {
+        if (!qaBoss || !(world instanceof WorldServer) || !isEntityAlive()) {
+            throw new CommandException("A living QA Queen is required.");
+        }
+        if (variantCombat != null && variantCombat.isCasting()) {
+            throw new CommandException("Queen is busy with a variant attack; wait or reset it.");
+        }
+        if (pose() != QueenPose.IDLE) {
+            throw new CommandException("Queen is busy (" + pose().name().toLowerCase(Locale.ROOT) + "); wait or reset it.");
+        }
+    }
+
+    private boolean automaticFight() { return !qaBoss || qaAutomatic; }
+
+    private boolean variantAutopilot() { return automaticFight() && variant() != QueenVariant.CRIMSON; }
+
+    private QueenVariantCombat variantAttacks() {
+        if (variantCombat == null) variantCombat = new QueenVariantCombat(this);
+        return variantCombat;
+    }
+
+    @Nullable QueenVariantCombat variantCombat() { return variantCombat; }
+
+    boolean canFightAt(Entity entity) {
+        return inFightArea(entity.getPositionVector())
+                && (!qaBoss || !insideRealLair(entity.getEntityBoundingBox()));
+    }
+
+    private boolean insideRealLair(AxisAlignedBB bounds) {
+        return world instanceof WorldServer && QueenDungeons.intersectsExisting((WorldServer) world, bounds);
     }
 
     public boolean isSummonedQueen() { return dataManager.get(SUMMONED); }
@@ -151,12 +391,16 @@ public final class EntitySpiderQueen extends EntitySpider {
         setHealth(getMaxHealth());
     }
 
-    @Override public boolean isNonBoss() { return isSummonedQueen(); }
+    @Override public boolean isNonBoss() { return isSummonedQueen() || isDecoy(); }
     @Override public double getMountedYOffset() { return height * .77; }
 
     @Override
     public void setDead() {
-        if (!world.isRemote) releaseGrab();
+        if (!world.isRemote) {
+            releaseGrab();
+            if (variantCombat != null) variantCombat.clear();
+            if (qaBoss) clearQaArtifacts((WorldServer) world);
+        }
         if (world instanceof WorldServer && isSummonedQueen()) {
             UUID owner = Servants.ownerOf(this);
             QueenArmyData queens = QueenArmyData.get((WorldServer) world);
@@ -197,7 +441,7 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     @Override public void addTrackingPlayer(EntityPlayerMP player) {
         super.addTrackingPlayer(player);
-        if (!isSummonedQueen()) bar.addPlayer(player);
+        if (!isNonBoss()) bar.addPlayer(player);
     }
     @Override public void removeTrackingPlayer(EntityPlayerMP player) { super.removeTrackingPlayer(player); bar.removePlayer(player); }
 
@@ -205,14 +449,17 @@ public final class EntitySpiderQueen extends EntitySpider {
     public void onLivingUpdate() {
         super.onLivingUpdate();
         if (!world.isRemote && isEntityAlive()) {
-            if (isSummonedQueen()) {
+            if (isDecoy()) {
+                if (world.getTotalWorldTime() >= decoyUntil) QueenVariantCombat.dispel(this);
+            } else if (isSummonedQueen()) {
                 if (ticksExisted % 20 == 0) {
                     QueenArmyData.get((WorldServer) world).update(Servants.ownerOf(this), this);
                     brood.entrySet().removeIf(entry -> entry.getValue() <= world.getTotalWorldTime());
                 }
                 servantSkills.tick(this);
+            } else {
+                tickFight((WorldServer) world);
             }
-            else tickFight((WorldServer) world);
         }
     }
 
@@ -220,22 +467,32 @@ public final class EntitySpiderQueen extends EntitySpider {
         if (home == null) home = getPosition();
         long now = server.getTotalWorldTime();
         bar.setPercent(getHealth() / getMaxHealth());
-        if (now % 10 == 0 && pose() != QueenPose.COCOON) brood.entrySet().removeIf(entry -> entry.getValue() <= now);
-        if (party.isEmpty() && now % 10 != 0) return;
+        if (now % 10 == 0) {
+            if (pose() != QueenPose.COCOON) brood.entrySet().removeIf(entry -> entry.getValue() <= now);
+            if (qaArtifacts != null) qaArtifacts.removeIf(entity -> entity.isDead);
+        }
+        boolean automatic = automaticFight();
+        if (party.isEmpty() && (!automatic || now % 10 != 0)) return;
         List<EntityPlayerMP> alive = nearbyPlayers();
-        if (alive.isEmpty()) {
+        if (automatic && alive.isEmpty()) {
             if (fighting()) resetFight();
             return;
         }
-        if (party.isEmpty()) {
+        if (automatic && party.isEmpty()) {
+            float healthRatio = qaBoss ? getHealth() / getMaxHealth() : 1;
             for (EntityPlayerMP player : alive) party.add(player.getUniqueID());
             getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(Math.min(1024,
-                    CONFIG.bossHealth() + CONFIG.extraHealthPerPlayer * (Math.min(4, party.size()) - 1)));
-            setHealth(getMaxHealth());
+                    baseBossHealth() + CONFIG.extraHealthPerPlayer * (Math.min(4, party.size()) - 1)));
+            setHealth(getMaxHealth() * healthRatio);
             selectTarget(alive, now);
+            nextGrab = now + 45;
             setPose(QueenPose.SCREAM);
         }
-        EntityPlayerMP target = pose() == QueenPose.IDLE ? selectTarget(alive, now)
+        if (automatic) {
+            // Health scales once, but every eligible entrant earns participation credit.
+            for (EntityPlayerMP player : alive) party.add(player.getUniqueID());
+        }
+        EntityPlayerMP target = automatic && pose() == QueenPose.IDLE ? selectTarget(alive, now)
                 : alive.contains(getAttackTarget()) ? (EntityPlayerMP) getAttackTarget() : null;
         PotionEffect veil = getActivePotionEffect(MobEffects.INVISIBILITY);
         if (veil != null && veil.getDuration() == 14) {
@@ -244,21 +501,25 @@ public final class EntitySpiderQueen extends EntitySpider {
         if (veil != null && veil.getDuration() <= 14 && veil.getDuration() % 3 == 0) {
             veilGlints(server);
         }
-        tickPools(server, alive, now);
-        if (isInvisible() && now % 8 == 0 && onGround
+        if (variantCombat != null) variantCombat.tickEffects(server, now);
+        if (variant() == QueenVariant.CRIMSON || qaBoss && !automatic) tickPools(server, alive, now);
+        if (variant() != QueenVariant.ABYSS && isInvisible() && now % 8 == 0 && onGround
                 && (posX - prevPosX) * (posX - prevPosX) + (posZ - prevPosZ) * (posZ - prevPosZ) > .004) {
             hiddenFootstep(server);
         }
-        if (phase < 3 && pose() != QueenPose.SCREAM && getHealth() <= phaseThreshold() + .001F) {
+        if (automatic && phase < 3 && pose() != QueenPose.SCREAM && getHealth() <= phaseThreshold() + .001F) {
             phase++;
             getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(CONFIG.armor);
             cancelThread();
             releaseGrab();
+            if (variantCombat != null) variantCombat.cancelWindup();
+            shadowLeap = false;
             attacks = 0;
             nextGrab = now + 30;
             nextBlink = now + 80;
             setPose(QueenPose.SCREAM);
         }
+        if (variantCombat != null && variantCombat.tickWindup(server, now)) return;
         QueenPose state = pose();
         if (state == QueenPose.COCOON) {
             getNavigator().clearPath();
@@ -273,8 +534,17 @@ public final class EntitySpiderQueen extends EntitySpider {
             return;
         }
         if (state == QueenPose.IDLE) {
-            if (aimAcid(server, alive, now)) return;
-            if (now >= readyAt && !specialAttack(target, now)) chooseAttack(target);
+            if (!automatic) return;
+            if (now >= readyAt && specialAttack(target, now)) return;
+            if (variantAutopilot()) {
+                if (now >= readyAt) {
+                    if (variantAttacks().choose(server, target, alive, phase, now)) return;
+                    readyAt = now + 4;
+                }
+            } else {
+                if (aimAcid(server, alive, now)) return;
+                if (now >= readyAt) chooseAttack(target);
+            }
             if (pose() == QueenPose.IDLE) seek(target, now);
             return;
         }
@@ -284,6 +554,13 @@ public final class EntitySpiderQueen extends EntitySpider {
             getNavigator().clearPath();
             motionX *= .45;
             motionZ *= .45;
+        }
+        if (state == QueenPose.CLAW_WINDUP || state == QueenPose.CLAW_STRIKE
+                || state == QueenPose.RUIN_WINDUP || state == QueenPose.RUIN_STRIKE) {
+            motionX = motionZ = 0;
+            if (state == QueenPose.RUIN_WINDUP && elapsed > 0 && elapsed < poseDuration()) QueenImpact.warn(this, server, elapsed);
+            if (state == QueenPose.CLAW_STRIKE && elapsed == QueenPose.CLAW_IMPACT_TICK) QueenImpact.land(this, server, false);
+            if (state == QueenPose.RUIN_STRIKE && elapsed == QueenPose.RUIN_IMPACT_TICK) QueenImpact.land(this, server, true);
         }
         if (state == QueenPose.SCREAM) {
             motionX = motionZ = 0;
@@ -335,7 +612,7 @@ public final class EntitySpiderQueen extends EntitySpider {
             if (spot != null) spawnHelper(spot);
         }
         QueenMarker shell = QueenMarker.healing(this);
-        if (server.spawnEntity(shell)) {
+        if ((!qaBoss || !insideRealLair(shell.getEntityBoundingBox())) && server.spawnEntity(shell)) {
             healingCocoon = shell;
             nextHeal = now + 20;
             setPose(QueenPose.COCOON);
@@ -350,11 +627,11 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     boolean canCounterPlacement(EntityPlayerMP player) {
-        return fighting() && player.isEntityAlive() && !player.isSpectator() && !player.isCreative()
-                && withinEncounter(player);
+        return fighting() && player.isEntityAlive() && !player.isSpectator() && !player.isCreative() && withinEncounter(player);
     }
 
     void markAcidTarget(BlockPos pos, IBlockState placed, IBlockState previous) {
+        if (variantAutopilot() || !validAttackPoint(new Vec3d(pos).addVector(.5, .5, .5))) return;
         if (acidTargets.size() >= 512 && !acidTargets.containsKey(pos)) acidTargets.remove(acidTargets.keySet().iterator().next());
         acidTargets.put(pos.toImmutable(), new AcidTarget(placed, previous));
     }
@@ -418,33 +695,84 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     boolean corrode(WorldServer server, BlockPos pos, AcidTarget cover) {
         if (!validAcidCover(pos, cover) || !ForgeEventFactory.getMobGriefingEvent(server, this)
+                || !inFightArea(new Vec3d(pos).addVector(.5, .5, .5))
+                || (qaBoss && insideRealLair(new AxisAlignedBB(pos)))
                 || !server.setBlockState(pos, cover.previous, 3)) return false;
         acidTargets.remove(pos, cover);
+        if (!qaBoss) SpiderLairProtection.forgetPlacement(server, pos);
+        return true;
+    }
+
+    boolean destroySlamBlock(WorldServer server, BlockPos pos) {
+        if (!server.isBlockLoaded(pos) || !validAttackPoint(new Vec3d(pos).addVector(.5, .5, .5))) return false;
+        IBlockState state = server.getBlockState(pos);
+        float hardness = state.getBlockHardness(server, pos);
+        if (hardness <= 0 || hardness > 5 || state.getMaterial().isLiquid()
+                || state.getBlock().hasTileEntity(state) || !SpiderLairProtection.mayShatter(server, pos)
+                || !ForgeEventFactory.getMobGriefingEvent(server, this)
+                || !state.getBlock().canEntityDestroy(state, server, pos, this)
+                || !ForgeEventFactory.onEntityDestroyBlock(this, pos, state)
+                || !server.destroyBlock(pos, false)) return false;
+        acidTargets.remove(pos);
         SpiderLairProtection.forgetPlacement(server, pos);
         return true;
     }
 
-    private List<EntityPlayerMP> nearbyPlayers() {
-        LairEntranceData lair = activeArena();
-        if (lair != null) {
-            return world.getEntitiesWithinAABB(EntityPlayerMP.class, lair.layout.arena.bounds(lair), p ->
-                    p.isEntityAlive() && !p.isSpectator() && !p.isCreative() && lair.layout.insideArena(lair, p));
-        }
+    List<EntityPlayerMP> nearbyPlayers() {
+        AxisAlignedBB arena = arenaBounds();
+        if (dungeonBoss && arena == null) return Collections.emptyList();
         double r = CONFIG.encounterRange;
-        return world.getEntitiesWithinAABB(EntityPlayerMP.class, new AxisAlignedBB(home).grow(r), p ->
-                p.isEntityAlive() && !p.isSpectator() && !p.isCreative() && p.getDistanceSqToCenter(home) <= r * r);
+        return world.getEntitiesWithinAABB(EntityPlayerMP.class, arena == null ? new AxisAlignedBB(home).grow(r) : arena,
+                p -> p.isEntityAlive() && !p.isSpectator() && !p.isCreative()
+                        && (arena == null ? withinEncounter(p) : containsArenaPoint(arena, p.getPositionVector())));
     }
 
-    private LairEntranceData activeArena() {
-        if (!arenaBoss || !(world instanceof WorldServer)) return null;
-        LairEntranceData lair = LairEntranceData.get((WorldServer) world);
-        return lair.entrance != null && lair.layout.bossHome(lair).equals(home) ? lair : null;
+    @Nullable
+    private AxisAlignedBB arenaBounds() {
+        if (qaBoss || !arenaBoss || home == null || !(world instanceof WorldServer)) return null;
+        WorldServer server = (WorldServer) world;
+        if (dungeonBoss) return QueenDungeons.arena(server, home);
+        LairEntranceData lair = LairEntranceData.get(server);
+        return lair.entrance != null && lair.layout.bossHome(lair).equals(home) ? lair.layout.arena.bounds(lair) : null;
+    }
+
+    private boolean inFightArea(Vec3d point) {
+        AxisAlignedBB arena = arenaBounds();
+        if (arena != null) return containsArenaPoint(arena, point);
+        if (dungeonBoss) return false;
+        if (home == null) return true;
+        double dx = point.x - home.getX() - .5, dy = point.y - home.getY() - .5, dz = point.z - home.getZ() - .5;
+        return dx * dx + dy * dy + dz * dz <= CONFIG.encounterRange * CONFIG.encounterRange;
+    }
+
+    private static boolean containsArenaPoint(AxisAlignedBB box, Vec3d point) {
+        return point.x >= box.minX && point.x < box.maxX && point.y >= box.minY && point.y < box.maxY
+                && point.z >= box.minZ && point.z < box.maxZ;
+    }
+
+    boolean validAttackPoint(Vec3d point) {
+        return inFightArea(point) && (!qaBoss || !insideRealLair(new AxisAlignedBB(new BlockPos(point))));
+    }
+
+    boolean validAttackBody(AxisAlignedBB body, Vec3d point) {
+        AxisAlignedBB arena = arenaBounds();
+        if (arena != null) {
+            return body.minX >= arena.minX && body.maxX <= arena.maxX && body.minY >= arena.minY
+                    && body.maxY <= arena.maxY && body.minZ >= arena.minZ && body.maxZ <= arena.maxZ;
+        }
+        return !dungeonBoss && validAttackPoint(point) && (!qaBoss || !insideRealLair(body));
+    }
+
+    Vec3d boundedLanding(Vec3d point) {
+        AxisAlignedBB arena = arenaBounds();
+        if (arena == null) return point;
+        double margin = WIDTH / 2.0 + .05;
+        return new Vec3d(MathHelper.clamp(point.x, arena.minX + margin, arena.maxX - margin), point.y,
+                MathHelper.clamp(point.z, arena.minZ + margin, arena.maxZ - margin));
     }
 
     private boolean withinEncounter(EntityPlayerMP player) {
-        LairEntranceData lair = activeArena();
-        return lair != null ? lair.layout.insideArena(lair, player)
-                : home != null && player.getDistanceSqToCenter(home) <= CONFIG.encounterRange * CONFIG.encounterRange;
+        return canFightAt(player);
     }
 
     private EntityPlayerMP selectTarget(List<EntityPlayerMP> players, long now) {
@@ -507,12 +835,12 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private boolean tryFlank(Vec3d toward) {
-        LairEntranceData lair = activeArena();
+        Vec3d current = getPositionVector();
         Vec3d across = new Vec3d(-toward.z, 0, toward.x);
         for (int side : new int[]{1, -1}) {
             for (double distance : new double[]{2, 4}) {
-                Vec3d candidate = getPositionVector().add(across.scale(side * distance)).subtract(toward.scale(.8));
-                if (lair != null && !lair.layout.arena.bounds(lair).contains(candidate)) continue;
+                Vec3d candidate = current.add(across.scale(side * distance)).subtract(toward.scale(.8));
+                if (!validAttackPoint(candidate)) continue;
                 BlockPos block = new BlockPos(candidate);
                 if (world.isBlockLoaded(block) && ServantAi.safeGround((WorldServer) world, block)
                         && getNavigator().tryMoveToXYZ(block.getX() + .5, block.getY(), block.getZ() + .5, 1.18)
@@ -522,11 +850,11 @@ public final class EntitySpiderQueen extends EntitySpider {
         return false;
     }
 
-    private void turnToward(EntityPlayerMP target) {
+    void turnToward(EntityPlayerMP target) {
         turnToward(target.posX, target.posZ);
     }
 
-    private void turnToward(double x, double z) {
+    void turnToward(double x, double z) {
         double dx = x - posX;
         double dz = z - posZ;
         if (dx * dx + dz * dz < .001) return;
@@ -555,26 +883,35 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private boolean specialAttack(EntityPlayerMP target, long now) {
-        if (phase == 2 && now >= nextGrab && onGround && !squeezed()
+        if (target == null) return false;
+        if (now >= nextGrab && onGround && !squeezed() && !isInvisible()
                 && getDistanceSq(target) <= CONFIG.grabRange * CONFIG.grabRange
                 && QueenGrapple.available(target) && canEntityBeSeen(target)) {
-            grabTarget = target;
-            getNavigator().clearPath();
-            turnToward(target);
-            nextPursuitAt = now;
-            setPose(QueenPose.GRAB_WINDUP);
-            nextGrab = now + CONFIG.grabCooldownSeconds * 20L;
-            playSound(SoundEvents.ENTITY_SPIDER_AMBIENT, 1.3F, .62F);
+            beginGrab(target, now);
             return true;
         }
-        if (phase == 3 && now >= nextBlink && getDistanceSq(target) <= 24 * 24 && !isInvisible() && onGround) {
-            getNavigator().clearPath();
-            setPose(QueenPose.BLINK_WINDUP);
-            nextBlink = now + CONFIG.blinkCooldownSeconds * 20L;
-            playSound(SoundEvents.ENTITY_ENDERMEN_STARE, .58F, .73F);
+        if (!variantAutopilot() && phase == 3 && now >= nextBlink && getDistanceSq(target) <= 24 * 24 && !isInvisible() && onGround) {
+            beginBlink(now);
             return true;
         }
         return false;
+    }
+
+    private void beginGrab(EntityPlayerMP target, long now) {
+        grabTarget = target;
+        getNavigator().clearPath();
+        turnToward(target);
+        nextPursuitAt = now;
+        setPose(QueenPose.GRAB_WINDUP);
+        nextGrab = now + CONFIG.grabCooldownSeconds * 20L;
+        playSound(SoundEvents.ENTITY_SPIDER_AMBIENT, 1.3F, .62F);
+    }
+
+    private void beginBlink(long now) {
+        getNavigator().clearPath();
+        setPose(QueenPose.BLINK_WINDUP);
+        nextBlink = now + CONFIG.blinkCooldownSeconds * 20L;
+        playSound(SoundEvents.ENTITY_ENDERMEN_STARE, .58F, .73F);
     }
 
     private void approachGrab(long now, int elapsed) {
@@ -615,15 +952,23 @@ public final class EntitySpiderQueen extends EntitySpider {
             setPose(QueenPose.RECOVER);
         } else if (state == QueenPose.GRAB_HOLD) {
             if (QueenGrapple.escaped(victim)) {
-                if (elapsed >= QueenPose.GRAB_LIFT_TICKS) setPose(QueenPose.GRAB_THROW);
+                if (elapsed >= QueenPose.GRAB_LIFT_TICKS) {
+                    QueenGrapple.escape(this, victim);
+                    grabTarget = null;
+                    setPose(QueenPose.RECOVER);
+                }
             } else if (elapsed >= poseDuration()) {
                 setPose(QueenPose.GRAB_CRUSH);
             }
+        } else if (state == QueenPose.GRAB_CRUSH) {
+            if (elapsed == QueenPose.GRAB_CRUSH_TICK) {
+                QueenGrapple.crush(this, victim);
+                if (!victim.isEntityAlive()) releaseGrab();
+            } else if (elapsed >= poseDuration()) {
+                setPose(QueenPose.GRAB_THROW);
+            }
         } else if (state == QueenPose.GRAB_THROW && elapsed >= QueenPose.GRAB_RELEASE_TICK) {
             QueenGrapple.launch(this, victim);
-            grabTarget = null;
-        } else if (state == QueenPose.GRAB_CRUSH && elapsed >= QueenPose.GRAB_CRUSH_TICK) {
-            QueenGrapple.crush(this, victim);
             grabTarget = null;
         }
     }
@@ -634,8 +979,8 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private boolean blink(WorldServer server, EntityPlayerMP target) {
-        LairEntranceData lair = activeArena();
-        AxisAlignedBB arena = lair == null ? null : lair.layout.arena.bounds(lair).grow(-3, 0, -3);
+        AxisAlignedBB bounds = arenaBounds();
+        AxisAlignedBB arena = bounds == null ? null : bounds.grow(-3, 0, -3);
         double start = rand.nextDouble() * Math.PI * 2;
         for (int point = 0; point < 12; point++) {
             double angle = start + point * Math.PI / 6;
@@ -650,7 +995,7 @@ public final class EntitySpiderQueen extends EntitySpider {
                         || getPositionVector().squareDistanceTo(to) < 16 || !ServantAi.safeGround(server, ground)) continue;
                 AxisAlignedBB body = new AxisAlignedBB(to.x - WIDTH / 2, to.y, to.z - WIDTH / 2,
                         to.x + WIDTH / 2, to.y + HEIGHT, to.z + WIDTH / 2);
-                if (!server.getCollisionBoxes(this, body).isEmpty()
+                if (!validAttackBody(body, to) || !server.getCollisionBoxes(this, body).isEmpty()
                         || !server.getEntitiesWithinAABB(EntityLivingBase.class, body, entity -> entity != this && entity.isEntityAlive()).isEmpty()) continue;
 
                 blinkParticles(server);
@@ -679,40 +1024,59 @@ public final class EntitySpiderQueen extends EntitySpider {
         double distance = getDistanceSq(target);
         boolean visible = canEntityBeSeen(target);
         int pattern = attacks % (phase == 1 ? 4 : 7);
+        QueenPose attack;
         if (pattern == 0 && distance <= 256 && visible) {
-            setPose(QueenPose.WEB_SHOT);
+            attack = QueenPose.WEB_SHOT;
         } else if (phase >= 2 && pattern == 6 && visible && distance <= 256 && hasHelperSlot()) {
-            setPose(QueenPose.BROOD);
+            attack = QueenPose.BROOD;
         } else if (phase >= 2 && pattern == 5 && distance <= 225 && visible) {
-            setPose(QueenPose.VENOM);
+            attack = QueenPose.VENOM;
         } else if (visible && (phase >= 2 && pattern == 3 || target.posY - posY > 2.5)
                 && distance <= CONFIG.grappleRange * CONFIG.grappleRange) {
-            setPose(QueenPose.HARPOON);
-            thread = QueenMarker.thread(this, target);
-            if (!world.spawnEntity(thread)) thread = null;
+            attack = QueenPose.HARPOON;
         } else if (visible && phase >= 2 && pattern == 4 && distance < 144) {
-            landing = target.getPositionVector();
-            setPose(QueenPose.WEB);
-        } else if (visible && pattern == 1 && distance <= 30.25) {
-            setPose(tossNext ? QueenPose.TOSS : QueenPose.SWEEP);
-            tossNext = !tossNext;
-            playSound(SoundEvents.BLOCK_STONE_HIT, .86F, pose() == QueenPose.TOSS ? 1.19F : .62F);
+            attack = QueenPose.WEB;
+        } else if (visible && pattern == 1 && distance <= 38.44 && onGround && !squeezed()) {
+            attack = ruinNext || distance > 5.25 * 5.25 ? QueenPose.RUIN_WINDUP : QueenPose.CLAW_WINDUP;
+            ruinNext = attack == QueenPose.CLAW_WINDUP;
         } else if (visible && (pattern == 2 || distance > 25) && distance <= 225 && onGround && !squeezed()) {
-            doubleLeap = phase == 3;
-            aimLeap(target);
+            attack = QueenPose.AIM_LEAP;
         } else if (distance <= 25 && visible) {
-            setPose(QueenPose.BITE);
+            attack = QueenPose.BITE;
         } else if (visible && distance <= 256) {
-            setPose(QueenPose.WEB_SHOT);
+            attack = QueenPose.WEB_SHOT;
         } else {
             return;
         }
         attacks++;
+        startPatternAttack(attack, target);
+    }
+
+    private void startPatternAttack(QueenPose attack, EntityPlayerMP target) {
+        if (attack == QueenPose.AIM_LEAP) {
+            doubleLeap = phase == 3;
+            aimLeap(target);
+        } else {
+            if (attack == QueenPose.WEB) landing = target.getPositionVector();
+            setPose(attack);
+            if (attack == QueenPose.CLAW_WINDUP || attack == QueenPose.RUIN_WINDUP) {
+                float facing = (float) Math.toDegrees(MathHelper.atan2(target.posZ - posZ, target.posX - posX)) - 90;
+                rotationYaw = rotationYawHead = renderYawOffset = facing;
+                motionX = motionZ = 0;
+                if (attack == QueenPose.RUIN_WINDUP) QueenImpact.warn(this, (WorldServer) world, 0);
+            }
+            if (attack == QueenPose.HARPOON) {
+                thread = QueenMarker.thread(this, target);
+                if (!world.spawnEntity(thread)) thread = null;
+            } else if (attack == QueenPose.TOSS || attack == QueenPose.SWEEP) {
+                playSound(SoundEvents.BLOCK_STONE_HIT, .86F, attack == QueenPose.TOSS ? 1.19F : .62F);
+            }
+        }
         playSound(SoundEvents.ENTITY_SPIDER_AMBIENT, .9F, pose() == QueenPose.BITE ? .87F : .54F);
     }
 
     private void aimLeap(EntityPlayerMP target) {
-        landing = new Vec3d(target.posX, target.getEntityBoundingBox().minY, target.posZ);
+        landing = boundedLanding(target.getPositionVector());
         getNavigator().clearPath();
         motionX = motionZ = 0;
         turnToward(landing.x, landing.z);
@@ -721,7 +1085,7 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     private void telegraphLeap(WorldServer world, @Nullable EntityPlayerMP target, int elapsed) {
         if (target != null && elapsed <= QueenPose.LEAP_LOCK_TICK) {
-            landing = new Vec3d(target.posX, target.getEntityBoundingBox().minY, target.posZ);
+            landing = boundedLanding(target.getPositionVector());
         }
         turnToward(landing.x, landing.z);
         if (elapsed == QueenPose.LEAP_LOCK_TICK) {
@@ -745,6 +1109,13 @@ public final class EntitySpiderQueen extends EntitySpider {
         }
     }
 
+    void launchShadowLeap(Vec3d mark) {
+        landing = boundedLanding(mark);
+        doubleLeap = false;
+        shadowLeap = true;
+        launchLeap();
+    }
+
     private void launchLeap() {
         Vec3d course = new Vec3d(landing.x - posX, 0, landing.z - posZ);
         leapHeading = course.normalize();
@@ -762,6 +1133,8 @@ public final class EntitySpiderQueen extends EntitySpider {
             return;
         }
         if (elapsed >= poseDuration() + 20) {
+            shadowLeap = false;
+            if (variantCombat != null) variantCombat.cancelWindup();
             doubleLeap = false;
             setLeapMotion(0);
             setPose(QueenPose.RECOVER);
@@ -780,6 +1153,12 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     private void release(QueenPose state, WorldServer world, @Nullable EntityPlayerMP target) {
         switch (state) {
+            case CLAW_WINDUP:
+                setPose(QueenPose.CLAW_STRIKE);
+                return;
+            case RUIN_WINDUP:
+                setPose(QueenPose.RUIN_STRIKE);
+                return;
             case BLINK_WINDUP:
                 if (target != null && blink(world, target)) {
                     setPose(QueenPose.BLINK_ARRIVAL);
@@ -830,7 +1209,7 @@ public final class EntitySpiderQueen extends EntitySpider {
                 break;
             case WEB_SHOT:
                 if (canEntityBeSeen(target) && getDistanceSq(target) <= 256) {
-                    world.spawnEntity(new QueenWebShot(world, this, target));
+                    spawnAttackEntity(new QueenWebShot(world, this, target));
                     playSound(SoundEvents.ENTITY_LLAMA_SPIT, .9F, 1.1F);
                 }
                 setPose(QueenPose.SPIT_RECOIL);
@@ -869,7 +1248,7 @@ public final class EntitySpiderQueen extends EntitySpider {
                 readyAt = world.getTotalWorldTime() + 3;
                 return;
             case SCREAM:
-                if (phase == 3) {
+                if (phase == 3 && (variant() == QueenVariant.CRIMSON || qaScreamCocoon)) {
                     beginHealingCocoon(world, world.getTotalWorldTime());
                     return;
                 }
@@ -948,6 +1327,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private void phaseBurst(WorldServer server) {
+        int color = variant() == QueenVariant.CRIMSON ? (phase == 3 ? 0xFF121C : 0xFF4F1C) : variant().color;
         Vec3d center = getPositionVector();
         for (int i = 0; i < 18; i++) {
             double angle = i * Math.PI / 9;
@@ -955,7 +1335,7 @@ public final class EntitySpiderQueen extends EntitySpider {
             double x = center.x + Math.cos(angle) * radius;
             double z = center.z + Math.sin(angle) * radius;
             server.spawnParticle(EnumParticleTypes.REDSTONE, x, center.y + .13 + i % 3 * .38, z, 0,
-                    1, phase == 3 ? .07 : .31, .11, 1);
+                    (color >> 16 & 255) / 255D, (color >> 8 & 255) / 255D, (color & 255) / 255D, 1);
         }
         server.spawnParticle(EnumParticleTypes.SMOKE_LARGE, center.x, center.y + .9, center.z,
                 21, 2.1, .45, 2.1, .018);
@@ -973,11 +1353,17 @@ public final class EntitySpiderQueen extends EntitySpider {
         world.setEntityState(this, (byte) 63);
         playSound(SoundEvents.ENTITY_GENERIC_EXPLODE, .85F, .66F);
         playSound(SoundEvents.BLOCK_ANVIL_LAND, .50F, .50F);
-        leapHit = hitArea(LEAP_RADIUS, (float) CONFIG.leapDamage, 1.65, .58);
+        leapHit = hitArea(LEAP_RADIUS, (float) CONFIG.leapDamage * (shadowLeap ? .85F : 1F), 1.65, .58);
         setPose(QueenPose.LAND);
     }
 
     private void finishLanding(@Nullable EntityPlayerMP target) {
+        if (shadowLeap) {
+            shadowLeap = false;
+            if (variantCombat != null && variantCombat.continueShadow((WorldServer) world, target)) return;
+            setPose(QueenPose.RECOVER);
+            return;
+        }
         boolean followUp = doubleLeap && leapHit && target != null && target.isEntityAlive() && canEntityBeSeen(target);
         doubleLeap = false;
         if (!leapHit) {
@@ -1018,16 +1404,17 @@ public final class EntitySpiderQueen extends EntitySpider {
             if (victim.attackEntityFrom(DamageSource.causeMobDamage(this), damage)) {
                 hit = true;
                 knockBackFromQueen(victim, horizontal, rise);
+                if (shadowLeap) QueenVariantCombat.abyssBiteEffect(victim);
             }
         }
         return hit;
     }
 
-    private boolean combatant(EntityLivingBase entity) {
-        if (!entity.isEntityAlive()) return false;
+    boolean combatant(EntityLivingBase entity) {
+        if (entity.world != world || !entity.isEntityAlive() || !canFightAt(entity)) return false;
         if (!(entity instanceof EntityPlayerMP)) return party.contains(Servants.ownerOf(entity));
         EntityPlayerMP player = (EntityPlayerMP) entity;
-        return !player.isSpectator() && !player.isCreative() && withinEncounter(player);
+        return !player.isSpectator() && !player.isCreative();
     }
 
     private void pushWave(WorldServer world, double radius) {
@@ -1077,25 +1464,38 @@ public final class EntitySpiderQueen extends EntitySpider {
         }
     }
 
-    private void callBrood(WorldServer world) {
+    private void callBrood(WorldServer world) { callBrood(world, false); }
+
+    void callBrood(WorldServer world, boolean themed) {
         int cocoons = 0;
-        LairEntranceData lair = activeArena();
+        int limit = themed ? 3 : 5;
         for (double radius : new double[]{5.5, 7.5}) {
-            for (int i = 0; i < 8 && cocoons < 5; i++) {
+            for (int i = 0; i < 8 && cocoons < limit; i++) {
                 double angle = i * Math.PI / 4;
                 BlockPos spot = new BlockPos(posX + Math.cos(angle) * radius, posY, posZ + Math.sin(angle) * radius);
-                if (lair != null && !lair.layout.arena.bounds(lair).contains(new Vec3d(spot).addVector(.5, .5, .5))) continue;
+                if (!validAttackPoint(new Vec3d(spot).addVector(.5, .5, .5))) continue;
                 if (!world.isBlockLoaded(spot.up()) || !ServantAi.safeGround(world, spot)
                         || !world.isAirBlock(spot) || !world.isAirBlock(spot.up())
                         || !world.getEntitiesWithinAABB(QueenMarker.class, new AxisAlignedBB(spot).grow(.65),
                                 marker -> !marker.isHealing() && !marker.isThread()).isEmpty()) continue;
-                QueenMarker egg = QueenMarker.cocoon(this, spot, CONFIG.cocoonSeconds * 20 + 6 * cocoons);
-                if (!LairDecor.overlapsHeap(world, egg.getEntityBoundingBox())
+                QueenMarker egg = QueenMarker.cocoon(this, spot, themed ? 42 + 8 * cocoons : CONFIG.cocoonSeconds * 20 + 6 * cocoons,
+                        themed);
+                if (canFightAt(egg)
+                        && !LairDecor.overlapsHeap(world, egg.getEntityBoundingBox())
                         && world.getEntitiesWithinAABB(QueenMarker.class, egg.getEntityBoundingBox().grow(.25)).isEmpty()
-                        && world.spawnEntity(egg)) cocoons++;
+                        && spawnAttackEntity(egg)) cocoons++;
             }
-            if (cocoons == 5) return;
+            if (cocoons == limit) return;
         }
+    }
+
+    boolean spawnAttackEntity(Entity entity) {
+        if (!world.spawnEntity(entity)) return false;
+        if (qaBoss) {
+            if (qaArtifacts == null) qaArtifacts = new ArrayList<>();
+            qaArtifacts.add(entity);
+        }
+        return true;
     }
 
     @Nullable
@@ -1109,7 +1509,8 @@ public final class EntitySpiderQueen extends EntitySpider {
         for (int i = start; i < start + 8; i++) {
             double a = i * Math.PI / 4;
             BlockPos pos = new BlockPos(posX + Math.cos(a) * radius, posY, posZ + Math.sin(a) * radius);
-            if (server.isBlockLoaded(pos.up()) && ServantAi.safeGround(server, pos) && server.isAirBlock(pos)) return pos;
+            if (validAttackPoint(new Vec3d(pos).addVector(.5, .5, .5))
+                    && server.isBlockLoaded(pos.up()) && ServantAi.safeGround(server, pos) && server.isAirBlock(pos)) return pos;
         }
         return null;
     }
@@ -1123,15 +1524,21 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     boolean spawnHelper(BlockPos pos, double height) {
+        return spawnHelper(pos, height, false);
+    }
+
+    boolean spawnHelper(BlockPos pos, double height, boolean themed) {
         if ((!isSummonedQueen() && !fighting()) || !hasHelperSlot() || !world.isAirBlock(pos)) return false;
-        net.minecraft.entity.monster.EntityCaveSpider spider = new net.minecraft.entity.monster.EntityCaveSpider(world);
+        if (!isSummonedQueen() && !validAttackPoint(new Vec3d(pos).addVector(.5, .5, .5))) return false;
+        EntityCaveSpider spider = new EntityCaveSpider(world);
         spider.setPosition(pos.getX() + .5, pos.getY() + height, pos.getZ() + .5);
-        if (!world.getCollisionBoxes(spider, spider.getEntityBoundingBox()).isEmpty()
+        if ((!isSummonedQueen() && !validAttackBody(spider.getEntityBoundingBox(), spider.getPositionVector()))
+                || !world.getCollisionBoxes(spider, spider.getEntityBoundingBox()).isEmpty()
                 || !world.checkNoEntityCollision(spider.getEntityBoundingBox(), spider)) return false;
         long expires = world.getTotalWorldTime() + 20L * CONFIG.broodSeconds;
-        SpiderQueenEvents.markHelper(spider, getUniqueID(), expires);
-        if (isSummonedQueen()) {
-            spider.getEntityData().setUniqueId(BestiaryKills.SERVANT_OWNER_TAG, Servants.ownerOf(this));
+        SpiderQueenEvents.markHelper(spider, getUniqueID(), expires, themed);
+        if (themed || isSummonedQueen()) {
+            if (isSummonedQueen()) spider.getEntityData().setUniqueId(BestiaryKills.SERVANT_OWNER_TAG, Servants.ownerOf(this));
             for (net.minecraft.entity.ai.EntityAITasks.EntityAITaskEntry task : new ArrayList<>(spider.targetTasks.taskEntries)) {
                 spider.targetTasks.removeTask(task.action);
             }
@@ -1142,7 +1549,23 @@ public final class EntitySpiderQueen extends EntitySpider {
         return true;
     }
 
+    void variantBroodDied(EntityLivingBase helper) {
+        if (variantCombat != null && variant() == QueenVariant.PLAGUE && fighting() && canFightAt(helper)) {
+            variantCombat.broodPool((WorldServer) world, helper.getPositionVector());
+        }
+    }
+
+    void variantAcidImpact(Vec3d impact) {
+        if (variantCombat != null && variant() == QueenVariant.PLAGUE && fighting()) {
+            variantCombat.acidImpact((WorldServer) world, impact);
+        }
+    }
+
     void removeHelper(UUID id) { brood.remove(id); }
+
+    boolean qaOwnsHelper(EntityLivingBase helper) {
+        return brood.containsKey(helper.getUniqueID());
+    }
 
     boolean fighting() { return isEntityAlive() && !party.isEmpty(); }
 
@@ -1158,23 +1581,38 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     void setPose(QueenPose pose) {
+        setPose(pose, isSummonedQueen() ? pose.warningTicks : pose.bossTicks());
+    }
+
+    void setPose(QueenPose pose, int duration) {
         started = world.getTotalWorldTime();
+        if (pose != QueenPose.SCREAM) qaScreamCocoon = false;
         if (pose == QueenPose.IDLE) {
             nextPursuitAt = started;
             pursuitSample = null;
             stalledPursuit = 0;
         }
         dataManager.set(POSE_START, (int) started);
-        dataManager.set(POSE_DURATION, isSummonedQueen() ? pose.warningTicks : pose.bossTicks());
+        dataManager.set(POSE_DURATION, duration);
         dataManager.set(POSE, (byte) pose.ordinal());
     }
 
     private void idle() {
         setPose(QueenPose.IDLE);
-        readyAt = world.getTotalWorldTime() + (int) Math.ceil((phase == 3 ? 20 : 28) / QueenPose.combatPace());
+        int downtime = variantAutopilot() ? (phase == 3 ? 14 : phase == 2 ? 21 : 27) : phase == 3 ? 20 : 28;
+        readyAt = world.getTotalWorldTime() + (int) Math.ceil(downtime / QueenPose.combatPace());
     }
 
     private void resetFight() {
+        if (variantCombat != null) {
+            variantCombat.clear();
+            if (!qaBoss) discardBrood((WorldServer) world);
+        }
+        if (qaBoss) {
+            clearQaArtifacts((WorldServer) world);
+            motionX = motionY = motionZ = 0;
+            fallDistance = 0;
+        }
         releaseGrab();
         party.clear();
         lastTarget = null;
@@ -1192,31 +1630,68 @@ public final class EntitySpiderQueen extends EntitySpider {
         healingCocoon = null;
         phase = 1;
         attacks = 0;
-        tossNext = true;
-        doubleLeap = leapHit = false;
+        ruinNext = true;
+        doubleLeap = leapHit = shadowLeap = false;
         cancelThread();
         pools.clear();
         getNavigator().clearPath();
         setAttackTarget(null);
-        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(CONFIG.bossHealth());
+        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(baseBossHealth());
         getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(CONFIG.armor);
         setHealth(getMaxHealth());
-        if (world.isBlockLoaded(home)) setPositionAndUpdate(home.getX() + .5, home.getY(), home.getZ() + .5);
+        if (world.isBlockLoaded(home)) {
+            if (qaHome != null) setPositionAndUpdate(qaHome.x, qaHome.y, qaHome.z);
+            else setPositionAndUpdate(home.getX() + .5, home.getY(), home.getZ() + .5);
+        }
         size(false);
         idle();
     }
 
-    float phaseThreshold() { return isSummonedQueen() ? 0 : getMaxHealth() * (phase == 1 ? .50F : phase == 2 ? .40F : 0); }
+    private void clearQaArtifacts(WorldServer server) {
+        cancelThread();
+        if (healingCocoon != null) healingCocoon.setDead();
+        healingCocoon = null;
+        QueenGrapple.clearFlights(this);
+        if (qaArtifacts != null) {
+            for (Entity entity : qaArtifacts) entity.setDead();
+            qaArtifacts.clear();
+        }
+        discardBrood(server);
+        pools.clear();
+        QueenWeb.clearQaWebs(server, getUniqueID());
+    }
+
+    private void discardBrood(WorldServer server) {
+        for (UUID id : brood.keySet()) {
+            Entity helper = server.getEntityFromUuid(id);
+            if (helper != null && SpiderQueenEvents.isHelperOf(helper, this)) helper.setDead();
+        }
+        brood.clear();
+    }
+
+    float phaseThreshold() {
+        return isNonBoss() || !automaticFight() ? 0 : getMaxHealth() * thresholdRatio(phase);
+    }
+
+    private float thresholdRatio(int stage) {
+        if (variant() == QueenVariant.CRIMSON) return stage == 1 ? .50F : stage == 2 ? .40F : 0;
+        return stage == 1 ? .60F : stage == 2 ? .25F : 0;
+    }
 
     @Override
     public boolean attackEntityFrom(DamageSource source, float amount) {
+        if (isDecoy()) {
+            if (!world.isRemote && amount > 0 && (source == DamageSource.OUT_OF_WORLD
+                    || source.getTrueSource() instanceof EntityPlayerMP)) QueenVariantCombat.dispel(this);
+            return false;
+        }
         if (!isSummonedQueen() && !world.isRemote && source != DamageSource.OUT_OF_WORLD) {
             if (pose() == QueenPose.COCOON) {
                 return healingCocoon != null && healingCocoon.attackEntityFrom(source, amount);
             }
             if (pose() == QueenPose.SCREAM && (phase == 3 || phase == 2 && poseAge(0) < 21)) return false;
             Entity attacker = source.getTrueSource();
-            if (attacker instanceof EntityPlayerMP && source.getImmediateSource() == attacker
+            if (variant() == QueenVariant.CRIMSON && automaticFight() && attacker instanceof EntityPlayerMP && source.getImmediateSource() == attacker
                     && tryDodge(attacker)) return false;
             if (source.isProjectile() && attacker != null && getDistanceSq(attacker) > CONFIG.fullArrowRange * CONFIG.fullArrowRange) {
                 amount *= .5F;
@@ -1248,24 +1723,38 @@ public final class EntitySpiderQueen extends EntitySpider {
     public void onDeath(DamageSource source) {
         boolean alreadyDead = dead;
         super.onDeath(source);
-        if (!isSummonedQueen() && !world.isRemote && !alreadyDead && dead) {
+        if (!isNonBoss() && !world.isRemote && !alreadyDead && dead) {
             cancelThread();
             releaseGrab();
             WorldServer server = (WorldServer) world;
-            boolean rematch = arenaBoss && SpiderQueenEvents.defeated(server, getUniqueID());
-            if (party.isEmpty() && source.getTrueSource() instanceof EntityPlayerMP) {
+            if (variantCombat != null) {
+                variantCombat.clear();
+                if (!qaBoss) discardBrood(server);
+            }
+            if (qaBoss) {
+                clearQaArtifacts(server);
+                return;
+            }
+            boolean rematch = dungeonBoss ? home != null && QueenDungeons.defeated(server, home, getUniqueID())
+                    : arenaBoss && SpiderQueenEvents.defeated(server, getUniqueID());
+            if (home != null) for (EntityPlayerMP player : nearbyPlayers()) party.add(player.getUniqueID());
+            if (party.isEmpty() && source.getTrueSource() instanceof EntityPlayerMP
+                    && combatant((EntityPlayerMP) source.getTrueSource())) {
                 party.add(source.getTrueSource().getUniqueID());
             }
             for (UUID id : party) {
                 EntityPlayerMP player = server.getMinecraftServer().getPlayerList().getPlayerByUUID(id);
-                if (player != null && player.world == server) {
-                    BestiaryKills.recordQueenVictory(player);
-                    SpiderQueenLoot.rewardEssence(player);
+                if (player != null) {
+                    BestiaryKills.recordQueenVictory(player, variant());
+                    SpiderQueenLoot.rewardEssence(player, variant());
                     if (world.getGameRules().getBoolean("doMobLoot")) {
                         player.addExperienceLevel(CONFIG.victoryLevels);
-                        SpiderQueenLoot.rewardLoot(player, rand);
+                        SpiderQueenLoot.rewardLoot(player, variant(), rand);
                     }
-                    if (rematch) SpiderQueenEvents.explainRematch(player);
+                    if (rematch) {
+                        if (dungeonBoss) player.sendMessage(new TextComponentTranslation("necrocraft.dungeon.rematch.hint"));
+                        else SpiderQueenEvents.explainRematch(player);
+                    }
                 }
             }
         }
@@ -1276,7 +1765,18 @@ public final class EntitySpiderQueen extends EntitySpider {
         super.writeEntityToNBT(nbt);
         if (home != null) nbt.setLong("QueenHome", home.toLong());
         nbt.setBoolean("ArenaBoss", arenaBoss);
+        if (dungeonBoss) nbt.setBoolean("DungeonBoss", true);
+        nbt.setString("QueenVariant", variant().id);
         nbt.setBoolean("SummonedQueen", isSummonedQueen());
+        if (qaBoss) {
+            nbt.setBoolean("QaBoss", true);
+            nbt.setBoolean("QaAutomatic", qaAutomatic);
+            nbt.setInteger("QaPhase", phase);
+            if (qaHome != null) {
+                nbt.setDouble("QaHomeX", qaHome.x);
+                nbt.setDouble("QaHomeZ", qaHome.z);
+            }
+        }
     }
 
     @Override
@@ -1284,6 +1784,20 @@ public final class EntitySpiderQueen extends EntitySpider {
         super.readEntityFromNBT(nbt);
         home = nbt.hasKey("QueenHome") ? BlockPos.fromLong(nbt.getLong("QueenHome")) : null;
         arenaBoss = nbt.getBoolean("ArenaBoss");
+        dungeonBoss = nbt.getBoolean("DungeonBoss");
+        QueenVariant loadedVariant = QueenVariant.byId(nbt.getString("QueenVariant"));
+        setVariant(loadedVariant == null ? QueenVariant.CRIMSON : loadedVariant);
+        qaBoss = nbt.getBoolean("QaBoss");
+        if (qaBoss) {
+            arenaBoss = false;
+            dungeonBoss = false;
+            qaAutomatic = nbt.getBoolean("QaAutomatic");
+            phase = MathHelper.clamp(nbt.getInteger("QaPhase"), 1, 3);
+            if (home != null && nbt.hasKey("QaHomeX", 99) && nbt.hasKey("QaHomeZ", 99)) {
+                qaHome = new Vec3d(nbt.getDouble("QaHomeX"), home.getY(), nbt.getDouble("QaHomeZ"));
+            }
+            enablePersistence();
+        }
         dataManager.set(SUMMONED, nbt.getBoolean("SummonedQueen"));
         if (isSummonedQueen()) {
             float health = getHealth();
@@ -1291,9 +1805,13 @@ public final class EntitySpiderQueen extends EntitySpider {
             setHealth(health);
             return;
         }
+        if (qaBoss) {
+            getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(CONFIG.armor);
+            return;
+        }
         if (isEntityAlive()) {
             getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(CONFIG.armor);
-            getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(CONFIG.bossHealth());
+            getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(baseBossHealth());
             setHealth(getMaxHealth());
         }
     }

@@ -26,9 +26,12 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     private static final int CLEAR_TICKS = 10;
     private BlockPos root;
     private EnumFacing forward = EnumFacing.NORTH;
-    private long moveStart;
+    private long legacyMoveStart = -1;
+    private long openedAt = -1;
     private long clearSince = -1;
-    private float clientElapsed;
+    private float motionAge;
+    private boolean obstructed;
+    private boolean motionSounded;
     private float from;
     private float destination;
     private UUID entrant;
@@ -36,6 +39,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     private boolean crossed;
     private int design = -1;
     private boolean grand;
+    private boolean qa;
     private boolean lightPending = true;
     boolean removing;
 
@@ -44,10 +48,15 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     }
 
     void link(BlockPos anchor, EnumFacing direction, int design, boolean grand) {
+        link(anchor, direction, design, grand, false);
+    }
+
+    void link(BlockPos anchor, EnumFacing direction, int design, boolean grand, boolean qa) {
         root = anchor;
         forward = direction;
         this.design = design;
         this.grand = grand;
+        this.qa = qa;
         lightPending = true;
         markDirty();
     }
@@ -63,6 +72,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     public int design() { return Math.max(0, design); }
 
     public boolean grand() { return grand; }
+    boolean isQa() { return qa; }
     public int width() { return grand ? SpiderGate.BOSS_WIDTH : SpiderGate.WIDTH; }
     public int height() { return grand ? SpiderGate.BOSS_HEIGHT : SpiderGate.HEIGHT; }
 
@@ -96,8 +106,20 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
 
     public float progress(float partialTicks) {
         if (world == null || from == destination) return destination;
-        double elapsed = (world.isRemote ? clientElapsed : world.getTotalWorldTime() - moveStart) + partialTicks;
-        float t = (float) MathHelper.clamp(elapsed / travelTicks(), 0, 1);
+        float age = age();
+        if (world.isRemote && !obstructed) age += partialTicks;
+        return progressAt(age);
+    }
+
+    private float age() {
+        return legacyMoveStart < 0 || world == null || world.isRemote ? motionAge
+                : MathHelper.clamp(world.getTotalWorldTime() - legacyMoveStart, 0, travelTicks());
+    }
+
+    private float progressAt(float age) {
+        float duration = travelTicks();
+        if (age >= duration) return destination;
+        float t = age / duration;
         return from + (destination - from) * t * t * (3 - 2 * t);
     }
 
@@ -108,23 +130,34 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     }
 
     void openFor(EntityPlayer player) {
-        if (player.isSpectator()) return;
+        if (player.isSpectator() || destination == 1) return;
         int side = sideOf(player) > 0 ? 1 : -1;
-        if (destination == 1) {
-            if (!crossed) {
-                crossed = true;
-                markDirty();
-            }
-            return;
-        }
-        if (side < 0 && !LairRoomEncounters.canPass(world, pos, player)) return;
+        if (!qa && side < 0 && !LairRoomEncounters.canPass(world, pos, player)) return;
         entrant = player.getUniqueID();
         approachSide = side;
         crossed = false;
         moveTo(1);
-        if (world instanceof WorldServer && approachSide < 0) {
-            LairTorchSequence.onGateOpened((WorldServer) world, pos);
-        }
+    }
+
+    void openQa() {
+        if (!qa || !isMaster() || destination == 1) return;
+        entrant = null;
+        crossed = false;
+        moveTo(1);
+    }
+
+    boolean closeQa() {
+        if (!qa || !isMaster() || occupied()) return false;
+        if (destination != 0) moveTo(0);
+        return true;
+    }
+
+    String qaState() {
+        float current = progress(0);
+        String motion = destination == 1 ? current == 1 ? "open" : "opening"
+                : current == 0 ? "closed" : "closing";
+        return motion + " " + Math.round(current * 100) + "%" + (obstructed ? " (paused)" : "")
+                + ", sweep " + (occupied() ? "occupied" : "clear");
     }
 
     private double sideOf(EntityPlayer player) {
@@ -136,7 +169,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     public void update() {
         if (root == null || removing) return;
         if (world.isRemote) {
-            if (isMaster() && from != destination && clientElapsed < travelTicks()) clientElapsed++;
+            if (isMaster() && from != destination && !obstructed && motionAge < travelTicks()) motionAge++;
             return;
         }
         if (lightPending && (world.getTotalWorldTime() + pos.getX() + pos.getZ()) % 10 == 0) refreshLight();
@@ -147,8 +180,15 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
             }
             return;
         }
-        if (design < 0 && world instanceof WorldServer) selectDesign((WorldServer) world);
-        float current = progress(0);
+        if (!qa && design < 0 && world instanceof WorldServer) selectDesign((WorldServer) world);
+        if (legacyMoveStart >= 0) {
+            motionAge = age();
+            if (destination == 1 && (from == destination || motionAge >= travelTicks())) openedAt = legacyMoveStart;
+            legacyMoveStart = -1;
+            markDirty();
+        }
+        long now = world.getTotalWorldTime();
+        if (from != destination && motionAge < travelTicks()) advance(now);
         if (destination == 1) {
             if (!crossed && entrant != null) {
                 EntityPlayer player = world.getPlayerEntityByUUID(entrant);
@@ -157,16 +197,43 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
                     markDirty();
                 }
             }
-            if (current >= 1 && (crossed || world.getTotalWorldTime() - moveStart >= HOLD_TICKS)) {
-                long now = world.getTotalWorldTime();
+            if (openedAt >= 0 && (crossed || now - openedAt >= HOLD_TICKS)) {
                 if (occupied()) clearSince = -1;
                 else if (clearSince < 0) clearSince = now;
                 else if (now - clearSince >= CLEAR_TICKS) moveTo(0);
             }
-        } else if (current > 0 && occupied()) {
-            crossed = true;
-            moveTo(1);
         }
+    }
+
+    private void advance(long now) {
+        float nextAge = Math.min(motionAge + 1, travelTicks());
+        if (blocked(nextAge)) {
+            clearSince = -1;
+            if (!obstructed) {
+                obstructed = true;
+                sync();
+            }
+            return;
+        }
+        boolean resumed = obstructed;
+        if (obstructed) {
+            if (clearSince < 0) clearSince = now;
+            if (now - clearSince < CLEAR_TICKS) return;
+            obstructed = false;
+            clearSince = -1;
+        }
+        motionAge = nextAge;
+        if (!motionSounded) {
+            motionSounded = true;
+            playMotionSound();
+            if (destination == 1 && !qa && entrant != null && approachSide < 0 && world instanceof WorldServer) {
+                LairTorchSequence.onGateOpened((WorldServer) world, pos);
+            }
+        }
+        if (destination == 1 && motionAge >= travelTicks()) openedAt = now;
+        // Progress is tick-authoritative; only pause/resume transitions need a network update.
+        if (resumed) sync();
+        else world.markChunkDirty(pos, this);
     }
 
     private void selectDesign(WorldServer server) {
@@ -192,9 +259,57 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     }
 
     private boolean occupied() {
-        return !world.getEntitiesWithinAABB(EntityLivingBase.class, openingBounds(.5),
-                entity -> entity.isEntityAlive() && (!(entity instanceof EntityPlayer) || !((EntityPlayer) entity).isSpectator()))
+        return !world.getEntitiesWithinAABB(EntityLivingBase.class, openingBounds(.5), SpiderGateTile::canObstruct)
                 .isEmpty();
+    }
+
+    private static boolean canObstruct(EntityLivingBase entity) {
+        return entity.isEntityAlive() && (!(entity instanceof EntityPlayer) || !((EntityPlayer) entity).isSpectator());
+    }
+
+    private boolean blocked(float nextAge) {
+        if (destination == 0) return occupied();
+        EnumFacing right = forward.rotateY();
+        int width = width();
+        double top = pos.getY() + height() - SpiderGate.TOP;
+        double span = width / 2.0 - SpiderGate.POST;
+        double thickness = SpiderGate.HINGE_DEPTH - SpiderGate.FRONT;
+        double start = progressAt(motionAge), end = progressAt(nextAge);
+        double halfAngle = (end - start) * Math.PI / 4;
+        double angle = (start + end) * Math.PI / 4;
+        double cos = Math.cos(angle), sin = Math.sin(angle);
+        // Expand the midpoint rectangle by an upper bound on travel over half the angular step.
+        double pad = (span + thickness) * halfAngle;
+        double centerX = (span * cos - thickness * sin) * .5;
+        double centerZ = (span * sin + thickness * cos) * .5;
+        double x = pos.getX() + .5, z = pos.getZ() + .5;
+        return !world.getEntitiesWithinAABB(EntityLivingBase.class, openingBounds(.5), entity -> {
+            if (!canObstruct(entity)) return false;
+            AxisAlignedBB box = entity.getEntityBoundingBox();
+            if (box.minY >= top) return false;
+            double dx = (box.minX + box.maxX) * .5 - x, dz = (box.minZ + box.maxZ) * .5 - z;
+            double depth = dx * forward.getFrontOffsetX() + dz * forward.getFrontOffsetZ() + SpiderGate.HINGE_DEPTH - .5;
+            double hx = (box.maxX - box.minX) * .5, hz = (box.maxZ - box.minZ) * .5;
+            boolean alongX = right.getAxis() == EnumFacing.Axis.X;
+            double acrossRadius = alongX ? hx : hz, depthRadius = alongX ? hz : hx;
+            // The leaves never go behind the hinge. Let players open from that side without backing off.
+            if (depth + depthRadius <= 1e-7) return false;
+            double across = .5 + dx * right.getFrontOffsetX() + dz * right.getFrontOffsetZ();
+            double depthOffset = depth - centerZ;
+            return touchesLeaf(across - SpiderGate.POST - centerX, depthOffset, acrossRadius, depthRadius,
+                    cos, sin, span * .5, thickness * .5, pad)
+                    || touchesLeaf(width - across - SpiderGate.POST - centerX, depthOffset, acrossRadius, depthRadius,
+                    cos, sin, span * .5, thickness * .5, pad);
+        }).isEmpty();
+    }
+
+    private static boolean touchesLeaf(double x, double z, double hx, double hz,
+                                       double cos, double sin, double halfSpan, double halfDepth, double pad) {
+        // Separating axes of the entity's AABB and the rotated leaf, in hinge-local coordinates.
+        return Math.abs(x) < hx + halfSpan * cos + halfDepth * sin + pad
+                && Math.abs(z) < hz + halfSpan * sin + halfDepth * cos + pad
+                && Math.abs(x * cos + z * sin) < halfSpan + hx * cos + hz * sin + pad
+                && Math.abs(z * cos - x * sin) < halfDepth + hx * sin + hz * cos + pad;
     }
 
     private AxisAlignedBB openingBounds(double depth) {
@@ -217,12 +332,19 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     private void moveTo(float target) {
         from = progress(0);
         destination = target;
-        moveStart = world.getTotalWorldTime();
+        legacyMoveStart = -1;
+        openedAt = target == 1 && from == target ? world.getTotalWorldTime() : -1;
+        motionAge = 0;
+        motionSounded = false;
         clearSince = -1;
-        BlockPos soundAt = pos.offset(forward.rotateY(), width() / 2 - 1).up(height() / 2);
-        world.playSound(null, soundAt, target == 1 ? LairSoundscape.GATE_OPEN : LairSoundscape.GATE_CLOSE,
-                SoundCategory.BLOCKS, grand ? 1.3F : .9F, grand ? .70F : 1F);
+        obstructed = from != destination && destination == 1 && blocked(Math.min(1, travelTicks()));
         sync();
+    }
+
+    private void playMotionSound() {
+        BlockPos soundAt = pos.offset(forward.rotateY(), width() / 2 - 1).up(height() / 2);
+        world.playSound(null, soundAt, destination == 1 ? LairSoundscape.GATE_OPEN : LairSoundscape.GATE_CLOSE,
+                SoundCategory.BLOCKS, grand ? 1.3F : .9F, grand ? .70F : 1F);
     }
 
     void sync() {
@@ -235,13 +357,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     public AxisAlignedBB getRenderBoundingBox() { return isMaster() ? openingBounds(.65) : new AxisAlignedBB(pos); }
 
     @Override
-    public NBTTagCompound getUpdateTag() {
-        NBTTagCompound data = writeToNBT(new NBTTagCompound());
-        if (world != null && from != destination) {
-            data.setFloat("MotionAge", MathHelper.clamp(world.getTotalWorldTime() - moveStart, 0, travelTicks()));
-        }
-        return data;
-    }
+    public NBTTagCompound getUpdateTag() { return writeToNBT(new NBTTagCompound()); }
 
     @Override
     public SPacketUpdateTileEntity getUpdatePacket() { return new SPacketUpdateTileEntity(pos, 0, getUpdateTag()); }
@@ -254,13 +370,17 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
         super.writeToNBT(data);
         if (root != null) data.setLong("GateRoot", root.toLong());
         data.setInteger("Facing", forward.getHorizontalIndex());
-        data.setLong("MoveStart", moveStart);
+        data.setFloat("MotionAge", age());
+        data.setLong("OpenedAt", openedAt);
+        data.setBoolean("Obstructed", obstructed);
+        data.setBoolean("MotionSounded", motionSounded);
         data.setFloat("From", from);
         data.setFloat("Destination", destination);
         data.setInteger("ApproachSide", approachSide);
         data.setBoolean("Crossed", crossed);
         if (design >= 0) data.setInteger("Design", design);
         if (grand) data.setBoolean("Grand", true);
+        if (qa) data.setBoolean("QaGate", true);
         if (entrant != null) data.setUniqueId("Entrant", entrant);
         return data;
     }
@@ -270,14 +390,19 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
         super.readFromNBT(data);
         root = data.hasKey("GateRoot") ? BlockPos.fromLong(data.getLong("GateRoot")) : null;
         forward = EnumFacing.getHorizontal(data.getInteger("Facing"));
-        moveStart = data.getLong("MoveStart");
+        legacyMoveStart = data.hasKey("MotionAge") || !data.hasKey("MoveStart") ? -1 : data.getLong("MoveStart");
+        motionAge = data.getFloat("MotionAge");
+        openedAt = data.hasKey("OpenedAt") ? data.getLong("OpenedAt") : -1;
+        obstructed = data.getBoolean("Obstructed");
+        motionSounded = legacyMoveStart >= 0 || data.getBoolean("MotionSounded");
+        clearSince = -1;
         from = data.getFloat("From");
         destination = data.getFloat("Destination");
         approachSide = data.getInteger("ApproachSide");
         crossed = data.getBoolean("Crossed");
         design = data.hasKey("Design") ? MathHelper.clamp(data.getInteger("Design"), 0, 4) : -1;
         grand = data.getBoolean("Grand");
-        clientElapsed = data.getFloat("MotionAge");
+        qa = data.getBoolean("QaGate");
         lightPending = true;
         entrant = data.hasUniqueId("Entrant") ? data.getUniqueId("Entrant") : null;
     }

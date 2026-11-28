@@ -2,6 +2,7 @@ package studio.osx2.necrocraft.client;
 
 import studio.osx2.necrocraft.NecroCraftConfig;
 import studio.osx2.necrocraft.PlayerUpgrade;
+import studio.osx2.necrocraft.QueenVariant;
 import studio.osx2.necrocraft.SpiderQueenLoot;
 
 import net.minecraft.client.audio.PositionedSoundRecord;
@@ -158,12 +159,16 @@ final class BestiaryScreen extends GuiScreen {
     private int summonCardsPage;
     @Nullable
     private List<BestiaryPreview> unlockedCards;
-    private int queenTameChance = -1;
+    private int[] queenTameChances;
     private int[] playerUpgrades = new int[PlayerUpgrade.values().length];
 
-    void setQueenTameChance(int chance) {
-        if (queenTameChance != chance) unlockedCards = null;
-        queenTameChance = chance;
+    void setQueenTameChances(int[] chances) {
+        if (!Arrays.equals(queenTameChances, chances)) unlockedCards = null;
+        queenTameChances = chances;
+    }
+
+    private int queenTameChance(ServantType type) {
+        return queenTameChances == null ? -1 : queenTameChances[type.queenVariant.ordinal()];
     }
     void setPlayerUpgrades(int[] ranks) { playerUpgrades = ranks; }
 
@@ -354,7 +359,7 @@ final class BestiaryScreen extends GuiScreen {
     private void drawBossReference() {
         NecroCraftConfig.SpiderQueen config = NecroCraftConfig.SPIDER_QUEEN;
         referenceCard(76, 69, 228, 45, "boss.phase1", referenceText("boss.phase1.body"));
-        referenceCard(76, 117, 228, 43, "boss.phase2", referenceText("boss.phase2.body", config.grabSneakPresses));
+        referenceCard(76, 117, 228, 43, "boss.phase2", referenceText("boss.phase2.body"));
         referenceCard(76, 163, 228, 58, "boss.phase3",
                 referenceText("boss.phase3.body", studio.osx2.necrocraft.QueenMarker.HEALING_HITS, config.cocoonHealPercentPerSecond,
                         config.cocoonVeilSeconds));
@@ -429,11 +434,11 @@ final class BestiaryScreen extends GuiScreen {
         drawChooserButton(armyText("close"), CHOOSER_BACK_X, CHOOSER_FOOTER_Y, CHOOSER_BACK_WIDTH,
                 CHOOSER_FOOTER_HEIGHT, true, x, y);
         panel(349, 85, 225, 156, GOLD, DARK);
-        drawFittedLabel(I18n.format("necrocraft.bestiary.mob." + recallType.id.getResourcePath()), 461, 102, 206, PAPER);
         drawGradientRect(354, 116, 569, 234, 0xff30273a, 0xff201d20);
         for (List<BestiaryPreview> category : TABS) {
             for (BestiaryPreview entry : category) {
                 if (entry.id.equals(recallType.id)) {
+                    drawFittedLabel(I18n.format(entry.nameKey()), 461, 102, 206, PAPER);
                     drawModel(entry, 461, 229, 96, -28, false);
                     return;
                 }
@@ -505,7 +510,7 @@ final class BestiaryScreen extends GuiScreen {
         for (List<BestiaryPreview> category : TABS) {
             for (BestiaryPreview entry : category) {
                 ServantType type = entry.type;
-                if (type != null && isUnlocked(entry) && (type != ServantType.SPIDER_QUEEN || queenTameChance == 0)) cards.add(entry);
+                if (type != null && isUnlocked(entry) && (!type.isQueen() || queenTameChance(type) == 0)) cards.add(entry);
             }
         }
         unlockedCards = cards;
@@ -610,7 +615,14 @@ final class BestiaryScreen extends GuiScreen {
             boolean silhouette = !isUnlocked(entry) || BestiaryClient.hasPendingReveal(entry.id);
             drawModel(entry, LIST_X + 22, y + 30, 22, -28, silhouette);
             int color = active ? PAPER : INK;
-            fontRenderer.drawString(name(entry), LIST_X + 46, y + 15, color, active);
+            String name = name(entry);
+            int nameX = LIST_X + 46;
+            float nameScale = Math.min(1, 138.0F / Math.max(1, fontRenderer.getStringWidth(name)));
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(nameX, y + 15, 0);
+            GlStateManager.scale(nameScale, nameScale, 1);
+            fontRenderer.drawString(name, 0, 0, color, active);
+            GlStateManager.popMatrix();
             String count = count(entry);
             fontRenderer.drawString(count, LIST_X + LIST_WIDTH - 12 - fontRenderer.getStringWidth(count),
                     y + 15, color, active);
@@ -662,7 +674,7 @@ final class BestiaryScreen extends GuiScreen {
         String hint = summonHint(entry, type);
         boolean taming = "queen_untamed".equals(hint);
         boolean available = "aim".equals(hint) || taming;
-        String label = taming ? I18n.format("necrocraft.queen.tame.button", queenTameChance) : type != null
+        String label = taming ? I18n.format("necrocraft.queen.tame.button", queenTameChance(type)) : type != null
                 ? I18n.format("necrocraft.bestiary.summon_cost", type.manaCost)
                 : I18n.format("necrocraft.bestiary.summon");
         drawAction(label, SUMMON_X, SUMMON_WIDTH, available, insideAction(mouseX, mouseY, SUMMON_X, SUMMON_WIDTH));
@@ -674,7 +686,8 @@ final class BestiaryScreen extends GuiScreen {
         drawAction(I18n.format("necrocraft.bestiary.close"), CLOSE_X, CLOSE_WIDTH,
                 true, insideAction(mouseX, mouseY, CLOSE_X, CLOSE_WIDTH));
         if (editedBinding == null && insideAction(mouseX, mouseY, SUMMON_X, SUMMON_WIDTH)) {
-            String detail = taming ? I18n.format("necrocraft.queen.tame.price", NecroCraftConfig.SPIDER_QUEEN.tameEssences)
+            String detail = taming ? I18n.format("necrocraft.queen.tame.price", NecroCraftConfig.SPIDER_QUEEN.tameEssences,
+                    I18n.format(SpiderQueenLoot.essence(type.queenVariant).getUnlocalizedName() + ".name"))
                     : summonHintText(hint, type);
             drawFittedLabel(detail, 461, page == Page.SKILLS ? 342 : 317, 225, INK);
         } else if (!entry.showsSkills() && insideAction(mouseX, mouseY, SKILLS_X, SKILLS_WIDTH)) {
@@ -874,7 +887,8 @@ final class BestiaryScreen extends GuiScreen {
     }
 
     private static String skillKey(BestiaryPreview entry, int skill) {
-        return "necrocraft.bestiary.skill." + entry.id.getResourcePath() + "." + (skill + 1);
+        ResourceLocation skills = entry.type != null && entry.type.isQueen() ? QueenVariant.CRIMSON.soulId : entry.id;
+        return "necrocraft.bestiary.skill." + skills.getResourcePath() + "." + (skill + 1);
     }
 
     private static int skillTop(int skill) { return SKILL_TOP + skill * SKILL_ROW_PITCH; }
@@ -981,8 +995,9 @@ final class BestiaryScreen extends GuiScreen {
         if (!isUnlocked(entry)) {
             return "locked";
         }
-        if (type == ServantType.SPIDER_QUEEN && queenTameChance != 0) {
-            return queenTameChance < 0 ? "locked" : "queen_untamed";
+        if (type.isQueen()) {
+            int chance = queenTameChance(type);
+            if (chance != 0) return chance < 0 ? "locked" : "queen_untamed";
         }
         if (SoulProgress.levelAt(playerExperience) < type.requiredPlayerLevel) {
             return "low_level";
@@ -1083,7 +1098,7 @@ final class BestiaryScreen extends GuiScreen {
     }
 
     private String name(BestiaryPreview entry) {
-        return isUnlocked(entry) ? I18n.format("necrocraft.bestiary.mob." + entry.id.getResourcePath()) : "???";
+        return (entry.type != null && entry.type.isQueen()) || isUnlocked(entry) ? I18n.format(entry.nameKey()) : "???";
     }
 
     private int kills(BestiaryPreview entry) {
@@ -1201,7 +1216,7 @@ final class BestiaryScreen extends GuiScreen {
             KeyBinding binding = BestiaryClient.skillBinding(type, selectedSkill);
             if (binding != null) beginBinding(binding);
         } else if (insideAction(x, y, SUMMON_X, SUMMON_WIDTH) && "queen_untamed".equals(summonHint(entry, type))) {
-            BestiaryProgressNetwork.requestQueenTaming();
+            BestiaryProgressNetwork.requestQueenTaming(type.queenVariant);
         } else if (insideAction(x, y, SUMMON_X, SUMMON_WIDTH) && "aim".equals(summonHint(entry, type))) {
             BestiaryProgressNetwork.requestSummon(type);
             close();

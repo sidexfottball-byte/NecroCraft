@@ -72,9 +72,9 @@ final class SpiderLairCommand extends CommandBase {
                 placed.add(pos);
             }
             for (int stage = 0; stage < PLAN.gates.length; stage++) {
-                linkGate(world, layout.gateRoot(PLAN.gates[stage], false), forward, stage, false);
+                linkGate(world, layout.gateRoot(PLAN.gates[stage], false), forward, stage, false, false);
             }
-            linkGate(world, layout.gateRoot(PLAN.arena.start, PLAN.grand), forward, SpiderLairLayout.QUEEN_STAGE, PLAN.grand);
+            linkGate(world, layout.gateRoot(PLAN.arena.start, PLAN.grand), forward, SpiderLairLayout.QUEEN_STAGE, PLAN.grand, false);
         } catch (CommandException exception) {
             for (int i = placed.size() - 1; i >= 0; i--) {
                 BlockPos pos = placed.get(i);
@@ -87,13 +87,13 @@ final class SpiderLairCommand extends CommandBase {
                 layout.origin.getX(), layout.origin.getY() + 1, layout.origin.getZ()));
     }
 
-    private static void linkGate(WorldServer world, BlockPos root, EnumFacing forward, int stage, boolean grand)
+    static void linkGate(WorldServer world, BlockPos root, EnumFacing forward, int stage, boolean grand, boolean qa)
             throws CommandException {
         List<BlockPos> cells = SpiderGate.cells(root, forward, grand);
         for (BlockPos part : cells) {
             SpiderGateTile tile = SpiderGate.tile(world, part);
             if (tile == null) throw new CommandException(TEXT + "gate_error");
-            tile.link(root, forward, stage, grand);
+            tile.link(root, forward, stage, grand, qa);
         }
         for (BlockPos part : cells) SpiderGate.tile(world, part).sync();
     }
@@ -107,11 +107,14 @@ final class SpiderLairCommand extends CommandBase {
                 || !world.getWorldBorder().contains(min) || !world.getWorldBorder().contains(max)) {
             throw new CommandException(TEXT + "bounds");
         }
+        AxisAlignedBB volume = new AxisAlignedBB(min, max.add(1, 1, 1));
+        if (QueenDungeons.intersectsThemed(world, volume)) throw new CommandException("necrocraft.queen_dungeon.overlap");
         for (int x = min.getX() >> 4; x <= max.getX() >> 4; x++) {
             for (int z = min.getZ() >> 4; z <= max.getZ() >> 4; z++) world.getChunkFromChunkCoords(x, z);
         }
-        if (!world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(min, max.add(1, 1, 1)),
-                EntityLivingBase::isEntityAlive).isEmpty()) throw new CommandException(TEXT + "occupied");
+        if (!world.getEntitiesWithinAABB(EntityLivingBase.class, volume, EntityLivingBase::isEntityAlive).isEmpty()) {
+            throw new CommandException(TEXT + "occupied");
+        }
         for (BlockPos pos : BlockPos.getAllInBoxMutable(min, max)) {
             if (world.getBlockState(pos).getBlock() != Blocks.AIR) {
                 throw new CommandException(TEXT + "obstructed", pos.getX(), pos.getY(), pos.getZ());

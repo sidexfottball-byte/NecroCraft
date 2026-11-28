@@ -12,24 +12,29 @@ import net.minecraft.world.World;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import studio.osx2.necrocraft.BestiaryKills;
-import studio.osx2.necrocraft.EntitySpiderQueen;
 import studio.osx2.necrocraft.ServantType;
 import studio.osx2.necrocraft.ServantType.Category;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
 @SideOnly(Side.CLIENT)
 final class BestiaryPreview {
     // The unplayable bosses are not in the servant catalog.
-    static final List<BestiaryPreview> BOSSES = Arrays.asList(
-            new BestiaryPreview("wither", EntityWither::new),
-            new BestiaryPreview("elder_guardian", EntityElderGuardian::new),
-            new BestiaryPreview("ender_dragon", EntityDragon::new),
-            new BestiaryPreview(ServantType.SPIDER_QUEEN, EntitySpiderQueen::new));
+    static final List<BestiaryPreview> BOSSES = bosses();
+
+    private static List<BestiaryPreview> bosses() {
+        List<BestiaryPreview> entries = new ArrayList<>();
+        entries.add(new BestiaryPreview("wither", EntityWither::new));
+        entries.add(new BestiaryPreview("elder_guardian", EntityElderGuardian::new));
+        entries.add(new BestiaryPreview("ender_dragon", EntityDragon::new));
+        for (ServantType type : ServantType.values()) {
+            if (type.isQueen()) entries.add(new BestiaryPreview(type, type::create));
+        }
+        return entries;
+    }
 
     final ResourceLocation id;
     final int requiredKills;
@@ -71,6 +76,11 @@ final class BestiaryPreview {
         Entity model = EntityList.createEntityByIDFromName(id, world);
         if (model instanceof EntityBat) ((EntityBat) model).setIsBatHanging(false);
         return model instanceof EntityLivingBase ? (EntityLivingBase) model : null;
+    }
+
+    String nameKey() {
+        return type != null && type.isQueen() ? type.queenVariant.nameKey()
+                : "necrocraft.bestiary.mob." + id.getResourcePath();
     }
 
     boolean showsSkills() {

@@ -10,11 +10,13 @@ import net.minecraftforge.fml.common.registry.EntityRegistry;
 import net.minecraftforge.fml.relauncher.Side;
 import studio.osx2.necrocraft.client.BestiaryClient;
 
-@Mod(modid = NecroCraft.ID, name = NecroCraft.NAME, version = "0.2.0",
-        acceptedMinecraftVersions = "[1.12.2]", dependencies = "required-after:forge@[14.23.5.2859,)")
+@Mod(modid = NecroCraft.ID, name = NecroCraft.NAME, version = NecroCraft.VERSION,
+        acceptedMinecraftVersions = "[1.12.2]", acceptableRemoteVersions = "[" + NecroCraft.VERSION + "]",
+        dependencies = "required-after:forge@[14.23.5.2859,)")
 public final class NecroCraft {
     public static final String ID = "necrocraft";
     public static final String NAME = "2OSXStudio's NecroCraft";
+    public static final String VERSION = "0.3.0";
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -61,6 +63,8 @@ public final class NecroCraft {
     public void serverStarting(FMLServerStartingEvent event) {
         event.registerServerCommand(new SpiderLairCommand());
         event.registerServerCommand(new LairPortalCommand());
+        event.registerServerCommand(new QueenDungeonCommand());
+        if (NecroCraftConfig.QA.enableCommands) event.registerServerCommand(new NecroQaCommand());
     }
 
     @Mod.EventHandler

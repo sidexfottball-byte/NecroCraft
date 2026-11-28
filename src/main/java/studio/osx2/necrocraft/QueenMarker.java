@@ -42,6 +42,7 @@ public final class QueenMarker extends Entity {
     private static final DataParameter<Boolean> LOOT = EntityDataManager.createKey(QueenMarker.class, DataSerializers.BOOLEAN);
     private EntitySpiderQueen owner;
     private EntityPlayerMP victim;
+    private boolean themedBrood;
     @Nullable private BlockPos nestEntrance;
     @Nullable private BlockPos lootEntrance;
     private int lairRoom;
@@ -54,9 +55,10 @@ public final class QueenMarker extends Entity {
         noClip = true;
     }
 
-    static QueenMarker cocoon(EntitySpiderQueen queen, BlockPos pos, int duration) {
+    static QueenMarker cocoon(EntitySpiderQueen queen, BlockPos pos, int duration, boolean themed) {
         QueenMarker marker = new QueenMarker(queen.world);
         marker.owner = queen;
+        marker.themedBrood = themed;
         int ceiling = ceilingHeight(queen.world, pos);
         marker.prepareEgg(pos, duration, ceiling, ceiling > 0 ? HANGING_LIFT : 0);
         return marker;
@@ -247,7 +249,8 @@ public final class QueenMarker extends Entity {
         }
         boolean nest = nestEntrance != null;
         if (nest ? !LairRoomEncounters.isActiveLairEgg(this)
-                : owner == null || !owner.fighting() || victim != null && (!victim.isEntityAlive() || victim.world != world)) {
+                : owner == null || !owner.fighting() || victim != null && (!victim.isEntityAlive()
+                        || victim.world != world || !owner.canFightAt(victim))) {
             setDead();
             return;
         }
@@ -260,8 +263,8 @@ public final class QueenMarker extends Entity {
             BlockPos hatchPos = getPosition();
             setDead();
             boolean hatched = nest ? LairRoomEncounters.resolveLairEgg(this, true)
-                    : victim == null && (owner.spawnHelper(hatchPos, posY - hatchPos.getY() + .94)
-                            || owner.spawnHelper(hatchPos));
+                    : victim == null && (owner.spawnHelper(hatchPos, posY - hatchPos.getY() + .94, themedBrood)
+                            || owner.spawnHelper(hatchPos, 0, themedBrood));
             if (hatched) {
                 playSound(SoundEvents.ENTITY_SPIDER_AMBIENT, .7F, 1.65F);
                 silkPuff(18);

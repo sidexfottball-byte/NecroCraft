@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 
 public final class BestiaryProgressNetwork {
     private static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(NecroCraft.ID);
+    private static final QueenVariant[] QUEEN_VARIANTS = QueenVariant.values();
 
     private BestiaryProgressNetwork() {}
 
@@ -56,6 +57,7 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(ParrotCommandHandler.class, ParrotCommand.class, 24, Side.SERVER);
         CHANNEL.registerMessage(ParrotScoutHandler.class, ParrotScout.class, 25, Side.CLIENT);
         CHANNEL.registerMessage(QueenGripHandler.class, QueenGrip.class, 26, Side.CLIENT);
+        CHANNEL.registerMessage(QueenGripClickHandler.class, QueenGripClick.class, 27, Side.SERVER);
     }
 
     static void sendLairScene(EntityPlayerMP player, LairSoundscape.Scene scene) {
@@ -88,8 +90,10 @@ public final class BestiaryProgressNetwork {
     static void sendProgress(EntityPlayerMP player, @Nullable ResourceLocation unlockedSoul) {
         BestiaryProgress data = BestiaryProgress.get(player);
         if (data != null) {
+            int[] tameChances = new int[QUEEN_VARIANTS.length];
+            for (QueenVariant variant : QUEEN_VARIANTS) tameChances[variant.ordinal()] = data.queenTameChance(variant);
             CHANNEL.sendTo(new Progress(data.snapshot(), data.mana(), Servants.activeCount(player),
-                    data.playerExperience(), data.soulSnapshot(), data.queenTameChance(), data.upgradeSnapshot(), unlockedSoul), player);
+                    data.playerExperience(), data.soulSnapshot(), tameChances, data.upgradeSnapshot(), unlockedSoul), player);
         }
     }
 
@@ -97,7 +101,7 @@ public final class BestiaryProgressNetwork {
         CHANNEL.sendToServer(new ArmyAction(false, type));
     }
 
-    public static void requestQueenTaming() { CHANNEL.sendToServer(new TameQueen()); }
+    public static void requestQueenTaming(QueenVariant variant) { CHANNEL.sendToServer(new TameQueen(variant)); }
     public static void requestPlayerUpgrade(PlayerUpgrade upgrade) { CHANNEL.sendToServer(new BuyPlayerUpgrade(upgrade)); }
 
     public static final class BuyPlayerUpgrade implements IMessage {
@@ -123,13 +127,17 @@ public final class BestiaryProgressNetwork {
     }
 
     public static final class TameQueen implements IMessage {
-        @Override public void fromBytes(ByteBuf buffer) {}
-        @Override public void toBytes(ByteBuf buffer) {}
+        @Nullable private QueenVariant variant;
+
+        public TameQueen() {}
+        private TameQueen(QueenVariant variant) { this.variant = variant; }
+        @Override public void fromBytes(ByteBuf buffer) { variant = QueenVariant.byId(ByteBufUtils.readUTF8String(buffer)); }
+        @Override public void toBytes(ByteBuf buffer) { ByteBufUtils.writeUTF8String(buffer, variant.id); }
     }
 
     public static final class TameQueenHandler implements IMessageHandler<TameQueen, IMessage> {
         @Override public IMessage onMessage(TameQueen message, MessageContext context) {
-            onServer(context, SpiderQueenTaming::attempt);
+            if (message.variant != null) onServer(context, player -> SpiderQueenTaming.attempt(player, message.variant));
             return null;
         }
     }
@@ -475,24 +483,58 @@ public final class BestiaryProgressNetwork {
         }
     }
 
-    static void sendQueenGrip(EntityPlayerMP player, int remaining) {
-        CHANNEL.sendTo(new QueenGrip(remaining), player);
+    static void sendQueenGrip(EntityPlayerMP player, long gripId, int progress, int ticksLeft) {
+        CHANNEL.sendTo(new QueenGrip(gripId, progress, ticksLeft), player);
     }
 
     public static final class QueenGrip implements IMessage {
-        private int remaining;
+        private long gripId;
+        private int progress, ticksLeft;
 
         public QueenGrip() {}
 
-        private QueenGrip(int remaining) { this.remaining = remaining; }
+        private QueenGrip(long gripId, int progress, int ticksLeft) {
+            this.gripId = gripId;
+            this.progress = progress;
+            this.ticksLeft = ticksLeft;
+        }
 
-        @Override public void fromBytes(ByteBuf buffer) { remaining = buffer.readUnsignedByte(); }
-        @Override public void toBytes(ByteBuf buffer) { buffer.writeByte(remaining); }
+        @Override public void fromBytes(ByteBuf buffer) {
+            gripId = buffer.readLong();
+            progress = buffer.readUnsignedByte();
+            ticksLeft = buffer.readShort();
+        }
+
+        @Override public void toBytes(ByteBuf buffer) {
+            buffer.writeLong(gripId);
+            buffer.writeByte(progress);
+            buffer.writeShort(ticksLeft);
+        }
     }
 
     public static final class QueenGripHandler implements IMessageHandler<QueenGrip, IMessage> {
         @Override public IMessage onMessage(QueenGrip message, MessageContext context) {
-            QueenGripOverlay.receive(message.remaining);
+            QueenGripOverlay.receive(context.netHandler, message.gripId, message.progress, message.ticksLeft);
+            return null;
+        }
+    }
+
+    public static void sendQueenGripClick(long gripId) {
+        CHANNEL.sendToServer(new QueenGripClick(gripId));
+    }
+
+    public static final class QueenGripClick implements IMessage {
+        private long gripId;
+
+        public QueenGripClick() {}
+        private QueenGripClick(long gripId) { this.gripId = gripId; }
+        @Override public void fromBytes(ByteBuf buffer) { gripId = buffer.readLong(); }
+        @Override public void toBytes(ByteBuf buffer) { buffer.writeLong(gripId); }
+    }
+
+    public static final class QueenGripClickHandler implements IMessageHandler<QueenGripClick, IMessage> {
+        @Override public IMessage onMessage(QueenGripClick message, MessageContext context) {
+            onServer(context, player -> QueenGrapple.click(player, message.gripId));
             return null;
         }
     }
@@ -757,7 +799,7 @@ public final class BestiaryProgressNetwork {
         private int mana;
         private int active;
         private int playerExperience;
-        private int queenTameChance;
+        private int[] queenTameChances;
         private int[] upgrades;
         private Map<ResourceLocation, SoulProgress> souls;
         @Nullable
@@ -767,13 +809,13 @@ public final class BestiaryProgressNetwork {
 
         private Progress(Map<ResourceLocation, Integer> counts, int mana, int active,
                          int playerExperience, Map<ResourceLocation, SoulProgress> souls,
-                         int queenTameChance, int[] upgrades, @Nullable ResourceLocation unlockedSoul) {
+                         int[] queenTameChances, int[] upgrades, @Nullable ResourceLocation unlockedSoul) {
             this.counts = counts;
             this.mana = mana;
             this.active = active;
             this.playerExperience = playerExperience;
             this.souls = souls;
-            this.queenTameChance = queenTameChance;
+            this.queenTameChances = queenTameChances;
             this.upgrades = upgrades;
             this.unlockedSoul = unlockedSoul;
         }
@@ -801,7 +843,8 @@ public final class BestiaryProgressNetwork {
                 }
                 souls.put(mob, SoulProgress.restore(experience, ranks));
             }
-            queenTameChance = buffer.readUnsignedByte();
+            queenTameChances = new int[QUEEN_VARIANTS.length];
+            for (int i = 0; i < queenTameChances.length; i++) queenTameChances[i] = buffer.readUnsignedByte();
             upgrades = new int[PlayerUpgrade.values().length];
             for (int i = 0; i < upgrades.length; i++) upgrades[i] = buffer.readUnsignedByte();
             unlockedSoul = buffer.isReadable() ? new ResourceLocation(ByteBufUtils.readUTF8String(buffer)) : null;
@@ -826,7 +869,7 @@ public final class BestiaryProgressNetwork {
                     buffer.writeByte(soul.rank(i));
                 }
             }
-            buffer.writeByte(queenTameChance);
+            for (int chance : queenTameChances) buffer.writeByte(chance);
             for (int rank : upgrades) buffer.writeByte(rank);
             if (unlockedSoul != null) {
                 ByteBufUtils.writeUTF8String(buffer, unlockedSoul.toString());
@@ -838,7 +881,7 @@ public final class BestiaryProgressNetwork {
         @Override
         public IMessage onMessage(Progress message, MessageContext context) {
             BestiaryClient.receiveProgress(context.netHandler, message.counts, message.mana, message.active,
-                    message.playerExperience, message.souls, message.queenTameChance, message.upgrades, message.unlockedSoul);
+                    message.playerExperience, message.souls, message.queenTameChances, message.upgrades, message.unlockedSoul);
             return null;
         }
     }

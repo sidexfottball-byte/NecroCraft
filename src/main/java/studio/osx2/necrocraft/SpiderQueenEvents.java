@@ -18,6 +18,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.event.entity.living.EnderTeleportEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
@@ -42,6 +43,7 @@ import java.util.UUID;
 public final class SpiderQueenEvents {
     private static final String QUEEN = "necrocraft.queen_brood";
     private static final String EXPIRES = "necrocraft.queen_brood_until";
+    private static final String THEMED_BROOD = "necrocraft.queen_variant_brood";
 
     private SpiderQueenEvents() {}
 
@@ -62,7 +64,7 @@ public final class SpiderQueenEvents {
             placements = Collections.singletonList(event.getBlockSnapshot());
         }
         EntitySpiderQueen queen = queens.stream().filter(candidate -> candidate.canCounterPlacement(player))
-                .min(Comparator.comparingDouble(player::getDistanceSq)).orElse(null);
+                .min(Comparator.comparing(EntitySpiderQueen::isQaBoss).thenComparingDouble(player::getDistanceSq)).orElse(null);
         for (BlockSnapshot placement : placements) {
             BlockPos pos = placement.getPos();
             for (EntitySpiderQueen candidate : queens) candidate.forgetAcidTarget(pos);
@@ -228,9 +230,10 @@ public final class SpiderQueenEvents {
         }
     }
 
-    static void markHelper(EntityCaveSpider spider, UUID queen, long until) {
+    static void markHelper(EntityCaveSpider spider, UUID queen, long until, boolean themed) {
         spider.getEntityData().setUniqueId(QUEEN, queen);
         spider.getEntityData().setLong(EXPIRES, until);
+        if (themed) spider.getEntityData().setBoolean(THEMED_BROOD, true);
     }
 
     static boolean isHelper(Entity entity) { return entity instanceof EntityCaveSpider && entity.getEntityData().hasUniqueId(QUEEN); }
@@ -251,29 +254,46 @@ public final class SpiderQueenEvents {
         EntityLivingBase spider = event.getEntityLiving();
         if (spider.world.isRemote || !isHelper(spider)) return;
         EntitySpiderQueen queen = owner(spider);
-        if (queen == null || !queen.isEntityAlive() || (!queen.isSummonedQueen() && !queen.fighting())
+        if (queen == null || !queen.isEntityAlive() || (!queen.isSummonedQueen() && (!queen.fighting() || !queen.canFightAt(spider)))
+                || (queen.isQaBoss() && !queen.qaOwnsHelper(spider))
                 || (queen.pose() != QueenPose.COCOON && spider.world.getTotalWorldTime() >= spider.getEntityData().getLong(EXPIRES))) {
             if (queen != null) queen.removeHelper(spider.getUniqueID());
             spider.setDead();
         } else if (queen.isSummonedQueen()) {
             EntityLivingBase target = queen.getAttackTarget();
             ((EntityCaveSpider) spider).setAttackTarget(target != null && ServantAi.isAttackable(target) ? target : null);
+        } else if (spider.getEntityData().getBoolean(THEMED_BROOD)) {
+            QueenVariantCombat.tickBrood((EntityCaveSpider) spider, queen);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDeath(LivingDeathEvent event) {
+        EntityLivingBase helper = event.getEntityLiving();
+        EntitySpiderQueen queen = owner(helper);
+        if (queen != null) {
+            queen.removeHelper(helper.getUniqueID());
+            if (helper.getEntityData().getBoolean(THEMED_BROOD)) queen.variantBroodDied(helper);
         }
     }
 
     @SubscribeEvent
-    public static void onDeath(LivingDeathEvent event) {
-        EntitySpiderQueen queen = owner(event.getEntityLiving());
-        if (queen != null) queen.removeHelper(event.getEntityLiving().getUniqueID());
+    public static void stopVoidWebTeleport(EnderTeleportEvent event) {
+        EntityLivingBase traveler = event.getEntityLiving();
+        if (!traveler.world.isRemote && QueenVariantCombat.teleportLocked(traveler)) event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void preventDrops(LivingDropsEvent event) {
-        if (isHelper(event.getEntityLiving())) event.setCanceled(true);
+        if (isHelper(event.getEntityLiving()) || isQaQueen(event.getEntityLiving())) event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void preventExperience(LivingExperienceDropEvent event) {
-        if (isHelper(event.getEntityLiving())) event.setDroppedExperience(0);
+        if (isHelper(event.getEntityLiving()) || isQaQueen(event.getEntityLiving())) event.setDroppedExperience(0);
+    }
+
+    private static boolean isQaQueen(EntityLivingBase entity) {
+        return entity instanceof EntitySpiderQueen && ((EntitySpiderQueen) entity).isQaBoss();
     }
 }

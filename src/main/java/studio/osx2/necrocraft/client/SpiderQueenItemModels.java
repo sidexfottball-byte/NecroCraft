@@ -1,19 +1,28 @@
 package studio.osx2.necrocraft.client;
 
+import com.google.common.collect.ImmutableMap;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
+import net.minecraft.client.renderer.block.model.ModelBlock;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.renderer.vertex.VertexFormat;
 import net.minecraft.client.renderer.vertex.VertexFormatElement;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemArmor;
+import net.minecraft.item.ItemSword;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.client.event.ModelBakeEvent;
 import net.minecraftforge.client.event.ModelRegistryEvent;
 import net.minecraftforge.client.model.BakedModelWrapper;
+import net.minecraftforge.client.model.IModel;
 import net.minecraftforge.client.model.ModelLoader;
+import net.minecraftforge.client.model.ModelLoaderRegistry;
+import net.minecraftforge.client.model.obj.OBJLoader;
+import net.minecraftforge.client.model.obj.OBJModel;
 import net.minecraftforge.client.model.pipeline.LightUtil;
 import net.minecraftforge.client.model.pipeline.UnpackedBakedQuad;
 import net.minecraftforge.common.ForgeModContainer;
@@ -32,38 +41,52 @@ import java.util.List;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class SpiderQueenItemModels {
-    private static final ModelResourceLocation BLADE_HELD = location("queen_blade_held");
-    private static final ModelResourceLocation CHEST_HELD = location("queen_chestplate_held");
+    private static final ResourceLocation BLADE_MESH = new ResourceLocation(NecroCraft.ID, "item/queen_blade.obj");
     private static final VertexFormat GLOW_FORMAT = new VertexFormat(DefaultVertexFormats.ITEM).addElement(
             new VertexFormatElement(1, VertexFormatElement.EnumType.USHORT, VertexFormatElement.EnumUsage.UV, 2));
     private static final float GLOW_LIGHT = 15F * 32 / 65535;
 
     private SpiderQueenItemModels() {}
 
-    private static ModelResourceLocation location(String path) {
-        return new ModelResourceLocation(NecroCraft.ID + ":" + path, "inventory");
+    private static ModelResourceLocation heldLocation(Item item) {
+        ResourceLocation id = item.getRegistryName();
+        return new ModelResourceLocation(new ResourceLocation(id.getResourceDomain(), id.getResourcePath() + "_held"), "inventory");
     }
 
     @SubscribeEvent
     public static void register(ModelRegistryEvent event) {
+        OBJLoader.INSTANCE.addDomain(NecroCraft.ID);
         for (Item item : SpiderQueenLoot.Items.all()) {
-            ModelLoader.setCustomModelResourceLocation(item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
+            ModelResourceLocation icon = new ModelResourceLocation(item.getRegistryName(), "inventory");
+            ModelLoader.setCustomModelResourceLocation(item, 0, icon);
+            if (item instanceof ItemSword || item instanceof ItemArmor) {
+                ModelLoader.registerItemVariants(item, heldLocation(item));
+            }
         }
-        ModelLoader.registerItemVariants(SpiderQueenLoot.Items.BLADE, BLADE_HELD);
-        ModelLoader.registerItemVariants(SpiderQueenLoot.Items.CHEST, CHEST_HELD);
     }
 
     @SubscribeEvent
     public static void bake(ModelBakeEvent event) {
-        for (ModelResourceLocation heldKey : new ModelResourceLocation[]{BLADE_HELD, CHEST_HELD}) {
-            String item = heldKey.getResourcePath().replace("_held", "");
-            ModelResourceLocation iconKey = location(item);
+        IModel bladeMesh = ModelLoaderRegistry.getModelOrLogError(BLADE_MESH, "Could not load the Queen blade mesh");
+        IBakedModel missing = event.getModelManager().getMissingModel();
+        for (Item item : SpiderQueenLoot.Items.all()) {
+            if (!(item instanceof ItemSword || item instanceof ItemArmor)) continue;
+            ModelResourceLocation iconKey = new ModelResourceLocation(item.getRegistryName(), "inventory");
+            ModelResourceLocation heldKey = heldLocation(item);
             IBakedModel icon = event.getModelRegistry().getObject(iconKey);
             IBakedModel held = event.getModelRegistry().getObject(heldKey);
-            IBakedModel missing = event.getModelManager().getMissingModel();
-            if (icon != null && held != null && icon != missing && held != missing) {
-                event.getModelRegistry().putObject(iconKey, new GearModel(held, icon));
+            if (icon == null || held == null || icon == missing || held == missing) continue;
+            IBakedModel geometry = held;
+            if (item instanceof ItemSword) {
+                // The held JSON keeps its vanilla perspectives and stitches the variant's two atlases.
+                ModelBlock materials = ModelLoaderRegistry.getModelOrMissing(heldKey).asVanillaModel().orElse(null);
+                if (!(bladeMesh instanceof OBJModel) || materials == null) continue;
+                IModel mesh = bladeMesh.retexture(ImmutableMap.of(
+                        "#shell", materials.resolveTextureName("shell"),
+                        "#emissive", materials.resolveTextureName("emissive")));
+                geometry = mesh.bake(mesh.getDefaultState(), DefaultVertexFormats.ITEM, ModelLoader.defaultTextureGetter());
             }
+            event.getModelRegistry().putObject(iconKey, new GearModel(held, icon, geometry));
         }
     }
 
@@ -71,11 +94,11 @@ public final class SpiderQueenItemModels {
         private final IBakedModel icon;
         private final List<List<BakedQuad>> faces = new ArrayList<>(7);
 
-        GearModel(IBakedModel held, IBakedModel icon) {
+        GearModel(IBakedModel held, IBakedModel icon, IBakedModel geometry) {
             super(held);
             this.icon = icon;
-            for (EnumFacing side : EnumFacing.values()) faces.add(prepare(held.getQuads(null, side, 0)));
-            faces.add(prepare(held.getQuads(null, null, 0)));
+            for (EnumFacing side : EnumFacing.values()) faces.add(prepare(geometry.getQuads(null, side, 0)));
+            faces.add(prepare(geometry.getQuads(null, null, 0)));
         }
 
         @Override

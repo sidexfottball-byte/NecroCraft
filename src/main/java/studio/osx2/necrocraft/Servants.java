@@ -106,8 +106,8 @@ public final class Servants {
         if (!progress.hasUnlocked(type.id)) {
             return "locked";
         }
-        if (type == ServantType.SPIDER_QUEEN && progress.queenTameChance() != 0) return "queen_untamed";
-        if (type == ServantType.SPIDER_QUEEN && QueenArmyData.get(world).active(player.getUniqueID())) return "queen_active";
+        if (type.isQueen() && !progress.hasTamedQueen(type.queenVariant)) return "queen_untamed";
+        if (type.isQueen() && QueenArmyData.get(world).active(player.getUniqueID())) return "queen_active";
         if (type.hostile && world.getDifficulty() == EnumDifficulty.PEACEFUL) {
             return "peaceful";
         }
@@ -246,7 +246,7 @@ public final class Servants {
         int occupied = QueenArmyData.get(player).active(player.getUniqueID()) ? ServantType.SPIDER_QUEEN.armySlots : 0;
         for (EntityLiving servant : servantsOf(player)) {
             ServantType type = ServantType.of(servant);
-            if (type != null && type != ServantType.SPIDER_QUEEN) occupied += type.armySlots;
+            if (type != null && !type.isQueen()) occupied += type.armySlots;
         }
         return occupied;
     }

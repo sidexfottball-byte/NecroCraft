@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "  S",
+    " S ",
+    "S  "
+  ],
+  "key": {
+    "S": {
+      "item": "necrocraft:queen_void_woven_silk"
+    }
+  },
+  "result": {
+    "item": "necrocraft:queen_void_blade"
+  }
+}

@@ -46,7 +46,8 @@ public final class SpiderGate extends BlockContainer {
     public static final double TOP = .28;
     public static final double HINGE_DEPTH = .8;
     public static final double FRONT = .36;
-    public static final double BACK = .64;
+    // A player touching the rear of the closed gate must be behind the opening sweep's hinge.
+    public static final double BACK = HINGE_DEPTH;
     public static final ResourceLocation ID = new ResourceLocation(NecroCraft.ID, "spider_gate");
     public static final SpiderGate BLOCK = new SpiderGate();
     public static final Item ITEM = new GateItem().setRegistryName(ID).setUnlocalizedName(NecroCraft.ID + ".spider_gate");

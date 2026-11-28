@@ -6,7 +6,8 @@ public enum QueenPose {
     WEB_SHOT(15), VENOM(15), COCOON(0), DODGE(15),
     BITE_STRIKE(8), SWEEP_STRIKE(10), LAND(10), SPIT_RECOIL(8), SHIELD_RECOIL(11), SHIELD_STEP(9),
     ACID_CHARGE(21), ACID_RELEASE(11), TOSS(24), TOSS_STRIKE(10),
-    GRAB_WINDUP(30), GRAB_HOLD(88), GRAB_THROW(17), BLINK_WINDUP(16), BLINK_ARRIVAL(15), GRAB_CRUSH(14);
+    GRAB_WINDUP(30), GRAB_HOLD(80), GRAB_THROW(17), BLINK_WINDUP(16), BLINK_ARRIVAL(15), GRAB_CRUSH(14),
+    CLAW_WINDUP(9), CLAW_STRIKE(8), RUIN_WINDUP(27), RUIN_STRIKE(13);
 
     public final int warningTicks;
     public static final int LEAP_LOCK_TICK = 5;
@@ -14,6 +15,8 @@ public enum QueenPose {
     public static final int GRAB_LIFT_TICKS = 16;
     public static final int GRAB_RELEASE_TICK = 4;
     public static final int GRAB_CRUSH_TICK = 6;
+    public static final int CLAW_IMPACT_TICK = 2;
+    public static final int RUIN_IMPACT_TICK = 3;
 
     QueenPose(int warningTicks) { this.warningTicks = warningTicks; }
 
@@ -21,8 +24,11 @@ public enum QueenPose {
         if (this == SCREAM) return warningTicks;
         if (warningTicks == 0 || this == EXPOSED || this == AIM_LEAP || this == LEAP
                 || this == SHIELD_RECOIL || this == SHIELD_STEP || this == GRAB_WINDUP || this == GRAB_THROW
-                || this == BLINK_WINDUP || this == BLINK_ARRIVAL || this == GRAB_CRUSH) return warningTicks;
-        if (this == GRAB_HOLD) return NecroCraftConfig.SPIDER_QUEEN.grabHoldTicks + 24;
+                || this == BLINK_WINDUP || this == BLINK_ARRIVAL || this == GRAB_CRUSH
+                || this == CLAW_WINDUP || this == CLAW_STRIKE || this == RUIN_WINDUP || this == RUIN_STRIKE) {
+            return warningTicks;
+        }
+        if (this == GRAB_HOLD) return QueenGrapple.durationTicks();
         return Math.max(4, (int) (warningTicks / combatPace()));
     }
 

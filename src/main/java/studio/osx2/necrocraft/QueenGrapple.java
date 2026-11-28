@@ -28,10 +28,17 @@ import java.util.WeakHashMap;
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class QueenGrapple {
     private static final NecroCraftConfig.SpiderQueen CONFIG = NecroCraftConfig.SPIDER_QUEEN;
+    private static final int MIN_CLICK_INTERVAL = 2;
+    private static final int SYNC_INTERVAL = 4;
+    private static long nextGripId;
     private static final Map<EntityPlayerMP, Grip> HELD = new WeakHashMap<>();
     private static final Map<EntityPlayerMP, Flight> THROWN = new WeakHashMap<>();
 
     private QueenGrapple() {}
+
+    static int durationTicks() {
+        return CONFIG.grabQteTicks;
+    }
 
     static boolean available(EntityPlayerMP player) {
         return !player.isBeingRidden() && !player.isRiding() && !HELD.containsKey(player) && !THROWN.containsKey(player);
@@ -56,10 +63,11 @@ public final class QueenGrapple {
         // The entire standing player's swept box must fit, not just the eye or destination.
         if (player.world.collidesWithAnyBlock(player.getEntityBoundingBox().expand(lift.x, lift.y, lift.z))) return false;
         player.resetActiveHand();
-        Grip grip = new Grip(queen, start, lift, player.isSneaking(), CONFIG.grabSneakPresses);
+        long now = player.world.getTotalWorldTime();
+        Grip grip = new Grip(++nextGripId, queen, start, lift, now);
         HELD.put(player, grip);
         stop(player);
-        BestiaryProgressNetwork.sendQueenGrip(player, grip.remaining);
+        grip.sync(player, now);
         queen.playSound(SoundEvents.ENTITY_SPIDER_HURT, 1.4F, .58F);
         return true;
     }
@@ -77,10 +85,14 @@ public final class QueenGrapple {
         double x = grip.start.x + grip.lift.x * progress;
         double y = grip.start.y + grip.lift.y * progress;
         double z = grip.start.z + grip.lift.z * progress;
-        double dx = x - player.posX, dy = y - player.posY, dz = z - player.posZ;
-        double correction = dx * dx + dy * dy + dz * dz;
-        if (correction > 2 || player.world.collidesWithAnyBlock(player.getEntityBoundingBox().expand(dx, dy, dz))) return false;
-        if (correction > .0004) {
+        double dx = x - grip.x, dy = y - grip.y, dz = z - grip.z;
+        AxisAlignedBB previous = player.getEntityBoundingBox()
+                .offset(grip.x - player.posX, grip.y - player.posY, grip.z - player.posZ);
+        if (player.world.collidesWithAnyBlock(previous.expand(dx, dy, dz))) return false;
+        grip.x = x;
+        grip.y = y;
+        grip.z = z;
+        if (player.getDistanceSq(x, y, z) > .0004) {
             player.connection.setPlayerLocation(x, y, z, player.rotationYaw, player.rotationPitch);
         }
         stop(player);
@@ -89,11 +101,25 @@ public final class QueenGrapple {
 
     static boolean escaped(EntityPlayerMP player) {
         Grip grip = HELD.get(player);
-        return grip != null && grip.remaining == 0;
+        return grip != null && grip.progress >= 100;
+    }
+
+    static void click(EntityPlayerMP player, long gripId) {
+        Grip grip = HELD.get(player);
+        if (grip == null || grip.id != gripId || grip.progress >= 100 || !valid(grip.queen, player)
+                || !grip.queen.isEntityAlive() || player.isRiding() || player.isBeingRidden()
+                || grip.queen.world.getEntityByID(grip.queen.getEntityId()) != grip.queen) return;
+        long now = player.world.getTotalWorldTime();
+        if (now >= grip.deadline || now < grip.nextClick) return;
+        grip.decay(now);
+        grip.nextClick = now + MIN_CLICK_INTERVAL;
+        grip.progress = Math.min(100, grip.progress + CONFIG.grabClickGain);
+        grip.sync(player, now);
     }
 
     private static void stop(EntityPlayerMP player) {
         player.motionX = player.motionY = player.motionZ = 0;
+        player.setSneaking(false);
         player.fallDistance = 0;
     }
 
@@ -102,13 +128,27 @@ public final class QueenGrapple {
         Grip grip = HELD.get(player);
         if (grip != null && grip.queen == queen) {
             HELD.remove(player);
-            if (grip.remaining != 0 && player.connection != null) BestiaryProgressNetwork.sendQueenGrip(player, 0);
+            if (player.connection != null) BestiaryProgressNetwork.sendQueenGrip(player, grip.id, 0, -1);
         }
+    }
+
+    static void clearFlights(EntitySpiderQueen queen) {
+        THROWN.values().removeIf(flight -> flight.queen == queen);
+    }
+
+    static void escape(EntitySpiderQueen queen, EntityPlayerMP player) {
+        release(queen, player);
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.grab.escape"), true);
+    }
+
+    static void crush(EntitySpiderQueen queen, EntityPlayerMP player) {
+        hurt(player, DamageSource.causeMobDamage(queen).setDamageBypassesArmor(), CONFIG.grabCrushDamage);
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.grab.crushed"), true);
+        queen.playSound(SoundEvents.BLOCK_ANVIL_LAND, .72F, .67F);
     }
 
     static void launch(EntitySpiderQueen queen, EntityPlayerMP player) {
         release(queen, player);
-        player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.grab.escape"), true);
         Vec3d heading = towardWall(queen, player);
         long now = player.world.getTotalWorldTime();
         THROWN.put(player, new Flight(queen, heading, now, now + CONFIG.grabFlightTicks));
@@ -120,11 +160,13 @@ public final class QueenGrapple {
         queen.playSound(SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.35F, .59F);
     }
 
-    static void crush(EntitySpiderQueen queen, EntityPlayerMP player) {
-        release(queen, player);
-        player.attackEntityFrom(DamageSource.causeMobDamage(queen).setDamageBypassesArmor(), (float) CONFIG.grabCrushDamage);
-        player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.grab.crushed"), true);
-        queen.playSound(SoundEvents.BLOCK_ANVIL_LAND, .72F, .67F);
+    private static void hurt(EntityPlayerMP player, DamageSource source, double damage) {
+        if (damage <= 0) return;
+        // The wall impact is a distinct hit and can follow the crush within vanilla's hit cooldown.
+        int previous = player.hurtResistantTime;
+        player.hurtResistantTime = 0;
+        player.attackEntityFrom(source, (float) damage);
+        player.hurtResistantTime = Math.max(previous, player.hurtResistantTime);
     }
 
     private static Vec3d heading(EntitySpiderQueen queen) {
@@ -158,17 +200,17 @@ public final class QueenGrapple {
             if (!valid(queen, player) || !queen.isEntityAlive() || queen.world.getEntityByID(queen.getEntityId()) != queen) {
                 release(queen, player);
             } else {
-                // Sample the state already accepted by vanilla's server entity-action handler.
-                boolean sneaking = player.isSneaking();
-                if (sneaking && !grip.wasSneaking && grip.remaining > 0) {
-                    BestiaryProgressNetwork.sendQueenGrip(player, --grip.remaining);
+                long now = player.world.getTotalWorldTime();
+                stop(player);
+                grip.decay(now);
+                if (now == grip.deadline || (now < grip.deadline && now - grip.lastSync >= SYNC_INTERVAL)) {
+                    grip.sync(player, now);
                 }
-                grip.wasSneaking = sneaking;
             }
         }
         Flight flight = THROWN.get(player);
         if (flight == null) return;
-        if (!valid(flight.queen, player)) {
+        if (!valid(flight.queen, player) || !flight.queen.canFightAt(player)) {
             THROWN.remove(player);
             return;
         }
@@ -180,8 +222,8 @@ public final class QueenGrapple {
             if (player.collidedHorizontally || player.world.collidesWithAnyBlock(front)) {
                 flight.impacted = true;
                 player.motionX = player.motionZ = 0;
-                player.attackEntityFrom(new EntityDamageSource("necrocraft.queen_wall", flight.queen).setDamageBypassesArmor(),
-                        (float) CONFIG.grabWallDamage);
+                hurt(player, new EntityDamageSource("necrocraft.queen_wall", flight.queen).setDamageBypassesArmor(),
+                        CONFIG.grabWallDamage);
                 player.connection.sendPacket(new SPacketEntityVelocity(player));
                 WorldServer world = player.getServerWorld();
                 world.spawnParticle(EnumParticleTypes.CLOUD, player.posX, player.posY + .65, player.posZ,
@@ -196,24 +238,30 @@ public final class QueenGrapple {
 
     @SubscribeEvent
     public static void fall(LivingFallEvent event) {
-        if (event.getEntityLiving() instanceof EntityPlayerMP && THROWN.containsKey(event.getEntityLiving())) {
+        if (event.getEntityLiving() instanceof EntityPlayerMP
+                && (HELD.containsKey(event.getEntityLiving()) || THROWN.containsKey(event.getEntityLiving()))) {
             event.setDistance(0);
         }
     }
 
     @SubscribeEvent
     public static void jump(LivingJumpEvent event) {
-        if (HELD.containsKey(event.getEntityLiving())) event.getEntityLiving().motionY = 0;
+        if (event.getEntityLiving() instanceof EntityPlayerMP && HELD.containsKey(event.getEntityLiving())) {
+            event.getEntityLiving().motionY = 0;
+        }
     }
 
     @SubscribeEvent
     public static void interact(PlayerInteractEvent event) {
-        if (HELD.containsKey(event.getEntityPlayer()) && event.isCancelable()) event.setCanceled(true);
+        if (event.getEntityPlayer() instanceof EntityPlayerMP && HELD.containsKey(event.getEntityPlayer())
+                && event.isCancelable()) event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void attack(AttackEntityEvent event) {
-        if (HELD.containsKey(event.getEntityPlayer())) event.setCanceled(true);
+        if (event.getEntityPlayer() instanceof EntityPlayerMP && HELD.containsKey(event.getEntityPlayer())) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent
@@ -222,18 +270,45 @@ public final class QueenGrapple {
         THROWN.remove(event.player);
     }
 
+    @SubscribeEvent
+    public static void changeDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (!(event.player instanceof EntityPlayerMP)) return;
+        EntityPlayerMP player = (EntityPlayerMP) event.player;
+        Grip grip = HELD.get(player);
+        if (grip != null) release(grip.queen, player);
+        THROWN.remove(player);
+    }
+
     private static final class Grip {
+        final long id, deadline;
         final EntitySpiderQueen queen;
         final Vec3d start, lift;
-        int remaining;
-        boolean wasSneaking;
+        long nextClick, updated, lastSync;
+        double progress, x, y, z;
 
-        Grip(EntitySpiderQueen queen, Vec3d start, Vec3d lift, boolean sneaking, int remaining) {
+        Grip(long id, EntitySpiderQueen queen, Vec3d start, Vec3d lift, long now) {
+            this.id = id;
             this.queen = queen;
             this.start = start;
             this.lift = lift;
-            this.remaining = remaining;
-            wasSneaking = sneaking;
+            deadline = now + durationTicks();
+            nextClick = updated = now;
+            x = start.x;
+            y = start.y;
+            z = start.z;
+        }
+
+        void decay(long now) {
+            long tick = Math.min(now, deadline);
+            if (progress < 100 && tick > updated) {
+                progress = Math.max(0, progress - (tick - updated) * CONFIG.grabDecayPerSecond / 20);
+            }
+            updated = tick;
+        }
+
+        void sync(EntityPlayerMP player, long now) {
+            lastSync = now;
+            BestiaryProgressNetwork.sendQueenGrip(player, id, (int) progress, (int) Math.max(0, deadline - now));
         }
     }
 

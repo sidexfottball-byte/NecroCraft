@@ -1,12 +1,17 @@
 package studio.osx2.necrocraft.client;
 
 import net.minecraft.client.model.ModelBase;
+import net.minecraft.client.model.ModelBox;
 import net.minecraft.client.model.ModelRenderer;
+import net.minecraft.client.model.PositionTextureVertex;
+import net.minecraft.client.model.TexturedQuad;
+import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.MathHelper;
 import studio.osx2.necrocraft.EntitySpiderQueen;
 import studio.osx2.necrocraft.QueenPose;
+import studio.osx2.necrocraft.QueenVariant;
 
 import java.lang.ref.WeakReference;
 import java.util.Map;
@@ -14,17 +19,21 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 final class SpiderQueenModel extends ModelBase {
+    static final int COLLAPSE_TICKS = 18;
+    private static final int ATLAS_SIZE = 128;
+
     private final ModelRenderer head, eyes, thorax, abdomen, leftFang, rightFang;
     private final ModelRenderer abdomenGlow;
     private final ModelRenderer saddle;
     private final ModelRenderer[] arms = new ModelRenderer[8];
     private final ModelRenderer[] shins = new ModelRenderer[8];
     private final ModelRenderer[] feet = new ModelRenderer[8];
+    private final QueenSilhouette silhouette;
     private final Map<UUID, PoseTransition> transitions = new WeakHashMap<>();
     private final Motion motion = new Motion();
 
     SpiderQueenModel() {
-        textureWidth = textureHeight = 128;
+        textureWidth = textureHeight = ATLAS_SIZE;
         head = new ModelRenderer(this, 0, 0);
         head.addBox(-5, -4, -8, 10, 8, 9);
         eyes = new ModelRenderer(this, 0, 0);
@@ -49,10 +58,10 @@ final class SpiderQueenModel extends ModelBase {
         ModelRenderer ridgeGlow = new ModelRenderer(this, 0, 92);
         ridgeGlow.addBox(-7, -12, 3, 14, 3, 16, .025F);
         abdomenGlow.addChild(ridgeGlow);
-        leftFang = new ModelRenderer(this, 82, 19);
-        rightFang = new ModelRenderer(this, 82, 19);
-        makeFang(leftFang, 1);
-        makeFang(rightFang, -1);
+        leftFang = new ModelRenderer(this);
+        rightFang = new ModelRenderer(this);
+        leftFang.cubeList.add(new FangMesh(leftFang, 1));
+        rightFang.cubeList.add(new FangMesh(rightFang, -1));
         leftFang.setRotationPoint(2.6F, 2.35F, -8.4F);
         rightFang.setRotationPoint(-2.6F, 2.35F, -8.4F);
         head.addChild(leftFang);
@@ -66,27 +75,102 @@ final class SpiderQueenModel extends ModelBase {
             lower.setRotationPoint(side * 11.5F, 0, 0);
             upper.addChild(lower);
             ModelRenderer foot = feet[i] = new ModelRenderer(this, 82, 9);
-            foot.addBox(side > 0 ? 0 : -4, -1, -1, 4, 2, 2);
+            if (i % 4 == 0) {
+                foot.addBox(side > 0 ? 0 : -5, -1, -1.25F, 5, 2, 2);
+                foot.addBox(side > 0 ? 4 : -6, 0, -1, 2, 3, 2);
+            } else {
+                foot.addBox(side > 0 ? 0 : -4, -1, -1, 4, 2, 2);
+            }
             foot.setRotationPoint(side * 12.6F, 0, 0);
             lower.addChild(foot);
         }
+        silhouette = new QueenSilhouette(this, head, thorax, abdomen, arms, shins, feet);
     }
 
-    private void makeFang(ModelRenderer root, int side) {
-        root.addBox(-1.5F, -.5F, -1.4F, 3, 3, 2);
-        ModelRenderer blade = new ModelRenderer(this, 94, 19);
-        blade.addBox(-1 - side * .21F, 2.45F, -1.22F, 2, 3, 2);
-        ModelRenderer tip = new ModelRenderer(this, 105, 19);
-        tip.addBox(-.5F - side * .42F, 5.4F, -.96F, 1, 2, 1);
-        root.addChild(blade);
-        root.addChild(tip);
+    private static final class FangMesh extends ModelBox {
+        private static final int SIDES = 8;
+        private static final int FANG_U = 92;
+        private static final float[] ROWS = {31.02F, 32, 34, 35, 37, 39, 41, 41.98F};
+        private final TexturedQuad[] faces;
+
+        FangMesh(ModelRenderer root, int side) {
+            super(root, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            boolean mirrored = side < 0;
+            // Three armored bands meet the ivory on a shared rim; the last band closes at a single tip.
+            PositionTextureVertex[][] rings = {
+                    section(side, .18F, -1.15F, -.18F, 1.20F, .80F),
+                    section(side, .19F, .10F, -.56F, 1.49F, 1.03F),
+                    section(side, .12F, 1.90F, -.72F, 1.31F, 1.05F),
+                    section(side, .02F, 2.28F, -.86F, .94F, .83F),
+                    section(side, .04F, 3.75F, -1.10F, .99F, .83F),
+                    section(side, -.11F, 5.42F, -1.00F, .68F, .64F),
+                    section(side, -.43F, 7.05F, -.66F, .33F, .37F)
+            };
+            PositionTextureVertex tip = vertex(side * -.84F, 8.10F, -.32F);
+            faces = new TexturedQuad[rings.length * SIDES + 3];
+            int index = 0;
+            for (int band = 0; band < rings.length; band++) {
+                PositionTextureVertex[] top = rings[band];
+                PositionTextureVertex[] bottom = band + 1 < rings.length ? rings[band + 1] : null;
+                for (int edge = 0; edge < SIDES; edge++) {
+                    int next = (edge + 1) % SIDES;
+                    faces[index++] = face(top[next], top[edge],
+                            bottom == null ? tip : bottom[edge], bottom == null ? tip : bottom[next],
+                            FANG_U + edge * 3, ROWS[band], ROWS[band + 1], mirrored);
+                }
+            }
+            PositionTextureVertex[] cap = rings[0];
+            faces[index++] = face(cap[0], cap[1], cap[2], cap[7], FANG_U, ROWS[0], 31.98F, mirrored);
+            faces[index++] = face(cap[7], cap[2], cap[3], cap[6], FANG_U, ROWS[0], 31.98F, mirrored);
+            faces[index] = face(cap[6], cap[3], cap[4], cap[5], FANG_U, ROWS[0], 31.98F, mirrored);
+        }
+
+        private static PositionTextureVertex[] section(int side, float x, float y, float z,
+                                                        float radiusX, float radiusZ) {
+            x *= side;
+            radiusX *= side;
+            float bevelX = radiusX * .56F, bevelZ = radiusZ * .54F;
+            return new PositionTextureVertex[]{
+                    vertex(x - bevelX, y, z - radiusZ), vertex(x + bevelX, y, z - radiusZ),
+                    vertex(x + radiusX, y, z - bevelZ), vertex(x + radiusX, y, z + bevelZ),
+                    vertex(x + bevelX, y, z + radiusZ), vertex(x - bevelX, y, z + radiusZ),
+                    vertex(x - radiusX, y, z + bevelZ), vertex(x - radiusX, y, z - bevelZ)
+            };
+        }
+
+        private static PositionTextureVertex vertex(float x, float y, float z) {
+            return new PositionTextureVertex(x, y, z, 0, 0);
+        }
+
+        private static TexturedQuad face(PositionTextureVertex a, PositionTextureVertex b,
+                                         PositionTextureVertex c, PositionTextureVertex d,
+                                         int u, float v0, float v1, boolean mirrored) {
+            float u0 = (u + .02F) / ATLAS_SIZE, u1 = (u + 2.98F) / ATLAS_SIZE;
+            boolean pointed = c == d;
+            PositionTextureVertex topRight = a.setTexturePosition(u1, v0 / ATLAS_SIZE);
+            PositionTextureVertex topLeft = b.setTexturePosition(u0, v0 / ATLAS_SIZE);
+            PositionTextureVertex bottomLeft = c.setTexturePosition(pointed ? (u0 + u1) * .5F : u0, v1 / ATLAS_SIZE);
+            PositionTextureVertex bottomRight = pointed ? bottomLeft : d.setTexturePosition(u1, v1 / ATLAS_SIZE);
+            // Keep the repeated tip at the end so TexturedQuad can calculate the mirrored normal.
+            return new TexturedQuad(mirrored
+                    ? new PositionTextureVertex[]{topLeft, topRight, bottomRight, bottomLeft}
+                    : new PositionTextureVertex[]{topRight, topLeft, bottomLeft, bottomRight});
+        }
+
+        @Override public void render(BufferBuilder buffer, float scale) {
+            for (TexturedQuad face : faces) face.draw(buffer, scale);
+        }
     }
 
     @Override
     public void render(Entity entity, float stride, float speed, float age, float yaw, float pitch, float scale) {
-        EntitySpiderQueen queen = (EntitySpiderQueen) entity;
-        animate(queen, stride, speed, age, yaw, pitch);
-        renderBody(queen, scale);
+        renderBody((EntitySpiderQueen) entity, scale);
+    }
+
+    @Override
+    public void setRotationAngles(float stride, float speed, float age, float yaw, float pitch,
+                                  float scale, Entity entity) {
+        animate((EntitySpiderQueen) entity, stride, speed, age, yaw, pitch);
     }
 
     void renderBody(EntitySpiderQueen queen, float scale) {
@@ -105,6 +189,10 @@ final class SpiderQueenModel extends ModelBase {
     void eyes(float scale) { renderGlow(head, eyes, scale); }
 
     void abdomenGlow(float scale) { renderGlow(abdomen, abdomenGlow, scale); }
+
+    void renderSilhouette(QueenVariant variant, float scale, boolean emissive) {
+        silhouette.render(variant, scale, emissive);
+    }
 
     void chargingAcid(float scale, float progress, float age) {
         float swell = smooth((progress - .16F) / .84F);
@@ -156,7 +244,7 @@ final class SpiderQueenModel extends ModelBase {
 
         float breathing = MathHelper.sin(age * .095F) * .36F;
         float walk = Math.max(motion.walkFloor, Math.min(speed, 1) * motion.walk);
-        float collapse = MathHelper.clamp(queen.deathTime / 18F, 0, 1);
+        float collapse = MathHelper.clamp((float) queen.deathTime / COLLAPSE_TICKS, 0, 1);
         float gait = stride * (queen.isSummonedQueen() ? .72F : .92F);
         float sway = MathHelper.sin(gait) * walk;
         float bounce = Math.abs(MathHelper.cos(gait)) * walk * .75F;
@@ -176,6 +264,7 @@ final class SpiderQueenModel extends ModelBase {
         leftFang.rotateAngleZ = -spread;
         rightFang.rotateAngleZ = spread;
         leftFang.rotateAngleX = rightFang.rotateAngleX = motion.fangPitch;
+        float voidStance = queen.variant() == QueenVariant.VOID && !queen.isBeingRidden() ? motion.walk : 0;
         for (int i = 0; i < 8; i++) {
             int side = i < 4 ? 1 : -1;
             int leg = i % 4;
@@ -194,14 +283,20 @@ final class SpiderQueenModel extends ModelBase {
                 step += .72F * motion.scrape;
                 lift += .51F * motion.scrape;
             }
+            boolean front = leg == 0;
+            float sweep = front ? motion.forelegYaw + (i == 0 ? motion.clawYaw : 0) : 0;
+            float raise = front ? motion.forelegLift + (i == 0 ? motion.clawLift : 0) : 0;
+            float curl = front ? motion.forelegCurl + (i == 0 ? motion.clawCurl : 0) : 0;
+            float kneeLift = leg == 0 ? .10F * voidStance : leg == 1 ? .06F * voidStance : 0;
             arms[i].setRotationPoint(side * 5, body, -5 + leg * 3.3F);
             arms[i].rotateAngleY = side * ((1.5F - leg) * .43F + step * .29F
-                    + (leg < 2 ? motion.fan : -motion.fan)) + motion.twist;
+                    + (leg < 2 ? motion.fan : -motion.fan)) + motion.twist + sweep;
             arms[i].rotateAngleZ = side * (-.53F - lift * .32F + motion.rise * .021F
-                    - (leg == 0 ? motion.reach * .5F : 0) + collapse * .2F + motion.plant);
+                    - (front ? motion.reach * .5F : 0) + collapse * .2F + motion.plant - raise - kneeLift);
             shins[i].rotateAngleZ = side * (1.65F + motion.crouch * .035F - motion.rise * .027F - lift * .2F
-                    + collapse * .7F + motion.fold + (leg < 2 ? motion.brace * .15F : 0));
-            feet[i].rotateAngleZ = side * (.28F + collapse * .35F + lift * .16F + motion.fold * .23F);
+                    + collapse * .7F + motion.fold + (leg < 2 ? motion.brace * .15F : 0) + curl + kneeLift * 2.35F);
+            feet[i].rotateAngleZ = side * (.28F + collapse * .35F + lift * .16F
+                    + motion.fold * .23F + curl * .35F);
         }
     }
 
@@ -209,6 +304,8 @@ final class SpiderQueenModel extends ModelBase {
         switch (pose) {
             case BITE_STRIKE:
             case SWEEP_STRIKE:
+            case CLAW_STRIKE:
+            case RUIN_STRIKE:
             case TOSS_STRIKE:
             case SPIT_RECOIL:
             case ACID_RELEASE:
@@ -252,6 +349,7 @@ final class SpiderQueenModel extends ModelBase {
         float rise, crouch, reach, fan, dip, thrust, twist, fold;
         float bellyLag, mandibles, scrape, brace, headRoll, headLift, fangPitch;
         float frontDrop, plant, walk, walkFloor;
+        float clawYaw, clawLift, clawCurl, forelegYaw, forelegLift, forelegCurl;
 
         void sample(QueenPose pose, float elapsed, int duration) {
             float progress = duration <= 0 ? 0 : MathHelper.clamp(elapsed / duration, 0, 1);
@@ -260,6 +358,7 @@ final class SpiderQueenModel extends ModelBase {
             rise = crouch = reach = fan = dip = thrust = twist = fold = 0;
             bellyLag = mandibles = scrape = brace = headRoll = headLift = fangPitch = 0;
             frontDrop = plant = walkFloor = 0;
+            clawYaw = clawLift = clawCurl = forelegYaw = forelegLift = forelegCurl = 0;
             walk = 1 - smooth(progress * 3);
             switch (pose) {
                 case BITE:
@@ -282,6 +381,22 @@ final class SpiderQueenModel extends ModelBase {
                     crouch = 2.6F * impact;
                     fan = .68F * impact;
                     twist = .20F * impact;
+                    break;
+                case CLAW_WINDUP:
+                    clawSweep(anticipation, 0);
+                    break;
+                case CLAW_STRIKE:
+                    float clawHit = QueenPose.CLAW_IMPACT_TICK;
+                    float clawSnap = ease(elapsed, 0, clawHit);
+                    clawSweep(1 - clawSnap, clawSnap * (1 - ease(elapsed, clawHit, duration)));
+                    break;
+                case RUIN_WINDUP:
+                    ruinSweep(ease(progress, 0, .77F), 0);
+                    break;
+                case RUIN_STRIKE:
+                    float ruinHit = QueenPose.RUIN_IMPACT_TICK;
+                    float ruinSnap = ease(elapsed, 0, ruinHit);
+                    ruinSweep(1 - ruinSnap, ruinSnap * (1 - ease(elapsed, ruinHit + 2, duration)));
                     break;
                 case GRAB_WINDUP:
                     float stalk = ease(progress, .16F, .84F);
@@ -456,6 +571,30 @@ final class SpiderQueenModel extends ModelBase {
             }
         }
 
+        private void clawSweep(float wind, float strike) {
+            walk = 0;
+            crouch = .8F * wind + .9F * strike;
+            twist = -.16F * wind + .13F * strike;
+            dip = .13F * strike;
+            clawYaw = -.50F * wind + .82F * strike;
+            clawLift = .46F * wind + .12F * strike;
+            clawCurl = .18F * wind - .24F * strike;
+        }
+
+        private void ruinSweep(float wind, float strike) {
+            walk = 0;
+            rise = 2.85F * wind;
+            crouch = 2.7F * strike;
+            dip = -.23F * wind + .34F * strike;
+            thrust = -1.1F * wind + 1.7F * strike;
+            twist = -.29F * wind + .27F * strike;
+            bellyLag = .24F * wind - .17F * strike;
+            brace = .55F * wind + .50F * strike;
+            forelegYaw = -.76F * wind + .68F * strike;
+            forelegLift = .63F * wind + .095F * strike;
+            forelegCurl = .28F * wind - .35F * strike;
+        }
+
         private void grip(float lift, float weight) {
             walk = 0;
             crouch = 2.25F * (1 - lift) * weight;
@@ -523,6 +662,12 @@ final class SpiderQueenModel extends ModelBase {
             plant = mix(from.plant, plant, weight);
             walk = mix(from.walk, walk, weight);
             walkFloor = mix(from.walkFloor, walkFloor, weight);
+            clawYaw = mix(from.clawYaw, clawYaw, weight);
+            clawLift = mix(from.clawLift, clawLift, weight);
+            clawCurl = mix(from.clawCurl, clawCurl, weight);
+            forelegYaw = mix(from.forelegYaw, forelegYaw, weight);
+            forelegLift = mix(from.forelegLift, forelegLift, weight);
+            forelegCurl = mix(from.forelegCurl, forelegCurl, weight);
         }
     }
 

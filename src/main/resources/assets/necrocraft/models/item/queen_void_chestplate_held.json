@@ -1,0 +1,7 @@
+{
+  "parent": "necrocraft:item/queen_chestplate_held",
+  "textures": {
+    "shell": "necrocraft:models/armor/queen_void_chitin_layer_1",
+    "emissive": "necrocraft:models/armor/queen_void_chitin_emissive"
+  }
+}

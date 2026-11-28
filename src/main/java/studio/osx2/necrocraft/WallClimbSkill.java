@@ -39,13 +39,13 @@ public final class WallClimbSkill implements SpiderSkill {
     public static void mount(PlayerInteractEvent.EntityInteract event) {
         ServantType type = ServantType.of(event.getTarget());
         if (event.getHand() != EnumHand.MAIN_HAND || !(event.getEntityPlayer() instanceof EntityPlayerMP)
-                || (type != ServantType.SPIDER && type != ServantType.SPIDER_QUEEN)) return;
+                || (type != ServantType.SPIDER && (type == null || !type.isQueen()))) return;
         EntityPlayerMP owner = (EntityPlayerMP) event.getEntityPlayer();
         if (!owner.isEntityAlive() || owner.isSpectator() || owner.isSneaking()
                 || !owner.getUniqueID().equals(Servants.ownerOf(event.getTarget()))) return;
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
-        if (type == ServantType.SPIDER_QUEEN) new WallClimbSkill().activate(owner, (EntitySpider) event.getTarget(), 1);
+        if (type.isQueen()) new WallClimbSkill().activate(owner, (EntitySpider) event.getTarget(), 1);
         else SpiderSkills.use(owner, (EntitySpider) event.getTarget(), 0);
     }
 

@@ -3,9 +3,11 @@ package studio.osx2.necrocraft;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.network.play.server.SPacketEntityVelocity;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.EntityDamageSource;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentTranslation;
@@ -31,22 +33,33 @@ public final class QueenGrapple {
 
     private QueenGrapple() {}
 
-    static boolean free(EntityPlayerMP player) {
-        return !HELD.containsKey(player) && !THROWN.containsKey(player);
+    static boolean available(EntityPlayerMP player) {
+        return !player.isBeingRidden() && !player.isRiding() && !HELD.containsKey(player) && !THROWN.containsKey(player);
+    }
+
+    static boolean inReach(EntitySpiderQueen queen, EntityPlayerMP player) {
+        double dx = player.posX - queen.posX;
+        double dz = player.posZ - queen.posZ;
+        Vec3d forward = heading(queen);
+        double longitudinal = dx * forward.x + dz * forward.z;
+        return longitudinal >= .7 && longitudinal <= queen.width * .66
+                && Math.abs(dx * forward.z - dz * forward.x) <= .95
+                && Math.abs(player.posY - queen.posY) <= 1.1;
     }
 
     static boolean catchPlayer(EntitySpiderQueen queen, EntityPlayerMP player) {
-        if (!free(player) || player.isBeingRidden() || player.isRiding()) return false;
-        Vec3d at = queen.getPositionVector().add(heading(queen).scale(queen.width * .42)).addVector(0, .45, 0);
-        AxisAlignedBB bounds = player.getEntityBoundingBox().offset(at.x - player.posX, at.y - player.posY, at.z - player.posZ);
-        if (!queen.world.getCollisionBoxes(player, bounds).isEmpty()) {
-            // A close wall can obstruct the mouth position. Keep the victim in the clear side of the bite.
-            at = player.getPositionVector();
-        }
+        Vec3d start = player.getPositionVector();
+        Vec3d forward = heading(queen);
+        double mouthOffset = queen.width * .46;
+        Vec3d lift = new Vec3d(queen.posX + forward.x * mouthOffset - start.x, 2,
+                queen.posZ + forward.z * mouthOffset - start.z);
+        // The entire standing player's swept box must fit, not just the eye or destination.
+        if (player.world.collidesWithAnyBlock(player.getEntityBoundingBox().expand(lift.x, lift.y, lift.z))) return false;
         player.resetActiveHand();
-        HELD.put(player, new Grip(at, player.isSneaking()));
-        pin(player, at);
-        BestiaryProgressNetwork.sendQueenGrip(player, CONFIG.grabSneakPresses);
+        Grip grip = new Grip(queen, start, lift, player.isSneaking(), CONFIG.grabSneakPresses);
+        HELD.put(player, grip);
+        stop(player);
+        BestiaryProgressNetwork.sendQueenGrip(player, grip.remaining);
         queen.playSound(SoundEvents.ENTITY_SPIDER_HURT, 1.4F, .58F);
         return true;
     }
@@ -56,47 +69,62 @@ public final class QueenGrapple {
                 && player.world == queen.world && player.getServer().getPlayerList().getPlayerByUUID(player.getUniqueID()) == player;
     }
 
-    static boolean hold(EntitySpiderQueen queen, EntityPlayerMP player) {
+    static boolean pin(EntitySpiderQueen queen, EntityPlayerMP player, int elapsed) {
         Grip grip = HELD.get(player);
-        if (!valid(queen, player) || grip == null) return false;
-        pin(player, grip.position);
-        boolean sneaking = player.isSneaking();
-        if (sneaking && !grip.wasSneaking) {
-            grip.presses++;
-            BestiaryProgressNetwork.sendQueenGrip(player, Math.max(0, CONFIG.grabSneakPresses - grip.presses));
-            if (grip.presses >= CONFIG.grabSneakPresses) {
-                release(player);
-                player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.grab.escape"), true);
-                return false;
-            }
+        if (grip == null || grip.queen != queen || player.isRiding() || player.isBeingRidden()) return false;
+        double t = MathHelper.clamp(elapsed / (double) QueenPose.GRAB_LIFT_TICKS, 0, 1);
+        double progress = t * t * (3 - 2 * t);
+        double x = grip.start.x + grip.lift.x * progress;
+        double y = grip.start.y + grip.lift.y * progress;
+        double z = grip.start.z + grip.lift.z * progress;
+        double dx = x - player.posX, dy = y - player.posY, dz = z - player.posZ;
+        double correction = dx * dx + dy * dy + dz * dz;
+        if (correction > 2 || player.world.collidesWithAnyBlock(player.getEntityBoundingBox().expand(dx, dy, dz))) return false;
+        if (correction > .0004) {
+            player.connection.setPlayerLocation(x, y, z, player.rotationYaw, player.rotationPitch);
         }
-        grip.wasSneaking = sneaking;
+        stop(player);
         return true;
     }
 
-    private static void pin(EntityPlayerMP player, Vec3d point) {
-        if (player.getPositionVector().squareDistanceTo(point) > .0025) {
-            player.connection.setPlayerLocation(point.x, point.y, point.z, player.rotationYaw, player.rotationPitch);
-        }
+    static boolean escaped(EntityPlayerMP player) {
+        Grip grip = HELD.get(player);
+        return grip != null && grip.remaining == 0;
+    }
+
+    private static void stop(EntityPlayerMP player) {
         player.motionX = player.motionY = player.motionZ = 0;
         player.fallDistance = 0;
     }
 
-    static void release(@Nullable EntityPlayerMP player) {
-        if (player != null && HELD.remove(player) != null && player.connection != null) {
-            BestiaryProgressNetwork.sendQueenGrip(player, 0);
+    static void release(EntitySpiderQueen queen, @Nullable EntityPlayerMP player) {
+        if (player == null) return;
+        Grip grip = HELD.get(player);
+        if (grip != null && grip.queen == queen) {
+            HELD.remove(player);
+            if (grip.remaining != 0 && player.connection != null) BestiaryProgressNetwork.sendQueenGrip(player, 0);
         }
     }
 
     static void launch(EntitySpiderQueen queen, EntityPlayerMP player) {
-        release(player);
-        if (!valid(queen, player)) return;
+        release(queen, player);
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.grab.escape"), true);
         Vec3d heading = towardWall(queen, player);
         long now = player.world.getTotalWorldTime();
         THROWN.put(player, new Flight(queen, heading, now, now + CONFIG.grabFlightTicks));
-        player.motionY = .46;
-        sendVelocity(player, heading);
+        double speed = CONFIG.grabThrowSpeed == 1.65 ? 2.35 : CONFIG.grabThrowSpeed;
+        player.motionX = heading.x * speed;
+        player.motionY = .75;
+        player.motionZ = heading.z * speed;
+        player.connection.sendPacket(new SPacketEntityVelocity(player));
         queen.playSound(SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.35F, .59F);
+    }
+
+    static void crush(EntitySpiderQueen queen, EntityPlayerMP player) {
+        release(queen, player);
+        player.attackEntityFrom(DamageSource.causeMobDamage(queen).setDamageBypassesArmor(), (float) CONFIG.grabCrushDamage);
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.grab.crushed"), true);
+        queen.playSound(SoundEvents.BLOCK_ANVIL_LAND, .72F, .67F);
     }
 
     private static Vec3d heading(EntitySpiderQueen queen) {
@@ -120,16 +148,24 @@ public final class QueenGrapple {
         return selected;
     }
 
-    private static void sendVelocity(EntityPlayerMP player, Vec3d direction) {
-        player.motionX = direction.x * CONFIG.grabThrowSpeed;
-        player.motionZ = direction.z * CONFIG.grabThrowSpeed;
-        player.connection.sendPacket(new SPacketEntityVelocity(player));
-    }
-
     @SubscribeEvent
     public static void tick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof EntityPlayerMP)) return;
         EntityPlayerMP player = (EntityPlayerMP) event.player;
+        Grip grip = HELD.get(player);
+        if (grip != null) {
+            EntitySpiderQueen queen = grip.queen;
+            if (!valid(queen, player) || !queen.isEntityAlive() || queen.world.getEntityByID(queen.getEntityId()) != queen) {
+                release(queen, player);
+            } else {
+                // Sample the state already accepted by vanilla's server entity-action handler.
+                boolean sneaking = player.isSneaking();
+                if (sneaking && !grip.wasSneaking && grip.remaining > 0) {
+                    BestiaryProgressNetwork.sendQueenGrip(player, --grip.remaining);
+                }
+                grip.wasSneaking = sneaking;
+            }
+        }
         Flight flight = THROWN.get(player);
         if (flight == null) return;
         if (!valid(flight.queen, player)) {
@@ -140,10 +176,8 @@ public final class QueenGrapple {
         long now = player.world.getTotalWorldTime();
         player.fallDistance = 0;
         if (!flight.impacted && now > flight.started && now < flight.until) {
-            boolean collision = player.collidedHorizontally;
-            Vec3d front = player.getPositionVector().addVector(0, .85, 0);
-            RayTraceResult contact = player.world.rayTraceBlocks(front, front.add(flight.direction.scale(.45)), false, true, false);
-            if (collision || contact != null && contact.typeOfHit == RayTraceResult.Type.BLOCK) {
+            AxisAlignedBB front = player.getEntityBoundingBox().expand(flight.direction.x * .45, 0, flight.direction.z * .45);
+            if (player.collidedHorizontally || player.world.collidesWithAnyBlock(front)) {
                 flight.impacted = true;
                 player.motionX = player.motionZ = 0;
                 player.attackEntityFrom(new EntityDamageSource("necrocraft.queen_wall", flight.queen).setDamageBypassesArmor(),
@@ -153,8 +187,6 @@ public final class QueenGrapple {
                 world.spawnParticle(EnumParticleTypes.CLOUD, player.posX, player.posY + .65, player.posZ,
                         12, .30, .36, .30, .04);
                 player.playSound(SoundEvents.BLOCK_STONE_HIT, 1.0F, .62F);
-            } else if (now % 2 == 0) {
-                sendVelocity(player, flight.direction);
             }
         }
         if (((flight.impacted || now >= flight.until) && player.onGround) || now >= flight.until + 40) {
@@ -191,12 +223,16 @@ public final class QueenGrapple {
     }
 
     private static final class Grip {
-        final Vec3d position;
-        int presses;
+        final EntitySpiderQueen queen;
+        final Vec3d start, lift;
+        int remaining;
         boolean wasSneaking;
 
-        Grip(Vec3d position, boolean sneaking) {
-            this.position = position;
+        Grip(EntitySpiderQueen queen, Vec3d start, Vec3d lift, boolean sneaking, int remaining) {
+            this.queen = queen;
+            this.start = start;
+            this.lift = lift;
+            this.remaining = remaining;
             wasSneaking = sneaking;
         }
     }

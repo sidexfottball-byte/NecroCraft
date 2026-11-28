@@ -13,5 +13,7 @@
   "lair.silk_rustle": {"sounds":["necrocraft:lair/silk_rustle"]},
   "lair.guard_steps": {"sounds":["necrocraft:lair/guard_steps"]},
   "lair.arena_echo": {"sounds":["necrocraft:lair/arena_echo"]},
-  "lair.queen_roar": {"sounds":["necrocraft:lair/queen_roar"]}
+  "lair.queen_roar": {"subtitle":"subtitles.necrocraft.lair.queen_scream","sounds":["necrocraft:lair/queen_roar"]},
+  "lair.gate_open": {"subtitle":"subtitles.necrocraft.lair.gate_open","sounds":["necrocraft:lair/gate_open"]},
+  "lair.gate_close": {"subtitle":"subtitles.necrocraft.lair.gate_close","sounds":["necrocraft:lair/gate_close"]}
 }

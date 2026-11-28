@@ -78,7 +78,8 @@ public final class LairEntranceData extends WorldSavedData {
     public void readFromNBT(NBTTagCompound nbt) {
         entrance = nbt.hasKey("Entrance") ? BlockPos.fromLong(nbt.getLong("Entrance")) : null;
         forward = EnumFacing.getHorizontal(nbt.getInteger("Facing"));
-        layout = nbt.getBoolean("DeepLayout") ? SpiderLairLayout.DEEP
+        layout = nbt.getBoolean("VaultLayout") ? SpiderLairLayout.VAULT
+                : nbt.getBoolean("DeepLayout") ? SpiderLairLayout.DEEP
                 : nbt.getBoolean("ExpandedLayout") ? SpiderLairLayout.EXPANDED : SpiderLairLayout.LEGACY;
         lastPortalCheck = nbt.hasKey("LastPortalCheck") ? nbt.getLong("LastPortalCheck") : -1;
         automaticEntranceUntil = nbt.getLong("AutomaticEntranceUntil");
@@ -109,7 +110,8 @@ public final class LairEntranceData extends WorldSavedData {
         if (entrance != null) nbt.setLong("Entrance", entrance.toLong());
         nbt.setInteger("Facing", forward.getHorizontalIndex());
         nbt.setBoolean("ExpandedLayout", layout.expanded());
-        nbt.setBoolean("DeepLayout", layout == SpiderLairLayout.DEEP);
+        nbt.setBoolean("DeepLayout", layout == SpiderLairLayout.DEEP || layout.grand);
+        nbt.setBoolean("VaultLayout", layout.grand);
         nbt.setLong("LastPortalCheck", lastPortalCheck);
         nbt.setLong("AutomaticEntranceUntil", automaticEntranceUntil);
         if (queen != null) nbt.setUniqueId("ArenaQueen", queen);

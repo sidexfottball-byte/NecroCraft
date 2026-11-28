@@ -47,77 +47,62 @@ import java.util.UUID;
 @SideOnly(Side.CLIENT)
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class BestiaryClient {
-    private static final KeyBinding OPEN = new KeyBinding(
-            "key.necrocraft.bestiary", Keyboard.KEY_B, "key.categories.necrocraft");
-    private static final KeyBinding RECALL = new KeyBinding(
-            "key.necrocraft.recall", Keyboard.KEY_R, "key.categories.necrocraft");
-    private static final KeyBinding DECOY_EGG = new KeyBinding(
-            "key.necrocraft.decoy_egg", Keyboard.KEY_G, "key.categories.necrocraft");
-    private static final KeyBinding EAT_GOLDEN_EGG = new KeyBinding(
-            "key.necrocraft.golden_egg", Keyboard.KEY_NONE, "key.categories.necrocraft");
-    private static final KeyBinding ROPE_ARROW = new KeyBinding(
-            "key.necrocraft.rope_arrow", Keyboard.KEY_H, "key.categories.necrocraft");
-    private static final KeyBinding ZOMBIE_DOOR = new KeyBinding(
-            "key.necrocraft.zombie_door", Keyboard.KEY_J, "key.categories.necrocraft");
-    private static final KeyBinding ZOMBIE_CORPSE = new KeyBinding(
-            "key.necrocraft.zombie_corpse", Keyboard.KEY_K, "key.categories.necrocraft");
-    private static final KeyBinding ZOMBIE_CEMETERY = new KeyBinding(
-            "key.necrocraft.zombie_cemetery", Keyboard.KEY_U, "key.categories.necrocraft");
+    private static final KeyBinding OPEN = generalKey("bestiary", Keyboard.KEY_B);
+    private static final KeyBinding RECALL = generalKey("recall", Keyboard.KEY_R);
+    private static final KeyBinding DECOY_EGG = mobKey(ServantType.CHICKEN, "decoy_egg", Keyboard.KEY_G);
+    private static final KeyBinding EAT_GOLDEN_EGG = mobKey(ServantType.CHICKEN, "golden_egg", Keyboard.KEY_NONE);
+    private static final KeyBinding ROPE_ARROW = mobKey(ServantType.SKELETON, "rope_arrow", Keyboard.KEY_H);
+    private static final KeyBinding ZOMBIE_DOOR = mobKey(ServantType.ZOMBIE, "zombie_door", Keyboard.KEY_J);
+    private static final KeyBinding ZOMBIE_CORPSE = mobKey(ServantType.ZOMBIE, "zombie_corpse", Keyboard.KEY_K);
+    private static final KeyBinding ZOMBIE_CEMETERY = mobKey(ServantType.ZOMBIE, "zombie_cemetery", Keyboard.KEY_U);
     private static final KeyBinding[] SPIDER_COMMANDS = {
-            new KeyBinding("key.necrocraft.spider_climb", Keyboard.KEY_NONE, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.spider_tripwire", Keyboard.KEY_V, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.spider_harpoon", Keyboard.KEY_N, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.spider_cocoon", Keyboard.KEY_M, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.spider_dome", Keyboard.KEY_P, "key.categories.necrocraft")
+            mobKey(ServantType.SPIDER, "spider_climb", Keyboard.KEY_NONE),
+            mobKey(ServantType.SPIDER, "spider_tripwire", Keyboard.KEY_V),
+            mobKey(ServantType.SPIDER, "spider_harpoon", Keyboard.KEY_N),
+            mobKey(ServantType.SPIDER, "spider_cocoon", Keyboard.KEY_M),
+            mobKey(ServantType.SPIDER, "spider_dome", Keyboard.KEY_P)
     };
     private static final KeyBinding[] PARROT_COMMANDS = {
-            new KeyBinding("key.necrocraft.parrot_mimic", Keyboard.KEY_NONE, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.parrot_scout", Keyboard.KEY_NONE, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.parrot_thief", Keyboard.KEY_NONE, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.parrot_echo", Keyboard.KEY_NONE, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.parrot_repeat", Keyboard.KEY_NONE, "key.categories.necrocraft")
+            mobKey(ServantType.PARROT, "parrot_mimic", Keyboard.KEY_NONE),
+            mobKey(ServantType.PARROT, "parrot_scout", Keyboard.KEY_NONE),
+            mobKey(ServantType.PARROT, "parrot_thief", Keyboard.KEY_NONE),
+            mobKey(ServantType.PARROT, "parrot_echo", Keyboard.KEY_NONE),
+            mobKey(ServantType.PARROT, "parrot_repeat", Keyboard.KEY_NONE)
     };
     private static final KeyBinding[] CAVE_COMMANDS = {
-            new KeyBinding("key.necrocraft.cave_fetch", Keyboard.KEY_NONE, "key.categories.necrocraft"),
+            mobKey(ServantType.CAVE_SPIDER, "cave_fetch", Keyboard.KEY_NONE),
             null,
-            new KeyBinding("key.necrocraft.cave_antidote", Keyboard.KEY_NONE, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.cave_paralysis", Keyboard.KEY_NONE, "key.categories.necrocraft"),
+            mobKey(ServantType.CAVE_SPIDER, "cave_antidote", Keyboard.KEY_NONE),
+            mobKey(ServantType.CAVE_SPIDER, "cave_paralysis", Keyboard.KEY_NONE),
             null
     };
     private static final KeyBinding[] COW_COMMANDS = {
-            new KeyBinding("key.necrocraft.cow_graze", Keyboard.KEY_Z, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.cow_bell", Keyboard.KEY_X, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.cow_milk", Keyboard.KEY_C, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.cow_wall", Keyboard.KEY_Y, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.cow_herd", Keyboard.KEY_I, "key.categories.necrocraft")
+            mobKey(ServantType.COW, "cow_graze", Keyboard.KEY_Z),
+            mobKey(ServantType.COW, "cow_bell", Keyboard.KEY_SEMICOLON),
+            mobKey(ServantType.COW, "cow_milk", Keyboard.KEY_APOSTROPHE),
+            mobKey(ServantType.COW, "cow_wall", Keyboard.KEY_Y),
+            mobKey(ServantType.COW, "cow_herd", Keyboard.KEY_I)
     };
-    private static final KeyBinding SHEEP_COLOR = new KeyBinding(
-            "key.necrocraft.sheep_color", Keyboard.KEY_O, "key.categories.necrocraft");
-    private static final KeyBinding SHEEP_COCOON = new KeyBinding(
-            "key.necrocraft.sheep_cocoon", Keyboard.KEY_COMMA, "key.categories.necrocraft");
-    private static final KeyBinding SHEEP_CLOUD = new KeyBinding(
-            "key.necrocraft.sheep_cloud", Keyboard.KEY_PERIOD, "key.categories.necrocraft");
-    private static final KeyBinding PIG_TREASURE = new KeyBinding(
-            "key.necrocraft.pig_treasure", Keyboard.KEY_LBRACKET, "key.categories.necrocraft");
-    private static final KeyBinding PIG_MUD = new KeyBinding(
-            "key.necrocraft.pig_mud", Keyboard.KEY_RBRACKET, "key.categories.necrocraft");
-    private static final KeyBinding PIG_ROLL = new KeyBinding(
-            "key.necrocraft.pig_roll", Keyboard.KEY_NONE, "key.categories.necrocraft");
-    private static final KeyBinding PIG_BANK = new KeyBinding(
-            "key.necrocraft.pig_bank", Keyboard.KEY_BACKSLASH, "key.categories.necrocraft");
+    private static final KeyBinding SHEEP_COLOR = mobKey(ServantType.SHEEP, "sheep_color", Keyboard.KEY_O);
+    private static final KeyBinding SHEEP_COCOON = mobKey(ServantType.SHEEP, "sheep_cocoon", Keyboard.KEY_COMMA);
+    private static final KeyBinding SHEEP_CLOUD = mobKey(ServantType.SHEEP, "sheep_cloud", Keyboard.KEY_PERIOD);
+    private static final KeyBinding PIG_TREASURE = mobKey(ServantType.PIG, "pig_treasure", Keyboard.KEY_LBRACKET);
+    private static final KeyBinding PIG_MUD = mobKey(ServantType.PIG, "pig_mud", Keyboard.KEY_RBRACKET);
+    private static final KeyBinding PIG_ROLL = mobKey(ServantType.PIG, "pig_roll", Keyboard.KEY_NONE);
+    private static final KeyBinding PIG_BANK = mobKey(ServantType.PIG, "pig_bank", Keyboard.KEY_BACKSLASH);
     private static final KeyBinding[] MOOSHROOM_COMMANDS = {
-            new KeyBinding("key.necrocraft.mooshroom_stew", Keyboard.KEY_NUMPAD1, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.mooshroom_trampoline", Keyboard.KEY_NUMPAD2, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.mooshroom_hallucination", Keyboard.KEY_NUMPAD3, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.mooshroom_network", Keyboard.KEY_NUMPAD4, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.mooshroom_ring", Keyboard.KEY_NUMPAD5, "key.categories.necrocraft")
+            mobKey(ServantType.MOOSHROOM, "mooshroom_stew", Keyboard.KEY_NUMPAD1),
+            mobKey(ServantType.MOOSHROOM, "mooshroom_trampoline", Keyboard.KEY_NUMPAD2),
+            mobKey(ServantType.MOOSHROOM, "mooshroom_hallucination", Keyboard.KEY_NUMPAD3),
+            mobKey(ServantType.MOOSHROOM, "mooshroom_network", Keyboard.KEY_NUMPAD4),
+            mobKey(ServantType.MOOSHROOM, "mooshroom_ring", Keyboard.KEY_NUMPAD5)
     };
     private static final KeyBinding[] CREEPER_COMMANDS = {
-            new KeyBinding("key.necrocraft.creeper_hiss", Keyboard.KEY_NUMPAD6, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.creeper_firework", Keyboard.KEY_NUMPAD7, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.creeper_jump", Keyboard.KEY_F6, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.creeper_mine", Keyboard.KEY_NUMPAD9, "key.categories.necrocraft"),
-            new KeyBinding("key.necrocraft.creeper_implosion", Keyboard.KEY_NUMPAD0, "key.categories.necrocraft")
+            mobKey(ServantType.CREEPER, "creeper_hiss", Keyboard.KEY_NUMPAD6),
+            mobKey(ServantType.CREEPER, "creeper_firework", Keyboard.KEY_NUMPAD7),
+            mobKey(ServantType.CREEPER, "creeper_jump", Keyboard.KEY_F6),
+            mobKey(ServantType.CREEPER, "creeper_mine", Keyboard.KEY_NUMPAD9),
+            mobKey(ServantType.CREEPER, "creeper_implosion", Keyboard.KEY_NUMPAD0)
     };
     private static EntityPlayerSP syncedPlayer;
     private static int nextArmyRequest;
@@ -131,6 +116,14 @@ public final class BestiaryClient {
     private static double glideSpeed;
 
     private BestiaryClient() {}
+
+    private static KeyBinding generalKey(String action, int keyCode) {
+        return new KeyBinding("key.necrocraft." + action, keyCode, "key.categories.necrocraft");
+    }
+
+    private static KeyBinding mobKey(ServantType type, String action, int keyCode) {
+        return new KeyBinding("key.necrocraft." + action, keyCode, "key.categories.necrocraft." + type.id.getResourcePath());
+    }
 
     public static void registerEntityRenderers() {
         RenderingRegistry.registerEntityRenderingHandler(EntityLairPortal.class, LairPortalRenderer::new);
@@ -177,6 +170,14 @@ public final class BestiaryClient {
 
     @SubscribeEvent
     public static void onKeyInput(InputEvent.KeyInputEvent event) {
+        if (Keyboard.getEventKeyState() && BestiaryKeyConflicts.isNarratorChord(Keyboard.getEventKey())) {
+            for (KeyBinding binding : Minecraft.getMinecraft().gameSettings.keyBindings) {
+                if (binding.getKeyCode() == Keyboard.KEY_B && BestiaryKeyConflicts.isNecroCraft(binding)) {
+                    while (binding.isPressed()) { /* Drain the narrator's key press. */ }
+                }
+            }
+            return;
+        }
         handleBindings();
     }
 
@@ -368,10 +369,12 @@ public final class BestiaryClient {
     }
 
     static boolean isBestiaryKey(int keyCode) {
-        return OPEN.isActiveAndMatches(keyCode);
+        return !BestiaryKeyConflicts.isNarratorChord(keyCode) && OPEN.isActiveAndMatches(keyCode);
     }
 
-    static boolean isArmyKey(int keyCode) { return RECALL.isActiveAndMatches(keyCode); }
+    static boolean isArmyKey(int keyCode) {
+        return !BestiaryKeyConflicts.isNarratorChord(keyCode) && RECALL.isActiveAndMatches(keyCode);
+    }
 
     @Nullable
     static KeyBinding skillBinding(@Nullable ServantType type, int slot) {

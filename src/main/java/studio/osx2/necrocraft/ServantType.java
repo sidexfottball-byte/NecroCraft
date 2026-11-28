@@ -1,75 +1,186 @@
 package studio.osx2.necrocraft;
 
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityList;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.monster.EntityBlaze;
 import net.minecraft.entity.monster.EntityCaveSpider;
 import net.minecraft.entity.monster.EntityCreeper;
+import net.minecraft.entity.monster.EntityEnderman;
+import net.minecraft.entity.monster.EntityEndermite;
+import net.minecraft.entity.monster.EntityEvoker;
+import net.minecraft.entity.monster.EntityGhast;
+import net.minecraft.entity.monster.EntityGuardian;
+import net.minecraft.entity.monster.EntityHusk;
+import net.minecraft.entity.monster.EntityIllusionIllager;
+import net.minecraft.entity.monster.EntityIronGolem;
+import net.minecraft.entity.monster.EntityMagmaCube;
+import net.minecraft.entity.monster.EntityPigZombie;
+import net.minecraft.entity.monster.EntityPolarBear;
+import net.minecraft.entity.monster.EntityShulker;
+import net.minecraft.entity.monster.EntitySilverfish;
 import net.minecraft.entity.monster.EntitySkeleton;
+import net.minecraft.entity.monster.EntitySlime;
+import net.minecraft.entity.monster.EntitySnowman;
 import net.minecraft.entity.monster.EntitySpider;
+import net.minecraft.entity.monster.EntityStray;
+import net.minecraft.entity.monster.EntityVex;
+import net.minecraft.entity.monster.EntityVindicator;
+import net.minecraft.entity.monster.EntityWitch;
+import net.minecraft.entity.monster.EntityWitherSkeleton;
 import net.minecraft.entity.monster.EntityZombie;
+import net.minecraft.entity.monster.EntityZombieVillager;
+import net.minecraft.entity.passive.EntityBat;
 import net.minecraft.entity.passive.EntityChicken;
 import net.minecraft.entity.passive.EntityCow;
+import net.minecraft.entity.passive.EntityDonkey;
+import net.minecraft.entity.passive.EntityHorse;
+import net.minecraft.entity.passive.EntityLlama;
 import net.minecraft.entity.passive.EntityMooshroom;
+import net.minecraft.entity.passive.EntityMule;
+import net.minecraft.entity.passive.EntityOcelot;
 import net.minecraft.entity.passive.EntityPig;
 import net.minecraft.entity.passive.EntityParrot;
+import net.minecraft.entity.passive.EntityRabbit;
 import net.minecraft.entity.passive.EntitySheep;
+import net.minecraft.entity.passive.EntitySkeletonHorse;
+import net.minecraft.entity.passive.EntitySquid;
+import net.minecraft.entity.passive.EntityVillager;
+import net.minecraft.entity.passive.EntityWolf;
+import net.minecraft.entity.passive.EntityZombieHorse;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Function;
 
 public enum ServantType {
-    ZOMBIE("zombie", 20, true, EntityZombie::new),
-    CHICKEN("chicken", 10, false, EntityChicken::new),
-    SKELETON("skeleton", 20, true, EntitySkeleton::new),
-    SPIDER("spider", 35, true, 2, 5, EntitySpider::new),
-    COW("cow", 10, false, EntityCow::new),
-    SHEEP("sheep", 10, false, EntitySheep::new),
-    PIG("pig", 10, false, EntityPig::new),
-    MOOSHROOM("mooshroom", 10, false, EntityMooshroom::new),
-    CREEPER("creeper", 35, true, 2, 5, EntityCreeper::new),
-    SPIDER_QUEEN("necrocraft:spider_queen", NecroCraftConfig.SPIDER_QUEEN.servantMana, true,
-            NecroCraftConfig.SPIDER_QUEEN.servantSlots, NecroCraftConfig.SPIDER_QUEEN.servantLevel, EntitySpiderQueen::new),
-    CAVE_SPIDER("cave_spider", 35, true, 2, 5, EntityCaveSpider::new),
-    PARROT("parrot", 10, false, EntityParrot::new);
+    COW("cow", Category.ANIMAL, true, EntityCow::new),
+    MOOSHROOM("mooshroom", Category.ANIMAL, true, EntityMooshroom::new),
+    CHICKEN("chicken", Category.ANIMAL, true, EntityChicken::new),
+    SHEEP("sheep", Category.ANIMAL, true, EntitySheep::new),
+    PIG("pig", Category.ANIMAL, true, EntityPig::new),
+    RABBIT("rabbit", Category.ANIMAL, EntityRabbit::new),
+    PARROT("parrot", Category.ANIMAL, true, EntityParrot::new),
+    BAT("bat", Category.ANIMAL, EntityBat::new),
+    SQUID("squid", Category.ANIMAL, EntitySquid::new),
+    HORSE("horse", Category.COMPANION, EntityHorse::new),
+    DONKEY("donkey", Category.COMPANION, EntityDonkey::new),
+    MULE("mule", Category.COMPANION, EntityMule::new),
+    SKELETON_HORSE("skeleton_horse", Category.COMPANION, EntitySkeletonHorse::new),
+    ZOMBIE_HORSE("zombie_horse", Category.COMPANION, EntityZombieHorse::new),
+    LLAMA("llama", Category.COMPANION, EntityLlama::new),
+    OCELOT("ocelot", Category.COMPANION, EntityOcelot::new),
+    WOLF("wolf", Category.COMPANION, EntityWolf::new),
+    POLAR_BEAR("polar_bear", Category.COMPANION, EntityPolarBear::new),
+    VILLAGER("villager", Category.COMPANION, EntityVillager::new),
+    SNOW_GOLEM("snowman", Category.COMPANION, EntitySnowman::new),
+    IRON_GOLEM("villager_golem", Category.COMPANION, 60, 3, 12, false, EntityIronGolem::new),
 
-    private static final ServantType[] TYPES = values();
+    ZOMBIE("zombie", Category.UNDEAD, true, EntityZombie::new),
+    SKELETON("skeleton", Category.UNDEAD, true, EntitySkeleton::new),
+    HUSK("husk", Category.UNDEAD, EntityHusk::new),
+    STRAY("stray", Category.UNDEAD, EntityStray::new),
+    ZOMBIE_VILLAGER("zombie_villager", Category.UNDEAD, EntityZombieVillager::new),
+    ZOMBIE_PIGMAN("zombie_pigman", Category.UNDEAD, EntityPigZombie::new),
+    WITHER_SKELETON("wither_skeleton", Category.UNDEAD, EntityWitherSkeleton::new),
+
+    SPIDER("spider", Category.MONSTER, true, EntitySpider::new),
+    CAVE_SPIDER("cave_spider", Category.MONSTER, true, EntityCaveSpider::new),
+    CREEPER("creeper", Category.MONSTER, true, EntityCreeper::new),
+    SLIME("slime", Category.MONSTER, EntitySlime::new),
+    SILVERFISH("silverfish", Category.MONSTER, EntitySilverfish::new),
+    ENDERMITE("endermite", Category.MONSTER, EntityEndermite::new),
+    ENDERMAN("enderman", 60, 3, 12, EntityEnderman::new),
+    WITCH("witch", 60, 3, 12, EntityWitch::new),
+    GUARDIAN("guardian", 60, 3, 12, EntityGuardian::new),
+    SHULKER("shulker", 60, 3, 12, EntityShulker::new),
+    MAGMA_CUBE("magma_cube", Category.MONSTER, EntityMagmaCube::new),
+    BLAZE("blaze", Category.MONSTER, EntityBlaze::new),
+    GHAST("ghast", 60, 3, 12, EntityGhast::new),
+    VEX("vex", Category.MONSTER, EntityVex::new),
+    VINDICATOR("vindication_illager", Category.MONSTER, EntityVindicator::new),
+    EVOKER("evocation_illager", 60, 3, 12, EntityEvoker::new),
+    ILLUSIONER("illusion_illager", 60, 3, 12, EntityIllusionIllager::new),
+
+    SPIDER_QUEEN("necrocraft:spider_queen", Category.BOSS, NecroCraftConfig.SPIDER_QUEEN.servantMana,
+            NecroCraftConfig.SPIDER_QUEEN.servantSlots, NecroCraftConfig.SPIDER_QUEEN.servantLevel, true, EntitySpiderQueen::new);
+
+    public enum Category {
+        ANIMAL(10, 1, 1, false), COMPANION(10, 1, 1, false), UNDEAD(20, 1, 1, true),
+        MONSTER(35, 2, 5, true), BOSS(200, 6, 1, true);
+
+        private final int mana;
+        private final int slots;
+        private final int level;
+        private final boolean hostile;
+
+        Category(int mana, int slots, int level, boolean hostile) {
+            this.mana = mana;
+            this.slots = slots;
+            this.level = level;
+            this.hostile = hostile;
+        }
+    }
+
+    private static final Map<ResourceLocation, ServantType> BY_ID = new HashMap<>();
+
+    static {
+        for (ServantType type : values()) {
+            BY_ID.put(type.id, type);
+        }
+    }
 
     public final ResourceLocation id;
+    public final Category category;
     public final int manaCost;
     public final int armySlots;
     public final int requiredPlayerLevel;
     final boolean hostile;
-    private final Function<World, EntityCreature> factory;
+    final boolean legacyAi;
+    private final Function<World, EntityLiving> factory;
 
-    ServantType(String id, int manaCost, boolean hostile, Function<World, EntityCreature> factory) {
-        this(id, manaCost, hostile, 1, 1, factory);
+    ServantType(String id, Category category, Function<World, EntityLiving> factory) {
+        this(id, category, false, factory);
     }
 
-    ServantType(String id, int manaCost, boolean hostile, int armySlots, int requiredPlayerLevel,
-                Function<World, EntityCreature> factory) {
+    ServantType(String id, Category category, boolean legacyAi, Function<World, EntityLiving> factory) {
+        this(id, category, category.mana, category.slots, category.level, legacyAi, factory);
+    }
+
+    ServantType(String id, int manaCost, int armySlots, int requiredPlayerLevel, Function<World, EntityLiving> factory) {
+        this(id, Category.MONSTER, manaCost, armySlots, requiredPlayerLevel, false, factory);
+    }
+
+    ServantType(String id, Category category, int manaCost, int armySlots, int requiredPlayerLevel,
+                boolean legacyAi, Function<World, EntityLiving> factory) {
         this.id = new ResourceLocation(id);
+        this.category = category;
         this.manaCost = manaCost;
         this.armySlots = armySlots;
         this.requiredPlayerLevel = requiredPlayerLevel;
-        this.hostile = hostile;
+        this.hostile = category.hostile;
+        this.legacyAi = legacyAi;
         this.factory = factory;
     }
 
-    EntityCreature create(World world) {
+    EntityLiving create(World world) {
         return factory.apply(world);
+    }
+
+    public boolean hasSkills() {
+        return legacyAi;
+    }
+
+    boolean isEnabled() {
+        return this != ILLUSIONER || NecroCraftConfig.MOBS.enableIllusioner;
     }
 
     @Nullable
     public static ServantType byId(@Nullable ResourceLocation id) {
-        for (ServantType type : TYPES) {
-            if (type.id.equals(id)) {
-                return type;
-            }
-        }
-        return null;
+        return BY_ID.get(id);
     }
 
     @Nullable

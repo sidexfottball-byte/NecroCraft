@@ -1,6 +1,7 @@
 package studio.osx2.necrocraft;
 
 import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.monster.EntityCreeper;
 import net.minecraft.entity.monster.IMob;
@@ -21,7 +22,6 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 import javax.annotation.Nullable;
-import java.util.Comparator;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class CreeperSkills {
@@ -67,11 +67,19 @@ public final class CreeperSkills {
     @Nullable
     private static EntityCreeper find(EntityPlayerMP owner, boolean armed) {
         double range = CONFIG.commandRange;
-        return Servants.servantsOf(owner).stream().filter(servant -> servant instanceof EntityCreeper
-                && active(owner, (EntityCreeper) servant) && servant.getDistanceSq(owner) <= range * range
-                && (armed ? CreeperMineSkill.armed(servant) : !busy(servant)))
-                .min(Comparator.comparingDouble(servant -> servant.getDistanceSq(owner)))
-                .map(servant -> (EntityCreeper) servant).orElse(null);
+        EntityCreeper nearest = null;
+        double nearestDistance = range * range;
+        for (EntityLiving servant : Servants.servantsOf(owner)) {
+            if (!(servant instanceof EntityCreeper)) continue;
+            EntityCreeper creeper = (EntityCreeper) servant;
+            double distance = creeper.getDistanceSq(owner);
+            if (distance <= nearestDistance && (nearest == null || distance < nearestDistance)
+                    && active(owner, creeper) && (armed ? CreeperMineSkill.armed(creeper) : !busy(creeper))) {
+                nearest = creeper;
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
     }
 
     static boolean active(EntityPlayerMP owner, EntityCreeper creeper) {

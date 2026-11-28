@@ -1,69 +1,80 @@
 package studio.osx2.necrocraft.client;
 
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.boss.EntityDragon;
 import net.minecraft.entity.boss.EntityWither;
-import net.minecraft.entity.monster.EntityCaveSpider;
-import net.minecraft.entity.monster.EntityCreeper;
 import net.minecraft.entity.monster.EntityElderGuardian;
-import net.minecraft.entity.monster.EntityHusk;
-import net.minecraft.entity.monster.EntitySkeleton;
-import net.minecraft.entity.monster.EntitySpider;
-import net.minecraft.entity.monster.EntityStray;
-import net.minecraft.entity.monster.EntityZombie;
-import net.minecraft.entity.passive.EntityChicken;
-import net.minecraft.entity.passive.EntityCow;
-import net.minecraft.entity.passive.EntityMooshroom;
-import net.minecraft.entity.passive.EntityPig;
-import net.minecraft.entity.passive.EntityParrot;
-import net.minecraft.entity.passive.EntityRabbit;
-import net.minecraft.entity.passive.EntitySheep;
-import net.minecraft.entity.passive.EntityWolf;
+import net.minecraft.entity.passive.EntityBat;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import studio.osx2.necrocraft.BestiaryKills;
 import studio.osx2.necrocraft.EntitySpiderQueen;
+import studio.osx2.necrocraft.ServantType;
+import studio.osx2.necrocraft.ServantType.Category;
 
+import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
 @SideOnly(Side.CLIENT)
 final class BestiaryPreview {
-    // Preview entities are created only for rendering and are never added to the world.
-    static final List<BestiaryPreview> ANIMALS = Arrays.asList(
-            new BestiaryPreview("cow", EntityCow::new),
-            new BestiaryPreview("mooshroom", EntityMooshroom::new),
-            new BestiaryPreview("chicken", EntityChicken::new),
-            new BestiaryPreview("sheep", EntitySheep::new),
-            new BestiaryPreview("pig", EntityPig::new),
-            new BestiaryPreview("wolf", EntityWolf::new),
-            new BestiaryPreview("rabbit", EntityRabbit::new),
-            new BestiaryPreview("parrot", EntityParrot::new));
-    static final List<BestiaryPreview> UNDEAD = Arrays.asList(
-            new BestiaryPreview("zombie", EntityZombie::new),
-            new BestiaryPreview("skeleton", EntitySkeleton::new),
-            new BestiaryPreview("husk", EntityHusk::new),
-            new BestiaryPreview("stray", EntityStray::new));
+    // The unplayable bosses are not in the servant catalog.
     static final List<BestiaryPreview> BOSSES = Arrays.asList(
             new BestiaryPreview("wither", EntityWither::new),
             new BestiaryPreview("elder_guardian", EntityElderGuardian::new),
             new BestiaryPreview("ender_dragon", EntityDragon::new),
-            new BestiaryPreview("necrocraft:spider_queen", EntitySpiderQueen::new));
-    static final List<BestiaryPreview> MONSTERS = Arrays.asList(
-            new BestiaryPreview("spider", EntitySpider::new),
-            new BestiaryPreview("cave_spider", EntityCaveSpider::new),
-            new BestiaryPreview("creeper", EntityCreeper::new));
+            new BestiaryPreview(ServantType.SPIDER_QUEEN, EntitySpiderQueen::new));
 
     final ResourceLocation id;
     final int requiredKills;
-    final Function<World, EntityLivingBase> createModel;
+    @Nullable
+    final ServantType type;
+    @Nullable
+    private final Function<World, EntityLivingBase> bossModel;
 
-    private BestiaryPreview(String id, Function<World, EntityLivingBase> createModel) {
-        this.id = new ResourceLocation(id);
-        this.createModel = createModel;
-        this.requiredKills = BestiaryKills.requiredKills(this.id);
+    static List<BestiaryPreview> entries(Category category) {
+        if (category == Category.BOSS) return BOSSES;
+        List<BestiaryPreview> entries = new ArrayList<>();
+        for (ServantType type : ServantType.values()) {
+            // The server controls unlocks, including the optional Illusioner.
+            if (type.category == category) entries.add(new BestiaryPreview(type, null));
+        }
+        return entries;
+    }
+
+    private BestiaryPreview(ServantType type, @Nullable Function<World, EntityLivingBase> bossModel) {
+        this(type.id, type, bossModel);
+    }
+
+    private BestiaryPreview(String id, Function<World, EntityLivingBase> bossModel) {
+        this(new ResourceLocation(id), null, bossModel);
+    }
+
+    private BestiaryPreview(ResourceLocation id, @Nullable ServantType type,
+                            @Nullable Function<World, EntityLivingBase> bossModel) {
+        this.id = id;
+        this.type = type;
+        this.bossModel = bossModel;
+        this.requiredKills = BestiaryKills.requiredKills(id);
+    }
+
+    @Nullable
+    EntityLivingBase createModel(World world) {
+        // Never spawn preview entities in the world.
+        if (bossModel != null) return bossModel.apply(world);
+        Entity model = EntityList.createEntityByIDFromName(id, world);
+        if (model instanceof EntityBat) ((EntityBat) model).setIsBatHanging(false);
+        return model instanceof EntityLivingBase ? (EntityLivingBase) model : null;
+    }
+
+    boolean showsSkills() {
+        // Preserve the reference-only skill display for the three non-summonable bosses.
+        return type == null || type.hasSkills();
     }
 }

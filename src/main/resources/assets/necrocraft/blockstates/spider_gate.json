@@ -1,5 +1,5 @@
 {
   "variants": {
-    "normal": { "model": "minecraft:stonebrick" }
+    "normal": { "model": "minecraft:stonebrick_normal" }
   }
 }

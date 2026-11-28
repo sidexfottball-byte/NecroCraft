@@ -1,7 +1,7 @@
 package studio.osx2.necrocraft;
 
+import net.minecraft.block.BlockColored;
 import net.minecraft.block.BlockStoneBrick;
-import net.minecraft.block.BlockStainedGlass;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
@@ -25,6 +25,7 @@ import studio.osx2.necrocraft.SpiderLairLayout.Section;
 
 final class SpiderLairCommand extends CommandBase {
     private static final String TEXT = "necrocraft.spider_lair.";
+    private static final SpiderLairLayout PLAN = SpiderLairLayout.VAULT;
 
     static boolean contains(LairEntranceData data, BlockPos pos) {
         if (data.entrance == null) return false;
@@ -57,7 +58,7 @@ final class SpiderLairCommand extends CommandBase {
         WorldServer world = player.getServerWorld();
         EnumFacing forward = player.getHorizontalFacing();
         Layout layout = new Layout(player.getPosition().offset(forward, 5), forward);
-        for (Section section : SpiderLairLayout.DEEP.sections) checkSpace(world, layout, section);
+        for (Section section : PLAN.sections) checkSpace(world, layout, section);
         layout.build();
 
         List<BlockPos> placed = new ArrayList<>(layout.blocks.size());
@@ -70,14 +71,10 @@ final class SpiderLairCommand extends CommandBase {
                 }
                 placed.add(pos);
             }
-            for (BlockPos root : layout.gates) {
-                for (BlockPos part : SpiderGate.cells(root, forward)) {
-                    SpiderGateTile tile = SpiderGate.tile(world, part);
-                    if (tile == null) throw new CommandException(TEXT + "gate_error");
-                    tile.link(root, forward);
-                }
-                for (BlockPos part : SpiderGate.cells(root, forward)) SpiderGate.tile(world, part).sync();
+            for (int stage = 0; stage < PLAN.gates.length; stage++) {
+                linkGate(world, layout.gateRoot(PLAN.gates[stage], false), forward, stage, false);
             }
+            linkGate(world, layout.gateRoot(PLAN.arena.start, PLAN.grand), forward, SpiderLairLayout.QUEEN_STAGE, PLAN.grand);
         } catch (CommandException exception) {
             for (int i = placed.size() - 1; i >= 0; i--) {
                 BlockPos pos = placed.get(i);
@@ -85,9 +82,20 @@ final class SpiderLairCommand extends CommandBase {
             }
             throw exception;
         }
-        LairEntranceData.get(world).record(layout.origin.up(), forward, SpiderLairLayout.DEEP);
+        LairEntranceData.get(world).record(layout.origin.up(), forward, PLAN);
         player.sendMessage(new TextComponentTranslation(TEXT + "built",
                 layout.origin.getX(), layout.origin.getY() + 1, layout.origin.getZ()));
+    }
+
+    private static void linkGate(WorldServer world, BlockPos root, EnumFacing forward, int stage, boolean grand)
+            throws CommandException {
+        List<BlockPos> cells = SpiderGate.cells(root, forward, grand);
+        for (BlockPos part : cells) {
+            SpiderGateTile tile = SpiderGate.tile(world, part);
+            if (tile == null) throw new CommandException(TEXT + "gate_error");
+            tile.link(root, forward, stage, grand);
+        }
+        for (BlockPos part : cells) SpiderGate.tile(world, part).sync();
     }
 
     private static void checkSpace(WorldServer world, Layout layout, Section section) throws CommandException {
@@ -114,9 +122,7 @@ final class SpiderLairCommand extends CommandBase {
     private static final class Layout {
         final BlockPos origin;
         final EnumFacing forward;
-        final EnumFacing right;
         final Map<BlockPos, IBlockState> blocks = new LinkedHashMap<>();
-        final List<BlockPos> gates = new ArrayList<>();
         final IBlockState brick = Blocks.STONEBRICK.getDefaultState();
         final IBlockState cracked = brick.withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.CRACKED);
         final IBlockState mossy = brick.withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.MOSSY);
@@ -125,32 +131,49 @@ final class SpiderLairCommand extends CommandBase {
         final IBlockState violet = Blocks.PURPUR_BLOCK.getDefaultState();
         final IBlockState light = LairDecor.LAMP.getDefaultState();
         final IBlockState web = Blocks.WEB.getDefaultState();
+        final Palette[] palettes = {
+                new Palette(mossy, terracotta(EnumDyeColor.YELLOW)),
+                new Palette(Blocks.PRISMARINE.getDefaultState(), terracotta(EnumDyeColor.CYAN)),
+                new Palette(Blocks.QUARTZ_BLOCK.getDefaultState(), violet),
+                new Palette(Blocks.RED_NETHER_BRICK.getDefaultState(), terracotta(EnumDyeColor.ORANGE)),
+                new Palette(terracotta(EnumDyeColor.PURPLE), Blocks.GOLD_BLOCK.getDefaultState())
+        };
 
         Layout(BlockPos origin, EnumFacing forward) {
             this.origin = origin;
             this.forward = forward;
-            this.right = forward.rotateY();
         }
 
         BlockPos at(int x, int y, int z) { return SpiderLairLayout.at(origin, forward, x, y, z); }
 
+        BlockPos gateRoot(int z, boolean grand) { return at(SpiderLairLayout.gateX(grand), 1, z); }
+
         void build() {
-            SpiderLairLayout layout = SpiderLairLayout.DEEP;
-            for (int i = 0; i < layout.rooms.length; i++) {
-                room(layout.rooms[i], false);
-                decorate(layout.rooms[i], i);
-                passage(layout.passages[i]);
+            int lastPassage = PLAN.passages.length - 1;
+            for (int stage = 0; stage < PLAN.rooms.length; stage++) {
+                room(PLAN.rooms[stage], stage);
+                decorate(PLAN.rooms[stage], stage);
+                passage(PLAN.passages[stage], stage == lastPassage);
             }
-            room(layout.arena, true);
-            arenaFloor(layout.arena, layout.bossDepth);
-            for (int i = 0; i < layout.gates.length; i++) gate(layout.gates[i], layout.passages[i]);
-            gate(layout.arena.start, layout.passages[layout.passages.length - 1]);
-            for (LairTorchSequence.Fixture torch : LairTorchSequence.fixtures(layout)) {
+            Palette queen = palettes[SpiderLairLayout.QUEEN_STAGE];
+            room(PLAN.arena, SpiderLairLayout.QUEEN_STAGE);
+            arenaFloor(PLAN.arena, PLAN.bossDepth, queen);
+            for (int stage = 0; stage < PLAN.gates.length; stage++) {
+                Section room = PLAN.rooms[stage];
+                roomArch(room.start, palettes[stage]);
+                roomArch(room.end, palettes[stage]);
+                gate(PLAN.gates[stage], PLAN.passages[stage], palettes[stage], false);
+            }
+            Section approach = PLAN.passages[lastPassage];
+            gate(PLAN.arena.start, approach, queen, PLAN.grand);
+            arenaApproach(approach, queen);
+            for (LairTorchSequence.Fixture torch : LairTorchSequence.fixtures(PLAN)) {
                 put(torch.x, torch.height + 1, torch.depth, LairDecor.onWall(LairDecor.RED_TORCH, torch.face(forward)));
             }
         }
 
         private void shell(Section section, boolean openFarEnd) {
+            int opening = SpiderLairLayout.gateX(false);
             for (int z = section.start; z <= section.end; z++) {
                 for (int x = section.left; x <= section.right; x++) {
                     put(x, 0, z, stone(x, 0, z));
@@ -159,30 +182,42 @@ final class SpiderLairCommand extends CommandBase {
                     boolean ends = z == section.start || z == section.end;
                     if (!side && !ends) continue;
                     for (int y = 1; y < section.roof; y++) {
-                        boolean entrance = ends && (z == section.start || openFarEnd) && x >= -2 && x <= 1 && y <= 5;
+                        boolean entrance = ends && (z == section.start || openFarEnd)
+                                && x >= opening && x < opening + SpiderGate.WIDTH && y <= SpiderGate.HEIGHT + 1;
                         if (!entrance) put(x, y, z, stone(x, y, z));
                     }
                 }
             }
         }
 
-        private void room(Section section, boolean arena) {
+        private void room(Section section, int stage) {
+            boolean arena = stage == SpiderLairLayout.QUEEN_STAGE;
+            Palette palette = palettes[stage];
             shell(section, !arena);
+            for (int z = section.start + 1; z < section.end; z++) {
+                put(section.left, 2, z, palette.stone);
+                put(section.right, 2, z, palette.stone);
+                put(section.left, section.roof - 2, z, palette.trim);
+                put(section.right, section.roof - 2, z, palette.trim);
+            }
             // Ribs, low ledges and webs stay near the walls, leaving the center clear.
+            int[] ribs = {section.left + 1, section.right - 1};
             for (int z = section.start + 4; z < section.end - 2; z += arena ? 7 : 5) {
-                for (int x : new int[]{section.left + 1, section.right - 1}) {
+                for (int x : ribs) {
                     for (int y = 1; y < section.roof; y++) {
-                        put(x, y, z, y == section.roof - 2 ? light : y == 1 ? inlay : brick);
+                        IBlockState block = y == section.roof - 2 ? light : y == 2 ? palette.trim
+                                : y == 1 ? inlay : palette.stone;
+                        put(x, y, z, block);
                     }
                     put(x, section.roof - 2, z + 1, web);
-                    put(x, 1, z + 1, violet);
+                    put(x, 1, z + 1, palette.stone);
                 }
             }
+            int edge = arena ? 11 : 5;
             for (int z = section.start + 1; z < section.end; z++) {
-                int edge = arena ? 11 : 5;
-                for (int x : new int[]{-edge, edge - 1}) {
-                    if ((z - section.start) % 4 == 0) put(x, 0, z, violet);
-                }
+                IBlockState block = (z - section.start) % 4 == 0 ? palette.trim : palette.stone;
+                put(-edge, 0, z, block);
+                put(edge - 1, 0, z, block);
             }
             for (int x : new int[]{section.left + 2, section.right - 2}) {
                 for (int z : new int[]{section.start + 2, section.end - 2}) {
@@ -195,14 +230,14 @@ final class SpiderLairCommand extends CommandBase {
                     for (int offset : new int[]{4, 10, 14}) put(x, 0, section.start + offset, light);
                 }
             }
-            if (arena) arenaEdges(section);
+            if (arena) arenaEdges(section, palette);
         }
 
-        private void arenaEdges(Section section) {
+        private void arenaEdges(Section section, Palette palette) {
             for (int x = section.left + 2; x <= section.right - 2; x++) {
                 if (x >= -9 && x <= 8) continue;
-                put(x, 1, section.end - 2, brick);
-                put(x, 1, section.end - 3, mossy);
+                put(x, 1, section.end - 2, palette.stone);
+                put(x, 1, section.end - 3, x % 4 == 0 ? palette.trim : inlay);
                 if (Math.floorMod(x, 4) == 0) put(x, 2, section.end - 2, web);
             }
             for (int x : new int[]{-11, -6, 5, 10}) {
@@ -215,73 +250,50 @@ final class SpiderLairCommand extends CommandBase {
         }
 
         private void decorate(Section room, int stage) {
-            IBlockState border;
-            IBlockState accent;
-            switch (stage) {
-                case 0:
-                    border = mossy;
-                    accent = Blocks.COBBLESTONE_WALL.getDefaultState();
-                    break;
-                case 1:
-                    border = Blocks.PRISMARINE.getDefaultState();
-                    accent = Blocks.STAINED_GLASS.getDefaultState().withProperty(BlockStainedGlass.COLOR, EnumDyeColor.LIME);
-                    break;
-                case 2:
-                    border = Blocks.QUARTZ_BLOCK.getDefaultState();
-                    accent = Blocks.SEA_LANTERN.getDefaultState();
-                    break;
-                default:
-                    border = Blocks.RED_NETHER_BRICK.getDefaultState();
-                    accent = Blocks.REDSTONE_BLOCK.getDefaultState();
-                    break;
-            }
-            for (int z = room.start + 3; z <= room.end - 3; z++) {
-                for (int x : new int[]{-5, 4}) {
-                    if ((z - room.start) % 3 != 0) put(x, 0, z, border);
-                }
-                if ((z - room.start) % 6 != 0) continue;
-                for (int x : new int[]{room.left + 3, room.right - 3}) {
-                    put(x, 0, z, light);
-                    put(x, 1, z, border);
-                    put(x, 2, z, accent);
-                    put(x, room.roof - 1, z, border);
+            Palette palette = palettes[stage];
+            int[] columns = {room.left + 3, room.right - 3};
+            for (int z = room.start + 6; z <= room.end - 3; z += 6) {
+                for (int x : columns) {
+                    put(x, 1, z, palette.stone);
+                    put(x, 2, z, palette.trim);
+                    put(x, room.roof - 1, z, palette.stone);
                     if (stage >= 2) put(x, room.roof - 2, z, web);
                 }
                 for (int x = room.left + 2; x < room.right - 1; x++) {
-                    put(x, room.roof - 1, z, x % 5 == 0 ? light : border);
+                    put(x, room.roof - 1, z, x % 5 == 0 ? light : x % 2 == 0 ? palette.trim : palette.stone);
                 }
             }
             if (stage == 1) {
                 for (int x : new int[]{room.left + 5, room.right - 5}) {
                     for (int dx = -1; dx <= 1; dx++) for (int dz = -2; dz <= 2; dz++) {
-                        put(x + dx, 0, (room.start + room.end) / 2 + dz, accent);
+                        put(x + dx, 0, (room.start + room.end) / 2 + dz, palette.trim);
                     }
                 }
             }
         }
 
-        private void arenaFloor(Section arena, int center) {
-            IBlockState red = Blocks.RED_NETHER_BRICK.getDefaultState();
+        private void arenaFloor(Section arena, int center, Palette palette) {
             IBlockState silver = Blocks.SEA_LANTERN.getDefaultState();
             for (int z = arena.start + 10; z < arena.end - 1; z++) {
                 for (int x = arena.left + 4; x <= arena.right - 4; x++) {
                     int dist = x * x + (z - center) * (z - center);
                     if (dist >= 69 && dist <= 91 || dist >= 174 && dist <= 205) {
-                        put(x, 0, z, (x == 0 || z == center) ? silver : red);
+                        put(x, 0, z, (x == 0 || z == center) ? silver : dist <= 91 ? palette.trim : palette.stone);
                     }
                     if (Math.abs(x) == Math.abs(z - center) && dist <= 130) put(x, 0, z, violet);
                 }
             }
+            int[] columns = {arena.left + 4, arena.right - 4};
             for (int z = arena.start + 12; z < arena.end - 3; z += 9) {
-                for (int x : new int[]{arena.left + 4, arena.right - 4}) {
+                for (int x : columns) {
                     put(x, 1, z, inlay);
-                    put(x, 2, z, red);
+                    put(x, 2, z, palette.trim);
                     put(x, 3, z, light);
-                    for (int y = 4; y <= 12; y++) put(x, y, z, y == 11 ? violet : inlay);
+                    for (int y = 4; y <= 12; y++) put(x, y, z, y == 11 ? palette.trim : palette.stone);
                     put(x, 12, z + 1, web);
                 }
                 for (int x = arena.left + 2; x <= arena.right - 2; x++) {
-                    put(x, arena.roof - 3, z, x % 7 == 0 ? silver : red);
+                    put(x, arena.roof - 3, z, x % 7 == 0 ? silver : x % 4 == 0 ? palette.trim : palette.stone);
                     if (Math.abs(x) > 10 && x % 5 == 0) put(x, arena.roof - 4, z, web);
                 }
             }
@@ -289,12 +301,12 @@ final class SpiderLairCommand extends CommandBase {
             put(-3, 0, arena.start + 6, Blocks.GLOWSTONE.getDefaultState());
         }
 
-        private void passage(Section section) {
+        private void passage(Section section, boolean approach) {
             shell(section, true);
             for (int z = section.start + 2; z < section.end; z += 5) {
                 put(section.left + 1, 4, z, web);
                 put(section.right - 1, 4, z, web);
-                if (section != SpiderLairLayout.DEEP.passages[3]) {
+                if (!approach) {
                     put(-1, 6, z, light);
                     put(0, 6, z, light);
                 }
@@ -305,13 +317,46 @@ final class SpiderLairCommand extends CommandBase {
             }
         }
 
-        private void gate(int z, Section passage) {
-            for (int x = passage.left + 1; x < passage.right; x++) {
-                for (int y = 1; y < passage.roof; y++) put(x, y, z, y == 5 && (x == -2 || x == 1) ? violet : brick);
+        private void roomArch(int z, Palette palette) {
+            int left = SpiderLairLayout.gateX(false) - 1;
+            int right = left + SpiderGate.WIDTH + 1;
+            int top = SpiderGate.HEIGHT + 2;
+            for (int y = 1; y < top; y++) {
+                IBlockState block = y == top - 2 ? light : y == 2 ? palette.trim : palette.stone;
+                put(left, y, z, block);
+                put(right, y, z, block);
             }
-            BlockPos root = at(-2, 1, z);
-            gates.add(root);
-            for (BlockPos pos : SpiderGate.cells(root, forward)) blocks.put(pos, SpiderGate.BLOCK.getDefaultState());
+            for (int x = left; x <= right; x++) put(x, top, z, x == left || x == right ? palette.stone : palette.trim);
+        }
+
+        private void gate(int z, Section passage, Palette palette, boolean grand) {
+            int left = SpiderLairLayout.gateX(grand) - 1;
+            int right = left + (grand ? SpiderGate.BOSS_WIDTH : SpiderGate.WIDTH) + 1;
+            int cap = (grand ? SpiderGate.BOSS_HEIGHT : SpiderGate.HEIGHT) + 1;
+            for (int x = passage.left + 1; x < passage.right; x++) {
+                for (int y = 1; y < passage.roof; y++) {
+                    boolean jamb = (x == left || x == right) && y < cap;
+                    boolean beam = y == cap && x >= left && x <= right;
+                    IBlockState block = jamb && y == cap - 2 ? light
+                            : beam || (jamb && y == 2) ? palette.trim : jamb ? palette.stone : brick;
+                    put(x, y, z, block);
+                }
+            }
+            // Replace the entire opening in the shared passage/arena end wall, leaving floor and cap intact.
+            for (BlockPos pos : SpiderGate.cells(gateRoot(z, grand), forward, grand)) {
+                blocks.put(pos, SpiderGate.BLOCK.getDefaultState());
+            }
+        }
+
+        private void arenaApproach(Section passage, Palette palette) {
+            int left = SpiderLairLayout.gateX(PLAN.grand);
+            int right = left + SpiderGate.BOSS_WIDTH - 1;
+            for (int z = passage.end - 8; z <= passage.end; z++) {
+                IBlockState block = z == passage.end - 6 || z == passage.end - 2 ? light
+                        : (passage.end - z) % 4 == 0 ? palette.trim : palette.stone;
+                put(left, 0, z, block);
+                put(right, 0, z, block);
+            }
         }
 
         private IBlockState stone(int x, int y, int z) {
@@ -323,6 +368,19 @@ final class SpiderLairCommand extends CommandBase {
         }
 
         private void put(int x, int y, int z, IBlockState block) { blocks.put(at(x, y, z), block); }
+
+        private static IBlockState terracotta(EnumDyeColor color) {
+            return Blocks.STAINED_HARDENED_CLAY.getDefaultState().withProperty(BlockColored.COLOR, color);
+        }
+
+        private static final class Palette {
+            final IBlockState stone, trim;
+
+            Palette(IBlockState stone, IBlockState trim) {
+                this.stone = stone;
+                this.trim = trim;
+            }
+        }
     }
 
 }

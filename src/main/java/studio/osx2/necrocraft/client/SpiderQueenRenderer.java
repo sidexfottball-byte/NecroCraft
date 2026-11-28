@@ -27,7 +27,8 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
             public void doRenderLayer(EntitySpiderQueen queen, float stride, float locomotion, float partial,
                                       float age, float yaw, float pitch, float scale) {
                 if (queen.isInvisible() || queen.deathTime >= 18) return;
-                drawWounds(queen, stride, locomotion, age, yaw, pitch, scale);
+                SpiderQueenModel model = (SpiderQueenModel) getMainModel();
+                drawWounds(queen, model, scale);
                 bindTexture(EYES);
                 float x = OpenGlHelper.lastBrightnessX, y = OpenGlHelper.lastBrightnessY;
                 GlStateManager.enableBlend();
@@ -38,7 +39,6 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
                     float fade = 1 - queen.deathTime / 18F;
                     float pulse = queen.getHealth() <= queen.getMaxHealth() * .25F
                             ? .72F + .28F * (float) Math.sin(age * .31F) : .2F;
-                    SpiderQueenModel model = (SpiderQueenModel) getMainModel();
                     GlStateManager.color(1, 1, 1, fade * pulse);
                     model.abdomenGlow(scale);
                     GlStateManager.color(1, 1, 1, fade);
@@ -50,7 +50,7 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
                     GlStateManager.disableBlend();
                 }
                 if (queen.pose() == QueenPose.ACID_CHARGE && queen.poseDuration() > 0) {
-                    ((SpiderQueenModel) getMainModel()).chargingAcid(scale, queen.poseAge(partial) / queen.poseDuration(), age);
+                    model.chargingAcid(scale, queen.poseAge(partial) / queen.poseDuration(), age);
                 }
             }
 
@@ -58,7 +58,7 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
         });
     }
 
-    private void drawWounds(EntitySpiderQueen queen, float stride, float locomotion, float age, float yaw, float pitch, float scale) {
+    private void drawWounds(EntitySpiderQueen queen, SpiderQueenModel model, float scale) {
         if (queen.isSummonedQueen()) return;
         float missing = 1F - queen.getHealth() / queen.getMaxHealth();
         float opacity = MathHelper.clamp((missing - .12F) / .83F, 0, 1);
@@ -70,7 +70,7 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
         GlStateManager.depthFunc(GL11.GL_EQUAL);
         try {
             GlStateManager.color(1, 1, 1, opacity);
-            getMainModel().render(queen, stride, locomotion, age, yaw, pitch, scale);
+            model.renderBody(queen, scale);
         } finally {
             GlStateManager.depthFunc(GL11.GL_LEQUAL);
             GlStateManager.depthMask(true);

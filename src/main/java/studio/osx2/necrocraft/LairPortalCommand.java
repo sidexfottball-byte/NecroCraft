@@ -42,11 +42,11 @@ final class LairPortalCommand extends CommandBase {
             if (gate == null) gate = findFirstGate(world, entrance, layout);
             if (gate == null) throw new CommandException(TEXT + "old_lair");
             lairFacing = gate.forward();
-            if (layout.expanded()) {
-                BlockPos deepGate = SpiderLairLayout.at(entrance, lairFacing, -2, 0, SpiderLairLayout.DEEP.arena.start);
-                SpiderGateTile deep = SpiderGate.tile(world, deepGate);
-                if (deep != null && deep.isMaster() && deep.forward() == lairFacing) layout = SpiderLairLayout.DEEP;
-                if (entrance.equals(data.entrance) && lairFacing == data.forward) layout = data.layout;
+            if (entrance.equals(data.entrance) && lairFacing == data.forward) {
+                layout = data.layout;
+            } else if (layout.expanded()) {
+                if (hasArenaGate(world, entrance, lairFacing, SpiderLairLayout.VAULT)) layout = SpiderLairLayout.VAULT;
+                else if (hasArenaGate(world, entrance, lairFacing, SpiderLairLayout.DEEP)) layout = SpiderLairLayout.DEEP;
             }
         }
         EntityLairPortal portal = LairPortals.spawn(world, player, base, forward, entrance, lairFacing, false, 0, 0);
@@ -61,12 +61,22 @@ final class LairPortalCommand extends CommandBase {
 
     private SpiderGateTile findFirstGate(WorldServer world, BlockPos entrance, SpiderLairLayout layout) {
         for (EnumFacing direction : EnumFacing.Plane.HORIZONTAL) {
-            BlockPos firstGate = SpiderLairLayout.at(entrance, direction, -2, 0, layout.gates[0]);
-            if (!world.isBlockLoaded(firstGate)) continue;
-            SpiderGateTile gate = SpiderGate.tile(world, firstGate);
-            if (gate != null && gate.isMaster() && gate.forward() == direction) return gate;
+            BlockPos firstGate = SpiderLairLayout.at(entrance, direction, SpiderLairLayout.gateX(false), 0, layout.gates[0]);
+            SpiderGateTile gate = findGate(world, firstGate, direction, false);
+            if (gate != null) return gate;
         }
         return null;
+    }
+
+    private boolean hasArenaGate(WorldServer world, BlockPos entrance, EnumFacing forward, SpiderLairLayout layout) {
+        return findGate(world, layout.arenaGateRoot(entrance, forward), forward, layout.grand) != null;
+    }
+
+    private SpiderGateTile findGate(WorldServer world, BlockPos root, EnumFacing forward, boolean grand) {
+        // The arena can be outside the loaded area even when the first gate is nearby.
+        if (!world.isBlockLoaded(root) && !LairPortals.loadExistingArea(world, root, 0)) return null;
+        SpiderGateTile gate = SpiderGate.tile(world, root);
+        return gate != null && gate.isMaster() && gate.forward() == forward && gate.grand() == grand ? gate : null;
     }
 
     private BlockPos findPortalBase(WorldServer world, EntityPlayerMP player, EnumFacing forward) {

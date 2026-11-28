@@ -2,6 +2,7 @@ package studio.osx2.necrocraft;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -56,7 +57,7 @@ public final class ZombieSkills {
                 trySkill(HAND, owner, zombie, target, false);
                 trySkill(MARAUDER, owner, zombie, target, false);
             }
-        } else if (source instanceof EntityZombie && source.world == target.world) {
+        } else if (source instanceof EntityZombie && source.world == target.world && ServantType.of(source) == ServantType.ZOMBIE) {
             EntityZombie zombie = (EntityZombie) source;
             java.util.UUID ownerId = Servants.ownerOf(zombie);
             if (ownerId == null || isBusy(zombie) || zombie.getAttackTarget() != target) {
@@ -100,10 +101,10 @@ public final class ZombieSkills {
         double radius = NecroCraftConfig.ZOMBIE_SKILLS.ownerCommandRange;
         double maxDistance = radius * radius;
         EntityZombie best = null;
-        for (EntityCreature servant : Servants.servantsOf(owner)) {
+        for (EntityLiving servant : Servants.servantsOf(owner)) {
             if (ServantType.of(servant) == ServantType.ZOMBIE && servant.isEntityAlive() && servant.world == owner.world
                     && owner.world.getEntityByID(servant.getEntityId()) == servant && servant.getDistanceSq(owner) <= radius * radius
-                    && !isBusy(servant)) {
+                    && !isBusy((EntityZombie) servant)) {
                 double distance = servant.getDistanceSq(anchor);
                 if (distance <= maxDistance) {
                     maxDistance = distance;

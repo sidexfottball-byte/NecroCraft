@@ -1,7 +1,8 @@
 package studio.osx2.necrocraft;
 
+import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.monster.EntityCreeper;
 import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.entity.passive.EntityAnimal;
@@ -9,6 +10,7 @@ import net.minecraft.entity.passive.EntityChicken;
 import net.minecraft.entity.passive.EntityCow;
 import net.minecraft.entity.passive.EntityPig;
 import net.minecraft.entity.passive.EntitySheep;
+import net.minecraft.entity.passive.EntitySquid;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumActionResult;
@@ -46,7 +48,7 @@ public final class Servants {
     public static final int ARMY_LIMIT = 4;
     private static final int SPAWN_RANGE = 8;
     private static final int DEATH_COOLDOWN = 60 * 20;
-    private static final Map<UUID, Map<UUID, EntityCreature>> ARMY = new HashMap<>();
+    private static final Map<UUID, Map<UUID, EntityLiving>> ARMY = new HashMap<>();
 
     private Servants() {}
 
@@ -63,7 +65,11 @@ public final class Servants {
             return;
         }
 
-        EntityCreature servant = type.create(world);
+        EntityLiving servant = type.create(world);
+        if (!type.legacyAi) {
+            ServantVariant.apply(servant, progress.variant(type));
+            VanillaServantBehavior.configure(servant);
+        }
         if (servant instanceof EntitySpiderQueen) ((EntitySpiderQueen) servant).prepareServant();
         if (!placeAtAim(player, world, servant, SPAWN_RANGE)) {
             status(player, "bad_position");
@@ -77,7 +83,7 @@ public final class Servants {
             servant.getAttributeMap().getAttributeInstanceByName("zombie.spawnReinforcements").setBaseValue(0);
         }
 
-        Map<UUID, EntityCreature> servants = ARMY.computeIfAbsent(owner, id -> new HashMap<>());
+        Map<UUID, EntityLiving> servants = ARMY.computeIfAbsent(owner, id -> new HashMap<>());
         servants.put(servant.getUniqueID(), servant);
         if (servant instanceof EntitySpiderQueen) QueenArmyData.get(world).summon(owner, (EntitySpiderQueen) servant);
         if (!world.spawnEntity(servant)) {
@@ -94,6 +100,9 @@ public final class Servants {
     @Nullable
     private static String summonProblem(EntityPlayerMP player, BestiaryProgress progress, WorldServer world,
                                         ServantType type) {
+        if (!type.isEnabled()) {
+            return "disabled";
+        }
         if (!progress.hasUnlocked(type.id)) {
             return "locked";
         }
@@ -117,19 +126,30 @@ public final class Servants {
     static boolean placeAtAim(EntityPlayerMP player, WorldServer world, Entity entity, int range) {
         Vec3d eye = player.getPositionEyes(1);
         Vec3d end = eye.add(player.getLook(1).scale(range));
-        RayTraceResult hit = world.rayTraceBlocks(eye, end, false, true, false);
+        boolean aquatic = entity instanceof EntitySquid;
+        RayTraceResult hit = world.rayTraceBlocks(eye, end, aquatic, !aquatic, false);
         if (hit == null || hit.typeOfHit != RayTraceResult.Type.BLOCK) {
             return false;
         }
-        BlockPos pos = hit.getBlockPos().up();
+        BlockPos pos = aquatic ? hit.getBlockPos() : hit.getBlockPos().up();
+        if (aquatic && world.getBlockState(pos).getMaterial() != Material.WATER) {
+            pos = pos.offset(hit.sideHit);
+        }
+        if (aquatic && world.getBlockState(pos).getMaterial() != Material.WATER) {
+            return false;
+        }
         if (!world.isBlockModifiable(player, pos) || !player.canPlayerEdit(pos, EnumFacing.UP, ItemStack.EMPTY)) {
             return false;
         }
         entity.setLocationAndAngles(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, player.rotationYaw, 0);
-        return hasRoom(entity, world, entity.getEntityBoundingBox());
+        return hasRoom(entity, world, entity.getEntityBoundingBox(), aquatic);
     }
 
     static boolean hasRoom(Entity entity, WorldServer world, AxisAlignedBB bounds) {
+        return hasRoom(entity, world, bounds, false);
+    }
+
+    static boolean hasRoom(Entity entity, WorldServer world, AxisAlignedBB bounds, boolean allowLiquid) {
         WorldBorder border = world.getWorldBorder();
         BlockPos min = new BlockPos(bounds.minX, bounds.minY, bounds.minZ);
         BlockPos max = new BlockPos(bounds.maxX - 0.0001, bounds.maxY - 0.0001, bounds.maxZ - 0.0001);
@@ -138,7 +158,7 @@ public final class Servants {
                 && bounds.minZ >= border.minZ() && bounds.maxZ <= border.maxZ()
                 && world.isAreaLoaded(min, max, false)
                 && world.getCollisionBoxes(entity, bounds).isEmpty()
-                && world.checkNoEntityCollision(bounds, entity) && !world.containsAnyLiquid(bounds);
+                && world.checkNoEntityCollision(bounds, entity) && (allowLiquid || !world.containsAnyLiquid(bounds));
     }
 
     static void recall(EntityPlayerMP player) {
@@ -147,7 +167,7 @@ public final class Servants {
         }
         QueenArmyData queens = QueenArmyData.get(player);
         boolean liveQueen = false;
-        for (EntityCreature servant : servantsOf(player)) {
+        for (EntityLiving servant : servantsOf(player)) {
             if (servant instanceof EntitySpiderQueen && servant.isEntityAlive()) {
                 queens.update(player.getUniqueID(), (EntitySpiderQueen) servant);
                 liveQueen = true;
@@ -164,18 +184,18 @@ public final class Servants {
     }
 
     @Nullable
-    static EntityCreature recallTarget(EntityPlayerMP player, int entityId) {
+    static EntityLiving recallTarget(EntityPlayerMP player, int entityId) {
         Entity target = player.world.getEntityByID(entityId);
-        if (!(target instanceof EntityCreature) || !target.isEntityAlive()
+        if (!(target instanceof EntityLiving) || !target.isEntityAlive()
                 || player.getDistanceSq(target) > 36 || !player.canEntityBeSeen(target)
                 || !servantsOf(player).contains(target)) return null;
-        return (EntityCreature) target;
+        return (EntityLiving) target;
     }
 
     static void recallOne(EntityPlayerMP player, UUID id) {
         if (!player.isEntityAlive() || player.isSpectator()) return;
-        Map<UUID, EntityCreature> army = ARMY.get(player.getUniqueID());
-        EntityCreature servant = army == null ? null : army.get(id);
+        Map<UUID, EntityLiving> army = ARMY.get(player.getUniqueID());
+        EntityLiving servant = army == null ? null : army.get(id);
         if (servant == null || servant.world != player.world || !servant.isEntityAlive()
                 || player.world.getEntityByID(servant.getEntityId()) != servant
                 || !untrack(player.getUniqueID(), servant)) {
@@ -198,14 +218,14 @@ public final class Servants {
     }
 
     private static int dismissArmy(UUID owner, boolean includeQueen) {
-        Map<UUID, EntityCreature> servants = ARMY.get(owner);
+        Map<UUID, EntityLiving> servants = ARMY.get(owner);
         if (servants == null) {
             return -1;
         }
         int refund = 0;
-        java.util.Iterator<EntityCreature> iterator = servants.values().iterator();
+        java.util.Iterator<EntityLiving> iterator = servants.values().iterator();
         while (iterator.hasNext()) {
-            EntityCreature servant = iterator.next();
+            EntityLiving servant = iterator.next();
             if (!includeQueen && servant instanceof EntitySpiderQueen) continue;
             iterator.remove();
             if (servant.isEntityAlive()) {
@@ -217,22 +237,22 @@ public final class Servants {
         return refund;
     }
 
-    private static int refundFor(EntityCreature servant) {
+    private static int refundFor(EntityLiving servant) {
         ServantType type = ServantType.of(servant);
         return type == null ? 0 : (int) (type.manaCost * 0.5F * servant.getHealth() / servant.getMaxHealth());
     }
 
     static int activeCount(EntityPlayerMP player) {
         int occupied = QueenArmyData.get(player).active(player.getUniqueID()) ? ServantType.SPIDER_QUEEN.armySlots : 0;
-        for (EntityCreature servant : servantsOf(player)) {
+        for (EntityLiving servant : servantsOf(player)) {
             ServantType type = ServantType.of(servant);
             if (type != null && type != ServantType.SPIDER_QUEEN) occupied += type.armySlots;
         }
         return occupied;
     }
 
-    static Collection<EntityCreature> servantsOf(EntityPlayerMP player) {
-        Map<UUID, EntityCreature> servants = ARMY.get(player.getUniqueID());
+    static Collection<EntityLiving> servantsOf(EntityPlayerMP player) {
+        Map<UUID, EntityLiving> servants = ARMY.get(player.getUniqueID());
         return servants == null ? Collections.emptyList() : servants.values();
     }
 
@@ -246,7 +266,7 @@ public final class Servants {
             return;
         }
         UUID owner = player.getUniqueID();
-        Map<UUID, EntityCreature> servants = ARMY.get(owner);
+        Map<UUID, EntityLiving> servants = ARMY.get(owner);
         boolean armyChanged = player.ticksExisted % 20 == 0 && servants != null && servants.values().removeIf(servant -> servant.isDead);
         if (armyChanged && servants.isEmpty()) {
             ARMY.remove(owner);
@@ -274,6 +294,7 @@ public final class Servants {
         }
         UUID owner = ownerOf(entity);
         if (owner == null) return;
+        ServantVariant.preventSplit(entity);
         if (entity instanceof EntitySpiderQueen && entity.world instanceof WorldServer) {
             QueenArmyData queens = QueenArmyData.get((WorldServer) entity.world);
             if (queens.matches(owner, entity.getUniqueID())) queens.recall(owner);
@@ -323,8 +344,8 @@ public final class Servants {
         if (owner == null) {
             return;
         }
-        Map<UUID, EntityCreature> servants = ARMY.get(owner);
-        EntityCreature tracked = servants == null ? null : servants.get(entity.getUniqueID());
+        Map<UUID, EntityLiving> servants = ARMY.get(owner);
+        EntityLiving tracked = servants == null ? null : servants.get(entity.getUniqueID());
         if (entity instanceof EntitySpiderQueen && event.getWorld() instanceof WorldServer
                 && QueenArmyData.get((WorldServer) event.getWorld()).matches(owner, entity.getUniqueID())) {
             ServantAi.install((EntitySpiderQueen) entity);
@@ -334,11 +355,11 @@ public final class Servants {
             entity.setDead();
             event.setCanceled(true);
         } else {
-            EntityCreature servant = (EntityCreature) entity;
+            EntityLiving servant = (EntityLiving) entity;
             if (servant instanceof EntityChicken) {
                 // The egg-laying skill will control egg production for summoned chickens.
                 ((EntityChicken) servant).timeUntilNextEgg = Integer.MAX_VALUE;
-            } else if (servant instanceof EntityZombie) {
+            } else if (ServantType.of(servant) == ServantType.ZOMBIE) {
                 ZombieSkills.restoreOnJoin((EntityZombie) servant);
             } else if (servant instanceof EntityPig) {
                 PigRollSkill.restoreOnJoin((EntityPig) servant);
@@ -376,13 +397,13 @@ public final class Servants {
 
     @Nullable
     static UUID ownerOf(Entity entity) {
-        return entity instanceof EntityCreature && entity.getEntityData().hasUniqueId(BestiaryKills.SERVANT_OWNER_TAG)
+        return entity instanceof EntityLiving && entity.getEntityData().hasUniqueId(BestiaryKills.SERVANT_OWNER_TAG)
                 && ServantType.of(entity) != null
                 ? entity.getEntityData().getUniqueId(BestiaryKills.SERVANT_OWNER_TAG) : null;
     }
 
     private static boolean untrack(UUID owner, Entity entity) {
-        Map<UUID, EntityCreature> servants = ARMY.get(owner);
+        Map<UUID, EntityLiving> servants = ARMY.get(owner);
         if (servants == null || !servants.remove(entity.getUniqueID(), entity)) {
             return false;
         }

@@ -17,6 +17,7 @@ import net.minecraft.util.EnumHand;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentTranslation;
@@ -39,8 +40,11 @@ import java.util.Random;
 public final class SpiderGate extends BlockContainer {
     public static final int WIDTH = 4;
     public static final int HEIGHT = 4;
-    public static final double POST = .23;
+    public static final int BOSS_WIDTH = 8;
+    public static final int BOSS_HEIGHT = 7;
+    public static final double POST = .36;
     public static final double TOP = .28;
+    public static final double HINGE_DEPTH = .8;
     public static final double FRONT = .36;
     public static final double BACK = .64;
     public static final ResourceLocation ID = new ResourceLocation(NecroCraft.ID, "spider_gate");
@@ -65,10 +69,16 @@ public final class SpiderGate extends BlockContainer {
     static void registerTile() { GameRegistry.registerTileEntity(SpiderGateTile.class, ID); }
 
     static List<BlockPos> cells(BlockPos root, EnumFacing forward) {
-        List<BlockPos> positions = new ArrayList<>(WIDTH * HEIGHT);
+        return cells(root, forward, false);
+    }
+
+    static List<BlockPos> cells(BlockPos root, EnumFacing forward, boolean grand) {
+        int width = grand ? BOSS_WIDTH : WIDTH;
+        int height = grand ? BOSS_HEIGHT : HEIGHT;
+        List<BlockPos> positions = new ArrayList<>(width * height);
         EnumFacing right = forward.rotateY();
-        for (int row = 0; row < HEIGHT; row++) {
-            for (int column = 0; column < WIDTH; column++) positions.add(root.up(row).offset(right, column));
+        for (int row = 0; row < height; row++) {
+            for (int column = 0; column < width; column++) positions.add(root.up(row).offset(right, column));
         }
         return positions;
     }
@@ -112,7 +122,9 @@ public final class SpiderGate extends BlockContainer {
     }
 
     @Override
-    public boolean isPassable(IBlockAccess world, BlockPos pos) { return leaf(world, pos) == null; }
+    public boolean isPassable(IBlockAccess world, BlockPos pos) {
+        return leaf(world, pos) == null && lintel(world, pos) == null;
+    }
 
     @Override
     @Nullable
@@ -144,19 +156,21 @@ public final class SpiderGate extends BlockContainer {
         SpiderGateTile part = tile(world, pos);
         if (part == null || !part.linked()) return FULL_BLOCK_AABB;
         SpiderGateTile root = part.master();
-        double fraction = root == null ? 0 : root.progress(0);
-        EnumFacing right = part.forward().rotateY();
+        float progress = root == null ? 0 : root.progress(0);
+        int width = part.width();
         int column = part.column();
-        double exposed = Math.max(POST, WIDTH / 2.0 * (1.0 - fraction));
-        double lo = Math.max(0, column < WIDTH / 2 ? 0 : WIDTH - exposed - column);
-        double hi = Math.min(1, column < WIDTH / 2 ? exposed - column : 1);
-        return hi > lo ? plane(right, lo, hi, 0, 1) : null;
+        // The collision plane widens with the swinging leaves; at 90 degrees only the jambs remain.
+        double exposed = progress == 1 ? POST : progress == 0 ? width / 2.0
+                : POST + (width / 2.0 - POST) * MathHelper.cos(progress * ((float) Math.PI / 2));
+        double lo = Math.max(0, column < width / 2 ? 0 : width - exposed - column);
+        double hi = Math.min(1, column < width / 2 ? exposed - column : 1);
+        return hi > lo ? plane(part.forward().rotateY(), lo, hi, 0, 1) : null;
     }
 
     @Nullable
     private AxisAlignedBB lintel(IBlockAccess world, BlockPos pos) {
         SpiderGateTile tile = tile(world, pos);
-        if (tile == null || !tile.linked() || pos.getY() - tile.root().getY() != HEIGHT - 1) return null;
+        if (tile == null || !tile.linked() || pos.getY() - tile.root().getY() != tile.height() - 1) return null;
         return plane(tile.forward().rotateY(), 0, 1, 1 - TOP, 1);
     }
 
@@ -176,7 +190,7 @@ public final class SpiderGate extends BlockContainer {
         SpiderGateTile part = tile(world, pos);
         if (!world.isRemote && part != null && part.linked() && !part.removing) {
             List<SpiderGateTile> group = new ArrayList<>();
-            for (BlockPos cell : cells(part.root(), part.forward())) {
+            for (BlockPos cell : cells(part.root(), part.forward(), part.grand())) {
                 if (!world.isBlockLoaded(cell) || cell.equals(pos)) continue;
                 SpiderGateTile next = tile(world, cell);
                 if (next != null && next.linked() && part.root().equals(next.root())) {

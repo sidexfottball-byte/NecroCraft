@@ -160,20 +160,28 @@ public final class SpiderQueenEvents {
     private static boolean installArenaGate(WorldServer world, LairEntranceData data) {
         EnumFacing forward = data.forward;
         EnumFacing right = forward.rotateY();
-        BlockPos root = SpiderLairLayout.at(data, -2, 0, data.layout.arena.start);
-        List<BlockPos> cells = SpiderGate.cells(root, forward);
+        boolean grand = data.layout.grand;
+        int width = grand ? SpiderGate.BOSS_WIDTH : SpiderGate.WIDTH;
+        int height = grand ? SpiderGate.BOSS_HEIGHT : SpiderGate.HEIGHT;
+        BlockPos root = data.layout.arenaGateRoot(data);
+        List<BlockPos> cells = SpiderGate.cells(root, forward, grand);
         for (BlockPos cell : cells) {
             if (!world.isBlockLoaded(cell)) return false;
         }
         SpiderGateTile existing = SpiderGate.tile(world, root);
-        if (existing != null && existing.isMaster()) return true;
+        if (existing != null && existing.isMaster() && existing.forward() == forward && existing.grand() == grand) return true;
 
-        if (!world.isSideSolid(root.offset(right.getOpposite()), right)
-                || !world.isSideSolid(root.offset(right, SpiderGate.WIDTH), right.getOpposite())) return false;
-        List<BlockPos> beam = new ArrayList<>(SpiderGate.WIDTH);
-        for (int column = 0; column < SpiderGate.WIDTH; column++) {
+        BlockPos leftJamb = root.offset(right.getOpposite());
+        BlockPos rightJamb = root.offset(right, width);
+        if (!world.isBlockLoaded(leftJamb) || !world.isBlockLoaded(rightJamb)) return false;
+        for (int row = 0; row < height; row++) {
+            if (!world.isSideSolid(leftJamb.up(row), right)
+                    || !world.isSideSolid(rightJamb.up(row), right.getOpposite())) return false;
+        }
+        List<BlockPos> beam = new ArrayList<>(width);
+        for (int column = 0; column < width; column++) {
             BlockPos bottom = root.offset(right, column);
-            BlockPos cap = bottom.up(SpiderGate.HEIGHT);
+            BlockPos cap = bottom.up(height);
             if (!world.isSideSolid(bottom.down(), EnumFacing.UP) || !world.isBlockLoaded(cap)) return false;
             if (world.isAirBlock(cap)) beam.add(cap);
         }
@@ -193,7 +201,7 @@ public final class SpiderQueenEvents {
             }
         }
         for (BlockPos cap : beam) world.setBlockState(cap, Blocks.STONEBRICK.getDefaultState(), 2);
-        for (BlockPos cell : cells) SpiderGate.tile(world, cell).link(root, forward);
+        for (BlockPos cell : cells) SpiderGate.tile(world, cell).link(root, forward, SpiderLairLayout.QUEEN_STAGE, grand);
         for (BlockPos cell : cells) SpiderGate.tile(world, cell).sync();
         return true;
     }

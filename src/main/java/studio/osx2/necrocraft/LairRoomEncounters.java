@@ -70,9 +70,9 @@ public final class LairRoomEncounters {
         if (data.entrance == null) return true;
         int required = 0;
         for (int i = 0; i < data.layout.gates.length; i++) {
-            if (door.equals(at(data, -2, data.layout.gates[i]))) required = i + 1;
+            if (door.equals(at(data, SpiderLairLayout.gateX(false), data.layout.gates[i]))) required = i + 1;
         }
-        if (door.equals(at(data, -2, data.layout.arena.start))) required = data.layout.rooms.length;
+        if (door.equals(data.layout.arenaGateRoot(data))) required = data.layout.rooms.length;
         for (int i = 0; i < required; i++) {
             if ((data.wavesStarted & (1 << i)) != 0 && data.occupants.get(i).isEmpty()) continue;
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair.wave.blocked"), true);

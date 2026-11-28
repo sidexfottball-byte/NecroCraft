@@ -3,6 +3,7 @@ package studio.osx2.necrocraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTBase;
@@ -37,6 +38,7 @@ public final class BestiaryProgress {
 
     private final Map<ResourceLocation, Integer> counts = new HashMap<>();
     private final Map<ResourceLocation, SoulProgress> souls = new HashMap<>();
+    private final Map<ServantType, NBTTagCompound> variants = new EnumMap<>(ServantType.class);
     private int playerExperience;
     private int mana = maxManaAtLevel(1);
     private final Map<ServantType, Long> summonReadyAt = new EnumMap<>(ServantType.class);
@@ -77,6 +79,8 @@ public final class BestiaryProgress {
             replacement.counts.putAll(original.counts);
             replacement.souls.clear();
             replacement.souls.putAll(original.souls);
+            replacement.variants.clear();
+            replacement.variants.putAll(original.variants);
             replacement.playerExperience = original.playerExperience;
             replacement.mana = original.mana;
             replacement.summonReadyAt.clear();
@@ -120,7 +124,18 @@ public final class BestiaryProgress {
     }
 
     boolean raiseRank(ResourceLocation mob, int skill) {
-        return hasUnlocked(mob) && updateSoul(mob, soul(mob).raise(skill));
+        ServantType type = ServantType.byId(mob);
+        return (type == null || type.hasSkills()) && hasUnlocked(mob) && updateSoul(mob, soul(mob).raise(skill));
+    }
+
+    void captureVariant(ServantType type, EntityLivingBase victim) {
+        NBTTagCompound variant = ServantVariant.capture(victim);
+        if (variant != null) variants.put(type, variant);
+    }
+
+    @Nullable
+    NBTTagCompound variant(ServantType type) {
+        return variants.get(type);
     }
 
     SoulProgress soul(ResourceLocation mob) {
@@ -260,6 +275,9 @@ public final class BestiaryProgress {
                 souls.setTag(mob.toString(), entry);
             });
             data.setTag("Souls", souls);
+            NBTTagCompound variants = new NBTTagCompound();
+            progress.variants.forEach((servant, variant) -> variants.setTag(servant.id.toString(), variant));
+            data.setTag("Variants", variants);
             data.setInteger("Mana", progress.mana);
             NBTTagCompound cooldowns = new NBTTagCompound();
             progress.summonReadyAt.forEach((servant, readyAt) -> cooldowns.setLong(servant.id.toString(), readyAt));
@@ -287,6 +305,7 @@ public final class BestiaryProgress {
         public void readNBT(Capability<BestiaryProgress> type, BestiaryProgress progress, EnumFacing side, NBTBase nbt) {
             progress.counts.clear();
             progress.souls.clear();
+            progress.variants.clear();
             progress.playerExperience = 0;
             progress.mana = maxManaAtLevel(1);
             progress.summonReadyAt.clear();
@@ -360,6 +379,13 @@ public final class BestiaryProgress {
                 if (progress.hasUnlocked(mob) && souls.hasKey(mob.toString(), NBT.TAG_COMPOUND)) {
                     NBTTagCompound entry = souls.getCompoundTag(mob.toString());
                     progress.souls.put(mob, SoulProgress.restore(entry.getInteger("Experience"), entry.getIntArray("Ranks")));
+                }
+            }
+            NBTTagCompound variants = data.getCompoundTag("Variants");
+            for (ServantType servant : ServantType.values()) {
+                String key = servant.id.toString();
+                if (progress.hasUnlocked(servant.id) && variants.hasKey(key, NBT.TAG_COMPOUND)) {
+                    progress.variants.put(servant, variants.getCompoundTag(key));
                 }
             }
         }

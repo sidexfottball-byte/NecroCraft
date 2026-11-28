@@ -16,6 +16,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
+import net.minecraft.pathfinding.PathNavigate;
+import net.minecraft.pathfinding.PathNavigateClimber;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.EnumParticleTypes;
@@ -35,7 +37,6 @@ import net.minecraftforge.event.ForgeEventFactory;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -69,6 +70,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     private long started;
     private long readyAt;
     private long switchTargetAt;
+    @Nullable private UUID lastTarget;
     private long nextPursuitAt;
     private long expandAfter;
     private Vec3d pursuitSample;
@@ -103,6 +105,17 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     @Override
     protected void initEntityAI() { tasks.addTask(0, new EntityAISwimming(this)); }
+
+    @Override
+    protected PathNavigate createNavigator(World world) {
+        return new PathNavigateClimber(this, world) {
+            @Override
+            protected boolean isDirectPathBetweenPoints(Vec3d from, Vec3d to, int xSize, int ySize, int zSize) {
+                // The ground navigator's wide shortcut scan can stall a server tick. The path already has valid waypoints.
+                return (xSize <= 2 || isSummonedQueen()) && super.isDirectPathBetweenPoints(from, to, xSize, ySize, zSize);
+            }
+        };
+    }
 
     @Override
     protected void applyEntityAttributes() {
@@ -208,23 +221,22 @@ public final class EntitySpiderQueen extends EntitySpider {
         long now = server.getTotalWorldTime();
         bar.setPercent(getHealth() / getMaxHealth());
         if (now % 10 == 0 && pose() != QueenPose.COCOON) brood.entrySet().removeIf(entry -> entry.getValue() <= now);
+        if (party.isEmpty() && now % 10 != 0) return;
+        List<EntityPlayerMP> alive = nearbyPlayers();
+        if (alive.isEmpty()) {
+            if (fighting()) resetFight();
+            return;
+        }
         if (party.isEmpty()) {
-            if (now % 10 != 0) return;
-            List<EntityPlayerMP> found = nearbyPlayers();
-            if (found.isEmpty()) return;
-            for (EntityPlayerMP player : found) party.add(player.getUniqueID());
+            for (EntityPlayerMP player : alive) party.add(player.getUniqueID());
             getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(Math.min(1024,
                     CONFIG.bossHealth() + CONFIG.extraHealthPerPlayer * (Math.min(4, party.size()) - 1)));
             setHealth(getMaxHealth());
+            selectTarget(alive, now);
             setPose(QueenPose.SCREAM);
         }
-        List<EntityPlayerMP> alive = nearbyPlayers();
-        alive.removeIf(player -> !party.contains(player.getUniqueID()));
-        if (alive.isEmpty()) {
-            resetFight();
-            return;
-        }
-        EntityPlayerMP target = selectTarget(alive, now);
+        EntityPlayerMP target = pose() == QueenPose.IDLE ? selectTarget(alive, now)
+                : alive.contains(getAttackTarget()) ? (EntityPlayerMP) getAttackTarget() : null;
         PotionEffect veil = getActivePotionEffect(MobEffects.INVISIBILITY);
         if (veil != null && veil.getDuration() == 14) {
             playSound(SoundEvents.ENTITY_SPIDER_AMBIENT, 1.2F, .46F);
@@ -262,20 +274,20 @@ public final class EntitySpiderQueen extends EntitySpider {
         }
         if (state == QueenPose.IDLE) {
             if (aimAcid(server, alive, now)) return;
-            if (now >= readyAt && !specialAttack(alive, target, now)) chooseAttack(target);
+            if (now >= readyAt && !specialAttack(target, now)) chooseAttack(target);
             if (pose() == QueenPose.IDLE) seek(target, now);
             return;
         }
         int elapsed = (int) (now - started);
         if (state != QueenPose.LEAP && state != QueenPose.DODGE
-                && state != QueenPose.SHIELD_RECOIL && state != QueenPose.SHIELD_STEP) {
+                && state != QueenPose.SHIELD_RECOIL && state != QueenPose.SHIELD_STEP && state != QueenPose.GRAB_WINDUP) {
             getNavigator().clearPath();
             motionX *= .45;
             motionZ *= .45;
         }
         if (state == QueenPose.SCREAM) {
             motionX = motionZ = 0;
-            if (elapsed < QueenPose.SCREAM_ONSET_TICK) turnToward(target);
+            if (target != null && elapsed < QueenPose.SCREAM_ONSET_TICK) turnToward(target);
             if (elapsed == QueenPose.SCREAM_ONSET_TICK) {
                 roar();
                 if (phase > 1) pushWave(server, 8);
@@ -290,18 +302,19 @@ public final class EntitySpiderQueen extends EntitySpider {
             }
         } else if (state == QueenPose.BITE || state == QueenPose.SWEEP || state == QueenPose.TOSS
                 || state == QueenPose.WEB_SHOT || state == QueenPose.VENOM || state == QueenPose.HARPOON) {
+            if (target == null) {
+                cancelThread();
+                setPose(QueenPose.RECOVER);
+                return;
+            }
             turnToward(target);
         }
-        if (state == QueenPose.GRAB_WINDUP && QueenGrapple.valid(this, grabTarget)) turnToward(grabTarget);
-        if (state == QueenPose.GRAB_HOLD) {
-            if (!QueenGrapple.valid(this, grabTarget) || !QueenGrapple.hold(this, grabTarget)) {
-                releaseGrab();
-                setPose(QueenPose.RECOVER);
-            } else if (elapsed >= poseDuration()) {
-                QueenGrapple.launch(this, grabTarget);
-                releaseGrab();
-                setPose(QueenPose.GRAB_THROW);
-            }
+        if (state == QueenPose.GRAB_WINDUP) {
+            approachGrab(now, elapsed);
+            return;
+        }
+        if (state == QueenPose.GRAB_HOLD || state == QueenPose.GRAB_THROW || state == QueenPose.GRAB_CRUSH) {
+            tickGrab(state, elapsed);
             return;
         }
         if (state == QueenPose.LEAP) {
@@ -338,7 +351,7 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     boolean canCounterPlacement(EntityPlayerMP player) {
         return fighting() && player.isEntityAlive() && !player.isSpectator() && !player.isCreative()
-                && party.contains(player.getUniqueID()) && withinEncounter(player);
+                && withinEncounter(player);
     }
 
     void markAcidTarget(BlockPos pos, IBlockState placed, IBlockState previous) {
@@ -435,13 +448,19 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private EntityPlayerMP selectTarget(List<EntityPlayerMP> players, long now) {
-        if (players.contains(getAttackTarget()) && (players.size() == 1 || now < switchTargetAt)) {
-            return (EntityPlayerMP) getAttackTarget();
+        EntityLivingBase current = getAttackTarget();
+        if (players.contains(current) && (players.size() == 1 || now < switchTargetAt)) return (EntityPlayerMP) current;
+
+        // Walk the UUID ring without sorting or tying the rotation to range/visibility.
+        EntityPlayerMP first = null, next = null;
+        for (EntityPlayerMP player : players) {
+            UUID id = player.getUniqueID();
+            if (first == null || id.compareTo(first.getUniqueID()) < 0) first = player;
+            if ((lastTarget == null || id.compareTo(lastTarget) > 0)
+                    && (next == null || id.compareTo(next.getUniqueID()) < 0)) next = player;
         }
-        players.sort(Comparator.<EntityPlayerMP, Boolean>comparing(player -> !canEntityBeSeen(player))
-                .thenComparingDouble(this::getDistanceSq));
-        EntityPlayerMP target = players.get(0);
-        if (target == getAttackTarget() && players.size() > 1) target = players.get(1);
+        EntityPlayerMP target = next == null ? first : next;
+        lastTarget = target.getUniqueID();
         setAttackTarget(target);
         nextPursuitAt = now;
         pursuitSample = null;
@@ -535,20 +554,18 @@ public final class EntitySpiderQueen extends EntitySpider {
         setPosition(posX, posY, posZ);
     }
 
-    private boolean specialAttack(List<EntityPlayerMP> players, EntityPlayerMP target, long now) {
-        if (phase == 2 && now >= nextGrab && onGround && !squeezed()) {
-            double reach = CONFIG.grabRange * CONFIG.grabRange;
-            grabTarget = players.stream().filter(player -> QueenGrapple.free(player) && !player.isRiding()
-                    && getDistanceSq(player) <= reach && canEntityBeSeen(player))
-                    .min(Comparator.comparingDouble(this::getDistanceSq)).orElse(null);
-            if (grabTarget != null) {
-                getNavigator().clearPath();
-                turnToward(grabTarget);
-                setPose(QueenPose.GRAB_WINDUP);
-                nextGrab = now + CONFIG.grabCooldownSeconds * 20L;
-                playSound(SoundEvents.ENTITY_SPIDER_AMBIENT, 1.3F, .62F);
-                return true;
-            }
+    private boolean specialAttack(EntityPlayerMP target, long now) {
+        if (phase == 2 && now >= nextGrab && onGround && !squeezed()
+                && getDistanceSq(target) <= CONFIG.grabRange * CONFIG.grabRange
+                && QueenGrapple.available(target) && canEntityBeSeen(target)) {
+            grabTarget = target;
+            getNavigator().clearPath();
+            turnToward(target);
+            nextPursuitAt = now;
+            setPose(QueenPose.GRAB_WINDUP);
+            nextGrab = now + CONFIG.grabCooldownSeconds * 20L;
+            playSound(SoundEvents.ENTITY_SPIDER_AMBIENT, 1.3F, .62F);
+            return true;
         }
         if (phase == 3 && now >= nextBlink && getDistanceSq(target) <= 24 * 24 && !isInvisible() && onGround) {
             getNavigator().clearPath();
@@ -560,8 +577,59 @@ public final class EntitySpiderQueen extends EntitySpider {
         return false;
     }
 
+    private void approachGrab(long now, int elapsed) {
+        EntityPlayerMP victim = grabTarget;
+        if (QueenGrapple.valid(this, victim) && withinEncounter(victim) && QueenGrapple.available(victim)) {
+            turnToward(victim);
+            boolean inReach = onGround && QueenGrapple.inReach(this, victim) && canEntityBeSeen(victim);
+            if (inReach) {
+                getNavigator().clearPath();
+                motionX *= .45;
+                motionZ *= .45;
+                nextPursuitAt = now;
+                if (elapsed >= poseDuration() && QueenGrapple.catchPlayer(this, victim)) {
+                    motionX = motionZ = 0;
+                    setPose(QueenPose.GRAB_HOLD);
+                    return;
+                }
+            } else if (elapsed < poseDuration() && now >= nextPursuitAt) {
+                getNavigator().tryMoveToEntityLiving(victim, 1.16);
+                nextPursuitAt = now + 6;
+            }
+            if (elapsed < poseDuration()) return;
+        }
+        getNavigator().clearPath();
+        releaseGrab();
+        setPose(QueenPose.RECOVER);
+    }
+
+    private void tickGrab(QueenPose state, int elapsed) {
+        EntityPlayerMP victim = grabTarget;
+        if (victim == null) {
+            if (elapsed >= poseDuration()) setPose(QueenPose.RECOVER);
+            return;
+        }
+        int liftAge = state == QueenPose.GRAB_HOLD ? elapsed : QueenPose.GRAB_LIFT_TICKS;
+        if (!QueenGrapple.valid(this, victim) || !withinEncounter(victim) || !QueenGrapple.pin(this, victim, liftAge)) {
+            releaseGrab();
+            setPose(QueenPose.RECOVER);
+        } else if (state == QueenPose.GRAB_HOLD) {
+            if (QueenGrapple.escaped(victim)) {
+                if (elapsed >= QueenPose.GRAB_LIFT_TICKS) setPose(QueenPose.GRAB_THROW);
+            } else if (elapsed >= poseDuration()) {
+                setPose(QueenPose.GRAB_CRUSH);
+            }
+        } else if (state == QueenPose.GRAB_THROW && elapsed >= QueenPose.GRAB_RELEASE_TICK) {
+            QueenGrapple.launch(this, victim);
+            grabTarget = null;
+        } else if (state == QueenPose.GRAB_CRUSH && elapsed >= QueenPose.GRAB_CRUSH_TICK) {
+            QueenGrapple.crush(this, victim);
+            grabTarget = null;
+        }
+    }
+
     private void releaseGrab() {
-        QueenGrapple.release(grabTarget);
+        QueenGrapple.release(this, grabTarget);
         grabTarget = null;
     }
 
@@ -651,8 +719,8 @@ public final class EntitySpiderQueen extends EntitySpider {
         setPose(QueenPose.AIM_LEAP);
     }
 
-    private void telegraphLeap(WorldServer world, EntityPlayerMP target, int elapsed) {
-        if (elapsed <= QueenPose.LEAP_LOCK_TICK) {
+    private void telegraphLeap(WorldServer world, @Nullable EntityPlayerMP target, int elapsed) {
+        if (target != null && elapsed <= QueenPose.LEAP_LOCK_TICK) {
             landing = new Vec3d(target.posX, target.getEntityBoundingBox().minY, target.posZ);
         }
         turnToward(landing.x, landing.z);
@@ -710,20 +778,10 @@ public final class EntitySpiderQueen extends EntitySpider {
         motionZ = leapHeading.z * speed;
     }
 
-    private void release(QueenPose state, WorldServer world, EntityPlayerMP target) {
+    private void release(QueenPose state, WorldServer world, @Nullable EntityPlayerMP target) {
         switch (state) {
-            case GRAB_WINDUP:
-                double reach = CONFIG.grabRange * CONFIG.grabRange;
-                if (QueenGrapple.valid(this, grabTarget) && getDistanceSq(grabTarget) <= reach
-                        && withinEncounter(grabTarget) && canEntityBeSeen(grabTarget)
-                        && QueenGrapple.catchPlayer(this, grabTarget)) {
-                    setPose(QueenPose.GRAB_HOLD);
-                    return;
-                }
-                releaseGrab();
-                break;
             case BLINK_WINDUP:
-                if (blink(world, target)) {
+                if (target != null && blink(world, target)) {
                     setPose(QueenPose.BLINK_ARRIVAL);
                     return;
                 }
@@ -801,8 +859,11 @@ public final class EntitySpiderQueen extends EntitySpider {
                 finishLanding(target);
                 return;
             case SHIELD_RECOIL:
-                stepAroundShield(target);
-                return;
+                if (target != null) {
+                    stepAroundShield(target);
+                    return;
+                }
+                break;
             case SHIELD_STEP:
                 setPose(QueenPose.IDLE);
                 readyAt = world.getTotalWorldTime() + 3;
@@ -916,8 +977,8 @@ public final class EntitySpiderQueen extends EntitySpider {
         setPose(QueenPose.LAND);
     }
 
-    private void finishLanding(EntityPlayerMP target) {
-        boolean followUp = doubleLeap && leapHit && target.isEntityAlive() && canEntityBeSeen(target);
+    private void finishLanding(@Nullable EntityPlayerMP target) {
+        boolean followUp = doubleLeap && leapHit && target != null && target.isEntityAlive() && canEntityBeSeen(target);
         doubleLeap = false;
         if (!leapHit) {
             getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(0);
@@ -932,7 +993,7 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     private void armStrike(WorldServer server, EntityPlayerMP target, boolean toss) {
         boolean hit = hitArea(5.5, (float) CONFIG.sweepDamage, toss ? .10 : 2.05, toss ? .60 : .27);
-        Vec3d forward = new Vec3d(target.posX - posX, 0, target.posZ - posZ).normalize();
+        Vec3d forward = Vec3d.fromPitchYaw(0, renderYawOffset);
         Vec3d right = new Vec3d(-forward.z, 0, forward.x);
         if (toss) {
             Vec3d impact = getPositionVector().add(forward.scale(Math.min(4.8, getDistance(target))));
@@ -963,14 +1024,16 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private boolean combatant(EntityLivingBase entity) {
-        return entity.isEntityAlive() && (entity instanceof EntityPlayerMP
-                ? party.contains(entity.getUniqueID()) : party.contains(Servants.ownerOf(entity)));
+        if (!entity.isEntityAlive()) return false;
+        if (!(entity instanceof EntityPlayerMP)) return party.contains(Servants.ownerOf(entity));
+        EntityPlayerMP player = (EntityPlayerMP) entity;
+        return !player.isSpectator() && !player.isCreative() && withinEncounter(player);
     }
 
     private void pushWave(WorldServer world, double radius) {
         circle(world, getPositionVector(), radius, EnumParticleTypes.SPELL_WITCH);
         for (EntityPlayerMP player : nearbyPlayers()) {
-            if (!party.contains(player.getUniqueID()) || player.getDistanceSq(this) > radius * radius) continue;
+            if (player.getDistanceSq(this) > radius * radius) continue;
             knockBackFromQueen(player, 1.85, .58);
         }
     }
@@ -1114,6 +1177,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     private void resetFight() {
         releaseGrab();
         party.clear();
+        lastTarget = null;
         removePotionEffect(MobEffects.INVISIBILITY);
         setInvisible(false);
         acidTargets.clear();

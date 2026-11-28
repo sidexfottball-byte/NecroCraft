@@ -41,7 +41,7 @@ public final class ParrotSkills {
     private static final String STOLEN = "necrocraft.parrot_borrowed";
     private static final Map<UUID, ScoutView> VIEWS = new HashMap<>();
     private static final Map<UUID, Integer> ORDERS = new HashMap<>();
-    private static final Map<EntityCreature, Integer> ORDER_RANGES = new WeakHashMap<>();
+    private static final Map<EntityLiving, Integer> ORDER_RANGES = new WeakHashMap<>();
     private static final Map<UUID, RecordedSkill> LAST_SKILLS = new HashMap<>();
     private static final Map<EntityLiving, Lure> LURES = new WeakHashMap<>();
     private static final ThreadLocal<Double> COPY_STRENGTH = new ThreadLocal<>();
@@ -87,11 +87,11 @@ public final class ParrotSkills {
         return range;
     }
 
-    static int orderRange(EntityCreature servant, int defaultRange) {
+    static int orderRange(EntityLiving servant, int defaultRange) {
         return Math.max(defaultRange, ORDER_RANGES.getOrDefault(servant, 0));
     }
 
-    static void setOrderRange(EntityCreature servant, int range) {
+    static void setOrderRange(EntityLiving servant, int range) {
         if (range > 0) ORDER_RANGES.put(servant, range);
         else ORDER_RANGES.remove(servant);
     }

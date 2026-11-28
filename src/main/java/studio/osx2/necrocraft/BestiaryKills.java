@@ -1,7 +1,6 @@
 package studio.osx2.necrocraft;
 
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
@@ -54,8 +53,8 @@ public final class BestiaryKills {
         Entity killer = event.getSource().getTrueSource();
         if (killer instanceof EntityPlayerMP) {
             recordPlayerKill((EntityPlayerMP) killer, victim);
-        } else if (killer instanceof EntityCreature && victim instanceof IMob && Servants.ownerOf(killer) != null) {
-            rewardServantKill((EntityCreature) killer, victim);
+        } else if (killer instanceof EntityLiving && victim instanceof IMob && Servants.ownerOf(killer) != null) {
+            rewardServantKill((EntityLiving) killer, victim);
         }
     }
 
@@ -123,10 +122,14 @@ public final class BestiaryKills {
             return;
         }
         ResourceLocation mob = EntityList.getKey(victim);
+        ServantType type = ServantType.byId(mob);
         boolean changed = false;
         ResourceLocation unlockedSoul = null;
-        if (mob != null && "minecraft".equals(mob.getResourceDomain())) {
+        if (mob != null && "minecraft".equals(mob.getResourceDomain()) && (type == null || type.isEnabled())) {
             changed = progress.recordKill(mob);
+            if (changed && type != null && !type.legacyAi && progress.hasUnlocked(mob)) {
+                progress.captureVariant(type, victim);
+            }
             if (changed && progress.hasUnlocked(mob)) {
                 unlockedSoul = mob;
             } else if (!changed) {
@@ -141,7 +144,7 @@ public final class BestiaryKills {
         }
     }
 
-    private static void rewardServantKill(EntityCreature killer, EntityLivingBase victim) {
+    private static void rewardServantKill(EntityLiving killer, EntityLivingBase victim) {
         WorldServer world = (WorldServer) victim.world;
         EntityPlayerMP owner = world.getMinecraftServer().getPlayerList().getPlayerByUUID(Servants.ownerOf(killer));
         if (owner == null || owner.world != world || !Servants.servantsOf(owner).contains(killer)) {
@@ -161,7 +164,7 @@ public final class BestiaryKills {
         if (experience >= 2) {
             Set<ResourceLocation> rewarded = new HashSet<>();
             rewarded.add(killerSoul);
-            for (EntityCreature ally : Servants.servantsOf(owner)) {
+            for (EntityLiving ally : Servants.servantsOf(owner)) {
                 if (ally.world == world && ally.isEntityAlive() && ally.getDistanceSq(killer) <= 16 * 16
                         && world.getEntityFromUuid(ally.getUniqueID()) == ally) {
                     ResourceLocation soul = EntityList.getKey(ally);

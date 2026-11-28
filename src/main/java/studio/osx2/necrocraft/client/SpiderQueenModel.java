@@ -8,6 +8,11 @@ import net.minecraft.util.math.MathHelper;
 import studio.osx2.necrocraft.EntitySpiderQueen;
 import studio.osx2.necrocraft.QueenPose;
 
+import java.lang.ref.WeakReference;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+
 final class SpiderQueenModel extends ModelBase {
     private final ModelRenderer head, eyes, thorax, abdomen, leftFang, rightFang;
     private final ModelRenderer abdomenGlow;
@@ -15,6 +20,8 @@ final class SpiderQueenModel extends ModelBase {
     private final ModelRenderer[] arms = new ModelRenderer[8];
     private final ModelRenderer[] shins = new ModelRenderer[8];
     private final ModelRenderer[] feet = new ModelRenderer[8];
+    private final Map<UUID, PoseTransition> transitions = new WeakHashMap<>();
+    private final Motion motion = new Motion();
 
     SpiderQueenModel() {
         textureWidth = textureHeight = 128;
@@ -79,6 +86,10 @@ final class SpiderQueenModel extends ModelBase {
     public void render(Entity entity, float stride, float speed, float age, float yaw, float pitch, float scale) {
         EntitySpiderQueen queen = (EntitySpiderQueen) entity;
         animate(queen, stride, speed, age, yaw, pitch);
+        renderBody(queen, scale);
+    }
+
+    void renderBody(EntitySpiderQueen queen, float scale) {
         abdomen.render(scale);
         thorax.render(scale);
         if (queen.isSummonedQueen()) {
@@ -119,226 +130,52 @@ final class SpiderQueenModel extends ModelBase {
 
     private void animate(EntitySpiderQueen queen, float stride, float speed, float age, float yaw, float pitch) {
         QueenPose pose = queen.pose();
-        float partial = age - queen.ticksExisted;
         int duration = queen.poseDuration();
-        float elapsed = queen.poseAge(partial);
-        float progress = duration == 0 ? 0 : MathHelper.clamp(elapsed / duration, 0, 1);
-        float anticipation = smooth(progress);
-        float impact = 1 - anticipation;
-        float breathing = MathHelper.sin(age * .095F) * .36F;
-        float rise = 0, crouch = 0, reach = 0, fan = 0;
-        float dip = 0, thrust = 0, twist = 0, fold = 0;
-        float bellyLag = 0;
-        float mandibles = 0;
-        float scrape = 0;
-        float brace = 0, headRoll = 0;
-        float walk = pose == QueenPose.IDLE ? Math.min(speed, 1) : Math.min(speed, 1) * (1 - smooth(progress * 3));
-        switch (pose) {
-            case BITE:
-                rise = 3.4F * anticipation;
-                reach = anticipation;
-                thrust = -1.5F * anticipation;
-                break;
-            case BITE_STRIKE:
-                crouch = 2.4F * impact;
-                reach = impact * .58F;
-                thrust = 3.1F * impact;
-                dip = .45F * impact;
-                break;
-            case SWEEP:
-                crouch = 3.4F * anticipation;
-                fan = -.36F * anticipation;
-                twist = -.18F * anticipation;
-                break;
-            case SWEEP_STRIKE:
-                crouch = 2.6F * impact;
-                fan = .68F * impact;
-                twist = .20F * impact;
-                break;
-            case GRAB_WINDUP:
-                walk = 0;
-                crouch = 2.9F * anticipation;
-                thrust = 4.1F * anticipation;
-                dip = .29F * anticipation;
-                mandibles = .85F * anticipation;
-                fan = -.17F * anticipation;
-                break;
-            case GRAB_HOLD:
-                walk = 0;
-                crouch = 1.3F * impact;
-                rise = 1.7F * anticipation;
-                thrust = 2.9F;
-                dip = .18F - .32F * anticipation;
-                mandibles = -.25F + .08F * MathHelper.sin(age * 1.9F);
-                twist = .09F * MathHelper.sin(age * .88F);
-                break;
-            case GRAB_THROW:
-                walk = 0;
-                rise = 4.3F * impact;
-                thrust = 4.7F * impact;
-                reach = 1.3F * impact;
-                dip = -.36F * impact;
-                mandibles = .74F * impact;
-                fan = .23F * impact;
-                break;
-            case BLINK_WINDUP:
-                walk = 0;
-                crouch = 3.1F * anticipation;
-                fold = .34F * anticipation;
-                fan = -.18F * anticipation;
-                break;
-            case BLINK_ARRIVAL:
-                walk = 0;
-                crouch = 2.4F * impact;
-                fold = .26F * impact;
-                fan = .31F * impact;
-                break;
-            case TOSS:
-                walk = 0;
-                crouch = 3.9F * anticipation;
-                dip = .32F * anticipation;
-                thrust = 1.05F * anticipation;
-                fan = -.17F * anticipation;
-                break;
-            case TOSS_STRIKE:
-                walk = 0;
-                rise = 3.7F * impact;
-                reach = 1.28F * impact;
-                dip = -.35F * impact;
-                thrust = 1.3F * impact;
-                fan = .18F * impact;
-                break;
-            case AIM_LEAP:
-                walk = 0;
-                float lock = smooth(elapsed / QueenPose.LEAP_LOCK_TICK);
-                float coil = smooth((elapsed - QueenPose.LEAP_LOCK_TICK) / (duration - QueenPose.LEAP_LOCK_TICK));
-                scrape = MathHelper.sin(lock * (float) Math.PI);
-                crouch = 2.7F * lock + 2.6F * coil;
-                fan = -.19F * lock - .19F * coil;
-                fold = .26F * lock + .36F * coil;
-                reach = .30F * scrape;
-                thrust = -1.1F * lock - .72F * coil;
-                dip = .22F * lock;
-                bellyLag = -.23F * coil;
-                break;
-            case LEAP:
-                walk = 0;
-                rise = 1.2F + 1.8F * MathHelper.sin(progress * (float) Math.PI);
-                dip = -.26F + .53F * anticipation;
-                reach = .48F + .41F * anticipation;
-                fan = .34F * anticipation;
-                fold = .52F * impact;
-                break;
-            case LAND:
-                walk = 0;
-                crouch = 4.8F * smooth(progress * 3.8F) * impact;
-                fan = .46F * impact;
-                dip = .30F * impact;
-                fold = .36F * impact;
-                bellyLag = .22F * smooth((progress - .22F) * 2.8F) * impact;
-                break;
-            case EXPOSED:
-                walk = 0;
-                float winded = 1 - smooth((progress - .81F) / .19F);
-                crouch = (3.7F + .46F * MathHelper.sin(elapsed * .37F)) * winded;
-                fan = .51F * winded;
-                dip = (.34F + .07F * MathHelper.cos(elapsed * .43F)) * winded;
-                fold = (.27F + .08F * MathHelper.cos(elapsed * .55F)) * winded;
-                twist = .10F * winded;
-                break;
-            case HARPOON: rise = 1.3F * anticipation; reach = .7F * anticipation; break;
-            case WEB: crouch = 1.5F; break;
-            case WEB_SHOT:
-            case VENOM:
-                rise = 2.2F * anticipation;
-                reach = .9F * anticipation;
-                thrust = -1.2F * anticipation;
-                break;
-            case SPIT_RECOIL:
-                dip = -.27F * impact;
-                thrust = 1.9F * impact;
-                reach = .43F * impact;
-                break;
-            case ACID_CHARGE:
-                walk = 0;
-                crouch = 2.5F * smooth(progress * 2) * (1 - .56F * anticipation);
-                rise = 2.3F * anticipation;
-                fan = .28F * anticipation;
-                thrust = -2.2F * anticipation;
-                dip = -.33F * anticipation;
-                mandibles = smooth(progress * 1.55F) * (.78F + .10F * MathHelper.sin(elapsed * .9F));
-                bellyLag = .30F * anticipation;
-                break;
-            case ACID_RELEASE:
-                walk = 0;
-                crouch = 2.3F * impact;
-                thrust = 3.5F * impact;
-                dip = .20F * impact - .29F * MathHelper.sin(progress * (float) Math.PI) * impact;
-                fan = .37F * impact;
-                mandibles = .94F * impact;
-                bellyLag = -.23F * MathHelper.sin(progress * (float) Math.PI);
-                break;
-            case DODGE:
-                walk = 0;
-                rise = 2.3F * MathHelper.sin(progress * (float) Math.PI);
-                fold = .66F * impact;
-                fan = -.35F * impact;
-                thrust = -1.6F * impact;
-                break;
-            case SHIELD_RECOIL:
-                walk = 0;
-                rise = 2.1F * impact;
-                thrust = -3.0F * impact;
-                dip = -.43F * impact;
-                fan = .25F * impact;
-                fold = .29F * impact;
-                break;
-            case SHIELD_STEP:
-                walk = Math.max(.44F, walk);
-                crouch = .72F * MathHelper.sin(progress * (float) Math.PI);
-                break;
-            case BROOD: rise = MathHelper.sin(progress * (float) Math.PI) * 2; break;
-            case SCREAM:
-                walk = 0;
-                float inhale = smooth(elapsed / QueenPose.SCREAM_ONSET_TICK);
-                float burstAge = elapsed - QueenPose.SCREAM_ONSET_TICK;
-                float snap = smooth(burstAge / 2.8F);
-                float settle = 1 - smooth((elapsed - 23F) / 12F);
-                float scream = snap * settle;
-                float tremor = MathHelper.sin(burstAge * 2.4F) * scream;
-                float lurch = MathHelper.sin(smooth(burstAge / 7F) * (float) Math.PI) * scream;
-                crouch = 1.85F * inhale * (1 - snap);
-                rise = 4.2F * scream + .7F * lurch;
-                thrust = 3.4F * scream + 2F * lurch - 1.3F * inhale * (1 - snap);
-                reach = .88F * scream;
-                dip = -.37F * scream + .11F * tremor;
-                mandibles = 1.04F * scream + .11F * tremor;
-                fan = .33F * scream;
-                brace = .94F * inhale * settle;
-                headRoll = .095F * tremor;
-                bellyLag = .14F * scream - .08F * tremor;
-                break;
-            case RECOVER: crouch = .82F * impact; break;
-            default: break;
+        int elapsedTicks = (int) queen.poseAge(0);
+        int now = (int) queen.world.getTotalWorldTime();
+        int started = now - elapsedTicks;
+        float partial = age - queen.ticksExisted;
+        float elapsed = Math.max(0, elapsedTicks + partial);
+        UUID id = queen.getUniqueID();
+        PoseTransition transition = transitions.get(id);
+        if (transition == null || transition.get() != queen) {
+            transition = new PoseTransition(queen, pose, started, duration);
+            transitions.put(id, transition);
+        } else if (pose != transition.pose || (pose != QueenPose.IDLE && started != transition.started)) {
+            // Blend from the outgoing silhouette on this world tick even if the update arrived late.
+            float outgoingAge = Math.max(0, (now - transition.started) + partial);
+            transition.sample(motion, outgoingAge);
+            transition.from.blendFrom(motion, 0);
+            transition.pose = pose;
+            transition.started = started;
+            transition.duration = duration;
+            transition.blendStart = elapsed;
+            transition.blendTicks = blendTicks(pose, elapsed);
         }
+        transition.sample(motion, elapsed);
+
+        float breathing = MathHelper.sin(age * .095F) * .36F;
+        float walk = Math.max(motion.walkFloor, Math.min(speed, 1) * motion.walk);
         float collapse = MathHelper.clamp(queen.deathTime / 18F, 0, 1);
         float gait = stride * (queen.isSummonedQueen() ? .72F : .92F);
         float sway = MathHelper.sin(gait) * walk;
         float bounce = Math.abs(MathHelper.cos(gait)) * walk * .75F;
-        float body = 15.0F + breathing + crouch - rise - bounce + collapse * 5;
+        float body = 15.0F + breathing + motion.crouch - motion.rise - bounce + collapse * 5;
         thorax.setRotationPoint(0, body, 0);
-        thorax.rotateAngleX = dip * .45F;
-        thorax.rotateAngleZ = sway * .045F + twist * .26F;
+        thorax.rotateAngleX = motion.dip * .45F;
+        thorax.rotateAngleZ = sway * .045F + motion.twist * .26F;
         abdomen.setRotationPoint(0, body - 2, 4);
-        abdomen.rotateAngleX = (pose == QueenPose.EXPOSED ? -.48F : -.19F + breathing * .045F)
-                + collapse * .35F - dip * .47F + bellyLag;
-        abdomen.rotateAngleZ = -sway * .032F - twist * .17F;
-        head.setRotationPoint(twist * 3, body + .15F, -5 - thrust);
-        head.rotateAngleY = MathHelper.clamp(yaw * .01745F, -.5F, .5F) + twist;
-        head.rotateAngleX = MathHelper.clamp(pitch * .01745F * .55F - reach * .38F + collapse * .4F + dip, -.58F, .62F);
-        head.rotateAngleZ = sway * .018F + headRoll;
-        leftFang.rotateAngleZ = -.06F - reach * .27F - mandibles * .64F;
-        rightFang.rotateAngleZ = .06F + reach * .27F + mandibles * .64F;
+        abdomen.rotateAngleX = -.19F + breathing * .045F + collapse * .35F - motion.dip * .47F + motion.bellyLag;
+        abdomen.rotateAngleZ = -sway * .032F - motion.twist * .17F;
+        head.setRotationPoint(motion.twist * 3, body + .15F - motion.headLift, -5 - motion.thrust);
+        head.rotateAngleY = MathHelper.clamp(yaw * .01745F, -.5F, .5F) + motion.twist;
+        head.rotateAngleX = MathHelper.clamp(pitch * .01745F * .55F - motion.reach * .38F + collapse * .4F + motion.dip,
+                -.58F, .62F);
+        head.rotateAngleZ = sway * .018F + motion.headRoll;
+        float spread = .06F + motion.reach * .27F + motion.mandibles * .64F;
+        leftFang.rotateAngleZ = -spread;
+        rightFang.rotateAngleZ = spread;
+        leftFang.rotateAngleX = rightFang.rotateAngleX = motion.fangPitch;
         for (int i = 0; i < 8; i++) {
             int side = i < 4 ? 1 : -1;
             int leg = i % 4;
@@ -349,23 +186,349 @@ final class SpiderQueenModel extends ModelBase {
             float swing = (cycle - .62F) / .38F;
             float step = (swing <= 0 ? 1 - 2 * cycle / .62F : 2 * smooth(swing) - 1) * walk;
             float lift = swing <= 0 ? 0 : MathHelper.sin(swing * (float) Math.PI) * walk;
-            if (pose == QueenPose.LAND && leg < 2) lift -= .27F * impact;
             if (leg < 2) {
-                step += brace * (leg == 0 ? .76F : .41F);
-                lift -= brace * .39F;
+                step += motion.brace * (leg == 0 ? .76F : .41F);
+                lift += motion.frontDrop - motion.brace * .39F;
             }
             if (leg == 0) {
-                step += .72F * scrape;
-                lift += .51F * scrape;
+                step += .72F * motion.scrape;
+                lift += .51F * motion.scrape;
             }
             arms[i].setRotationPoint(side * 5, body, -5 + leg * 3.3F);
-            arms[i].rotateAngleY = side * ((1.5F - leg) * .43F + step * .29F + (leg < 2 ? fan : -fan)) + twist;
-            arms[i].rotateAngleZ = side * (-.53F - lift * .32F + rise * .021F
-                    - (leg == 0 ? reach * .5F : 0) + collapse * .2F);
-            shins[i].rotateAngleZ = side * (1.65F + crouch * .035F - rise * .027F - lift * .2F + collapse * .7F + fold + (leg < 2 ? brace * .15F : 0));
-            feet[i].rotateAngleZ = side * (.28F + collapse * .35F + lift * .16F + fold * .23F);
+            arms[i].rotateAngleY = side * ((1.5F - leg) * .43F + step * .29F
+                    + (leg < 2 ? motion.fan : -motion.fan)) + motion.twist;
+            arms[i].rotateAngleZ = side * (-.53F - lift * .32F + motion.rise * .021F
+                    - (leg == 0 ? motion.reach * .5F : 0) + collapse * .2F + motion.plant);
+            shins[i].rotateAngleZ = side * (1.65F + motion.crouch * .035F - motion.rise * .027F - lift * .2F
+                    + collapse * .7F + motion.fold + (leg < 2 ? motion.brace * .15F : 0));
+            feet[i].rotateAngleZ = side * (.28F + collapse * .35F + lift * .16F + motion.fold * .23F);
         }
     }
+
+    private static float blendTicks(QueenPose pose, float elapsed) {
+        switch (pose) {
+            case BITE_STRIKE:
+            case SWEEP_STRIKE:
+            case TOSS_STRIKE:
+            case SPIT_RECOIL:
+            case ACID_RELEASE:
+            case LEAP:
+            case LAND:
+            case SHIELD_RECOIL:
+                return 1.5F;
+            case GRAB_HOLD:
+                return MathHelper.clamp(QueenPose.GRAB_LIFT_TICKS - elapsed, 0, 1.5F);
+            case GRAB_THROW:
+                return MathHelper.clamp(QueenPose.GRAB_RELEASE_TICK - elapsed, 0, 2);
+            case GRAB_CRUSH:
+                return MathHelper.clamp(QueenPose.GRAB_CRUSH_TICK - elapsed, 0, 2);
+            default:
+                return 3;
+        }
+    }
+
+    private static final class PoseTransition extends WeakReference<EntitySpiderQueen> {
+        final Motion from = new Motion();
+        QueenPose pose;
+        int started;
+        int duration;
+        float blendStart, blendTicks;
+
+        PoseTransition(EntitySpiderQueen queen, QueenPose pose, int started, int duration) {
+            super(queen);
+            this.pose = pose;
+            this.started = started;
+            this.duration = duration;
+        }
+
+        void sample(Motion motion, float elapsed) {
+            motion.sample(pose, elapsed, duration);
+            float blendAge = elapsed - blendStart;
+            if (blendTicks > 0 && blendAge < blendTicks) motion.blendFrom(from, smooth(blendAge / blendTicks));
+        }
+    }
+
+    private static final class Motion {
+        float rise, crouch, reach, fan, dip, thrust, twist, fold;
+        float bellyLag, mandibles, scrape, brace, headRoll, headLift, fangPitch;
+        float frontDrop, plant, walk, walkFloor;
+
+        void sample(QueenPose pose, float elapsed, int duration) {
+            float progress = duration <= 0 ? 0 : MathHelper.clamp(elapsed / duration, 0, 1);
+            float anticipation = smooth(progress);
+            float impact = 1 - anticipation;
+            rise = crouch = reach = fan = dip = thrust = twist = fold = 0;
+            bellyLag = mandibles = scrape = brace = headRoll = headLift = fangPitch = 0;
+            frontDrop = plant = walkFloor = 0;
+            walk = 1 - smooth(progress * 3);
+            switch (pose) {
+                case BITE:
+                    rise = 3.4F * anticipation;
+                    reach = anticipation;
+                    thrust = -1.5F * anticipation;
+                    break;
+                case BITE_STRIKE:
+                    crouch = 2.4F * impact;
+                    reach = impact * .58F;
+                    thrust = 3.1F * impact;
+                    dip = .45F * impact;
+                    break;
+                case SWEEP:
+                    crouch = 3.4F * anticipation;
+                    fan = -.36F * anticipation;
+                    twist = -.18F * anticipation;
+                    break;
+                case SWEEP_STRIKE:
+                    crouch = 2.6F * impact;
+                    fan = .68F * impact;
+                    twist = .20F * impact;
+                    break;
+                case GRAB_WINDUP:
+                    float stalk = ease(progress, .16F, .84F);
+                    float set = ease(progress, .57F, 1);
+                    walk = 1 - .84F * set;
+                    crouch = 1.7F * stalk + .55F * set;
+                    thrust = 3.2F * set;
+                    dip = -.08F * set;
+                    headLift = .95F * set;
+                    mandibles = .87F * stalk;
+                    fangPitch = -.50F * stalk - .26F * set;
+                    fan = -.17F * set;
+                    plant = -.19F * set;
+                    break;
+                case GRAB_HOLD:
+                    float lift = smooth(elapsed / QueenPose.GRAB_LIFT_TICKS);
+                    grip(lift, 1);
+                    float strain = ease(elapsed, QueenPose.GRAB_LIFT_TICKS, QueenPose.GRAB_LIFT_TICKS + 3)
+                            * MathHelper.sin(elapsed * .82F);
+                    mandibles -= .045F * strain;
+                    fangPitch -= .045F * strain;
+                    twist = .033F * strain;
+                    headRoll = -.028F * strain;
+                    break;
+                case GRAB_THROW:
+                    releaseGrip(elapsed, duration);
+                    break;
+                case GRAB_CRUSH:
+                    crushGrip(elapsed, duration);
+                    break;
+                case BLINK_WINDUP:
+                    walk = 0;
+                    crouch = 3.1F * anticipation;
+                    fold = .34F * anticipation;
+                    fan = -.18F * anticipation;
+                    break;
+                case BLINK_ARRIVAL:
+                    walk = 0;
+                    crouch = 2.4F * impact;
+                    fold = .26F * impact;
+                    fan = .31F * impact;
+                    break;
+                case TOSS:
+                    walk = 0;
+                    crouch = 3.9F * anticipation;
+                    dip = .32F * anticipation;
+                    thrust = 1.05F * anticipation;
+                    fan = -.17F * anticipation;
+                    break;
+                case TOSS_STRIKE:
+                    walk = 0;
+                    rise = 3.7F * impact;
+                    reach = 1.28F * impact;
+                    dip = -.35F * impact;
+                    thrust = 1.3F * impact;
+                    fan = .18F * impact;
+                    break;
+                case AIM_LEAP:
+                    walk = 0;
+                    float lock = smooth(elapsed / QueenPose.LEAP_LOCK_TICK);
+                    float coil = ease(elapsed, QueenPose.LEAP_LOCK_TICK, duration);
+                    scrape = MathHelper.sin(lock * (float) Math.PI);
+                    crouch = 2.7F * lock + 2.6F * coil;
+                    fan = -.19F * lock - .19F * coil;
+                    fold = .26F * lock + .36F * coil;
+                    reach = .30F * scrape;
+                    thrust = -1.1F * lock - .72F * coil;
+                    dip = .22F * lock;
+                    bellyLag = -.23F * coil;
+                    break;
+                case LEAP:
+                    walk = 0;
+                    rise = 1.2F + 1.8F * MathHelper.sin(progress * (float) Math.PI);
+                    dip = -.26F + .53F * anticipation;
+                    reach = .48F + .41F * anticipation;
+                    fan = .34F * anticipation;
+                    fold = .52F * impact;
+                    break;
+                case LAND:
+                    walk = 0;
+                    crouch = 4.8F * smooth(progress * 3.8F) * impact;
+                    fan = .46F * impact;
+                    dip = .30F * impact;
+                    fold = .36F * impact;
+                    bellyLag = .22F * smooth((progress - .22F) * 2.8F) * impact;
+                    frontDrop = -.27F * impact;
+                    break;
+                case EXPOSED:
+                    walk = 0;
+                    float winded = 1 - smooth((progress - .81F) / .19F);
+                    crouch = (3.7F + .46F * MathHelper.sin(elapsed * .37F)) * winded;
+                    fan = .51F * winded;
+                    dip = (.34F + .07F * MathHelper.cos(elapsed * .43F)) * winded;
+                    fold = (.27F + .08F * MathHelper.cos(elapsed * .55F)) * winded;
+                    twist = .10F * winded;
+                    bellyLag = -.29F * winded;
+                    break;
+                case HARPOON: rise = 1.3F * anticipation; reach = .7F * anticipation; break;
+                case WEB: crouch = 1.5F; break;
+                case WEB_SHOT:
+                case VENOM:
+                    rise = 2.2F * anticipation;
+                    reach = .9F * anticipation;
+                    thrust = -1.2F * anticipation;
+                    break;
+                case SPIT_RECOIL:
+                    dip = -.27F * impact;
+                    thrust = 1.9F * impact;
+                    reach = .43F * impact;
+                    break;
+                case ACID_CHARGE:
+                    walk = 0;
+                    crouch = 2.5F * smooth(progress * 2) * (1 - .56F * anticipation);
+                    rise = 2.3F * anticipation;
+                    fan = .28F * anticipation;
+                    thrust = -2.2F * anticipation;
+                    dip = -.33F * anticipation;
+                    mandibles = smooth(progress * 1.55F) * (.78F + .10F * MathHelper.sin(elapsed * .9F));
+                    bellyLag = .30F * anticipation;
+                    break;
+                case ACID_RELEASE:
+                    walk = 0;
+                    crouch = 2.3F * impact;
+                    thrust = 3.5F * impact;
+                    dip = .20F * impact - .29F * MathHelper.sin(progress * (float) Math.PI) * impact;
+                    fan = .37F * impact;
+                    mandibles = .94F * impact;
+                    bellyLag = -.23F * MathHelper.sin(progress * (float) Math.PI);
+                    break;
+                case DODGE:
+                    walk = 0;
+                    rise = 2.3F * MathHelper.sin(progress * (float) Math.PI);
+                    fold = .66F * impact;
+                    fan = -.35F * impact;
+                    thrust = -1.6F * impact;
+                    break;
+                case SHIELD_RECOIL:
+                    walk = 0;
+                    rise = 2.1F * impact;
+                    thrust = -3.0F * impact;
+                    dip = -.43F * impact;
+                    fan = .25F * impact;
+                    fold = .29F * impact;
+                    break;
+                case SHIELD_STEP:
+                    walkFloor = .44F;
+                    crouch = .72F * MathHelper.sin(progress * (float) Math.PI);
+                    break;
+                case BROOD: rise = MathHelper.sin(progress * (float) Math.PI) * 2; break;
+                case SCREAM:
+                    walk = 0;
+                    float inhale = smooth(elapsed / QueenPose.SCREAM_ONSET_TICK);
+                    float burstAge = elapsed - QueenPose.SCREAM_ONSET_TICK;
+                    float snap = smooth(burstAge / 2.8F);
+                    float settle = 1 - smooth((elapsed - 23F) / 12F);
+                    float scream = snap * settle;
+                    float tremor = MathHelper.sin(burstAge * 2.4F) * scream;
+                    float lurch = MathHelper.sin(smooth(burstAge / 7F) * (float) Math.PI) * scream;
+                    crouch = 1.85F * inhale * (1 - snap);
+                    rise = 4.2F * scream + .7F * lurch;
+                    thrust = 3.4F * scream + 2F * lurch - 1.3F * inhale * (1 - snap);
+                    reach = .88F * scream;
+                    dip = -.37F * scream + .11F * tremor;
+                    mandibles = 1.04F * scream + .11F * tremor;
+                    fan = .33F * scream;
+                    brace = .94F * inhale * settle;
+                    headRoll = .095F * tremor;
+                    bellyLag = .14F * scream - .08F * tremor;
+                    break;
+                case RECOVER: crouch = .82F * impact; break;
+                default: break;
+            }
+        }
+
+        private void grip(float lift, float weight) {
+            walk = 0;
+            crouch = 2.25F * (1 - lift) * weight;
+            rise = 5.2F * lift * weight;
+            headLift = (.95F + 2.6F * lift) * weight;
+            thrust = (3.2F - 2.1F * lift) * weight;
+            dip = (-.08F - .28F * lift) * weight;
+            mandibles = (-.31F - .15F * lift) * weight;
+            fangPitch = (-.76F - .29F * lift) * weight;
+            fan = -.17F * weight;
+            plant = (-.19F + .43F * lift) * weight;
+        }
+
+        private void releaseGrip(float elapsed, int duration) {
+            float release = QueenPose.GRAB_RELEASE_TICK;
+            float settle = 1 - ease(elapsed, release + 1, duration);
+            float wind = ease(elapsed, 0, 1.25F) * (1 - ease(elapsed, 1.25F, release));
+            float fling = ease(elapsed, 1.25F, release) * settle;
+            grip(1, settle);
+            rise += .9F * wind + 1.8F * fling;
+            thrust += -1.6F * wind + 4.2F * fling;
+            dip += -.10F * wind + .38F * fling;
+            headLift += .40F * wind + .70F * fling;
+            reach += .90F * fling;
+            mandibles += -.12F * wind + 1.20F * fling;
+            fangPitch -= .27F * fling;
+            fan += .32F * fling;
+            plant += .09F * fling;
+        }
+
+        private void crushGrip(float elapsed, int duration) {
+            float hit = QueenPose.GRAB_CRUSH_TICK;
+            float settle = 1 - ease(elapsed, hit + 2, duration);
+            float wind = ease(elapsed, 0, hit - 2) * (1 - ease(elapsed, hit - 2, hit));
+            float crush = ease(elapsed, hit - 2, hit) * settle;
+            grip(1, settle);
+            rise += 1.05F * wind - 2.3F * crush;
+            thrust += -.50F * wind + .58F * crush;
+            dip += -.075F * wind + .22F * crush;
+            headLift -= .60F * crush;
+            mandibles += .16F * wind - .22F * crush;
+            fangPitch += .23F * crush;
+            fan -= .18F * crush;
+            brace += .38F * crush;
+            plant -= .10F * crush;
+        }
+
+        void blendFrom(Motion from, float weight) {
+            rise = mix(from.rise, rise, weight);
+            crouch = mix(from.crouch, crouch, weight);
+            reach = mix(from.reach, reach, weight);
+            fan = mix(from.fan, fan, weight);
+            dip = mix(from.dip, dip, weight);
+            thrust = mix(from.thrust, thrust, weight);
+            twist = mix(from.twist, twist, weight);
+            fold = mix(from.fold, fold, weight);
+            bellyLag = mix(from.bellyLag, bellyLag, weight);
+            mandibles = mix(from.mandibles, mandibles, weight);
+            scrape = mix(from.scrape, scrape, weight);
+            brace = mix(from.brace, brace, weight);
+            headRoll = mix(from.headRoll, headRoll, weight);
+            headLift = mix(from.headLift, headLift, weight);
+            fangPitch = mix(from.fangPitch, fangPitch, weight);
+            frontDrop = mix(from.frontDrop, frontDrop, weight);
+            plant = mix(from.plant, plant, weight);
+            walk = mix(from.walk, walk, weight);
+            walkFloor = mix(from.walkFloor, walkFloor, weight);
+        }
+    }
+
+    private static float mix(float from, float to, float weight) { return from + (to - from) * weight; }
+
+    private static float ease(float elapsed, float start, float end) { return smooth((elapsed - start) / (end - start)); }
 
     private static float smooth(float t) {
         float clamped = MathHelper.clamp(t, 0, 1);

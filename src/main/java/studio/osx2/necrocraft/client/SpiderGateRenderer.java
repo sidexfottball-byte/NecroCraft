@@ -25,11 +25,18 @@ import studio.osx2.necrocraft.SpiderGateTile;
 public final class SpiderGateRenderer extends TileEntitySpecialRenderer<SpiderGateTile> {
     private static final ResourceLocation MATERIALS = new ResourceLocation(NecroCraft.ID, "textures/entity/spider_gate.png");
     private static final int STONE = 0, STONE_EDGE = 1, PANEL = 2, METAL = 3;
-    private static final int RUST = 4, BONE = 5, RUBY = 6, LIGHT = 7;
-    private static final int[] SIGIL = {0xb34036, 0xdd5241, 0xce5870, 0xe75b57, 0xff352c};
+    private static final int RUST = 4, BONE = 5, LIGHT = 7;
+    // Moss, Venom, Nest, Guard, Queen. The atlas still supplies all the surface grain.
+    private static final int[] MASONRY = {0xe3dbc4, 0xb7ded8, 0xe2daf4, 0xe7c0b0, 0xc8b4e4};
+    private static final int[] INLAY = {0xc6bc68, 0x5dceba, 0xc9bce6, 0xda6845, 0xba70dc};
+    private static final int[] GLOW = {0xdbe77c, 0x6fffe3, 0xeee0ff, 0xff7548, 0xf07bff};
     private static final int WHITE = 0xffffff;
-    private static final double HALF = SpiderGate.WIDTH / 2.0;
-    private static final double RIM = SpiderGate.WIDTH - SpiderGate.POST;
+    private static final int GOLD = 0xffd896;
+    private static final double LEAF_CENTER_Z = .625;
+    private static final double WOOD_DEPTH = .084;
+    private static final double FRAME_FRONT = .26, FRAME_BACK = SpiderGate.HINGE_DEPTH;
+    private static final int SKIN = 1, BOTTOM = 2, TOP = 4, SIDES = 8;
+    private static final int BOX = SKIN | BOTTOM | TOP | SIDES;
 
     @SubscribeEvent
     public static void registerModels(ModelRegistryEvent event) {
@@ -39,14 +46,20 @@ public final class SpiderGateRenderer extends TileEntitySpecialRenderer<SpiderGa
     @Override
     public void render(SpiderGateTile gate, double x, double y, double z, float partialTicks, int destroyStage, float alpha) {
         if (!gate.isMaster()) return;
-        int design = gate.design();
-        double slide = gate.progress(partialTicks) * HALF;
+        int width = gate.width(), height = gate.height(), design = gate.design();
+        double top = height - SpiderGate.TOP;
+        boolean grand = gate.grand();
+        float angle = gate.swingAngle(partialTicks);
         Tessellator tessellator = Tessellator.getInstance();
-        BufferBuilder mesh = tessellator.getBuffer();
+        int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        float lightX = OpenGlHelper.lastBrightnessX, lightY = OpenGlHelper.lastBrightnessY;
+
         bindTexture(MATERIALS);
         GlStateManager.pushMatrix();
-        GlStateManager.enableNormalize();
+        // Scoped fixed-function changes: don't change GlStateManager's cached lighting/cull state.
+        GL11.glPushAttrib(GL11.GL_CURRENT_BIT | GL11.GL_LIGHTING_BIT | GL11.GL_POLYGON_BIT);
         try {
+            GL11.glEnable(GL11.GL_CULL_FACE);
             GlStateManager.translate(x + .5, y, z + .5);
             switch (gate.forward()) {
                 case EAST: GlStateManager.rotate(-90, 0, 1, 0); break;
@@ -56,165 +69,374 @@ public final class SpiderGateRenderer extends TileEntitySpecialRenderer<SpiderGa
             }
             GlStateManager.translate(-.5, 0, -.5);
 
+            BufferBuilder mesh = tessellator.getBuffer();
             mesh.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR_NORMAL);
-            frame(mesh, design);
-            leaf(mesh, false, slide, design);
-            leaf(mesh, true, slide, design);
+            frame(mesh, width, top, height, grand, design);
             tessellator.draw();
+            drawLeaf(tessellator, width, top, grand, design, false, angle, false);
+            drawLeaf(tessellator, width, top, grand, design, true, angle, false);
 
-            float lightX = OpenGlHelper.lastBrightnessX, lightY = OpenGlHelper.lastBrightnessY;
-            GlStateManager.disableLighting();
+            GL11.glDisable(GL11.GL_LIGHTING);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
-            try {
-                mesh.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR_NORMAL);
-                runes(mesh, slide, design);
-                tessellator.draw();
-            } finally {
-                OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, lightX, lightY);
-                GlStateManager.enableLighting();
-            }
+            mesh.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR_NORMAL);
+            frameRunes(mesh, width, top, grand, design);
+            tessellator.draw();
+            drawLeaf(tessellator, width, top, grand, design, false, angle, true);
+            drawLeaf(tessellator, width, top, grand, design, true, angle, true);
         } finally {
-            GlStateManager.disableNormalize();
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, lightX, lightY);
+            GL11.glPopAttrib();
             GlStateManager.popMatrix();
-            GlStateManager.color(1, 1, 1, 1);
+            GlStateManager.bindTexture(texture);
         }
     }
 
-    private static void frame(BufferBuilder mesh, int design) {
-        for (boolean right : new boolean[]{false, true}) {
-            double start = right ? RIM : 0;
-            for (int course = 0; course < 8; course++) {
-                double bottom = course * .46;
-                wallBox(mesh, STONE, WHITE, start, start + SpiderGate.POST, bottom, bottom + .451, .275, .725);
-                double trim = right ? start + .101 : start + .119;
-                wallBox(mesh, STONE_EDGE, WHITE, trim, trim + .055, bottom + .021, bottom + .433, .248, .752);
-            }
-            wallBox(mesh, STONE_EDGE, WHITE, start, start + SpiderGate.POST + .10, 0, .23, .204, .796);
-            wallBox(mesh, STONE_EDGE, WHITE, start, start + SpiderGate.POST + .08, 3.39, 3.70, .25, .75);
-            double shoulder = right ? 3.42 : .24;
-            wallBox(mesh, STONE, WHITE, shoulder, shoulder + .34, 3.55, 3.90, .273, .727);
-        }
-        for (int i = 0; i < 8; i++) {
-            double left = i * .5;
-            wallBox(mesh, STONE, WHITE, left, left + .496, 3.72, 3.985, .252, .748);
-            wallBox(mesh, METAL, WHITE, left + .02, left + .48, 3.73, 3.779, .213, .787);
-        }
+    private static void drawLeaf(Tessellator tessellator, int width, double top, boolean grand, int design,
+                                 boolean right, float angle, boolean emissive) {
+        double pivot = right ? width - SpiderGate.POST : SpiderGate.POST;
+        double hinge = SpiderGate.HINGE_DEPTH;
+        GlStateManager.pushMatrix();
+        try {
+            GlStateManager.translate(pivot, 0, hinge);
+            // Local -Z is forward; both inner edges sweep forward and away from the center.
+            GlStateManager.rotate(right ? -angle : angle, 0, 1, 0);
+            GlStateManager.translate(-pivot, 0, -hinge);
 
-        double spread = design == 4 ? .48 : .34;
-        wallBox(mesh, STONE_EDGE, WHITE, 2 - spread, 2 + spread, 3.63, 3.985, .18, .82);
-        wallBox(mesh, METAL, WHITE, 1.77, 2.23, 3.66, 3.945, .136, .864);
-        wallBox(mesh, RUST, WHITE, 1.81, 2.19, 3.70, 3.918, .118, .882);
-        for (int side : new int[]{-1, 1}) {
+            double mirror = right ? width : 0;
+            double half = width / 2.0;
+            BufferBuilder mesh = tessellator.getBuffer();
+            mesh.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR_NORMAL);
+            if (emissive) leafRunes(mesh, mirror, half, grand, design);
+            else leaf(mesh, mirror, half, top, grand, design);
+            tessellator.draw();
+        } finally {
+            GlStateManager.popMatrix();
+        }
+    }
+
+    private static void frame(BufferBuilder mesh, int width, double top, double height, boolean grand, int design) {
+        double post = SpiderGate.POST;
+        double half = width / 2.0;
+        int stone = MASONRY[design], trim = trimColor(design);
+        for (int side = 0; side < 2; side++) {
+            double mirror = side * width;
+            double x1 = reflected(mirror, 0), x2 = reflected(mirror, post);
+            // Posts and lintel share edges, not interior caps or segmented stone courses.
+            box(mesh, STONE, stone, Math.min(x1, x2), Math.max(x1, x2), 0, top,
+                    FRAME_FRONT, FRAME_BACK, BOX & ~TOP);
+            mirroredBox(mesh, mirror, STONE_EDGE, stone, .018, post - .018, .018, .23, .205, .855);
+            mirroredBox(mesh, mirror, STONE_EDGE, stone, .018, post - .018, top - .22, top - .014, .205, .855);
+            mirroredBox(mesh, mirror, METAL, INLAY[design], .075, post - .075, .25, top - .24, .236, .824);
+            mirroredBox(mesh, mirror, BONE, trim, .044, .070, .27, top - .26, .223, .837);
+            mirroredBox(mesh, mirror, BONE, trim, post - .070, post - .044, .27, top - .26, .223, .837);
+            for (int mark = 0; mark < (grand ? 5 : 3); mark++) {
+                double y = jambMark(grand, mark);
+                diamond(mesh, METAL, trim, reflected(mirror, post / 2), y, .085, .126, .19, .87);
+            }
+        }
+        box(mesh, STONE, stone, 0, width, top, height, FRAME_FRONT, FRAME_BACK, BOX & ~BOTTOM);
+        horizontalFace(mesh, STONE, stone, false, post, width - post, top, FRAME_FRONT, FRAME_BACK);
+        mirroredBox(mesh, 0, STONE_EDGE, stone, .028, width - .028, top + .016, height - .016, .225, .835);
+        mirroredBox(mesh, 0, METAL, INLAY[design], .075, width - .075, top + .044, top + .091, .188, .872);
+        mirroredBox(mesh, 0, BONE, trim, .075, width - .075, height - .066, height - .032, .198, .862);
+
+        // The small lintel spider stays with the stonework when the large leaf carving parts.
+        diamond(mesh, METAL, trim, half, top + .145, grand ? .30 : .205, .115, .138, .922);
+        for (int side = 0; side < 2; side++) {
+            double mirror = side * width;
             for (int leg = 0; leg < 4; leg++) {
-                double base = 2 + side * (.079 + leg * .023);
-                double y = 3.735 + leg * .045;
-                double end = 2 + side * (spread - .04 - Math.abs(1.5 - leg) * .045);
-                wallBox(mesh, design == 4 ? BONE : METAL, WHITE, Math.min(base, end), Math.max(base, end), y, y + .022, .097, .903);
-                double outer = side < 0 ? end - .015 : end;
-                wallBox(mesh, METAL, WHITE, outer, outer + .024, y - .035, y + .014, .096, .904);
+                double y = top + .102 + leg * .031;
+                double reach = (grand ? .69 : .37) - Math.abs(1.5 - leg) * .031;
+                beam(mesh, mirror, BONE, trim, half - .12, y, half - reach, y - .024,
+                        .018, .159, .901);
+            }
+            if (grand) {
+                for (int i = 0; i < 3; i++) {
+                    double x = .78 + i * .86;
+                    diamond(mesh, METAL, INLAY[design], reflected(mirror, x), top + .141,
+                            .22, .089, .178, .882);
+                    diamond(mesh, BONE, trim, reflected(mirror, x), top + .141,
+                            .121, .064, .157, .903);
+                }
             }
         }
     }
 
-    private static void leaf(BufferBuilder mesh, boolean right, double slide, int design) {
-        // Both leaves share the same carving. The right leaf mirrors it at the central seam.
-        for (int slat = 0; slat < 6; slat++) {
-            double x = .15 + slat * .3075;
-            leafBox(mesh, right, slide, PANEL, WHITE, x, x + .302, .034, 3.718, .383, .617);
-        }
-        for (double x : new double[]{.25, 1.86}) {
-            leafBox(mesh, right, slide, METAL, WHITE, x, x + .105, .061, 3.69, .330, .670);
-            leafBox(mesh, right, slide, RUST, WHITE, x + .037, x + .061, .15, 3.60, .317, .683);
-        }
-        for (double y : new double[]{.17, 1.07, 2.66, 3.43}) {
-            leafBox(mesh, right, slide, METAL, WHITE, .16, 1.985, y, y + .145, .309, .691);
-            leafBox(mesh, right, slide, STONE_EDGE, WHITE, .17, 1.97, y + .115, y + .143, .295, .705);
-            for (double x : new double[]{.34, .83, 1.32, 1.80}) {
-                leafBox(mesh, right, slide, RUST, WHITE, x, x + .079, y + .033, y + .104, .285, .715);
-                leafBox(mesh, right, slide, STONE_EDGE, WHITE, x + .019, x + .060, y + .058, y + .099, .276, .724);
+    private static void frameRunes(BufferBuilder mesh, int width, double top, boolean grand, int design) {
+        int color = GLOW[design];
+        rune(mesh, color, width / 2.0, top + .145, grand ? .143 : .087, .067, .130, .930);
+        for (int side = 0; side < 2; side++) {
+            double mirror = side * width;
+            for (int mark = 0; mark < (grand ? 5 : 3); mark++) {
+                rune(mesh, color, reflected(mirror, SpiderGate.POST / 2), jambMark(grand, mark),
+                        .039, .076, .182, .878);
+            }
+            if (grand) {
+                for (int i = 0; i < 3; i++) {
+                    rune(mesh, color, reflected(mirror, .78 + i * .86), top + .141,
+                            .057, .035, .149, .911);
+                }
             }
         }
+    }
 
-        // Stepped relief on both faces. Each spoke is attached to its own leaf.
-        for (int i = 0; i < 7; i++) {
-            double y = 1.39 + i * .131;
-            double left = 1.30 + Math.abs(3 - i) * .134;
-            leafBox(mesh, right, slide, METAL, WHITE, left, 1.987, y, y + .134, .294, .706);
-            if (i > 0 && i < 6) {
-                leafBox(mesh, right, slide, RUST, WHITE, left + .081, 1.987, y + .012, y + .123, .276, .724);
+    private static double jambMark(boolean grand, int mark) {
+        return grand ? .78 + mark * 1.32 : .67 + mark * 1.18;
+    }
+
+    private static int trimColor(int design) {
+        return design == 4 ? GOLD : INLAY[design];
+    }
+
+    private static void leaf(BufferBuilder mesh, double mirror, double half, double top, boolean grand, int design) {
+        double post = SpiderGate.POST, span = half - post;
+        double outer = post + .043, inner = half - .043;
+        int trim = trimColor(design);
+        double front = LEAF_CENTER_Z - WOOD_DEPTH, back = LEAF_CENTER_Z + WOOD_DEPTH;
+        double x1 = reflected(mirror, post), x2 = reflected(mirror, half);
+        // Split only the wood UVs. A single solid panel has no plank gaps or doubled side faces.
+        box(mesh, PANEL, WHITE, Math.min(x1, x2), Math.max(x1, x2), 0, top, front, back, BOX & ~SKIN);
+        int planks = grand ? 10 : 5;
+        for (int i = 0; i < planks; i++) {
+            double lo = i == 0 ? x1 : reflected(mirror, post + span * i / planks);
+            double hi = i == planks - 1 ? x2 : reflected(mirror, post + span * (i + 1) / planks);
+            xyFaces(mesh, PANEL, (i & 1) == 0 ? WHITE : 0xede6de, Math.min(lo, hi), Math.max(lo, hi), 0, top, front, back);
+        }
+        leafBox(mesh, mirror, METAL, WHITE, outer, outer + .106, .055, top - .055, .107);
+        leafBox(mesh, mirror, METAL, WHITE, inner - .106, inner, .055, top - .055, .107);
+        leafBox(mesh, mirror, RUST, INLAY[design], outer + .032, outer + .061, .099, top - .099, .113);
+        leafBox(mesh, mirror, RUST, INLAY[design], inner - .061, inner - .032, .099, top - .099, .113);
+
+        for (int band = 0; band < 4; band++) {
+            double y = bandHeight(grand, band), h = grand ? .192 : .147;
+            leafBox(mesh, mirror, METAL, WHITE, outer + .01, inner - .01, y, y + h, .128);
+            leafBox(mesh, mirror, grand ? BONE : STONE_EDGE, trim, outer + .022, inner - .022,
+                    y + h - .041, y + h - .016, .140);
+            for (int rivet = 0; rivet < (grand ? 7 : 4); rivet++) {
+                double x = post + span * (.115 + rivet * (grand ? .128 : .255));
+                leafDiamond(mesh, mirror, RUST, WHITE, x, y + h * .38, .048, h * .26, .145);
+                leafDiamond(mesh, mirror, BONE, trim, x, y + h * .38, .022, h * .14, .151);
             }
         }
+        carveSpider(mesh, mirror, half, grand, design);
+        int seals = grand ? 4 : 2;
+        for (int i = 0; i < seals; i++) {
+            double y = leafMark(grand, i), x = post + (grand ? .32 : .25);
+            leafDiamond(mesh, mirror, METAL, trim, x, y, .108, .165, .137);
+            leafDiamond(mesh, mirror, grand ? BONE : METAL, trim, x, y, .075, .125, .147);
+        }
+        if (grand) queenArch(mesh, mirror, half, design);
+    }
+
+    private static double bandHeight(boolean grand, int band) {
+        switch (band) {
+            case 0: return grand ? .24 : .19;
+            case 1: return grand ? 1.14 : .99;
+            case 2: return grand ? 4.43 : 2.55;
+            default: return grand ? 6.44 : 3.44;
+        }
+    }
+
+    private static double leafMark(boolean grand, int mark) {
+        if (grand) {
+            switch (mark) {
+                case 0: return .76;
+                case 1: return 1.83;
+                case 2: return 3.93;
+                default: return 5.79;
+            }
+        }
+        return mark == 0 ? .65 : 3.01;
+    }
+
+    private static void carveSpider(BufferBuilder mesh, double mirror, double half, boolean grand, int design) {
+        double axis = half - .018;
+        double center = grand ? 2.79 : 1.81;
+        int trim = trimColor(design);
         for (int leg = 0; leg < 4; leg++) {
-            boolean top = leg < 2;
-            double y = top ? 2.02 + leg * .135 : 1.65 - (leg - 2) * .135;
-            double end = .54 + (leg % 2) * .15;
-            for (int j = 0; j < 4; j++) {
-                double stepY = y + (top ? .046 : -.046) * j;
-                double x = 1.55 - (1.55 - end) * j / 4;
-                double next = 1.55 - (1.55 - end) * (j + 1) / 4;
-                leafBox(mesh, right, slide, j == 3 && design >= 2 ? BONE : METAL, WHITE,
-                        next, x + .044, stepY, stepY + .046, .352, .648);
+            double rise = 1.5 - leg;
+            double spread = Math.abs(rise);
+            double shoulder = axis - (grand ? .58 : .27);
+            double knee = axis - ((grand ? 1.70 : .87) - spread * (grand ? .23 : .11));
+            double toe = SpiderGate.POST + (grand ? .72 : .23) + spread * (grand ? .21 : .065);
+            double sy = center + rise * (grand ? .35 : .18);
+            double ky = center + rise * (grand ? .64 : .29);
+            double ty = center + rise * (grand ? .85 : .37);
+            leafBeam(mesh, mirror, METAL, WHITE, shoulder, sy, knee, ky, grand ? .19 : .078, .135);
+            leafBeam(mesh, mirror, grand ? BONE : METAL, trim, knee, ky, toe, ty, grand ? .131 : .064, .121);
+            if (grand) {
+                leafBeam(mesh, mirror, BONE, trim, shoulder - .03, sy, knee + .025, ky, .065, .143);
+                leafDiamond(mesh, mirror, METAL, INLAY[design], knee, ky, .115, .103, .151);
+                leafBeam(mesh, mirror, METAL, WHITE, toe, ty, toe - .12, ty - .14, .071, .108);
             }
         }
-        if (design == 4) {
-            for (int i = 0; i < 4; i++) {
-                double trim = i * .043;
-                leafBox(mesh, right, slide, BONE, WHITE, 1.73 + trim, 1.85 + trim, 1.36 - i * .061,
-                        1.429 - i * .061, .281, .719);
-            }
+
+        // Layered, angular abdomen and head, in two separate halves. Only wood meets at the seam.
+        halfShield(mesh, mirror, METAL, WHITE, axis, grand ? .94 : .55,
+                center - (grand ? 1.13 : .48), center + (grand ? .52 : .235), .148);
+        halfShield(mesh, mirror, grand ? BONE : RUST, trim, axis - .013, grand ? .79 : .45,
+                center - (grand ? 1.00 : .39), center + (grand ? .43 : .163), .156);
+        halfShield(mesh, mirror, METAL, INLAY[design], axis - .024, grand ? .64 : .35,
+                center - (grand ? .85 : .31), center + (grand ? .33 : .104), .163);
+        halfShield(mesh, mirror, METAL, WHITE, axis - .004, grand ? .58 : .30,
+                center + (grand ? .31 : .13), center + (grand ? 1.10 : .53), .150);
+        halfShield(mesh, mirror, grand ? BONE : STONE_EDGE, trim, axis - .018, grand ? .43 : .23,
+                center + (grand ? .40 : .20), center + (grand ? 1.00 : .47), .159);
+        if (grand) {
+            leafBeam(mesh, mirror, BONE, trim, axis - .42, center + .38, axis - .27, center + .11, .13, .168);
+            leafDiamond(mesh, mirror, METAL, INLAY[design], axis - .24, center + .73, .135, .127, .166);
         }
     }
 
-    private static void runes(BufferBuilder mesh, double slide, int design) {
-        int color = SIGIL[design];
-        for (int step = 0; step < 5; step++) {
-            double halfWidth = .025 + (2 - Math.abs(2 - step)) * .034;
-            double y = 3.732 + step * .03;
-            wallBox(mesh, LIGHT, color, 2 - halfWidth, 2 + halfWidth, y, y + .03, .087, .913);
+    private static void queenArch(BufferBuilder mesh, double mirror, double half, int design) {
+        double x = SpiderGate.POST + .23;
+        double end = half - .038;
+        leafBeam(mesh, mirror, STONE_EDGE, MASONRY[design], x, 4.73, x + .42, 5.62, .285, .140);
+        leafBeam(mesh, mirror, STONE_EDGE, MASONRY[design], x + .42, 5.62, x + 1.42, 6.13, .255, .134);
+        leafBeam(mesh, mirror, METAL, INLAY[design], x + 1.42, 6.13, end - .15, 6.35, .224, .122);
+        // Shorter inlays avoid sharing the backing beams' end planes.
+        leafBeam(mesh, mirror, BONE, GOLD, x + .019, 4.77, x + .403, 5.585, .086, .155);
+        leafBeam(mesh, mirror, BONE, GOLD, x + .45, 5.635, x + 1.39, 6.115, .086, .150);
+        leafBeam(mesh, mirror, BONE, GOLD, x + 1.46, 6.134, end - .187, 6.346, .086, .145);
+        leafDiamond(mesh, mirror, METAL, INLAY[design], x + .42, 5.62, .151, .168, .160);
+        leafDiamond(mesh, mirror, METAL, INLAY[design], x + 1.42, 6.13, .146, .151, .160);
+        leafDiamond(mesh, mirror, BONE, GOLD, end - .18, 6.26, .162, .15, .155);
+        leafDiamond(mesh, mirror, METAL, INLAY[design], end - .18, 6.26, .105, .098, .164);
+    }
+
+    private static void leafRunes(BufferBuilder mesh, double mirror, double half, boolean grand, int design) {
+        int color = GLOW[design];
+        for (int i = 0; i < (grand ? 4 : 2); i++) {
+            leafRune(mesh, mirror, color, SpiderGate.POST + (grand ? .32 : .25), leafMark(grand, i),
+                    .049, .087, .154);
         }
-        for (boolean right : new boolean[]{false, true}) {
-            for (int row = 0; row < 7; row++) {
-                double halfWidth = .048 + (3 - Math.abs(3 - row)) * .067;
-                double y = 1.53 + row * .074;
-                leafBox(mesh, right, slide, RUBY, color, 1.99 - halfWidth, 1.989, y, y + .073, .262, .738);
-            }
-            double x = design >= 2 ? .34 : .41;
-            for (double y : design == 4 ? new double[]{.56, .83, 2.97, 3.20} : new double[]{.69, 3.03}) {
-                leafBox(mesh, right, slide, LIGHT, color, x, x + .053, y, y + .14, .341, .659);
-                leafBox(mesh, right, slide, LIGHT, color, x - .031, x + .084, y + .049, y + .085, .340, .660);
-            }
+        leafRune(mesh, mirror, color, half - (grand ? .30 : .168), grand ? 2.64 : 1.715,
+                grand ? .181 : .082, grand ? .327 : .133, .171);
+        if (grand) {
+            leafRune(mesh, mirror, color, half - .258, 3.52, .067, .060, .174);
+            leafRune(mesh, mirror, color, SpiderGate.POST + .65, 5.62, .073, .084, .168);
+            leafRune(mesh, mirror, color, SpiderGate.POST + 1.65, 6.13, .069, .075, .168);
+            leafRune(mesh, mirror, color, half - .218, 6.26, .054, .055, .172);
         }
     }
 
-    private static void leafBox(BufferBuilder mesh, boolean right, double slide, int material, int color,
+    private static double reflected(double mirror, double x) {
+        return mirror == 0 ? x : mirror - x;
+    }
+
+    private static void leafBox(BufferBuilder mesh, double mirror, int material, int color,
+                                double x1, double x2, double y1, double y2, double depth) {
+        mirroredBox(mesh, mirror, material, color, x1, x2, y1, y2, LEAF_CENTER_Z - depth, LEAF_CENTER_Z + depth);
+    }
+
+    private static void mirroredBox(BufferBuilder mesh, double mirror, int material, int color,
+                                    double x1, double x2, double y1, double y2, double z1, double z2) {
+        double x = reflected(mirror, x1), end = reflected(mirror, x2);
+        box(mesh, material, color, Math.min(x, end), Math.max(x, end), y1, y2, z1, z2, BOX);
+    }
+
+    private static void leafDiamond(BufferBuilder mesh, double mirror, int material, int color,
+                                    double x, double y, double rx, double ry, double depth) {
+        diamond(mesh, material, color, reflected(mirror, x), y, rx, ry, LEAF_CENTER_Z - depth, LEAF_CENTER_Z + depth);
+    }
+
+    private static void leafRune(BufferBuilder mesh, double mirror, int color,
+                                 double x, double y, double rx, double ry, double depth) {
+        rune(mesh, color, reflected(mirror, x), y, rx, ry, LEAF_CENTER_Z - depth, LEAF_CENTER_Z + depth);
+    }
+
+    private static void leafBeam(BufferBuilder mesh, double mirror, int material, int color,
+                                 double ax, double ay, double bx, double by, double width, double depth) {
+        beam(mesh, mirror, material, color, ax, ay, bx, by, width, LEAF_CENTER_Z - depth, LEAF_CENTER_Z + depth);
+    }
+
+    private static void beam(BufferBuilder mesh, double mirror, int material, int color,
+                             double ax, double ay, double bx, double by, double width, double z1, double z2) {
+        ax = reflected(mirror, ax);
+        bx = reflected(mirror, bx);
+        double dx = bx - ax, dy = by - ay;
+        double scale = width * .5 / Math.sqrt(dx * dx + dy * dy);
+        double px = -dy * scale, py = dx * scale;
+        prism(mesh, material, color, z1, z2, ax - px, ay - py, bx - px, by - py,
+                bx + px, by + py, ax + px, ay + py);
+    }
+
+    private static void halfShield(BufferBuilder mesh, double mirror, int material, int color,
+                                   double x, double reach, double y1, double y2, double depth) {
+        double rim = reflected(mirror, x), shoulder = reflected(mirror, x - reach * .76);
+        double outside = reflected(mirror, x - reach);
+        double middleY = y1 + (y2 - y1) * .42, shoulderY = y1 + (y2 - y1) * .81;
+        double front = LEAF_CENTER_Z - depth, back = LEAF_CENTER_Z + depth;
+        if (mirror == 0) {
+            prism(mesh, material, color, front, back, rim, y1, rim, y2, shoulder, shoulderY, outside, middleY);
+        } else {
+            prism(mesh, material, color, front, back, outside, middleY, shoulder, shoulderY, rim, y2, rim, y1);
+        }
+    }
+
+    private static void diamond(BufferBuilder mesh, int material, int color,
+                                double x, double y, double rx, double ry, double z1, double z2) {
+        prism(mesh, material, color, z1, z2, x - rx, y, x, y - ry, x + rx, y, x, y + ry);
+    }
+
+    private static void rune(BufferBuilder mesh, int color,
+                             double x, double y, double rx, double ry, double z1, double z2) {
+        face(mesh, LIGHT, color, 0, 0, -1, 1F, x, y - ry, z1, x - rx, y, z1, x, y + ry, z1, x + rx, y, z1);
+        face(mesh, LIGHT, color, 0, 0, 1, 1F, x - rx, y, z2, x, y - ry, z2, x + rx, y, z2, x, y + ry, z2);
+    }
+
+    /** A convex outline wound counterclockwise as seen from +Z. */
+    private static void prism(BufferBuilder mesh, int material, int color, double z1, double z2,
+                              double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy) {
+        face(mesh, material, color, 0, 0, -1, 1F, bx, by, z1, ax, ay, z1, dx, dy, z1, cx, cy, z1);
+        face(mesh, material, color, 0, 0, 1, .90F, ax, ay, z2, bx, by, z2, cx, cy, z2, dx, dy, z2);
+        prismEdge(mesh, material, color, ax, ay, bx, by, z1, z2);
+        prismEdge(mesh, material, color, bx, by, cx, cy, z1, z2);
+        prismEdge(mesh, material, color, cx, cy, dx, dy, z1, z2);
+        prismEdge(mesh, material, color, dx, dy, ax, ay, z1, z2);
+    }
+
+    private static void prismEdge(BufferBuilder mesh, int material, int color,
+                                  double ax, double ay, double bx, double by, double z1, double z2) {
+        double dx = bx - ax, dy = by - ay;
+        double scale = 1 / Math.sqrt(dx * dx + dy * dy);
+        face(mesh, material, color, (float) (dy * scale), (float) (-dx * scale), 0, .78F,
+                ax, ay, z1, bx, by, z1, bx, by, z2, ax, ay, z2);
+    }
+
+    private static void box(BufferBuilder mesh, int material, int color, double x1, double x2,
+                            double y1, double y2, double z1, double z2, int faces) {
+        if ((faces & SKIN) != 0) xyFaces(mesh, material, color, x1, x2, y1, y2, z1, z2);
+        if ((faces & SIDES) != 0) {
+            face(mesh, material, color, -1, 0, 0, .72F, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1);
+            face(mesh, material, color, 1, 0, 0, .76F, x2, y1, z2, x2, y1, z1, x2, y2, z1, x2, y2, z2);
+        }
+        if ((faces & BOTTOM) != 0) horizontalFace(mesh, material, color, false, x1, x2, y1, z1, z2);
+        if ((faces & TOP) != 0) horizontalFace(mesh, material, color, true, x1, x2, y2, z1, z2);
+    }
+
+    private static void xyFaces(BufferBuilder mesh, int material, int color,
                                 double x1, double x2, double y1, double y2, double z1, double z2) {
-        double left = right ? SpiderGate.WIDTH - x2 + slide : x1 - slide;
-        double end = right ? SpiderGate.WIDTH - x1 + slide : x2 - slide;
-        double start = Math.max(SpiderGate.POST, left);
-        double finish = Math.min(RIM, end);
-        if (finish <= start) return;
-        wallBox(mesh, material, color, start, finish, y1, y2, z1, z2);
+        face(mesh, material, color, 0, 0, -1, 1F, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1);
+        face(mesh, material, color, 0, 0, 1, .90F, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2);
     }
 
-    private static void wallBox(BufferBuilder mesh, int material, int color,
-                                double x1, double x2, double y1, double y2, double z1, double z2) {
-        if (x2 <= x1 || y2 <= y1 || z2 <= z1) return;
-        double u0 = (material % 4 * 32 + .5) / 128;
-        double u1 = u0 + 31.0 / 128;
-        double v0 = (material / 4 * 32 + .5) / 64;
-        double v1 = v0 + 31.0 / 64;
-        face(mesh, color, u0, u1, v0, v1, 0, 0, -1, 1F, x2, y1, z1, x1, y1, z1, x1, y2, z1, x2, y2, z1);
-        face(mesh, color, u0, u1, v0, v1, 0, 0, 1, .90F, x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2);
-        face(mesh, color, u0, u1, v0, v1, -1, 0, 0, .72F, x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1);
-        face(mesh, color, u0, u1, v0, v1, 1, 0, 0, .76F, x2, y1, z2, x2, y1, z1, x2, y2, z1, x2, y2, z2);
-        face(mesh, color, u0, u1, v0, v1, 0, -1, 0, .61F, x1, y1, z2, x1, y1, z1, x2, y1, z1, x2, y1, z2);
-        face(mesh, color, u0, u1, v0, v1, 0, 1, 0, 1F, x1, y2, z1, x1, y2, z2, x2, y2, z2, x2, y2, z1);
+    private static void horizontalFace(BufferBuilder mesh, int material, int color,
+                                       boolean top, double x1, double x2, double y, double z1, double z2) {
+        if (top) {
+            face(mesh, material, color, 0, 1, 0, 1F, x1, y, z1, x1, y, z2, x2, y, z2, x2, y, z1);
+        } else {
+            face(mesh, material, color, 0, -1, 0, .61F, x1, y, z2, x1, y, z1, x2, y, z1, x2, y, z2);
+        }
     }
 
-    private static void face(BufferBuilder mesh, int color, double u0, double u1, double v0, double v1,
-                             float nx, float ny, float nz, float shade,
+    private static void face(BufferBuilder mesh, int material, int color, float nx, float ny, float nz, float shade,
                              double ax, double ay, double az, double bx, double by, double bz,
                              double cx, double cy, double cz, double dx, double dy, double dz) {
+        double u0 = ((material % 4) * 32 + .5) / 128;
+        double u1 = u0 + 31.0 / 128;
+        double v0 = ((material / 4) * 32 + .5) / 64;
+        double v1 = v0 + 31.0 / 64;
         int red = (int) ((color >> 16 & 255) * shade);
         int green = (int) ((color >> 8 & 255) * shade);
         int blue = (int) ((color & 255) * shade);

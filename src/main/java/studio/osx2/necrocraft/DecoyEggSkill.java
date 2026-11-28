@@ -55,10 +55,10 @@ public final class DecoyEggSkill implements ServantSkill {
         }
         WorldServer world = owner.getServerWorld();
         EntityCreature chicken = null;
-        for (EntityCreature servant : Servants.servantsOf(owner)) {
+        for (EntityLiving servant : Servants.servantsOf(owner)) {
             if (ServantType.of(servant) == servantType() && servant.world == world && servant.isEntityAlive()
                     && world.getEntityByID(servant.getEntityId()) == servant) {
-                chicken = servant;
+                chicken = (EntityCreature) servant;
                 break;
             }
         }

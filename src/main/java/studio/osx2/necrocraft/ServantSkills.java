@@ -50,13 +50,13 @@ final class ServantSkills {
     static EntityCreature nearest(EntityPlayerMP owner, ServantType type, int range) {
         EntityCreature nearest = null;
         double maxDistance = (double) range * range;
-        for (EntityCreature servant : Servants.servantsOf(owner)) {
-            if (servant.world == owner.world && servant.isEntityAlive() && ServantType.of(servant) == type
+        for (EntityLiving servant : Servants.servantsOf(owner)) {
+            if (servant instanceof EntityCreature && servant.world == owner.world && servant.isEntityAlive() && ServantType.of(servant) == type
                     && owner.world.getEntityByID(servant.getEntityId()) == servant) {
                 double distance = servant.getDistanceSq(owner);
                 if (distance <= maxDistance) {
                     maxDistance = distance;
-                    nearest = servant;
+                    nearest = (EntityCreature) servant;
                 }
             }
         }
@@ -74,7 +74,7 @@ final class ServantSkills {
     @Nullable
     static EntityCreature aimedServant(EntityPlayerMP owner, ServantType type) {
         double reach = owner.isCreative() ? 6 : 3;
-        return (EntityCreature) aim(owner, reach, entity -> entity.isEntityAlive()
+        return (EntityCreature) aim(owner, reach, entity -> entity instanceof EntityCreature && entity.isEntityAlive()
                 && ServantType.of(entity) == type && owner.getUniqueID().equals(Servants.ownerOf(entity))
                 && Servants.servantsOf(owner).contains(entity));
     }

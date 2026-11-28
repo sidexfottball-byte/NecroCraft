@@ -7,6 +7,15 @@ public final class NecroCraftConfig {
     @Config.Name("production")
     public static final Production PRODUCTION = new Production();
 
+    @Config.Name("mobs")
+    public static final Mobs MOBS = new Mobs();
+
+    public static final class Mobs {
+        @Config.Comment("Allow unlocking and summoning Illusioners. Does not add natural spawning.")
+        @Config.RequiresMcRestart
+        public boolean enableIllusioner = false;
+    }
+
     @Config.Name("eggLayer")
     public static final EggLayer EGG_LAYER = new EggLayer();
 
@@ -112,11 +121,14 @@ public final class NecroCraftConfig {
         @Config.RangeInt(min = 0, max = 100) public int victoryLevels = 10;
         @Config.RangeInt(min = 3, max = 12) public int grabRange = 7;
         @Config.RangeInt(min = 5, max = 7) public int grabSneakPresses = 6;
+        @Config.Comment("Base grip duration; the Queen's lift sequence adds 24 ticks to the total.")
         @Config.RangeInt(min = 50, max = 80) public int grabHoldTicks = 64;
         @Config.RangeInt(min = 5, max = 90) public int grabCooldownSeconds = 13;
         @Config.RangeInt(min = 8, max = 30) public int grabFlightTicks = 22;
-        @Config.RangeDouble(min = .4, max = 2.5) public double grabThrowSpeed = 1.65;
+        @Config.Comment("Horizontal throw impulse. The original default of 1.65 uses the new default of 2.35.")
+        @Config.RangeDouble(min = .4, max = 2.5) public double grabThrowSpeed = 2.35;
         @Config.RangeDouble(min = 0, max = 10) public double grabWallDamage = 1;
+        @Config.RangeDouble(min = 1, max = 64) public double grabCrushDamage = 18;
         @Config.RangeInt(min = 5, max = 90) public int blinkCooldownSeconds = 12;
         @Config.RangeDouble(min = 4, max = 18) public double blinkDistance = 9;
 

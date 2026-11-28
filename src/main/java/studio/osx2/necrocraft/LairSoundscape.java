@@ -51,6 +51,8 @@ public final class LairSoundscape {
     public static final SoundEvent GUARD_STEPS = sound("guard_steps");
     public static final SoundEvent ARENA_ECHO = sound("arena_echo");
     public static final SoundEvent QUEEN_ROAR = sound("queen_roar");
+    public static final SoundEvent GATE_OPEN = sound("gate_open");
+    public static final SoundEvent GATE_CLOSE = sound("gate_close");
 
     private static final Scene[] ROOM_SCENES = {Scene.MOSS, Scene.VENOM, Scene.NEST, Scene.GUARD};
     private static final SoundEvent[] ROOM_SOUNDS = {DRIP, ACID_BUBBLES, SILK_RUSTLE, GUARD_STEPS, ARENA_ECHO};
@@ -73,7 +75,8 @@ public final class LairSoundscape {
     @SubscribeEvent
     public static void register(RegistryEvent.Register<SoundEvent> event) {
         event.getRegistry().registerAll(HOLLOW, MATRIARCH, DRUMS, PORTAL_PULSE, DRIP,
-                MOSS, VENOM, NEST, GUARD, ARENA, ACID_BUBBLES, SILK_RUSTLE, GUARD_STEPS, ARENA_ECHO, QUEEN_ROAR);
+                MOSS, VENOM, NEST, GUARD, ARENA, ACID_BUBBLES, SILK_RUSTLE, GUARD_STEPS, ARENA_ECHO, QUEEN_ROAR,
+                GATE_OPEN, GATE_CLOSE);
     }
 
     @SubscribeEvent

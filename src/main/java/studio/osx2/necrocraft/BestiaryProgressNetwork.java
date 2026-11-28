@@ -1,7 +1,7 @@
 package studio.osx2.necrocraft;
 
 import io.netty.buffer.ByteBuf;
-import net.minecraft.entity.EntityCreature;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
@@ -199,7 +199,7 @@ public final class BestiaryProgressNetwork {
         @Override
         public IMessage onMessage(ArmyMenuQuery message, MessageContext context) {
             onServer(context, player -> {
-                EntityCreature servant = player.isEntityAlive() && !player.isSpectator()
+                EntityLiving servant = player.isEntityAlive() && !player.isSpectator()
                         ? Servants.recallTarget(player, message.entityId) : null;
                 ServantType type = servant == null ? null : ServantType.of(servant);
                 CHANNEL.sendTo(new ArmyMenuResult(message.requestId, type, type == null ? null : servant.getUniqueID()), player);

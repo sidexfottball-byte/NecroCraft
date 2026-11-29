@@ -25,6 +25,7 @@ abstract class PetPanel extends GuiScreen {
         RitualGilding.panel(mc,0,0,552,270);
     }
     void end() {GlStateManager.popMatrix();}
+    int hoveredButton() {return hot;}
     float highlight(int id) {return glow[id];}
     void label(String value,int x,int y,int width,int color) {
         float s=Math.min(1,(float)width/Math.max(1,fontRenderer.getStringWidth(value)));

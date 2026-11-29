@@ -150,6 +150,7 @@ public final class BestiaryClient {
     }
 
     public static void registerKey() {
+        ClientRegistry.registerKeyBinding(SquadClient.KEY);
         ClientRegistry.registerKeyBinding(RitualWheel.KEY);
         ClientRegistry.registerKeyBinding(OPEN);
         ClientRegistry.registerKeyBinding(SummonWheel.KEY);
@@ -201,6 +202,7 @@ public final class BestiaryClient {
             if (PARROT_COMMANDS[1].isPressed()) BestiaryProgressNetwork.requestParrotSkill(1);
             return;
         }
+        if (SquadClient.open()) return;
         RitualWheel.input();
         SummonWheel.input();
         for (int i = 0; i < PARROT_COMMANDS.length; i++) {

@@ -30,6 +30,7 @@ public final class QueenArmyData extends WorldSavedData {
     static QueenArmyData get(EntityPlayerMP player) { return get(player.getServerWorld()); }
 
     boolean active(UUID owner) { return queens.containsKey(owner); }
+    UUID activeId(UUID owner) { Entry entry=queens.get(owner); return entry==null?null:entry.id; }
 
     boolean matches(UUID owner, UUID queen) {
         Entry entry = queens.get(owner);

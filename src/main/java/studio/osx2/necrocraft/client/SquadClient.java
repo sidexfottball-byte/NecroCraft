@@ -1,0 +1,177 @@
+package studio.osx2.necrocraft.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.network.INetHandler;
+import net.minecraftforge.client.GuiIngameForge;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
+import org.lwjgl.input.Keyboard;
+import studio.osx2.necrocraft.NecroCraft;
+import studio.osx2.necrocraft.ServantType;
+import studio.osx2.necrocraft.SquadRules;
+import studio.osx2.necrocraft.SquadStatus;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@SideOnly(Side.CLIENT)
+@Mod.EventBusSubscriber(modid=NecroCraft.ID,value=Side.CLIENT)
+public final class SquadClient extends Gui {
+    static final KeyBinding KEY=new KeyBinding("key.necrocraft.squad",Keyboard.KEY_F8,"key.categories.necrocraft");
+    private static final String[] ORDERS={"follow","stay","guard","passive"};
+    private static final String[] MARKS={">","II","+","~"};
+    private static final int[] COLORS={0xffa3d0ad,0xffe3b57e,0xff97bedc,0xffbb9edb};
+    private static final Row[] ROWS=new Row[SquadRules.LIMIT];
+    private static final ServantType[] TYPES=ServantType.values();
+    private static Object world,player;
+    private static INetHandler connection;
+    private static long received;
+
+    static final class Row {
+        final int number;
+        SquadStatus.Entry data;
+        final QueenBarMotion hp;
+        EntityLiving portrait;
+        long orderChanged;
+        Row(int number,SquadStatus.Entry data) {
+            this.number=number;this.data=data;
+            hp=new QueenBarMotion(fraction(),now());
+        }
+        float fraction() {return data.maxHealth>0?data.health/data.maxHealth:0;}
+        ServantType type() {return data.type>0?TYPES[data.type-1]:null;}
+        String name() {
+            ServantType t=type();
+            return t==null?text("queen_unavailable"):I18n.format(t.isQueen()?t.queenVariant.nameKey():"necrocraft.bestiary.mob."+t.id.getResourcePath());
+        }
+        boolean far() {return data.loaded() && data.distance>=SquadRules.FAR;}
+        String status() {
+            if((data.flags&SquadRules.OTHER_WORLD)!=0) return text("other_world");
+            if(!data.loaded()) return text("unavailable");
+            if(far()) return text("far",data.distance);
+            return text("distance",data.distance);
+        }
+        void update(SquadStatus.Entry next) {
+            if(data.type!=next.type) portrait=null;
+            if(data.order!=next.order) orderChanged=System.nanoTime();
+            data=next;
+        }
+    }
+
+    private SquadClient() {}
+    static String text(String key,Object... args) {return I18n.format("necrocraft.squad."+key,args);}
+    static double now() {return System.nanoTime()*1e-9;}
+    static String order(Row row) {return PetPanel.text(ORDERS[row.data.order]);}
+    static String command(int action) {return PetPanel.text(action<ORDERS.length?ORDERS[action]:"recall");}
+    static int color(Row row) {return row.data.loaded() && !row.far()?COLORS[row.data.order]:0xffa3939c;}
+    private static void sync(Minecraft mc) {
+        if(mc.world==world && mc.player==player && mc.getConnection()==connection) return;
+        world=mc.world;player=mc.player;connection=mc.getConnection();received=0;
+        java.util.Arrays.fill(ROWS,null);
+    }
+    static boolean fresh() {
+        sync(Minecraft.getMinecraft());
+        return received!=0 && System.nanoTime()-received<3_000_000_000L;
+    }
+    static List<Row> rows() {
+        List<Row> list=new ArrayList<>(ROWS.length);
+        if(fresh()) for(Row row:ROWS) if(row!=null) list.add(row);
+        return list;
+    }
+    static Row find(UUID id) {
+        if(id!=null && fresh()) for(Row row:ROWS) if(row!=null && row.data.id.equals(id)) return row;
+        return null;
+    }
+    public static void receive(INetHandler handler,int dimension,SquadStatus.Entry[] entries) {
+        Minecraft mc=Minecraft.getMinecraft();
+        mc.addScheduledTask(()->{
+            sync(mc);
+            if(mc.player==null || mc.world==null || connection!=handler || mc.player.dimension!=dimension) return;
+            received=System.nanoTime();
+            for(int slot=0;slot<ROWS.length;slot++) {
+                Row row=ROWS[slot];
+                if(row==null) continue;
+                boolean keep=false;
+                for(SquadStatus.Entry next:entries) if(row.data.id.equals(next.id)) {row.update(next);keep=true;break;}
+                if(!keep) ROWS[slot]=null;
+            }
+            for(SquadStatus.Entry next:entries) if(find(next.id)==null) {
+                for(int i=0;i<ROWS.length;i++) if(ROWS[i]==null) {ROWS[i]=new Row(i+1,next);break;}
+            }
+        });
+    }
+    static boolean open() {
+        if(!KEY.isPressed()) return false;
+        while(KEY.isPressed()) { /* Drain repeat events. */ }
+        Minecraft mc=Minecraft.getMinecraft();
+        if(mc.currentScreen!=null || mc.player==null || !mc.player.isEntityAlive() || mc.player.isSpectator()
+                || RitualWheel.keyDown(RitualWheel.KEY) || RitualWheel.keyDown(SummonWheel.KEY)) return false;
+        mc.displayGuiScreen(new SquadScreen(mc.world,mc.player));
+        return true;
+    }
+
+    static void portrait(Minecraft mc,Row row,int cx,int cy,int size,float yaw) {
+        RitualGilding.gem(cx,cy,size/2+2,0xffa7805d);
+        RitualGilding.gem(cx,cy,size/2+1,row.far()?0xff312a35:0xff43313e);
+        ServantType type=row.type();
+        if(type==null) {
+            mc.fontRenderer.drawString("?",cx-3,cy-4,0xffd4b9a2);
+            return;
+        }
+        if(row.portrait==null) row.portrait=type.create(mc.world);
+        if(row.portrait!=null) PetPanel.model(row.portrait,cx,cy+size/3,size*2/3,yaw);
+    }
+    static void health(Row row,int x,int y,int w,int h) {
+        row.hp.update(row.fraction(),now());
+        drawRect(x,y,x+w,y+h,0xff362631);
+        if(!row.data.loaded()) return;
+        int trail=(int)Math.round(w*row.hp.trail()),fill=(int)Math.round(w*row.hp.fill());
+        int shade=row.far()?0xff8a798b:row.fraction()<=.3?0xffdf727c:0xff8cbd9c;
+        if(trail>0) drawRect(x,y,x+trail,y+h,0xffac734c);
+        if(fill>0) {
+            drawRect(x,y,x+fill,y+h,shade);
+            if(h>2) drawRect(x,y,x+fill,y+1,RitualGilding.mix(shade,0xffffdfb6,.55F));
+        }
+    }
+
+    @SubscribeEvent public static void hud(RenderGameOverlayEvent.Post event) {
+        if(event.getType()!=RenderGameOverlayEvent.ElementType.ALL) return;
+        Minecraft mc=Minecraft.getMinecraft();
+        if(mc.world==null || mc.player==null || !mc.player.isEntityAlive() || mc.player.isSpectator()
+                || mc.currentScreen!=null || mc.gameSettings.hideGUI || mc.gameSettings.showDebugInfo || ParrotScoutCamera.isViewing()) return;
+        List<Row> list=rows();
+        if(list.isEmpty()) return;
+        int width=event.getResolution().getScaledWidth(),height=event.getResolution().getScaledHeight();
+        int y=height-Math.max(66,Math.max(GuiIngameForge.left_height,GuiIngameForge.right_height)+43);
+        if(y<5) return;
+        GlStateManager.pushMatrix();
+        GlStateManager.disableDepth();
+        try {
+            for(int i=0;i<list.size();i++) {
+                Row row=list.get(i);
+                int x=7+i*36;
+                if(x+33>width) break;
+                double time=now();
+                int top=y+(int)Math.round((1-row.hp.entrance(time))*8);
+                float hit=(float)row.hp.impact(time),pulse=(float)WheelMotion.pulse(System.nanoTime(),row.orderChanged);
+                RitualGilding.button(mc,x,top,33,36,Math.max(hit*.8F,pulse*.65F),row.data.loaded()&&!row.far());
+                portrait(mc,row,x+16,top+13,20,12);
+                mc.fontRenderer.drawStringWithShadow(Integer.toString(row.number),x+3,top+23,0xfff0d7b7);
+                String mark=!row.data.loaded()?"?":row.far()?"!":MARKS[row.data.order];
+                mc.fontRenderer.drawStringWithShadow(mark,x+29-mc.fontRenderer.getStringWidth(mark),top+23,color(row));
+                health(row,x+4,top+32,25,2);
+            }
+        } finally {
+            GlStateManager.color(1,1,1,1);
+            GlStateManager.popMatrix();
+        }
+    }
+}

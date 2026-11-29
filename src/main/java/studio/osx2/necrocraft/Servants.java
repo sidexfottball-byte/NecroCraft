@@ -45,7 +45,7 @@ import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class Servants {
-    public static final int ARMY_LIMIT = 5;
+    public static final int ARMY_LIMIT = SquadRules.LIMIT;
     private static final int SPAWN_RANGE = 8;
     private static final int DEATH_COOLDOWN = 60 * 20;
     private static final Map<UUID, Map<UUID, EntityLiving>> ARMY = new HashMap<>();
@@ -266,6 +266,7 @@ public final class Servants {
             return;
         }
         EntityPlayerMP player = (EntityPlayerMP) event.player;
+        if(player.ticksExisted%8==0) SquadStatus.send(player);
         if (!player.isEntityAlive()) {
             return;
         }

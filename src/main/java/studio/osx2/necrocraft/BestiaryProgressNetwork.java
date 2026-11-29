@@ -69,6 +69,67 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(SummonShortcutHandler.class, SummonShortcut.class, 32, Side.SERVER);
         CHANNEL.registerMessage(PetActionHandler.class,PetMessage.class,33,Side.SERVER);
         CHANNEL.registerMessage(PetStateHandler.class,PetState.class,34,Side.CLIENT);
+        CHANNEL.registerMessage(SquadSnapshotHandler.class,SquadSnapshot.class,35,Side.CLIENT);
+        CHANNEL.registerMessage(SquadOrderHandler.class,SquadOrder.class,36,Side.SERVER);
+    }
+
+    static void sendSquad(EntityPlayerMP owner,java.util.List<SquadStatus.Entry> entries) {
+        SquadSnapshot msg=new SquadSnapshot();
+        msg.dimension=owner.dimension;
+        msg.entries=entries.toArray(new SquadStatus.Entry[0]);
+        CHANNEL.sendTo(msg,owner);
+    }
+    public static void squadOrder(UUID id,int action) {
+        SquadOrder msg=new SquadOrder();msg.id=id;msg.action=action;CHANNEL.sendToServer(msg);
+    }
+    public static final class SquadSnapshot implements IMessage {
+        private static final int ROW_BYTES=29;
+        int dimension;
+        SquadStatus.Entry[] entries;
+        @Override public void toBytes(ByteBuf b) {
+            b.writeInt(dimension);b.writeByte(entries.length);
+            for(SquadStatus.Entry e:entries) {
+                b.writeLong(e.id.getMostSignificantBits());b.writeLong(e.id.getLeastSignificantBits());
+                b.writeByte(e.type);b.writeByte(e.order);b.writeByte(e.flags);b.writeShort(e.distance);
+                b.writeFloat(e.health);b.writeFloat(e.maxHealth);
+            }
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            if(b.readableBytes()<5) return;
+            dimension=b.readInt();int count=b.readUnsignedByte();
+            if(count>SquadRules.LIMIT || b.readableBytes()!=count*ROW_BYTES) return;
+            SquadStatus.Entry[] next=new SquadStatus.Entry[count];
+            java.util.Set<UUID> ids=new java.util.HashSet<>();
+            for(int i=0;i<count;i++) {
+                UUID id=new UUID(b.readLong(),b.readLong());
+                int type=b.readUnsignedByte(),order=b.readUnsignedByte(),flags=b.readUnsignedByte(),distance=b.readUnsignedShort();
+                float hp=b.readFloat(),max=b.readFloat();
+                if(!ids.add(id) || type>ServantType.values().length || order>PetOrders.PASSIVE || (flags&~15)!=0
+                        || !Float.isFinite(hp) || !Float.isFinite(max) || hp<0 || max<0) return;
+                next[i]=new SquadStatus.Entry(id,type,order,flags,distance,hp,max);
+            }
+            entries=next;
+        }
+    }
+    public static final class SquadSnapshotHandler implements IMessageHandler<SquadSnapshot,IMessage> {
+        @Override public IMessage onMessage(SquadSnapshot m,MessageContext ctx) {
+            if(m.entries!=null) studio.osx2.necrocraft.client.SquadClient.receive(ctx.netHandler,m.dimension,m.entries);
+            return null;
+        }
+    }
+    public static final class SquadOrder implements IMessage {
+        UUID id;
+        int action;
+        @Override public void toBytes(ByteBuf b) {b.writeLong(id.getMostSignificantBits());b.writeLong(id.getLeastSignificantBits());b.writeByte(action);}
+        @Override public void fromBytes(ByteBuf b) {
+            if(b.readableBytes()==17) {id=new UUID(b.readLong(),b.readLong());action=b.readUnsignedByte();}
+        }
+    }
+    public static final class SquadOrderHandler implements IMessageHandler<SquadOrder,IMessage> {
+        @Override public IMessage onMessage(SquadOrder m,MessageContext ctx) {
+            if(m.id!=null && m.action<=PetOrders.RECALL) onServer(ctx,p->SquadStatus.order(p,m.id,m.action));
+            return null;
+        }
     }
 
     public static void petAction(int id,UUID uuid,int command,int slot) { CHANNEL.sendToServer(new PetMessage(id,uuid,command,slot)); }

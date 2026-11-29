@@ -21,6 +21,7 @@ final class RitualSounds {
             case DECOY: sound(w,p,SoundEvents.ENTITY_ENDERMEN_AMBIENT,.30F,.68F); sound(w,p,SoundEvents.BLOCK_FIRE_EXTINGUISH,.28F,.79F); break;
             case KNIFE: sound(w,p,SoundEvents.ENTITY_ARROW_SHOOT,.55F,1.58F); sound(w,p,SoundEvents.BLOCK_NOTE_CHIME,.27F,1.31F); break;
             case STEP: sound(w,p,SoundEvents.ENTITY_ENDERMEN_TELEPORT,.34F,1.49F); break;
+            case VOID_SENSE: sound(w,p,SoundEvents.BLOCK_NOTE_CHIME,.37F,.84F); break;
         }
     }
 

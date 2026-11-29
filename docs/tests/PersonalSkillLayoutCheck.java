@@ -11,7 +11,8 @@ public class PersonalSkillLayoutCheck {
         check(PersonalSkill.at(initial,0) == PersonalSkill.CIRCLE);
         check(PersonalSkill.byId(-1) == null && PersonalSkill.byId(255) == null);
         check(!PersonalSkill.validLayout(1 | 1 << 4));
-        check(!PersonalSkill.validLayout(10));
+        check(PersonalSkill.at(10,0)==PersonalSkill.VOID_SENSE);
+        check(!PersonalSkill.validLayout(11));
         int migrated = 0;
         for (int old = 0; old < 1 << 15; old++) {
             int asNew = PersonalSkill.migrateLayout(old);

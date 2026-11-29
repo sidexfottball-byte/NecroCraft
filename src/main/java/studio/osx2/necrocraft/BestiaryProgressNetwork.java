@@ -195,6 +195,14 @@ public final class BestiaryProgressNetwork {
         CHANNEL.sendToAllAround(msg,new NetworkRegistry.TargetPoint(dim,point.x,point.y,point.z,64));
     }
 
+    static void voidTrace(EntityPlayerMP player,EntitySpiderQueen queen) {
+        RuneEffect msg=new RuneEffect();
+        msg.id=PersonalSkill.VOID_SENSE.ordinal(); msg.dimension=queen.dimension;
+        msg.point=queen.getPositionVector(); msg.anchor=queen.getEntityId();
+        msg.duration=60; msg.radius=2.35F; msg.height=.19F;
+        CHANNEL.sendTo(msg,player);
+    }
+
     public static final class RuneEffect implements IMessage {
         private int id,dimension,anchor,duration;
         private Vec3d point;

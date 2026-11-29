@@ -296,7 +296,7 @@ final class QueenVariantCombat {
 
     boolean tickWindup(WorldServer world, long now) {
         if (ambush != null) {
-            if (!ambush.waiting(now) || decoys.isEmpty() || baitTarget == null || !queen.combatant(baitTarget)) {
+            if (!ambush.waiting(now) || !allUnstruckPresent() || baitTarget == null || !queen.combatant(baitTarget)) {
                 clearAmbush(true);
                 queen.setPose(QueenPose.RECOVER);
             }
@@ -500,7 +500,7 @@ final class QueenVariantCombat {
 
     void tickEffects(WorldServer world, long now) {
         if (now % 5 != 0) return;
-        decoys.removeIf(decoy -> decoy.isDead);
+
         for (int i = areas.size() - 1; i >= 0; --i) {
             Area area = areas.get(i);
             if (now >= area.until) {
@@ -671,24 +671,28 @@ final class QueenVariantCombat {
             List<Vec3d> stationary = baitSpots(world,feet,here,a);
             if (stationary.size()>spots.size()) {spots=stationary;hide=here;}
         }
+        if (spots.size()!=VoidAmbush.BAIT_COUNT) return false;
         VoidAmbush prepared = new VoidAmbush(now);
         for (Vec3d spot:spots) {
             EntitySpiderQueen copy = new EntitySpiderQueen(world);
             float yaw = (float) (Math.toDegrees(Math.atan2(target.posZ - spot.z, target.posX - spot.x)) - 90);
             copy.prepareDecoy(this,spot,yaw,prepared.expires);
             copy.setHealth(copy.getMaxHealth() * (queen.getHealth()/queen.getMaxHealth()));
-            if (queen.spawnAttackEntity(copy)) {
-                decoys.add(copy);
-                portal(world, spot, 22);
+            if (!queen.spawnAttackEntity(copy)) {
+                for (EntitySpiderQueen spawned:decoys) spawned.setDead();
+                decoys.clear();
+                return false;
             }
+            decoys.add(copy);
         }
-        if (decoys.isEmpty()) return false;
+        for (Vec3d spot:spots) portal(world,spot,22);
         ambush=prepared;
         baitTarget=target;
         portal(world,queen.getPositionVector(),25);
         queen.hideForAmbush(true);
         if (hide!=here) relocate(queen,hide);
         queen.setPose(QueenPose.BLINK_WINDUP,VoidAmbush.WAIT);
+        baitProgress(target,0);
         return true;
     }
 
@@ -705,12 +709,28 @@ final class QueenVariantCombat {
                 && queen.world.getEntityByID(queen.getEntityId()) == queen;
     }
 
+    private boolean allUnstruckPresent() {
+        for (int i=0;i<decoys.size();i++) {
+            EntitySpiderQueen copy=decoys.get(i);
+            if (!ambush.struck(i) && (copy.isDead || queen.world.getEntityByID(copy.getEntityId())!=copy)) return false;
+        }
+        return decoys.size()==VoidAmbush.BAIT_COUNT;
+    }
+
+    private static void baitProgress(EntityPlayerMP player,int hits) {
+        player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation("necrocraft.queen.void.bait_progress",hits,VoidAmbush.BAIT_COUNT),true);
+    }
+
     void springBait(EntitySpiderQueen copy, EntityPlayerMP attacker) {
-        if (!baitAlive(copy) || !queen.combatant(attacker) || !queen.partyContains(attacker)
+        if (copy.isDead || !baitAlive(copy) || !queen.combatant(attacker) || !queen.partyContains(attacker)
                 || attacker.getDistanceSq(copy)>32*32) return;
         WorldServer world=(WorldServer)queen.world;
         long now=world.getTotalWorldTime();
-        if (!ambush.spring(now)) return;
+        if (!allUnstruckPresent() || !ambush.hit(decoys.indexOf(copy),now)) return;
+        dispel(copy);
+        PersonalSkills.unlock(attacker,PersonalSkill.VOID_SENSE);
+        baitProgress(attacker,ambush.count());
+        if (!ambush.complete()) return;
         // The disappearing copies must not block the real queen's landing check.
         clearAmbush(false);
         Vec3d mark=attacker.getPositionVector();

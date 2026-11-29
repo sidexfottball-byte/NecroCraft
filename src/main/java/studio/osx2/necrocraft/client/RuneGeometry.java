@@ -98,6 +98,14 @@ final class RuneGeometry {
                     ink.line(x+.09,0,x-.2,.37,color,a,.021);
                 }
                 break;
+            case VOID_SENSE:
+                for (int i=0;i<4;i++) ring(ink,r,rot+i*TAU/4,1.0*trace,15,color,light*.72F,.019);
+                ring(ink,r*(.62+.14*Math.sin(age*.13)),.45-rot,TAU*forms*.78,44,0xfbe1ff,light*.52F,.016);
+                for(int i=0;i<4;i++) {
+                    double a=rot+i*TAU/4+.5;
+                    link(ink,r*.74,a,r*.94,a,color,light*.71F,.014);
+                }
+                break;
         }
     }
 

@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'src/main/resources/assets/necrocraft/textures/gui/personal_skill_medallions.png'
 S = 3
 N = 64
-COLORS = ['#bb81f0', '#f4c56c', '#a397ec', '#ed657d', '#f2aa45', '#82d7ef', '#a991f7', '#ca8aff', '#8bb6fc', '#dba98c']
+COLORS = ['#bb81f0', '#f4c56c', '#a397ec', '#ed657d', '#f2aa45', '#82d7ef', '#a991f7', '#ca8aff', '#8bb6fc', '#dba98c', '#db96ff']
 INK = '#181020'
 CREAM = '#fff1c8'
 
@@ -94,11 +94,22 @@ def paint(index):
         for i,c in enumerate(['#576fae','#9eafff','#e7efff']):
             x=13+i*8; poly([(x,23),(x+7,23),(x+18,31),(x+7,40),(x,40),(x+10,31)],c,mix(c,accent,.67),.9)
         spark(39,17,3); spark(23,46,3)
-    else:
+    elif index==9:
         poly([(15,20),(32,13),(49,20),(47,37),(41,44),(32,50),(22,44),(17,37)],'#ffe7ae','#865058')
         poly([(20,24),(32,19),(44,24),(41,38),(32,45),(23,38)],'#714653','#322133',1)
         line([(22,31),(28,31),(31,25),(34,37),(37,31),(42,31)],'#ffdcab',1.8)
         spark(48,42,3); spark(17,17,3)
+    else:  # Amethyst eye opening within a broken web.
+        for angle in range(15,360,60):
+            a=math.radians(angle)
+            line([(32+7*math.cos(a),31+7*math.sin(a)),(32+21*math.cos(a),31+21*math.sin(a))],'#8253aa',.8)
+        for r in (14,19):
+            for a,b in ((10,75),(100,170),(190,260),(284,351)):
+                arc((32-r,31-r,32+r,31+r),a,b,'#d798f1',.8)
+        poly([(13,31),(22,24),(28,21),(36,21),(42,24),(51,31),(42,38),(35,41),(29,41),(22,38)],'#ffe9fb','#9670eb',1.8)
+        oval((25,23,39,39),'#44236f','#fff1fc',1.25)
+        gem(32,31,7,'#f1bdff'); line([(32,27),(32,34)],'#38154f',1.35)
+        spark(44,17,3.5); spark(21,44,3); spark(46,43,2.6)
     return im.resize((N,N),Image.Resampling.LANCZOS)
 
 def main():

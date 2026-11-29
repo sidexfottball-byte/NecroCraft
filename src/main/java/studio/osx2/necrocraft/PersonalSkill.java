@@ -4,7 +4,8 @@ public enum PersonalSkill {
     CIRCLE("circle", 12, 30, 0xffc58bce), CLEANSE("cleanse", 15, 35, 0xffe9bf73),
     EXCHANGE("exchange", 18, 25, 0xffa484eb), BLOOD("blood", 18, 28, 0xffe36f72),
     DOMAIN("domain", 25, 45, 0xffedac58), SLASH("slash", 28, 60, 0xffaccbed),
-    DECOY("decoy", 26, 48, 0xff9291d6), KNIFE("knife", 14, 10, 0xffca8aff), STEP("step", 11, 9, 0xff8bb6fc);
+    DECOY("decoy", 26, 48, 0xff9291d6), KNIFE("knife", 14, 10, 0xffca8aff), STEP("step", 11, 9, 0xff8bb6fc),
+    VOID_SENSE("void_sense", 10, 14, 0xffdb96ff);
 
     public static final int SLOTS = 5, DEFAULT_LAYOUT = migrateLayout(1 | 2 << 3 | 3 << 6 | 4 << 9 | 5 << 12);
     private static final PersonalSkill[] VALUES = values();

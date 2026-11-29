@@ -6,19 +6,23 @@ import java.util.function.ToDoubleFunction;
 
 /** Server rules for the Void Queen's single-use bait window and locked counterattack. */
 final class VoidAmbush {
-    static final int WAIT=72, WARN=14, BAIT_COUNT=5;
+    static final int WAIT=480, WARN=14, BAIT_COUNT=5;
     private static final double[] RADII={7.5,8.75,10,6.25};
     private static final double MIN_REAR_COS=.70, DODGE_RADIUS=2.25;
     final long expires;
-    private boolean sprung;
+    private static final int ALL=(1<<BAIT_COUNT)-1;
+    private int hits;
 
     VoidAmbush(long now) { expires=now+WAIT; }
-    boolean waiting(long now) { return !sprung && now<expires; }
-    boolean spring(long now) {
-        if(!waiting(now)) return false;
-        sprung=true;
+    boolean waiting(long now) { return !complete() && now<expires; }
+    boolean hit(int index,long now) {
+        if (!waiting(now) || index<0 || index>=BAIT_COUNT || struck(index)) return false;
+        hits|=1<<index;
         return true;
     }
+    boolean struck(int index) { return (hits & (1<<index))!=0; }
+    int count() { return Integer.bitCount(hits); }
+    boolean complete() { return hits==ALL; }
     interface Ground<P> { P at(double dx,double dz); }
 
     static <P> List<P> arrange(double angle,Ground<P> ground,ToDoubleFunction<P> x,ToDoubleFunction<P> z) {

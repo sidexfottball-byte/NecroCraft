@@ -333,10 +333,11 @@ final class BestiaryScreen extends GuiScreen {
     }
 
     private PersonalSkill ritualFocus;
-    private static final int RITUAL_SLOTS = 9, RITUAL_BACK = 14, RITUAL_TAB = 15, RITUAL_PREVIEW = 16, TRIAL_ACTION = 17;
+    private static final int RITUAL_SLOTS = 10, RITUAL_BACK = RITUAL_SLOTS+PersonalSkill.SLOTS, RITUAL_TAB = RITUAL_BACK+1,
+            RITUAL_PREVIEW = RITUAL_TAB+1, TRIAL_ACTION = RITUAL_PREVIEW+1;
     private static final int[][] RITUAL_BUTTONS = {
-            {86,71,222,20}, {86,92,222,20}, {86,113,222,20}, {86,134,222,20},
-            {86,155,222,20}, {86,176,222,20}, {86,197,222,20}, {86,218,222,20}, {86,239,222,20},
+            {86,71,222,19}, {86,90,222,19}, {86,109,222,19}, {86,128,222,19}, {86,147,222,19},
+            {86,166,222,19}, {86,185,222,19}, {86,204,222,19}, {86,223,222,19}, {86,242,222,19},
             {346,237,39,21}, {389,237,39,21}, {432,237,39,21}, {475,237,39,21}, {518,237,39,21},
             {76,279,106,20}, {202,279,130,24}, {346,279,216,23}, {346,237,216,21}
     };
@@ -395,8 +396,11 @@ final class BestiaryScreen extends GuiScreen {
         String preview = ritualPreviewAt == 0 ? "open" : "close";
         drawRitualButton(RITUAL_PREVIEW,I18n.format("necrocraft.ritual.preview."+preview),true,false,x,y,ritualFocus.color);
         if (ritualPreviewAt != 0) {
-            RitualPreview.draw(ritualFocus,454,151,(ritualFrame-ritualPreviewAt)/50_000_000.0);
-            drawFittedLabel(I18n.format("necrocraft.ritual.preview.note"),454,220,212,BestiaryStyle.BODY_TEXT);
+            double elapsed=(ritualFrame-ritualPreviewAt)/50_000_000.0;
+            RitualPreview.draw(ritualFocus,454,151,elapsed);
+            String note=ritualFocus==PersonalSkill.VOID_SENSE ? "necrocraft.ritual.void_sense.preview."+RitualPreview.voidStage(elapsed)
+                    : "necrocraft.ritual.preview.note";
+            drawFittedLabel(I18n.format(note),454,220,212,BestiaryStyle.BODY_TEXT);
             return;
         }
         drawFittedParagraph(I18n.format(ritualFocus.nameKey()+".effect"),346,96,216,46,PAPER);

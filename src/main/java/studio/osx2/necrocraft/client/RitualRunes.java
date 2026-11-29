@@ -71,6 +71,12 @@ public final class RitualRunes {
             buffer.begin(GL11.GL_QUADS,DefaultVertexFormats.POSITION_COLOR);
             for (Seal s : SEALS) {
                 Entity target=s.anchor<0 ? null : world.getEntityByID(s.anchor);
+                if (s.skill==PersonalSkill.VOID_SENSE && (!(target instanceof studio.osx2.necrocraft.EntitySpiderQueen)
+                        || !target.isEntityAlive() || !((studio.osx2.necrocraft.EntitySpiderQueen)target).ambushHidden())) {
+                    // Never draw the trace at an unverified fallback position.
+                    if (tick-s.start>4) s.lostAt=tick-7;
+                    continue;
+                }
                 if (s.lostAt==Long.MAX_VALUE && s.anchor>=0) {
                     if (target!=null && target.isEntityAlive()) s.lastPoint=position(target,partial).addVector(0,s.height,0);
                     else if (tick-s.start>4) s.lostAt=tick;

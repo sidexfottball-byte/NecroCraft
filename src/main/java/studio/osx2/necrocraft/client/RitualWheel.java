@@ -35,7 +35,7 @@ final class RitualWheel extends GuiScreen {
     private static final int TILE = 64;
 
     static void icon(Minecraft mc, PersonalSkill skill, int x, int y, int size, boolean learned) {
-        medallion(mc, skill.ordinal(), x,y,size,learned);
+        medallion(mc, skill == PersonalSkill.VOID_SENSE ? 10 : skill.ordinal(), x,y,size,learned);
     }
 
     static void medallion(Minecraft mc, int tile, int x, int y, int size, boolean learned) {

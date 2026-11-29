@@ -33,7 +33,7 @@ public final class PersonalSkills {
         BestiaryProgress p = BestiaryProgress.get(player);
         if (p != null && (unlocked(p) & skill.bit()) == 0) {
             p.personalUnlocked |= skill.bit();
-            player.sendStatusMessage(new TextComponentTranslation("necrocraft.ritual.learned", new TextComponentTranslation(skill.nameKey())), true);
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.ritual.learned", new TextComponentTranslation(skill.nameKey())), skill!=PersonalSkill.VOID_SENSE);
             BestiaryProgressNetwork.sendProgress(player);
         }
     }
@@ -102,6 +102,15 @@ public final class PersonalSkills {
             case STEP:
                 if (!step(player, movement)) { tell(player,"no_step"); return; }
                 break;
+            case VOID_SENSE: {
+                EntitySpiderQueen hidden=world.getEntitiesWithinAABB(EntitySpiderQueen.class,player.getEntityBoundingBox().grow(28),
+                        q -> q.ambushHidden() && q.partyContains(player) && q.combatant(player) && q.isEntityAlive()
+                                && q.getDistanceSq(player)<=28*28).stream()
+                        .min(java.util.Comparator.comparingDouble(q -> q.getDistanceSq(player))).orElse(null);
+                if (hidden==null) { tell(player,"no_void_sense"); return; }
+                BestiaryProgressNetwork.voidTrace(player,hidden);
+                break;
+            }
             default: return;
         }
         p.changeMana(-skill.cost);

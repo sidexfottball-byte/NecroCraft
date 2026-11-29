@@ -7,8 +7,21 @@ public final class VoidAmbushCheck {
         for(int dt=0;dt<=VoidAmbush.WAIT+1;dt++) {
             VoidAmbush ambush=new VoidAmbush(100);
             boolean allowed=dt<VoidAmbush.WAIT;
-            if(ambush.waiting(100+dt)!=allowed || ambush.spring(100+dt)!=allowed || ambush.spring(100+dt))
+            if(ambush.waiting(100+dt)!=allowed || ambush.hit(0,100+dt)!=allowed || ambush.hit(0,100+dt))
                 throw new AssertionError("bait strike at " + dt);
+        }
+        for (int a=0;a<5;a++) for(int b=0;b<5;b++) for(int c=0;c<5;c++) for(int d=0;d<5;d++) for(int e=0;e<5;e++) {
+            int[] order={a,b,c,d,e};
+            VoidAmbush state=new VoidAmbush(100);
+            int mask=0;
+            if (state.hit(-1,100) || state.hit(5,100)) throw new AssertionError("invalid bait index");
+            for (int i=0;i<5;i++) {
+                int bit=1<<order[i];
+                if(state.hit(order[i],101+i)!=((mask&bit)==0)) throw new AssertionError("repeat strike");
+                mask|=bit;
+                if (state.count()!=Integer.bitCount(mask) || state.complete()!=(mask==31)) throw new AssertionError("wrong progress");
+            }
+            if(state.hit(0,state.expires) || state.waiting(state.expires)) throw new AssertionError("stale strike");
         }
         for(int i=0;i<360;i++) {
             double angle=Math.toRadians(i),x=Math.cos(angle),z=Math.sin(angle);
@@ -33,6 +46,6 @@ public final class VoidAmbushCheck {
         if(!VoidAmbush.<double[]>arrange(0,(dx,dz)->null,p->p[0],p->p[1]).isEmpty()) throw new AssertionError("blocked arena");
         List<double[]> one=VoidAmbush.arrange(0,(dx,dz)->new double[]{3,4},p->p[0],p->p[1]);
         if(one.size()!=1) throw new AssertionError("duplicate position");
-        System.out.println("Void ambush: five safe open-arena spots at all 360 angles, blocked layouts, single trigger, expiry, rear arc and dodge bounds verified.");
+        System.out.println("Void ambush: 3125 hit sequences, five spots at 360 angles, blocked layouts, expiry, rear arc and dodge bounds verified.");
     }
 }

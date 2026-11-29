@@ -26,10 +26,13 @@ public final class SpiderGateRenderer extends TileEntitySpecialRenderer<SpiderGa
     private static final ResourceLocation MATERIALS = new ResourceLocation(NecroCraft.ID, "textures/entity/spider_gate.png");
     private static final int STONE = 0, STONE_EDGE = 1, PANEL = 2, METAL = 3;
     private static final int RUST = 4, BONE = 5, LIGHT = 7;
-    // Moss, Venom, Nest, Guard, Queen. The atlas still supplies all the surface grain.
-    private static final int[] MASONRY = {0xe3dbc4, 0xb7ded8, 0xe2daf4, 0xe7c0b0, 0xc8b4e4};
-    private static final int[] INLAY = {0xc6bc68, 0x5dceba, 0xc9bce6, 0xda6845, 0xba70dc};
-    private static final int[] GLOW = {0xdbe77c, 0x6fffe3, 0xeee0ff, 0xff7548, 0xf07bff};
+    // Classic room colors, then Crimson, Plague, Void, Abyss.
+    private static final int[] MASONRY = {0xe3dbc4, 0xb7ded8, 0xe2daf4, 0xe7c0b0, 0xc8b4e4,
+            0xb38181, 0xa9bd89, 0xa99acb, 0xa7adba};
+    private static final int[] INLAY = {0xc6bc68, 0x5dceba, 0xc9bce6, 0xda6845, 0xba70dc,
+            0xd73b43, 0x91c843, 0x9b59de, 0xa6b2ce};
+    private static final int[] GLOW = {0xdbe77c, 0x6fffe3, 0xeee0ff, 0xff7548, 0xf07bff,
+            0xff6b5d, 0xc7ff68, 0xd390ff, 0xe3f0ff};
     private static final int WHITE = 0xffffff;
     private static final int GOLD = 0xffd896;
     private static final double LEAF_CENTER_Z = .625;

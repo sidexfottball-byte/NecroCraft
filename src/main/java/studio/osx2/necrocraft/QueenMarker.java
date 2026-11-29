@@ -1,6 +1,8 @@
 package studio.osx2.necrocraft;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.monster.EntitySpider;
+import net.minecraft.entity.monster.EntityCaveSpider;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.init.Items;
@@ -22,6 +24,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
+import net.minecraft.world.EnumDifficulty;
 
 import javax.annotation.Nullable;
 
@@ -40,11 +43,14 @@ public final class QueenMarker extends Entity {
     private static final DataParameter<Boolean> CAN_HATCH = EntityDataManager.createKey(QueenMarker.class, DataSerializers.BOOLEAN);
     private static final DataParameter<Boolean> CAVE_HATCHLING = EntityDataManager.createKey(QueenMarker.class, DataSerializers.BOOLEAN);
     private static final DataParameter<Boolean> LOOT = EntityDataManager.createKey(QueenMarker.class, DataSerializers.BOOLEAN);
+    private static final DataParameter<Boolean> BROOD = EntityDataManager.createKey(QueenMarker.class, DataSerializers.BOOLEAN);
     private EntitySpiderQueen owner;
     private EntityPlayerMP victim;
     private boolean themedBrood;
     @Nullable private BlockPos nestEntrance;
     @Nullable private BlockPos lootEntrance;
+    @Nullable private BlockPos broodFloor;
+    private boolean themedFixture;
     private int lairRoom;
     private long expires;
 
@@ -66,12 +72,23 @@ public final class QueenMarker extends Entity {
 
     @Nullable
     static QueenMarker lootCocoon(WorldServer world, BlockPos entrance, BlockPos pos, double desiredLift) {
+        return fixture(world,entrance,pos,desiredLift,false,true,false);
+    }
+
+    @Nullable
+    static QueenMarker fixture(WorldServer world, BlockPos entrance, BlockPos pos, double desiredLift,
+                               boolean themed, boolean loot, boolean cave) {
         int ceiling = ceilingHeight(world, pos);
         if (ceiling < 4) return null;
         QueenMarker marker = new QueenMarker(world);
         marker.lootEntrance = entrance;
-        marker.dataManager.set(LOOT, true);
+        marker.themedFixture = themed;
+        marker.broodFloor = loot ? null : pos;
+        marker.dataManager.set(LOOT, loot);
+        marker.dataManager.set(BROOD, !loot);
+        marker.dataManager.set(CAVE_HATCHLING, cave);
         marker.prepareEgg(pos, 0, ceiling, Math.min(desiredLift, ceiling - 2.5));
+        marker.expires = 0;
         AxisAlignedBB occupied = marker.getEntityBoundingBox().grow(.35, .10, .35);
         if (!world.getCollisionBoxes(marker, occupied).isEmpty() || LairDecor.overlapsHeap(world, occupied)
                 || !world.getEntitiesWithinAABB(QueenMarker.class, occupied).isEmpty()) return null;
@@ -142,6 +159,7 @@ public final class QueenMarker extends Entity {
         dataManager.register(CAN_HATCH, false);
         dataManager.register(CAVE_HATCHLING, true);
         dataManager.register(LOOT, false);
+        dataManager.register(BROOD, false);
     }
 
     @Override public void notifyDataManagerChange(DataParameter<?> key) {
@@ -168,7 +186,7 @@ public final class QueenMarker extends Entity {
     int lairRoom() { return lairRoom; }
     @Nullable BlockPos nestEntrance() { return nestEntrance; }
     public float hatchProgress(float partial) {
-        if (isLootCocoon()) return 0;
+        if (isLootCocoon() || dataManager.get(BROOD) && !canHatch()) return 0;
         int ticksLeft = dataManager.get(HATCH_AT) - (int) world.getTotalWorldTime();
         return MathHelper.clamp(1 - (ticksLeft - partial) / HATCH_ANIMATION_TICKS, 0, 1);
     }
@@ -244,7 +262,10 @@ public final class QueenMarker extends Entity {
         super.onUpdate();
         if (world.isRemote) return;
         if (lootEntrance != null) {
-            if (!lootEntrance.equals(LairEntranceData.get((WorldServer) world).entrance)) setDead();
+            WorldServer server = (WorldServer) world;
+            if (themedFixture ? !QueenDungeons.hasCocoonSite(server,lootEntrance)
+                    : !lootEntrance.equals(LairEntranceData.get(server).entrance)) setDead();
+            else if (broodFloor != null) tickBrood(server);
             return;
         }
         boolean nest = nestEntrance != null;
@@ -282,6 +303,33 @@ public final class QueenMarker extends Entity {
         }
     }
 
+    private void tickBrood(WorldServer server) {
+        if (server.getDifficulty() == EnumDifficulty.PEACEFUL) {
+            expires = 0;
+            dataManager.set(CAN_HATCH,false);
+            return;
+        }
+        if (expires == 0) {
+            if ((ticksExisted + getEntityId()) % 10 != 0 || !server.playerEntities.stream().anyMatch(p ->
+                    p.isEntityAlive() && !p.isSpectator() && !p.isCreative() && p.getDistanceSq(this) <= 30
+                    && p.canEntityBeSeen(this))) return;
+            expires = server.getTotalWorldTime() + HATCH_ANIMATION_TICKS;
+            dataManager.set(HATCH_AT,(int)expires);
+            dataManager.set(CAN_HATCH,true);
+            silkPuff(5);
+            return;
+        }
+        if (server.getTotalWorldTime() < expires) return;
+        EntitySpider spider = caveHatchling() ? new EntityCaveSpider(server) : new EntitySpider(server);
+        spider.setPosition(broodFloor.getX()+.5,broodFloor.getY(),broodFloor.getZ()+.5);
+        if (ServantAi.safeGround(server,broodFloor) && Servants.hasRoom(spider,server,spider.getEntityBoundingBox())
+                && server.spawnEntity(spider)) {
+            playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,.75F,1.32F);
+            silkPuff(16);
+        }
+        setDead();
+    }
+
     private void silkPuff(int count) {
         ((WorldServer) world).spawnParticle(EnumParticleTypes.CLOUD, posX, posY + height * .8,
                 posZ, count, .22, .1, .22, .025);
@@ -299,7 +347,11 @@ public final class QueenMarker extends Entity {
     @Override protected void readEntityFromNBT(NBTTagCompound nbt) {
         if (nbt.hasKey("LootEntrance")) {
             lootEntrance = BlockPos.fromLong(nbt.getLong("LootEntrance"));
-            dataManager.set(LOOT, true);
+            themedFixture = nbt.getBoolean("ThemedFixture");
+            broodFloor = nbt.hasKey("BroodFloor") ? BlockPos.fromLong(nbt.getLong("BroodFloor")) : null;
+            dataManager.set(LOOT, broodFloor == null);
+            dataManager.set(BROOD, broodFloor != null);
+            dataManager.set(CAVE_HATCHLING,nbt.getBoolean("CaveHatchling"));
             dataManager.set(ANCHOR_HEIGHT, nbt.getFloat("AnchorHeight"));
             return;
         }
@@ -318,6 +370,11 @@ public final class QueenMarker extends Entity {
     @Override protected void writeEntityToNBT(NBTTagCompound nbt) {
         if (lootEntrance != null) {
             nbt.setLong("LootEntrance", lootEntrance.toLong());
+            nbt.setBoolean("ThemedFixture",themedFixture);
+            if (broodFloor != null) {
+                nbt.setLong("BroodFloor",broodFloor.toLong());
+                nbt.setBoolean("CaveHatchling",caveHatchling());
+            }
             nbt.setFloat("AnchorHeight", anchorHeight());
             return;
         }

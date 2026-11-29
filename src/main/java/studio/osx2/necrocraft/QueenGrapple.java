@@ -137,6 +137,7 @@ public final class QueenGrapple {
     }
 
     static void escape(EntitySpiderQueen queen, EntityPlayerMP player) {
+        queen.ritualEscape(player);
         release(queen, player);
         player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.grab.escape"), true);
     }

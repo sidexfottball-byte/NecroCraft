@@ -17,14 +17,16 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.border.WorldBorder;
 
+import java.util.function.Consumer;
 import java.util.function.IntBinaryOperator;
 import java.util.function.IntUnaryOperator;
 
 final class QueenDungeonBuilder {
     private static final String TEXT = "necrocraft.queen_dungeon.";
-    // Send client updates without notifying adjacent blocks or observers.
-    private static final int BUILD_FLAGS = 2 | 16;
-    private static final IBlockState AIR = Blocks.AIR.getDefaultState();
+    // Keep the original arena coordinates and prepend the encounter wing at negative local depths.
+    private static final int START = -72;
+    private static final int FOYER_END = START + 11;
+    private static final int[] GATE_DEPTHS = {START + 25, START + 38, START + 52, START + 67};
     private static final IBlockState BRICK = Blocks.STONEBRICK.getDefaultState();
     private static final IBlockState MOSS = BRICK.withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.MOSSY);
     private static final IBlockState CRACKED = BRICK.withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.CRACKED);
@@ -40,19 +42,34 @@ final class QueenDungeonBuilder {
     private static final IBlockState PURPUR = Blocks.PURPUR_BLOCK.getDefaultState();
     private static final IBlockState END_BRICK = Blocks.END_BRICKS.getDefaultState();
 
+    static final class Room {
+        final AxisAlignedBB bounds;
+        final BlockPos gate;
+        final BlockPos[] spawns;
+
+        Room(AxisAlignedBB bounds, BlockPos gate, BlockPos[] spawns) {
+            this.bounds = bounds;
+            this.gate = gate;
+            this.spawns = spawns;
+        }
+    }
+
     static final class Plan {
         final QueenVariant variant;
         final BlockPos entry, home, rematch;
         final AxisAlignedBB bounds, arena;
+        final Room[] rooms;
+        BlockPos echoEntry, echoCenter;
 
         private Plan(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch,
-                     AxisAlignedBB bounds, AxisAlignedBB arena) {
+                     AxisAlignedBB bounds, AxisAlignedBB arena, Room[] rooms) {
             this.variant = variant;
             this.entry = entry;
             this.home = home;
             this.rematch = rematch;
             this.bounds = bounds;
             this.arena = arena;
+            this.rooms = rooms;
         }
     }
 
@@ -63,44 +80,63 @@ final class QueenDungeonBuilder {
     // Compose into local cells before writing any world blocks. Null cells stay empty.
     private final IBlockState[] cells;
 
-    private QueenDungeonBuilder(EntityPlayerMP player, int halfWidth, int height, int back) throws CommandException {
-        this.forward = player.getHorizontalFacing();
+    private QueenDungeonBuilder(EntityPlayerMP player, BlockPos floor, EnumFacing forward,
+                                int halfWidth, int height, int back) throws CommandException {
+        this.forward = forward;
         this.right = forward.rotateY();
-        this.origin = player.getPosition().offset(forward, 5);
+        this.origin = floor;
         this.halfWidth = halfWidth;
         this.height = height;
         this.back = back;
         this.width = 2 * halfWidth + 1;
-        this.bounds = volume(0);
+        this.bounds = volume(START);
         preflight(player.getServerWorld(), player);
-        this.cells = new IBlockState[width * (height + 1) * (back + 1)];
+        this.cells = new IBlockState[width * (height + 1) * (back - START + 1)];
     }
 
-    static Plan build(EntityPlayerMP player, QueenVariant variant) throws CommandException {
+    static LairBuildWork prepare(EntityPlayerMP player, QueenVariant variant, BlockPos floor, EnumFacing forward,
+                                 Consumer<Plan> finish) throws CommandException {
         QueenDungeonBuilder layout;
         Plan plan;
         switch (variant) {
             case CRIMSON:
-                layout = new QueenDungeonBuilder(player, 17, 11, 49);
+                layout = new QueenDungeonBuilder(player, floor, forward, 17, 11, 49);
                 plan = layout.crimson();
                 break;
             case PLAGUE:
-                layout = new QueenDungeonBuilder(player, 17, 11, 53);
+                layout = new QueenDungeonBuilder(player, floor, forward, 17, 11, 53);
                 plan = layout.plague();
                 break;
             case ABYSS:
-                layout = new QueenDungeonBuilder(player, 18, 12, 52);
+                layout = new QueenDungeonBuilder(player, floor, forward, 18, 12, 52);
                 plan = layout.abyss();
                 break;
             case VOID:
-                layout = new QueenDungeonBuilder(player, 18, 16, 55);
-                plan = layout.voidRuin();
+                layout = new QueenDungeonBuilder(player, floor, forward, 18, 16, 55);
+                plan = layout.voidRuin(EchoVaultSequence.selected(player.world.getSeed(), floor.toLong()));
                 break;
             default:
                 throw new IllegalArgumentException(variant.name());
         }
-        layout.place(player.getServerWorld(), player);
-        return plan;
+        WorldServer world = player.getServerWorld();
+        return layout.work(world, player, () -> {
+            int design = gateDesign(variant);
+            for (int i = 0; i < plan.rooms.length; i++) {
+                SpiderLairCommand.linkGate(world, plan.rooms[i].gate, forward, design, i == plan.rooms.length - 1, false);
+            }
+            finish.accept(plan);
+        });
+    }
+
+    private static int gateDesign(QueenVariant variant) {
+        int first = SpiderGateTile.FIRST_THEMED_DESIGN;
+        switch (variant) {
+            case CRIMSON: return first;
+            case PLAGUE: return first + 1;
+            case VOID: return first + 2;
+            case ABYSS: return first + 3;
+            default: throw new IllegalArgumentException(variant.name());
+        }
     }
 
     private Plan crimson() {
@@ -150,7 +186,7 @@ final class QueenDungeonBuilder {
             put(x, 6, 47, GLOW);
         }
         sigil(0, 0, 33, RED_BRICK, red);
-        return plan(QueenVariant.CRIMSON, 1, 33, 4, 0, 5, 17, red);
+        return plan(QueenVariant.CRIMSON, 1, 33, 17, NETHER, RED_BRICK, red, GLOW);
     }
 
     private Plan plague() {
@@ -212,7 +248,7 @@ final class QueenDungeonBuilder {
             }
         }
         sigil(0, 1, 36, green, lime);
-        return plan(QueenVariant.PLAGUE, 2, 36, -4, 1, 5, front, lime);
+        return plan(QueenVariant.PLAGUE, 2, 36, front, MOSS, CRACKED, lime, GLOW);
     }
 
     private Plan abyss() {
@@ -274,10 +310,10 @@ final class QueenDungeonBuilder {
             }
         }
         sigil(0, 0, 36, OBSIDIAN, ANDESITE);
-        return plan(QueenVariant.ABYSS, 1, 36, 4, 0, 5, front, slate);
+        return plan(QueenVariant.ABYSS, 1, 36, front, ROCK, ANDESITE, slate, WHITE_LIGHT);
     }
 
-    private Plan voidRuin() {
+    private Plan voidRuin(boolean doubleDungeon) {
         IBlockState violet = clay(EnumDyeColor.PURPLE);
         IBlockState glass = glass(EnumDyeColor.PURPLE);
         hall(-7, 7, 0, 9, 8, NETHER);
@@ -333,7 +369,22 @@ final class QueenDungeonBuilder {
         }
         column(0, 54, 3, 7, WHITE_LIGHT);
         column(0, 53, 3, 7, glass);
-        return plan(QueenVariant.VOID, 1, 37, -4, 0, 5, front, violet);
+        Plan plan = plan(QueenVariant.VOID, 1, 37, front, NETHER, PURPUR, violet, WHITE_LIGHT);
+        if (doubleDungeon) {
+            hall(9,18,-61,-47,7,NETHER);
+            box(10,1,-61,17,6,-61,OBSIDIAN);
+            box(10,1,-47,17,6,-47,OBSIDIAN);
+            box(12,0,-60,14,0,-48,PURPUR);
+            for (int x : new int[]{10,13,16}) put(x,0,-50,WHITE_LIGHT);
+            for (int z : new int[]{-59,-55,-51}) {
+                put(9,3,z,WHITE_LIGHT);
+                put(18,3,z,WHITE_LIGHT);
+            }
+            sigil(5,0,-51,OBSIDIAN,violet);
+            plan.echoEntry=at(5,1,-51);
+            plan.echoCenter=at(13,1,-54);
+        }
+        return plan;
     }
 
     private void stalagmite(int x, int z, int top) {
@@ -344,11 +395,135 @@ final class QueenDungeonBuilder {
         put(x, top, z, WEB);
     }
 
-    private Plan plan(QueenVariant variant, int feetY, int homeZ, int markerX, int markerY, int markerZ,
-                      int arenaFront, IBlockState accent) {
-        sigil(markerX, markerY, markerZ, accent, GLOW);
-        return new Plan(variant, at(0, feetY, 2), at(0, feetY, homeZ), at(markerX, markerY, markerZ),
-                bounds, volume(arenaFront));
+    private Plan plan(QueenVariant variant, int feetY, int homeZ, int arenaFront,
+                      IBlockState shell, IBlockState trim, IBlockState accent, IBlockState light) {
+        // Reserve both sides of the entry lane for portals. The marker is opposite the preferred return slot.
+        int markerX = variant == QueenVariant.PLAGUE || variant == QueenVariant.VOID ? 4 : -4;
+        int markerZ = START + 9;
+        hall(-7, 7, START, FOYER_END, 7, shell);
+        doorway(-7, 7, START, 7, -2, 2, 1, 5, trim);
+        doorway(-7, 7, FOYER_END, 7, -2, 1, 1, SpiderGate.HEIGHT, trim);
+        box(-1, 0, START, 0, 0, FOYER_END, trim);
+        sigil(markerX, 0, markerZ, accent, GLOW);
+        for (int z = START + 3; z < FOYER_END; z += 5) {
+            box(-6, 6, z, 6, 6, z, trim);
+            put(-7, 3, z, light);
+            put(7, 3, z, light);
+        }
+
+        Room[] rooms = new Room[GATE_DEPTHS.length];
+        int front = FOYER_END + 1;
+        for (int i = 0; i < rooms.length; i++) {
+            int rear = GATE_DEPTHS[i];
+            rooms[i] = encounterRoom(i, front, rear, shell, trim, accent, light);
+            front = rear + 1;
+        }
+
+        // Taper down from the grand gate to the untouched old entrance.
+        hall(-5, 5, front, -1, 8, shell);
+        doorway(-5, 5, front, 8, -4, 3, 1, SpiderGate.BOSS_HEIGHT, trim);
+        doorway(-5, 5, -1, 8, -2, 2, 1, 5, trim);
+        box(-1, 0, front, 0, 0, -1, trim);
+        put(-5, 3, front + 1, light);
+        put(5, 3, front + 1, light);
+        return new Plan(variant, at(0, 1, START + 2), at(0, feetY, homeZ), at(markerX, 0, markerZ),
+                bounds, volume(arenaFront), rooms);
+    }
+
+    private Room encounterRoom(int stage, int front, int rear, IBlockState shell, IBlockState trim,
+                               IBlockState accent, IBlockState light) {
+        int edge = 8 + stage;
+        int roof = stage == 2 ? 10 : 7 + stage;
+        int mid = (front + rear) / 2;
+        boolean grand = stage == GATE_DEPTHS.length - 1;
+        int gateLeft = SpiderLairLayout.gateX(grand);
+        int gateRight = gateLeft + (grand ? SpiderGate.BOSS_WIDTH : SpiderGate.WIDTH) - 1;
+        int gateHeight = grand ? SpiderGate.BOSS_HEIGHT : SpiderGate.HEIGHT;
+        hall(-edge, edge, front, rear, roof, shell);
+        doorway(-edge, edge, front, roof, -2, 1, 1, SpiderGate.HEIGHT, trim);
+        doorway(-edge, edge, rear, roof, gateLeft, gateRight, 1, gateHeight, trim);
+        box(gateLeft, 1, rear, gateRight, gateHeight, rear, SpiderGate.BLOCK.getDefaultState());
+        put(gateLeft - 1, 3, rear, light);
+        put(gateRight + 1, 3, rear, light);
+
+        switch (stage) {
+            case 0: // Low guard hall: transverse masonry and shallow buttresses.
+                box(-6, 0, mid, 6, 0, mid, accent);
+                box(-edge + 1, roof - 1, mid, edge - 1, roof - 1, mid, trim);
+                break;
+            case 1: // Pillared gallery: fluted sides and paired floor tracks.
+                box(-4, 0, front + 1, -4, 0, rear - 1, accent);
+                box(4, 0, front + 1, 4, 0, rear - 1, accent);
+                break;
+            case 2: // Web vault: a stepped ceiling and a crossed floor seam.
+                for (int x = 1 - edge; x < edge; x++) {
+                    int inset = Math.abs(x) / 3;
+                    box(x, roof - inset, front + 1, x, roof - 1, rear - 1, shell);
+                    put(x, roof - inset - 1, mid, trim);
+                    if (Math.abs(x) <= 5) {
+                        put(x, 0, mid + x, accent);
+                        put(x, 0, mid - x, accent);
+                    }
+                    if ((x & 1) == 0) put(x, roof - inset - 2, mid + 1, WEB);
+                }
+                break;
+            case 3: // Sentinel court: broad shoulders and a diamond-shaped inlay.
+                for (int x = -6; x <= 6; x++) {
+                    int radius = 6 - Math.abs(x);
+                    put(x, 0, mid - radius, accent);
+                    put(x, 0, mid + radius, accent);
+                }
+                break;
+            default: throw new IllegalArgumentException("Unknown queen chamber " + stage);
+        }
+        box(-1, 0, front, 0, 0, rear, trim);
+        put(0, 0, mid, light);
+
+        BlockPos[] spawns = new BlockPos[4];
+        int pad = 0;
+        for (int side = -1; side <= 1; side += 2) {
+            int x = side * (edge - 1);
+            switch (stage) {
+                case 0:
+                    roomPillar(x, mid, roof - 1, shell, trim, light);
+                    put(x, roof - 2, mid + 1, WEB);
+                    break;
+                case 1:
+                    column(x, front + 1, 1, roof - 1, shell);
+                    column(x, rear - 1, 1, roof - 1, shell);
+                    roomPillar(x - side, mid - 2, roof - 1, shell, trim, light);
+                    roomPillar(x - side, mid + 2, roof - 1, shell, trim, light);
+                    put(x - side, roof - 2, mid, WEB);
+                    break;
+                case 2:
+                    roomPillar(x - side, mid - 2, roof - 3, shell, trim, light);
+                    roomPillar(x - side, mid + 2, roof - 3, shell, trim, light);
+                    break;
+                case 3:
+                    column(x, front + 1, 1, roof - 1, shell);
+                    column(x, rear - 1, 1, roof - 1, shell);
+                    roomPillar(x - 2 * side, mid - 3, roof - 1, shell, trim, light);
+                    roomPillar(x - 2 * side, mid + 3, roof - 1, shell, trim, light);
+                    put(x - side, roof - 2, mid, WEB);
+                    break;
+            }
+            for (int row = 0; row < 2; row++) {
+                int z = row == 0 ? front + 3 : rear - 3;
+                int center = side * 5;
+                // The 3x3 floor plate is clear above it, including the cells a spider overhangs.
+                box(center - 1, 0, z - 1, center + 1, 0, z + 1, trim);
+                put(center, 0, z, accent);
+                put(center + side, 0, z, light);
+                spawns[pad++] = at(center, 1, z);
+            }
+        }
+        return new Room(volume(-6, 1, front + 1, 6, roof - 3, rear - 1), at(gateLeft, 1, rear), spawns);
+    }
+
+    private void roomPillar(int x, int z, int top, IBlockState shell, IBlockState trim, IBlockState light) {
+        column(x, z, 1, top, trim);
+        put(x, 1, z, shell);
+        put(x, 3, z, light);
     }
 
     private void sigil(int x, int y, int z, IBlockState arms, IBlockState center) {
@@ -416,11 +591,11 @@ final class QueenDungeonBuilder {
     }
 
     private int index(int x, int y, int z) {
-        return (z * (height + 1) + y) * width + x + halfWidth;
+        return ((z - START) * (height + 1) + y) * width + x + halfWidth;
     }
 
     private BlockPos at(int x, int y, int z) {
-        return SpiderLairLayout.at(origin, forward, x, y, z);
+        return SpiderLairLayout.at(origin, forward, x, y, z - START);
     }
 
     private void locate(int index, BlockPos.MutableBlockPos pos) {
@@ -433,8 +608,12 @@ final class QueenDungeonBuilder {
     }
 
     private AxisAlignedBB volume(int front) {
-        BlockPos a = at(-halfWidth, 0, front);
-        BlockPos b = at(halfWidth, height, back);
+        return volume(-halfWidth, 0, front, halfWidth, height, back);
+    }
+
+    private AxisAlignedBB volume(int left, int bottom, int front, int right, int top, int rear) {
+        BlockPos a = at(left, bottom, front);
+        BlockPos b = at(right, top, rear);
         return new AxisAlignedBB(Math.min(a.getX(), b.getX()), a.getY(), Math.min(a.getZ(), b.getZ()),
                 Math.max(a.getX(), b.getX()) + 1, b.getY() + 1, Math.max(a.getZ(), b.getZ()) + 1);
     }
@@ -447,46 +626,44 @@ final class QueenDungeonBuilder {
         }
         BlockPos min = new BlockPos(bounds.minX, bounds.minY, bounds.minZ);
         BlockPos max = new BlockPos(bounds.maxX - 1, bounds.maxY - 1, bounds.maxZ - 1);
+        if (QueenDungeons.intersectsExisting(world, bounds)) throw new CommandException(TEXT + "overlap");
+        // Check permissions before generating any chunks beyond view distance.
+        for (BlockPos pos : BlockPos.getAllInBoxMutable(min, max)) {
+            if (!canEdit(world, player, pos)) throw atError("denied", pos);
+        }
         for (int x = min.getX() >> 4; x <= max.getX() >> 4; x++) {
             for (int z = min.getZ() >> 4; z <= max.getZ() >> 4; z++) {
-                if (world.getChunkProvider().getLoadedChunk(x, z) == null) throw new CommandException(TEXT + "unloaded");
+                if (world.getChunkProvider().getLoadedChunk(x, z) != null) continue;
+                world.getChunkFromChunkCoords(x, z);
             }
         }
-        if (QueenDungeons.intersectsExisting(world, bounds)) throw new CommandException(TEXT + "overlap");
         if (!world.getEntitiesWithinAABB(EntityLivingBase.class, bounds, EntityLivingBase::isEntityAlive).isEmpty()) {
             throw new CommandException(TEXT + "occupied");
         }
         for (BlockPos pos : BlockPos.getAllInBoxMutable(min, max)) {
             if (world.getBlockState(pos).getBlock() != Blocks.AIR) throw atError("obstructed", pos);
-            if (!canEdit(world, player, pos)) throw atError("denied", pos);
         }
     }
 
-    private void place(WorldServer world, EntityPlayerMP player) throws CommandException {
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int attempted = -1;
-        boolean complete = false;
-        try {
-            for (int i = 0; i < cells.length; i++) {
-                IBlockState state = cells[i];
-                if (state == null) continue;
-                locate(i, pos);
-                if (world.getBlockState(pos).getBlock() != Blocks.AIR) throw atError("obstructed", pos);
-                if (!canEdit(world, player, pos)) throw atError("denied", pos);
-                attempted = i;
-                if (!world.setBlockState(pos, state, BUILD_FLAGS)) throw atError("interrupted", pos);
-            }
-            complete = true;
-        } finally {
-            if (!complete) {
-                for (int i = attempted; i >= 0; i--) {
-                    IBlockState state = cells[i];
-                    if (state == null) continue;
-                    locate(i, pos);
-                    if (world.getBlockState(pos).equals(state)) world.setBlockState(pos, AIR, BUILD_FLAGS);
+    private LairBuildWork work(WorldServer world, EntityPlayerMP player, LairBuildWork.Finish finish) {
+        return new LairBuildWork(world, () -> new LairBuildWork.Cursor() {
+            private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+            private int index = -1;
+
+            @Override public boolean advance() {
+                while (++index < cells.length) {
+                    if (cells[index] == null) continue;
+                    locate(index, pos);
+                    return true;
                 }
+                return false;
             }
-        }
+            @Override public BlockPos position() { return pos; }
+            @Override public IBlockState state() { return cells[index]; }
+        }, pos -> {
+            if (world.getBlockState(pos).getBlock() != Blocks.AIR) throw atError("obstructed", pos);
+            if (!canEdit(world, player, pos)) throw atError("denied", pos);
+        }, finish, TEXT + "interrupted");
     }
 
     private static boolean canEdit(WorldServer world, EntityPlayerMP player, BlockPos pos) {

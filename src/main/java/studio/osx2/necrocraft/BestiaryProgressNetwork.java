@@ -4,6 +4,8 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.fml.common.network.ByteBufUtils;
 import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
@@ -13,6 +15,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 import studio.osx2.necrocraft.client.BestiaryClient;
 import studio.osx2.necrocraft.client.FungalMarks;
+import studio.osx2.necrocraft.client.RitualRunes;
 import studio.osx2.necrocraft.client.LairMusic;
 import studio.osx2.necrocraft.client.ParrotScoutCamera;
 import studio.osx2.necrocraft.client.QueenGripOverlay;
@@ -58,10 +61,73 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(ParrotScoutHandler.class, ParrotScout.class, 25, Side.CLIENT);
         CHANNEL.registerMessage(QueenGripHandler.class, QueenGrip.class, 26, Side.CLIENT);
         CHANNEL.registerMessage(QueenGripClickHandler.class, QueenGripClick.class, 27, Side.SERVER);
+        CHANNEL.registerMessage(CastRitualHandler.class, CastRitual.class, 28, Side.SERVER);
+        CHANNEL.registerMessage(RuneHandler.class, RuneEffect.class, 29, Side.CLIENT);
+        CHANNEL.registerMessage(ExchangeStateHandler.class, ExchangeMessage.class, 30, Side.CLIENT);
+        CHANNEL.registerMessage(ExchangeActionHandler.class, ExchangeAction.class, 31, Side.SERVER);
+    }
+
+    static void exchangeState(EntityPlayerMP p,long token,int state) { CHANNEL.sendTo(new ExchangeMessage(token,state),p); }
+    public static void exchangeAction(long token,int choice) { CHANNEL.sendToServer(new ExchangeAction(token,choice)); }
+    public static class ExchangeMessage implements IMessage {
+        long token; int value;
+        public ExchangeMessage() {}
+        ExchangeMessage(long token,int value) { this.token=token; this.value=value; }
+        @Override public void toBytes(ByteBuf b) { b.writeLong(token); b.writeByte(value); }
+        @Override public void fromBytes(ByteBuf b) { token=b.readLong(); value=b.readUnsignedByte(); }
+    }
+    public static final class ExchangeAction extends ExchangeMessage {
+        public ExchangeAction() {}
+        ExchangeAction(long token,int value) { super(token,value); }
+    }
+    public static final class ExchangeStateHandler implements IMessageHandler<ExchangeMessage,IMessage> {
+        @Override public IMessage onMessage(ExchangeMessage m,MessageContext ctx) {
+            studio.osx2.necrocraft.client.ExchangeScreen.receive(ctx.netHandler,m.token,m.value);
+            return null;
+        }
+    }
+    public static final class ExchangeActionHandler implements IMessageHandler<ExchangeAction,IMessage> {
+        @Override public IMessage onMessage(ExchangeAction m,MessageContext ctx) {
+            if(m.value<EquivalentExchange.CHOICES || m.value==EquivalentExchange.CANCEL)
+                onServer(ctx,p -> EquivalentExchange.respond(p,m.token,m.value));
+            return null;
+        }
     }
 
     static void sendLairScene(EntityPlayerMP player, LairSoundscape.Scene scene) {
         CHANNEL.sendTo(new LairSceneMessage(scene.ordinal()), player);
+    }
+
+    static void rune(WorldServer world, PersonalSkill skill, Vec3d point, int anchor, int duration, float radius, float height) {
+        int dim=world.provider.getDimension();
+        RuneEffect msg=new RuneEffect();
+        msg.id=skill.ordinal(); msg.dimension=dim; msg.point=point; msg.anchor=anchor;
+        msg.duration=duration; msg.radius=radius; msg.height=height;
+        CHANNEL.sendToAllAround(msg,new NetworkRegistry.TargetPoint(dim,point.x,point.y,point.z,64));
+    }
+
+    public static final class RuneEffect implements IMessage {
+        private int id,dimension,anchor,duration;
+        private Vec3d point;
+        private float radius,height;
+        @Override public void toBytes(ByteBuf b) {
+            b.writeByte(id); b.writeInt(dimension); b.writeInt(anchor); b.writeShort(duration);
+            b.writeDouble(point.x); b.writeDouble(point.y); b.writeDouble(point.z); b.writeFloat(radius); b.writeFloat(height);
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            id=b.readUnsignedByte(); dimension=b.readInt(); anchor=b.readInt(); duration=b.readUnsignedShort();
+            point=new Vec3d(b.readDouble(),b.readDouble(),b.readDouble()); radius=b.readFloat(); height=b.readFloat();
+        }
+    }
+
+    public static final class RuneHandler implements IMessageHandler<RuneEffect,IMessage> {
+        @Override public IMessage onMessage(RuneEffect m, MessageContext context) {
+            PersonalSkill skill=PersonalSkill.byId(m.id);
+            if (skill!=null && m.duration>0 && m.duration<=200 && m.radius>0 && m.radius<=8 && Math.abs(m.height)<=8
+                    && Double.isFinite(m.point.x) && Double.isFinite(m.point.y) && Double.isFinite(m.point.z))
+                RitualRunes.receive(context.netHandler,m.dimension,skill,m.point,m.anchor,m.duration,m.radius,m.height);
+            return null;
+        }
     }
 
     public static final class LairSceneMessage implements IMessage {
@@ -92,8 +158,15 @@ public final class BestiaryProgressNetwork {
         if (data != null) {
             int[] tameChances = new int[QUEEN_VARIANTS.length];
             for (QueenVariant variant : QUEEN_VARIANTS) tameChances[variant.ordinal()] = data.queenTameChance(variant);
+            long now = PersonalSkills.clock(player);
+            int[] cooldowns = new int[PersonalSkill.values().length];
+            for (PersonalSkill skill : PersonalSkill.values()) {
+                long ready = skill == PersonalSkill.CIRCLE ? data.circleReadyAt : data.personalReady[skill.ordinal()];
+                cooldowns[skill.ordinal()] = (int) Math.max(0, Math.min(65535L, ready - now));
+            }
             CHANNEL.sendTo(new Progress(data.snapshot(), data.mana(), Servants.activeCount(player),
-                    data.playerExperience(), data.soulSnapshot(), tameChances, data.upgradeSnapshot(), unlockedSoul), player);
+                    data.playerExperience(), data.soulSnapshot(), tameChances, data.upgradeSnapshot(),
+                    PersonalSkills.unlocked(data), data.personalLayout, data.personalTrials, cooldowns, unlockedSoul), player);
         }
     }
 
@@ -103,6 +176,43 @@ public final class BestiaryProgressNetwork {
 
     public static void requestQueenTaming(QueenVariant variant) { CHANNEL.sendToServer(new TameQueen(variant)); }
     public static void requestPlayerUpgrade(PlayerUpgrade upgrade) { CHANNEL.sendToServer(new BuyPlayerUpgrade(upgrade)); }
+
+    public static void requestPersonalSkill(PersonalSkill skill, int movement) { CHANNEL.sendToServer(new CastRitual(skill.ordinal(), -1 - (movement & 15))); }
+    public static void requestKnifeTrial(boolean offer) { CHANNEL.sendToServer(new CastRitual(PersonalSkill.KNIFE.ordinal(), offer ? 101 : 100)); }
+    public static void requestSkillSlot(PersonalSkill skill, int slot) { CHANNEL.sendToServer(new CastRitual(skill.ordinal(), slot)); }
+    public static void clearSkillSlot(int slot) { CHANNEL.sendToServer(new CastRitual(255, slot)); }
+
+    public static final class CastRitual implements IMessage {
+        private int id, slot;
+        public CastRitual() {}
+        CastRitual(int id, int slot) { this.id = id; this.slot = slot; }
+        @Override public void fromBytes(ByteBuf buffer) { id = buffer.readUnsignedByte(); slot = buffer.readByte(); }
+        @Override public void toBytes(ByteBuf buffer) { buffer.writeByte(id); buffer.writeByte(slot); }
+    }
+
+    public static final class CastRitualHandler implements IMessageHandler<CastRitual, IMessage> {
+        @Override public IMessage onMessage(CastRitual message, MessageContext context) {
+            PersonalSkill skill = PersonalSkill.byId(message.id);
+            if (skill == null && (message.id != 255 || message.slot < 0 || message.slot >= PersonalSkill.SLOTS)) return null;
+            onServer(context, player -> {
+                if (skill == PersonalSkill.KNIFE && (message.slot == 100 || message.slot == 101)) {
+                    PersonalTrials.action(player, message.slot == 101);
+                } else if (message.slot <= -1 && message.slot >= -16 && skill != null) {
+                    BestiaryProgress p = BestiaryProgress.get(player);
+                    if (p != null) for (int i = 0; i < PersonalSkill.SLOTS; i++) {
+                        if (PersonalSkill.at(p.personalLayout, i) == skill) { PersonalSkills.cast(player, skill, -1 - message.slot); break; }
+                    }
+                } else if (message.slot >= 0 && message.slot < PersonalSkill.SLOTS) {
+                    BestiaryProgress p = BestiaryProgress.get(player);
+                    if (p != null && (skill == null || (PersonalSkills.unlocked(p) & skill.bit()) != 0)) {
+                        p.personalLayout = PersonalSkill.assign(p.personalLayout, message.slot, skill);
+                        sendProgress(player);
+                    }
+                }
+            });
+            return null;
+        }
+    }
 
     public static final class BuyPlayerUpgrade implements IMessage {
         private int slot;
@@ -801,6 +911,8 @@ public final class BestiaryProgressNetwork {
         private int playerExperience;
         private int[] queenTameChances;
         private int[] upgrades;
+        private int ritualMask, ritualLayout, trialFlags;
+        private int[] ritualCooldowns;
         private Map<ResourceLocation, SoulProgress> souls;
         @Nullable
         private ResourceLocation unlockedSoul;
@@ -809,7 +921,8 @@ public final class BestiaryProgressNetwork {
 
         private Progress(Map<ResourceLocation, Integer> counts, int mana, int active,
                          int playerExperience, Map<ResourceLocation, SoulProgress> souls,
-                         int[] queenTameChances, int[] upgrades, @Nullable ResourceLocation unlockedSoul) {
+                         int[] queenTameChances, int[] upgrades, int ritualMask, int ritualLayout, int trialFlags, int[] ritualCooldowns,
+                         @Nullable ResourceLocation unlockedSoul) {
             this.counts = counts;
             this.mana = mana;
             this.active = active;
@@ -817,6 +930,10 @@ public final class BestiaryProgressNetwork {
             this.souls = souls;
             this.queenTameChances = queenTameChances;
             this.upgrades = upgrades;
+            this.ritualMask = ritualMask;
+            this.ritualLayout = ritualLayout;
+            this.trialFlags = trialFlags;
+            this.ritualCooldowns = ritualCooldowns;
             this.unlockedSoul = unlockedSoul;
         }
 
@@ -847,6 +964,11 @@ public final class BestiaryProgressNetwork {
             for (int i = 0; i < queenTameChances.length; i++) queenTameChances[i] = buffer.readUnsignedByte();
             upgrades = new int[PlayerUpgrade.values().length];
             for (int i = 0; i < upgrades.length; i++) upgrades[i] = buffer.readUnsignedByte();
+            ritualMask = buffer.readUnsignedShort();
+            ritualLayout = buffer.readInt();
+            trialFlags = buffer.readUnsignedByte();
+            ritualCooldowns = new int[PersonalSkill.values().length];
+            for (int i = 0; i < ritualCooldowns.length; i++) ritualCooldowns[i] = buffer.readUnsignedShort();
             unlockedSoul = buffer.isReadable() ? new ResourceLocation(ByteBufUtils.readUTF8String(buffer)) : null;
         }
 
@@ -871,6 +993,10 @@ public final class BestiaryProgressNetwork {
             }
             for (int chance : queenTameChances) buffer.writeByte(chance);
             for (int rank : upgrades) buffer.writeByte(rank);
+            buffer.writeShort(ritualMask);
+            buffer.writeInt(ritualLayout);
+            buffer.writeByte(trialFlags);
+            for (int cooldown : ritualCooldowns) buffer.writeShort(cooldown);
             if (unlockedSoul != null) {
                 ByteBufUtils.writeUTF8String(buffer, unlockedSoul.toString());
             }
@@ -881,7 +1007,8 @@ public final class BestiaryProgressNetwork {
         @Override
         public IMessage onMessage(Progress message, MessageContext context) {
             BestiaryClient.receiveProgress(context.netHandler, message.counts, message.mana, message.active,
-                    message.playerExperience, message.souls, message.queenTameChances, message.upgrades, message.unlockedSoul);
+                    message.playerExperience, message.souls, message.queenTameChances, message.upgrades,
+                    message.ritualMask, message.ritualLayout, message.trialFlags, message.ritualCooldowns, message.unlockedSoul);
             return null;
         }
     }

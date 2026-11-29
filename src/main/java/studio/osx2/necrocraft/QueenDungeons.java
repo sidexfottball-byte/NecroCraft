@@ -1,30 +1,46 @@
 package studio.osx2.necrocraft;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.ai.EntityAIAttackMelee;
+import net.minecraft.entity.ai.EntityAITasks;
+import net.minecraft.entity.monster.EntityCaveSpider;
+import net.minecraft.entity.monster.EntitySpider;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
+import net.minecraft.init.MobEffects;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.nbt.NBTTagLong;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.EnumActionResult;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.storage.WorldSavedData;
 import net.minecraftforge.common.util.Constants;
+import net.minecraftforge.event.entity.EntityJoinWorldEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -34,8 +50,14 @@ import java.util.UUID;
 public final class QueenDungeons extends WorldSavedData {
     private static final String DATA = "necrocraft_queen_dungeons";
     private static final String REMATCH = "necrocraft.dungeon.rematch.";
+    private static final String ROOM = "necrocraft.dungeon.room.";
+    private static final String ROOM_GATE = "NecroQueenDungeonRoomGate";
+    private static final int ROOM_COUNT = 4;
+    private static final int RETRIES = 5;
+    private static final RoomEncounter[] NO_ROOMS = new RoomEncounter[0];
     private final Map<BlockPos, Site> byHome = new LinkedHashMap<>();
     private final Map<BlockPos, Site> byRematch = new LinkedHashMap<>();
+    private final Map<BlockPos, Site> byGate = new LinkedHashMap<>();
     private final Set<Long> playerBlocks = new HashSet<>();
 
     public QueenDungeons(String name) { super(name); }
@@ -51,17 +73,70 @@ public final class QueenDungeons extends WorldSavedData {
 
     static void record(WorldServer world, QueenDungeonBuilder.Plan plan) {
         QueenDungeons data = get(world);
-        data.insert(new Site(plan.variant, plan.entry, plan.home, plan.rematch, plan.bounds, plan.arena));
+        RoomEncounter[] rooms = new RoomEncounter[plan.rooms.length];
+        for (int i = 0; i < rooms.length; i++) {
+            QueenDungeonBuilder.Room room = plan.rooms[i];
+            rooms[i] = new RoomEncounter(i + 1, room.bounds, room.gate, room.spawns);
+        }
+        Site site = new Site(plan.variant, plan.entry, plan.home, plan.rematch, plan.bounds, plan.arena, rooms);
+        site.echoEntry=plan.echoEntry;
+        site.echoCenter=plan.echoCenter;
+        data.insert(site);
         data.markDirty();
     }
 
     private void insert(Site site) {
         byHome.put(site.home, site);
         byRematch.put(site.rematch, site);
+        for (RoomEncounter room : site.rooms) byGate.put(room.gate, site);
     }
 
     static Iterable<Site> sites(WorldServer world) {
         return get(world).byHome.values();
+    }
+
+    @Nullable
+    static Site nearest(WorldServer world, EntityPlayerMP player, QueenVariant variant) {
+        return nearest(world, player, variant, false);
+    }
+
+    @Nullable
+    static Site nearestExpanded(WorldServer world, EntityPlayerMP player, QueenVariant variant) {
+        return nearest(world, player, variant, true);
+    }
+
+    static boolean hasRoomsAt(WorldServer world, BlockPos entry) {
+        for (Site site : sites(world)) if (site.hasRooms() && site.entry.equals(entry)) return true;
+        return false;
+    }
+
+    @Nullable
+    private static Site nearest(WorldServer world, EntityPlayerMP player, QueenVariant variant, boolean expandedOnly) {
+        Site nearest = null;
+        double distance = Double.POSITIVE_INFINITY;
+        for (Site site : sites(world)) {
+            if (site.variant != variant || expandedOnly && !site.hasRooms()) continue;
+            double candidate = player.getDistanceSqToCenter(site.entry);
+            if (candidate < distance) {
+                distance = candidate;
+                nearest = site;
+            }
+        }
+        return nearest;
+    }
+
+    static boolean canPass(WorldServer world, BlockPos gateRoot, EntityPlayer player) {
+        if (player.isCreative() || player.isSpectator() || world.getDifficulty() == EnumDifficulty.PEACEFUL) return true;
+        Site site = get(world).byGate.get(gateRoot);
+        if (site == null) return true;
+        for (RoomEncounter room : site.rooms) {
+            if (!room.cleared) {
+                player.sendStatusMessage(new TextComponentTranslation(ROOM + "blocked"), true);
+                return false;
+            }
+            if (room.gate.equals(gateRoot)) return true;
+        }
+        return true;
     }
 
     static boolean intersectsExisting(WorldServer world, AxisAlignedBB bounds) {
@@ -75,6 +150,8 @@ public final class QueenDungeons extends WorldSavedData {
 
     static boolean contains(WorldServer world, BlockPos pos) { return get(world).contains(pos); }
 
+    static boolean hasCocoonSite(WorldServer world, BlockPos home) { return get(world).byHome.containsKey(home); }
+
     private boolean contains(BlockPos pos) {
         for (Site site : byHome.values()) {
             AxisAlignedBB box = site.bounds;
@@ -87,6 +164,11 @@ public final class QueenDungeons extends WorldSavedData {
     static boolean protectedAt(WorldServer world, BlockPos pos) {
         QueenDungeons data = get(world);
         return data.contains(pos) && !data.playerBlocks.contains(pos.toLong());
+    }
+
+    static boolean reservedEchoAir(WorldServer world, BlockPos pos) {
+        for (Site site : sites(world)) if (site.echoCenter!=null && site.echoEntry!=null && EntityEchoVault.reserved(site,pos)) return true;
+        return false;
     }
 
     static void trackPlacement(WorldServer world, BlockPos pos) {
@@ -115,17 +197,76 @@ public final class QueenDungeons extends WorldSavedData {
         return true;
     }
 
+    static boolean completeMirror(WorldServer world, Site site) {
+        if (!site.defeated || site.mirrorDone || site.variant != QueenVariant.VOID) return false;
+        site.mirrorDone = true;
+        get(world).markDirty();
+        return true;
+    }
+
+    static void pressEcho(WorldServer world, Site site, EntityPlayerMP player, int seal) {
+        int previous=site.echoStep;
+        if (previous==EchoVaultSequence.COMPLETE) { EntityEchoVault.tell(player,"cleared"); return; }
+        site.echoPrevious=previous;
+        site.echoStep=EchoVaultSequence.press(previous,seal);
+        site.echoPulse=world.getTotalWorldTime();
+        get(world).markDirty();
+        if (site.echoStep==EchoVaultSequence.COMPLETE) {
+            SpiderQueenLoot.rewardEssence(player,QueenVariant.VOID);
+            EntityEchoVault.tell(player,"complete");
+        } else if (site.echoStep>previous) EntityEchoVault.tell(player,"progress",site.echoStep,EchoVaultSequence.COMPLETE);
+        else EntityEchoVault.tell(player,"wrong");
+    }
+
+    static void completeSelection(WorldServer world, Site site) {
+        site.selectionDone=true;
+        get(world).markDirty();
+    }
+
+    static void completeExchange(WorldServer world,Site site) {
+        site.exchangeDone=true;
+        site.exchangePulse=world.getTotalWorldTime();
+        get(world).markDirty();
+    }
+
     @SubscribeEvent
     public static void tick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)
-                || event.world.playerEntities.isEmpty() || event.world.getTotalWorldTime() % 20 != 0
-                || event.world.getDifficulty() == EnumDifficulty.PEACEFUL) return;
+                || event.world.playerEntities.isEmpty() || event.world.getTotalWorldTime() % 20 != 0) return;
         WorldServer world = (WorldServer) event.world;
         QueenDungeons data = get(world);
         for (Site site : data.byHome.values()) {
+            if (site.echoEntry != null && site.echoCenter != null && site.rooms.length>0 && site.rooms[0].cleared
+                    && world.playerEntities.stream().anyMatch(p -> !p.isSpectator() && p.getDistanceSqToCenter(site.echoEntry)<625)) {
+                EntityEchoVault.ensure(world,site);
+            }
+            if (site.variant == QueenVariant.VOID && site.defeated && !site.mirrorDone
+                    && (site.mirror == null || site.mirror.isDead || world.getEntityByID(site.mirror.getEntityId()) != site.mirror)
+                    && world.playerEntities.stream().anyMatch(p -> canFight(p) && contains(site.arena,p))) {
+                site.mirror = EntityMirrorTrial.place(world, site);
+            }
+            if (site.cocoons != 3 && world.playerEntities.stream().anyMatch(p -> !p.isSpectator() && contains(site.bounds,p))) {
+                int placed = site.cocoons;
+                EnumFacing dir = site.facing();
+                BlockPos origin = site.hasRooms() ? site.entry : site.home;
+                for (int kind = 0; kind < 2; kind++) {
+                    int bit = 1 << kind;
+                    if ((site.cocoons & bit) != 0) continue;
+                    EnumFacing side = kind == 0 ? dir.rotateY() : dir.rotateYCCW();
+                    if (DungeonCocoons.install(world,site.home,origin,dir,side,site.bounds,true,kind==0,
+                            site.variant == QueenVariant.PLAGUE,site.hasRooms() ? 1 : -4)) site.cocoons |= bit;
+                }
+                if (placed != site.cocoons) data.markDirty();
+            }
+            if (world.getDifficulty() == EnumDifficulty.PEACEFUL) continue;
+            RoomEncounter room = site.nextRoom();
+            if (room != null) {
+                room.tick(world, data, site.variant);
+                continue;
+            }
             if (site.defeated || site.queen != null && world.getEntityFromUuid(site.queen) != null) continue;
-            for (Entity player : world.playerEntities) {
-                if (player instanceof EntityPlayerMP && canFight((EntityPlayerMP) player) && contains(site.arena, player)) {
+            for (EntityPlayer player : world.playerEntities) {
+                if (player instanceof EntityPlayerMP && canFight(player) && contains(site.arena, player)) {
                     data.spawn(world, site);
                     break;
                 }
@@ -135,7 +276,7 @@ public final class QueenDungeons extends WorldSavedData {
 
     private boolean spawn(WorldServer world, Site site) {
         BlockPos home = site.home;
-        if (!world.isAreaLoaded(home.add(-3, -1, -3), home.add(3, 4, 3))
+        if (site.nextRoom() != null || !world.isAreaLoaded(home.add(-3, -1, -3), home.add(3, 4, 3))
                 || !ServantAi.safeGround(world, home)
                 || site.queen != null && world.getEntityFromUuid(site.queen) != null) return false;
         EntitySpiderQueen queen = new EntitySpiderQueen(world);
@@ -145,6 +286,59 @@ public final class QueenDungeons extends WorldSavedData {
         site.defeated = false;
         markDirty();
         return true;
+    }
+
+    @Nullable
+    private RoomEncounter encounter(Entity mob) {
+        BlockPos gate = BlockPos.fromLong(mob.getEntityData().getLong(ROOM_GATE));
+        Site site = byGate.get(gate);
+        if (site != null) for (RoomEncounter room : site.rooms) if (room.gate.equals(gate)) return room;
+        return null;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRoomDeath(LivingDeathEvent event) {
+        Entity mob = event.getEntity();
+        if (!(mob instanceof EntitySpider) || !(mob.world instanceof WorldServer)
+                || !mob.getEntityData().hasKey(ROOM_GATE, Constants.NBT.TAG_LONG)) return;
+        WorldServer world = (WorldServer) mob.world;
+        QueenDungeons data = get(world);
+        RoomEncounter room = data.encounter(mob);
+        if (room == null || !room.started || room.enemies.remove(mob.getUniqueID()) == null) return;
+        data.markDirty();
+        if (room.enemies.isEmpty()) room.clear(world, data);
+    }
+
+    @SubscribeEvent
+    public static void onRoomJoin(EntityJoinWorldEvent event) {
+        Entity mob = event.getEntity();
+        if (!(mob instanceof EntitySpider) || !(event.getWorld() instanceof WorldServer)
+                || !mob.getEntityData().hasKey(ROOM_GATE, Constants.NBT.TAG_LONG)) return;
+        RoomEncounter room = get((WorldServer) event.getWorld()).encounter(mob);
+        if (room == null || !room.enemies.containsKey(mob.getUniqueID())) {
+            // A stale chunk can still contain a spider whose wave was resolved in saved data.
+            mob.setDead();
+            event.setCanceled(true);
+            return;
+        }
+        EntitySpider spider = (EntitySpider) mob;
+        for (EntityAITasks.EntityAITaskEntry task : new ArrayList<>(spider.targetTasks.taskEntries)) {
+            spider.targetTasks.removeTask(task.action);
+        }
+        for (EntityAITasks.EntityAITaskEntry task : new ArrayList<>(spider.tasks.taskEntries)) {
+            if (task.action instanceof EntityAIAttackMelee) spider.tasks.removeTask(task.action);
+        }
+        spider.tasks.addTask(4, new EntityAIAttackMelee(spider, 1, true));
+    }
+
+    @SubscribeEvent
+    public static void onRoomBite(LivingDamageEvent event) {
+        Entity source = event.getSource().getTrueSource();
+        if (source instanceof EntityCaveSpider && !source.world.isRemote && event.getAmount() > 0
+                && source.world.getDifficulty() == EnumDifficulty.EASY
+                && source.getEntityData().hasKey(ROOM_GATE, Constants.NBT.TAG_LONG)) {
+            event.getEntityLiving().addPotionEffect(new PotionEffect(MobEffects.POISON, 100));
+        }
     }
 
     @SubscribeEvent
@@ -172,7 +366,7 @@ public final class QueenDungeons extends WorldSavedData {
         }
     }
 
-    private static boolean canFight(EntityPlayerMP player) {
+    private static boolean canFight(EntityPlayer player) {
         return player.isEntityAlive() && !player.isCreative() && !player.isSpectator();
     }
 
@@ -189,6 +383,7 @@ public final class QueenDungeons extends WorldSavedData {
     public void readFromNBT(NBTTagCompound nbt) {
         byHome.clear();
         byRematch.clear();
+        byGate.clear();
         playerBlocks.clear();
         NBTTagList cover = nbt.getTagList("PlayerBlocks", Constants.NBT.TAG_LONG);
         for (int i = 0; i < cover.tagCount(); i++) playerBlocks.add(((NBTTagLong) cover.get(i)).getLong());
@@ -201,8 +396,21 @@ public final class QueenDungeons extends WorldSavedData {
             AxisAlignedBB arena = box(row.getCompoundTag("Arena"));
             if (bounds == null || arena == null) continue;
             Site site = new Site(variant, BlockPos.fromLong(row.getLong("Entry")), BlockPos.fromLong(row.getLong("Home")),
-                    BlockPos.fromLong(row.getLong("Rematch")), bounds, arena);
+                    BlockPos.fromLong(row.getLong("Rematch")), bounds, arena, readRooms(row));
             site.defeated = row.getBoolean("Defeated");
+            site.mirrorDone = row.getBoolean("MirrorDone");
+            if (variant==QueenVariant.VOID && row.hasKey("EchoEntry",Constants.NBT.TAG_LONG) && row.hasKey("EchoCenter",Constants.NBT.TAG_LONG)) {
+                BlockPos entry=BlockPos.fromLong(row.getLong("EchoEntry")), center=BlockPos.fromLong(row.getLong("EchoCenter"));
+                if (bounds.contains(new net.minecraft.util.math.Vec3d(entry).addVector(.5,.5,.5))
+                        && bounds.contains(new net.minecraft.util.math.Vec3d(center).addVector(.5,.5,.5))) {
+                    site.echoEntry=entry; site.echoCenter=center;
+                    site.echoStep=MathHelper.clamp(row.getInteger("EchoStep"),0,EchoVaultSequence.COMPLETE);
+                    site.echoPrevious=site.echoStep;
+                    site.selectionDone=site.echoStep==EchoVaultSequence.COMPLETE && row.getBoolean("FinalSelectionDone");
+                    site.exchangeDone=site.selectionDone && row.getBoolean("EquivalentExchangeDone");
+                }
+            }
+            site.cocoons = row.getInteger("CocoonsPlaced") & 3;
             if (!site.defeated && row.hasUniqueId("Queen")) site.queen = row.getUniqueId("Queen");
             insert(site);
         }
@@ -220,7 +428,21 @@ public final class QueenDungeons extends WorldSavedData {
             row.setTag("Bounds", box(site.bounds));
             row.setTag("Arena", box(site.arena));
             row.setBoolean("Defeated", site.defeated);
+            row.setBoolean("MirrorDone", site.mirrorDone);
+            if (site.echoEntry!=null && site.echoCenter!=null) {
+                row.setLong("EchoEntry",site.echoEntry.toLong());
+                row.setLong("EchoCenter",site.echoCenter.toLong());
+                row.setInteger("EchoStep",site.echoStep);
+                row.setBoolean("FinalSelectionDone",site.selectionDone);
+                row.setBoolean("EquivalentExchangeDone",site.exchangeDone);
+            }
+            row.setInteger("CocoonsPlaced", site.cocoons);
             if (site.queen != null) row.setUniqueId("Queen", site.queen);
+            if (site.hasRooms()) {
+                NBTTagList rooms = new NBTTagList();
+                for (RoomEncounter room : site.rooms) rooms.appendTag(room.write());
+                row.setTag("Rooms", rooms);
+            }
             list.appendTag(row);
         }
         NBTTagList cover = new NBTTagList();
@@ -248,20 +470,288 @@ public final class QueenDungeons extends WorldSavedData {
         return nbt;
     }
 
+    private static RoomEncounter[] readRooms(NBTTagCompound site) {
+        NBTTagList list = site.getTagList("Rooms", Constants.NBT.TAG_COMPOUND);
+        if (list.tagCount() != ROOM_COUNT) return NO_ROOMS;
+        RoomEncounter[] rooms = new RoomEncounter[ROOM_COUNT];
+        for (int i = 0; i < rooms.length; i++) {
+            RoomEncounter room = RoomEncounter.read(i + 1, list.getCompoundTagAt(i));
+            if (room == null) return NO_ROOMS;
+            rooms[i] = room;
+        }
+        return rooms;
+    }
+
+    private static final class RoomEncounter {
+        final int number;
+        final AxisAlignedBB bounds, nearby;
+        final BlockPos gate, min, max;
+        final BlockPos[] pads;
+        final Map<UUID, Enemy> enemies = new LinkedHashMap<>();
+        boolean started, cleared;
+        int failedSpawns;
+
+        RoomEncounter(int number, AxisAlignedBB bounds, BlockPos gate, BlockPos[] pads) {
+            this.number = number;
+            this.bounds = bounds;
+            this.nearby = bounds.grow(6, 3, 6);
+            this.gate = gate;
+            this.min = new BlockPos(bounds.minX, bounds.minY, bounds.minZ);
+            this.max = new BlockPos(MathHelper.ceil(bounds.maxX) - 1, MathHelper.ceil(bounds.maxY) - 1,
+                    MathHelper.ceil(bounds.maxZ) - 1);
+            this.pads = pads;
+        }
+
+        private int waveSize() { return Math.min(number + 1, ROOM_COUNT); }
+
+        void tick(WorldServer world, QueenDungeons data, QueenVariant variant) {
+            EntityPlayer visitor = null;
+            boolean observed = false;
+            for (EntityPlayer player : world.playerEntities) {
+                if (!canFight(player) || !contains(nearby, player)) continue;
+                observed = true;
+                if (contains(bounds, player)) {
+                    visitor = player;
+                    break;
+                }
+            }
+            boolean loaded = observed && world.isAreaLoaded(min, max, false);
+            if (!started) {
+                if (visitor != null && loaded) start(world, data, variant, visitor);
+                return;
+            }
+
+            Iterator<Map.Entry<UUID, Enemy>> iterator = enemies.entrySet().iterator();
+            while (iterator.hasNext()) {
+                Map.Entry<UUID, Enemy> entry = iterator.next();
+                Enemy enemy = entry.getValue();
+                Entity mob = world.getEntityFromUuid(entry.getKey());
+                if (mob instanceof EntitySpider && mob.isEntityAlive()) {
+                    EntitySpider spider = (EntitySpider) mob;
+                    enemy.missing = 0;
+                    if (loaded && !contains(bounds, spider)) returnToRoom(world, spider);
+                    if (enemy.follow(spider)) data.markDirty();
+                    EntityPlayer target = visitor == null ? null : nearestTarget(world, spider, visitor);
+                    if (spider.getAttackTarget() != target) spider.setAttackTarget(target);
+                } else if ((mob == null || mob.isDead) && loaded && world.isBlockLoaded(enemy.lastPosition, false)) {
+                    // An absent UUID is not a kill. Recover only after repeated checks with its chunk and the room loaded.
+                    if (++enemy.missing >= RETRIES) {
+                        iterator.remove();
+                        data.markDirty();
+                    }
+                } else {
+                    enemy.missing = 0;
+                }
+            }
+            if (enemies.isEmpty()) clear(world, data);
+        }
+
+        private EntityPlayer nearestTarget(WorldServer world, EntitySpider spider, EntityPlayer first) {
+            EntityPlayer target = first;
+            double distance = spider.getDistanceSq(first);
+            for (EntityPlayer player : world.playerEntities) {
+                if (player == first || !contains(bounds, player) || !canFight(player)) continue;
+                double candidate = spider.getDistanceSq(player);
+                if (candidate < distance) {
+                    target = player;
+                    distance = candidate;
+                }
+            }
+            return target;
+        }
+
+        private void start(WorldServer world, QueenDungeons data, QueenVariant variant, EntityPlayer visitor) {
+            int size = waveSize();
+            for (BlockPos pad : pads) {
+                if (!ServantAi.safeGround(world, pad)) continue;
+                EntitySpider spider = variant == QueenVariant.PLAGUE ? new EntityCaveSpider(world) : new EntitySpider(world);
+                spider.setPosition(pad.getX() + .5, pad.getY(), pad.getZ() + .5);
+                if (!Servants.hasRoom(spider, world, spider.getEntityBoundingBox())) continue;
+                EnumParticleTypes particle = configure(spider, variant);
+                spider.getEntityData().setLong(ROOM_GATE, gate.toLong());
+                UUID id = spider.getUniqueID();
+                enemies.put(id, new Enemy(pad));
+                if (!world.spawnEntity(spider)) {
+                    enemies.remove(id);
+                    continue;
+                }
+                spider.setAttackTarget(visitor);
+                world.spawnParticle(particle, spider.posX, spider.posY + .4, spider.posZ, 12, .45, .3, .45, .06);
+                if (enemies.size() >= size) break;
+            }
+            data.markDirty();
+            if (!enemies.isEmpty()) {
+                // Freeze the cohort: only UUIDs accepted by the world count, and deaths never add more spiders.
+                started = true;
+                tellNearby(world, "started");
+            } else if (++failedSpawns >= RETRIES) {
+                clear(world, data);
+            }
+        }
+
+        private EnumParticleTypes configure(EntitySpider spider, QueenVariant variant) {
+            double health = 12 + number * 3;
+            double speed = .28 + number * .012;
+            double damage = 2 + number * .75;
+            double armor = 0;
+            EnumParticleTypes particle;
+            switch (variant) {
+                case CRIMSON:
+                    health += 6;
+                    armor = number;
+                    particle = EnumParticleTypes.FLAME;
+                    break;
+                case PLAGUE:
+                    particle = EnumParticleTypes.SLIME;
+                    break;
+                case VOID:
+                    speed += .06;
+                    particle = EnumParticleTypes.PORTAL;
+                    break;
+                case ABYSS:
+                    health += 4;
+                    damage += 1;
+                    armor = number + 1;
+                    particle = EnumParticleTypes.SMOKE_LARGE;
+                    break;
+                default: throw new AssertionError(variant);
+            }
+            spider.enablePersistence();
+            spider.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(health);
+            spider.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(speed);
+            spider.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(damage);
+            spider.getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(armor);
+            spider.setHealth(spider.getMaxHealth());
+            return particle;
+        }
+
+        private void returnToRoom(WorldServer world, EntitySpider spider) {
+            AxisAlignedBB body = spider.getEntityBoundingBox();
+            for (BlockPos pad : pads) {
+                if (!ServantAi.safeGround(world, pad)) continue;
+                double x = pad.getX() + .5, y = pad.getY(), z = pad.getZ() + .5;
+                if (!Servants.hasRoom(spider, world, body.offset(x - spider.posX, y - spider.posY, z - spider.posZ))) continue;
+                spider.getNavigator().clearPath();
+                spider.setPositionAndUpdate(x, y, z);
+                return;
+            }
+        }
+
+        private void clear(WorldServer world, QueenDungeons data) {
+            cleared = true;
+            data.markDirty();
+            world.playSound(null, gate, SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.BLOCKS, 1, .9F);
+            tellNearby(world, "cleared");
+        }
+
+        private void tellNearby(WorldServer world, String key) {
+            TextComponentTranslation message = null;
+            for (EntityPlayer player : world.playerEntities) {
+                if (!canFight(player) || !contains(nearby, player)) continue;
+                if (message == null) message = new TextComponentTranslation(ROOM + key, number);
+                player.sendMessage(message);
+            }
+        }
+
+        NBTTagCompound write() {
+            NBTTagCompound row = new NBTTagCompound();
+            row.setTag("Bounds", box(bounds));
+            row.setLong("Gate", gate.toLong());
+            NBTTagList spawns = new NBTTagList();
+            for (BlockPos pad : pads) spawns.appendTag(new NBTTagLong(pad.toLong()));
+            row.setTag("Pads", spawns);
+            row.setBoolean("Started", started);
+            row.setBoolean("Cleared", cleared);
+            row.setInteger("FailedSpawns", failedSpawns);
+            NBTTagList tracked = new NBTTagList();
+            for (Map.Entry<UUID, Enemy> entry : enemies.entrySet()) {
+                NBTTagCompound mob = new NBTTagCompound();
+                mob.setUniqueId("Id", entry.getKey());
+                mob.setLong("LastPosition", entry.getValue().lastPosition.toLong());
+                tracked.appendTag(mob);
+            }
+            row.setTag("Enemies", tracked);
+            return row;
+        }
+
+        @Nullable
+        static RoomEncounter read(int number, NBTTagCompound row) {
+            AxisAlignedBB bounds = box(row.getCompoundTag("Bounds"));
+            NBTTagList spawns = row.getTagList("Pads", Constants.NBT.TAG_LONG);
+            if (bounds == null || !row.hasKey("Gate", Constants.NBT.TAG_LONG) || spawns.tagCount() == 0) return null;
+            BlockPos[] pads = new BlockPos[spawns.tagCount()];
+            for (int i = 0; i < pads.length; i++) pads[i] = BlockPos.fromLong(((NBTTagLong) spawns.get(i)).getLong());
+            RoomEncounter room = new RoomEncounter(number, bounds, BlockPos.fromLong(row.getLong("Gate")), pads);
+            room.started = row.getBoolean("Started");
+            room.cleared = row.getBoolean("Cleared");
+            room.failedSpawns = row.getInteger("FailedSpawns");
+            if (room.started && !room.cleared) {
+                NBTTagList tracked = row.getTagList("Enemies", Constants.NBT.TAG_COMPOUND);
+                for (int i = 0; i < tracked.tagCount() && room.enemies.size() < room.waveSize(); i++) {
+                    NBTTagCompound mob = tracked.getCompoundTagAt(i);
+                    if (mob.hasUniqueId("Id") && mob.hasKey("LastPosition", Constants.NBT.TAG_LONG)) {
+                        room.enemies.put(mob.getUniqueId("Id"), new Enemy(BlockPos.fromLong(mob.getLong("LastPosition"))));
+                    }
+                }
+                room.cleared = room.enemies.isEmpty();
+            }
+            return room;
+        }
+    }
+
+    private static final class Enemy {
+        BlockPos lastPosition;
+        int missing;
+
+        Enemy(BlockPos lastPosition) { this.lastPosition = lastPosition; }
+
+        boolean follow(Entity mob) {
+            if ((MathHelper.floor(mob.posX) >> 4) == (lastPosition.getX() >> 4)
+                    && (MathHelper.floor(mob.posZ) >> 4) == (lastPosition.getZ() >> 4)) return false;
+            lastPosition = new BlockPos(mob);
+            return true;
+        }
+    }
+
     static final class Site {
         final QueenVariant variant;
         final BlockPos entry, home, rematch;
         final AxisAlignedBB bounds, arena;
+        private final RoomEncounter[] rooms;
         @Nullable UUID queen;
         boolean defeated;
+        boolean mirrorDone;
+        EntityMirrorTrial mirror;
+        BlockPos echoEntry, echoCenter;
+        final EntityEchoVault[] echoFixtures=new EntityEchoVault[EquivalentExchange.ALTAR+1];
+        final FinalSelectionRun selection=new FinalSelectionRun();
+        boolean selectionDone, exchangeDone;
+        long exchangePulse;
+        int echoStep, echoPrevious;
+        long echoPulse;
+        int cocoons;
 
-        Site(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch, AxisAlignedBB bounds, AxisAlignedBB arena) {
+        private Site(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch, AxisAlignedBB bounds,
+                     AxisAlignedBB arena, RoomEncounter[] rooms) {
             this.variant = variant;
             this.entry = entry;
             this.home = home;
             this.rematch = rematch;
             this.bounds = bounds;
             this.arena = arena;
+            this.rooms = rooms;
+        }
+
+        boolean hasRooms() { return rooms.length != 0; }
+
+        @Nullable
+        private RoomEncounter nextRoom() {
+            for (RoomEncounter room : rooms) if (!room.cleared) return room;
+            return null;
+        }
+
+        EnumFacing facing() {
+            return EnumFacing.getFacingFromVector(home.getX() - entry.getX(), 0, home.getZ() - entry.getZ());
         }
     }
 }

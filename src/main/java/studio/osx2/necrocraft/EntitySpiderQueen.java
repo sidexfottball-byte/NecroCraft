@@ -489,6 +489,7 @@ public final class EntitySpiderQueen extends EntitySpider {
             setPose(QueenPose.SCREAM);
         }
         if (automatic) {
+            for (EntityPlayerMP player : alive) rememberRitualParty(player);
             // Health scales once, but every eligible entrant earns participation credit.
             for (EntityPlayerMP player : alive) party.add(player.getUniqueID());
         }
@@ -519,7 +520,11 @@ public final class EntitySpiderQueen extends EntitySpider {
             nextBlink = now + 80;
             setPose(QueenPose.SCREAM);
         }
+        if (personalWindow() && (poseDuration() - (now - started)) % 2 == 0) {
+            PersonalSkills.ring(server, getPositionVector().addVector(0,height + .25,0), .8, 10, .35,.8,1);
+        }
         if (variantCombat != null && variantCombat.tickWindup(server, now)) return;
+        if (tickShadowAttack(now)) return;
         QueenPose state = pose();
         if (state == QueenPose.COCOON) {
             getNavigator().clearPath();
@@ -1089,6 +1094,8 @@ public final class EntitySpiderQueen extends EntitySpider {
         }
         turnToward(landing.x, landing.z);
         if (elapsed == QueenPose.LEAP_LOCK_TICK) {
+            dodgeTarget = variant() == QueenVariant.CRIMSON && target != null && ritualParticipant(target)
+                    && insideLeap(target, landing) ? target : null;
             playSound(SoundEvents.BLOCK_GRAVEL_STEP, 1.25F, .59F);
             playSound(SoundEvents.BLOCK_STONE_HIT, .92F, .72F);
             Vec3d forward = new Vec3d(landing.x - posX, 0, landing.z - posZ).normalize();
@@ -1354,6 +1361,13 @@ public final class EntitySpiderQueen extends EntitySpider {
         playSound(SoundEvents.ENTITY_GENERIC_EXPLODE, .85F, .66F);
         playSound(SoundEvents.BLOCK_ANVIL_LAND, .50F, .50F);
         leapHit = hitArea(LEAP_RADIUS, (float) CONFIG.leapDamage * (shadowLeap ? .85F : 1F), 1.65, .58);
+        EntityPlayerMP dodger = dodgeTarget;
+        if (dodger != null && combatant(dodger) && dodger.world == world && dodger.isEntityAlive()
+                && !insideLeap(dodger, landing) && getDistanceSq(dodger) > LEAP_RADIUS * LEAP_RADIUS) {
+            int count = Math.min(3, ritualDodges.getOrDefault(dodger, 0) + 1);
+            ritualDodges.put(dodger, count);
+            PersonalTrials.tell(dodger, "dodges", count);
+        }
         setPose(QueenPose.LAND);
     }
 
@@ -1580,11 +1594,91 @@ public final class EntitySpiderQueen extends EntitySpider {
         thread = null;
     }
 
+    private final java.util.Map<UUID, java.util.Set<UUID>> ritualParty = new java.util.HashMap<>();
+    private final java.util.Set<UUID> ritualPoison = new java.util.HashSet<>(), ritualEscape = new java.util.HashSet<>();
+    private final java.util.Map<EntityPlayerMP, Integer> ritualDodges = new java.util.HashMap<>();
+    private final java.util.Set<EntityPlayerMP> ritualEndurance = new java.util.HashSet<>();
+    private EntityPlayerMP dodgeTarget;
+
+    private boolean insideLeap(EntityPlayerMP p, Vec3d center) {
+        double x = p.posX - center.x, z = p.posZ - center.z;
+        return x*x + z*z <= LEAP_RADIUS * LEAP_RADIUS;
+    }
+
+    void rememberEndurance(EntityPlayerMP p) {
+        if (variant() == QueenVariant.ABYSS && !isNonBoss() && ritualParticipant(p)) ritualEndurance.add(p);
+    }
+    private EntityShadowDouble shadowTarget;
+    private boolean shadowSwing;
+    private long shadowReady, slashReady;
+
+    private void rememberRitualParty(EntityPlayerMP player) {
+        ritualParty.computeIfAbsent(player.getUniqueID(), id -> {
+            java.util.Set<UUID> servants = new java.util.HashSet<>();
+            for (Entity e : Servants.servantsOf(player)) if (e.isEntityAlive() && e.world == world && e.getDistanceSq(player) <= 144) servants.add(e.getUniqueID());
+            return servants;
+        });
+    }
+
+    void ritualPoison(EntityLivingBase target) {
+        if (!isNonBoss() && variant() == QueenVariant.PLAGUE && target instanceof EntityPlayerMP) ritualPoison.add(target.getUniqueID());
+    }
+    void ritualEscape(EntityPlayerMP target) {
+        if (!isNonBoss() && variant() == QueenVariant.ABYSS) ritualEscape.add(target.getUniqueID());
+    }
+    boolean divertPersonalAttack(EntityPlayerMP owner, EntityShadowDouble shadow) {
+        long now = world.getTotalWorldTime();
+        if (isNonBoss() || !isEntityAlive() || now < shadowReady || !party.contains(owner.getUniqueID())
+                || getDistanceSq(shadow) > 100 || !canEntityBeSeen(shadow)) return false;
+        shadowTarget = shadow;
+        shadowReady = now + 340;
+        return true;
+    }
+    private boolean tickShadowAttack(long now) {
+        if (shadowSwing && pose() != QueenPose.BITE) shadowSwing = false;
+        if (shadowSwing) {
+            getNavigator().clearPath();
+            motionX *= .3; motionZ *= .3;
+            if (now - started >= poseDuration()) {
+                if (shadowTarget != null && shadowTarget.isEntityAlive() && getDistanceSq(shadowTarget) <= 30 && canEntityBeSeen(shadowTarget)) {
+                    shadowTarget.attackEntityFrom(DamageSource.causeMobDamage(this), (float) CONFIG.biteDamage);
+                    playSound(SoundEvents.ENTITY_SPIDER_HURT, 1, .8F);
+                }
+                shadowSwing = false;
+                // This strike is handled here, not by the normal player-target path.
+                setPose(QueenPose.RECOVER);
+            }
+            return true;
+        }
+        if (shadowTarget == null || !shadowTarget.isEntityAlive()) { shadowTarget = null; return false; }
+        if (pose() != QueenPose.IDLE || now < readyAt || !canEntityBeSeen(shadowTarget)) return false;
+        turnToward(shadowTarget.posX, shadowTarget.posZ);
+        if (getDistanceSq(shadowTarget) > 25) getNavigator().tryMoveToEntityLiving(shadowTarget, 1.15);
+        else { shadowSwing = true; setPose(QueenPose.BITE); }
+        return true;
+    }
+    boolean personalWindow() {
+        if (isNonBoss() || !isEntityAlive()) return false;
+        long now = world.getTotalWorldTime(), left = poseDuration() - (now - started);
+        return left >= 1 && left <= 8 && (pose() == QueenPose.RUIN_WINDUP || pose() == QueenPose.CLAW_WINDUP
+                || variantCombat != null && variantCombat.personalWindow());
+    }
+    boolean ritualParticipant(EntityPlayerMP player) { return !qaBoss && party.contains(player.getUniqueID()); }
+    boolean interruptPersonalAttack(EntityPlayerMP player) {
+        long now = world.getTotalWorldTime();
+        if (!personalWindow() || now < slashReady || !party.contains(player.getUniqueID())) return false;
+        if (variantCombat != null) variantCombat.cancelWindup();
+        slashReady = now + 360;
+        setPose(QueenPose.RECOVER);
+        return true;
+    }
+
     void setPose(QueenPose pose) {
         setPose(pose, isSummonedQueen() ? pose.warningTicks : pose.bossTicks());
     }
 
     void setPose(QueenPose pose, int duration) {
+        if (pose != QueenPose.LEAP) dodgeTarget = null;
         started = world.getTotalWorldTime();
         if (pose != QueenPose.SCREAM) qaScreamCocoon = false;
         if (pose == QueenPose.IDLE) {
@@ -1615,6 +1709,9 @@ public final class EntitySpiderQueen extends EntitySpider {
         }
         releaseGrab();
         party.clear();
+        ritualParty.clear(); ritualPoison.clear(); ritualEscape.clear();
+        ritualEndurance.clear(); ritualDodges.clear(); dodgeTarget = null;
+        shadowTarget = null; shadowSwing = false; shadowReady = slashReady = 0;
         lastTarget = null;
         removePotionEffect(MobEffects.INVISIBILITY);
         setInvisible(false);
@@ -1737,6 +1834,7 @@ public final class EntitySpiderQueen extends EntitySpider {
             }
             boolean rematch = dungeonBoss ? home != null && QueenDungeons.defeated(server, home, getUniqueID())
                     : arenaBoss && SpiderQueenEvents.defeated(server, getUniqueID());
+            java.util.Set<UUID> fighters = new java.util.HashSet<>(party);
             if (home != null) for (EntityPlayerMP player : nearbyPlayers()) party.add(player.getUniqueID());
             if (party.isEmpty() && source.getTrueSource() instanceof EntityPlayerMP
                     && combatant((EntityPlayerMP) source.getTrueSource())) {
@@ -1746,6 +1844,18 @@ public final class EntitySpiderQueen extends EntitySpider {
                 EntityPlayerMP player = server.getMinecraftServer().getPlayerList().getPlayerByUUID(id);
                 if (player != null) {
                     BestiaryKills.recordQueenVictory(player, variant());
+                    if (player.world == world && player.isEntityAlive()) {
+                        if (fighters.contains(id) && combatant(player)) {
+                            if (variant() == QueenVariant.VOID && dungeonBoss) PersonalTrials.mark(player, PersonalTrials.VOID_WIN);
+                            if (ritualEndurance.contains(player)) PersonalTrials.mark(player, PersonalTrials.ENDURED);
+                            if (ritualDodges.getOrDefault(player, 0) >= 3) PersonalSkills.unlock(player, PersonalSkill.STEP);
+                        }
+                        if (ritualPoison.contains(id)) PersonalSkills.unlock(player, PersonalSkill.CLEANSE);
+                        if (ritualEscape.contains(id)) PersonalSkills.unlock(player, PersonalSkill.DECOY);
+                        java.util.Set<UUID> original = ritualParty.get(id);
+                        if (original != null && Servants.servantsOf(player).stream().filter(e -> e.isEntityAlive() && e.world == world
+                                && original.contains(e.getUniqueID())).limit(2).count() == 2) PersonalSkills.unlock(player, PersonalSkill.DOMAIN);
+                    }
                     SpiderQueenLoot.rewardEssence(player, variant());
                     if (world.getGameRules().getBoolean("doMobLoot")) {
                         player.addExperienceLevel(CONFIG.victoryLevels);

@@ -1,7 +1,7 @@
 {
   "textures": {
     "shell": "necrocraft:items/queen_blade_shell",
-    "emissive": "necrocraft:items/queen_blade_emissive",
+    "emissive": "necrocraft:items/queen_blade_pulse_emissive",
     "particle": "#shell"
   },
   "display": {

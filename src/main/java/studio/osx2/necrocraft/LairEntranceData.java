@@ -33,6 +33,7 @@ public final class LairEntranceData extends WorldSavedData {
     int enhancedChests;
     int lightingInstalled;
     int lootCocoonsPlaced;
+    int broodCocoonsPlaced;
     int chestsMoved;
     int sideDecorInstalled;
     int retiredFixturesPending;
@@ -80,7 +81,7 @@ public final class LairEntranceData extends WorldSavedData {
             chestsInstalled = 0;
             bonusChests = 0;
             enhancedChests = lightingInstalled = 0;
-            lootCocoonsPlaced = 0;
+            lootCocoonsPlaced = broodCocoonsPlaced = 0;
             chestsMoved = sideDecorInstalled = corridorTorchStep = arenaTorchStep = 0;
             retiredFixturesPending = 0;
             checkRetiredFixtures = false;
@@ -112,6 +113,7 @@ public final class LairEntranceData extends WorldSavedData {
         enhancedChests = nbt.getInteger("RoomEnhancedLoot");
         lightingInstalled = nbt.getInteger("LairRemainsFixtures");
         lootCocoonsPlaced = nbt.getInteger("LairLootCocoons");
+        broodCocoonsPlaced = nbt.getInteger("LairBroodCocoons");
         chestsMoved = nbt.getInteger("LairSideChests");
         sideDecorInstalled = nbt.getInteger("LairSideDecor");
         // Earlier dress passes could leave fixtures in loaded chunks even before setting their completion bits.
@@ -149,6 +151,7 @@ public final class LairEntranceData extends WorldSavedData {
         nbt.setInteger("RoomEnhancedLoot", enhancedChests);
         nbt.setInteger("LairRemainsFixtures", lightingInstalled);
         nbt.setInteger("LairLootCocoons", lootCocoonsPlaced);
+        nbt.setInteger("LairBroodCocoons", broodCocoonsPlaced);
         nbt.setInteger("LairSideChests", chestsMoved);
         nbt.setInteger("LairSideDecor", sideDecorInstalled);
         nbt.setInteger("RetiredFixturesPending", retiredFixturesPending);

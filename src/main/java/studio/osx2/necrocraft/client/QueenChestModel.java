@@ -24,6 +24,8 @@ public final class QueenChestModel extends ModelBiped {
     private final ResourceLocation emissive;
     private final String armorTexture;
     private final QueenChestModel glow;
+    private final ModelRenderer rightGuard, leftGuard;
+    private final int motif;
 
     public static ModelBiped wornModel(QueenVariant variant) { return Holder.model(variant); }
 
@@ -38,22 +40,37 @@ public final class QueenChestModel extends ModelBiped {
     }
 
     private QueenChestModel(QueenVariant variant) {
-        this("textures/models/armor/queen_" + (variant == QueenVariant.CRIMSON ? "" : variant.id + "_") + "chitin");
+        this("textures/models/armor/queen_" + (variant == QueenVariant.CRIMSON ? "" : variant.id + "_") + "chitin", variant.ordinal());
     }
 
-    private QueenChestModel(String path) {
+    private QueenChestModel(String path, int motif) {
         this(new ResourceLocation(NecroCraft.ID, path + "_layer_1.png"),
-                new ResourceLocation(NecroCraft.ID, path + "_emissive.png"), false);
+                new ResourceLocation(NecroCraft.ID, path + "_emissive.png"), false, motif);
     }
 
-    private QueenChestModel(ResourceLocation base, ResourceLocation emissive, boolean glowPass) {
+    private QueenChestModel(ResourceLocation base, ResourceLocation emissive, boolean glowPass, int motif) {
         super(0, 0, 64, 64);
         for (ModelRenderer part : new ModelRenderer[]{bipedBody, bipedRightArm, bipedLeftArm}) part.cubeList.clear();
         this.base = base;
         this.emissive = emissive;
         this.armorTexture = base.toString();
+        this.motif = motif;
+        this.rightGuard = new ModelRenderer(this, "Right guard hinge");
+        this.leftGuard = new ModelRenderer(this, "Left guard hinge");
+        bipedRightArm.addChild(rightGuard);
+        bipedLeftArm.addChild(leftGuard);
         QueenChestGeometry.addTo(this, glowPass);
-        glow = glowPass ? null : new QueenChestModel(base, emissive, true);
+        glow = glowPass ? null : new QueenChestModel(base, emissive, true, motif);
+    }
+
+    ModelRenderer guard(int side) { return side < 0 ? rightGuard : leftGuard; }
+
+    @Override
+    public void setRotationAngles(float stride, float speed, float age, float yaw, float pitch, float scale, Entity entity) {
+        super.setRotationAngles(stride,speed,age,yaw,pitch,scale,entity);
+        float time = age + (entity.getEntityId() & 15);
+        rightGuard.rotateAngleZ = QueenGearMotion.guardOut(bipedRightArm.rotateAngleX,time);
+        leftGuard.rotateAngleZ = -QueenGearMotion.guardOut(bipedLeftArm.rotateAngleX,time);
     }
 
     void plate(ModelRenderer root, String name, float px, float py, float pz,
@@ -83,13 +100,17 @@ public final class QueenChestModel extends ModelBiped {
         glow.bipedBody.showModel = bipedBody.showModel;
         glow.bipedRightArm.showModel = bipedRightArm.showModel;
         glow.bipedLeftArm.showModel = bipedLeftArm.showModel;
+        GL11.glPushAttrib(GL11.GL_CURRENT_BIT);
         try {
             textures.bindTexture(emissive);
             GlStateManager.disableLighting();
             GlStateManager.depthMask(false);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
+            float pulse = QueenGearMotion.chestGlow(age + (entity.getEntityId() & 15), motif);
+            GL11.glColor4f(pulse,pulse,pulse,1);
             glow.render(entity, stride, speed, age, yaw, pitch, scale);
         } finally {
+            GL11.glPopAttrib();
             textures.bindTexture(base);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, lightX, lightY);
             GlStateManager.depthMask(wroteDepth);

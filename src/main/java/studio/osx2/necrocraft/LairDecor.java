@@ -15,6 +15,7 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumBlockRenderType;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.EnumParticleTypes;
@@ -210,6 +211,21 @@ public final class LairDecor {
 
         @Override public int getLightValue(IBlockState state, IBlockAccess world, BlockPos pos) {
             return state.getValue(LIT) ? 15 : 0;
+        }
+
+        @SideOnly(Side.CLIENT) @Override public BlockRenderLayer getBlockLayer() {
+            return BlockRenderLayer.CUTOUT;
+        }
+
+        @Override public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
+            double side = 5.5 / 16, front = 6.85 / 16, bottom = 4.5 / 16;
+            double top = (state.getValue(LIT) ? 15.8 : 12.05) / 16;
+            switch (state.getValue(BlockHorizontal.FACING)) {
+                case EAST: return new AxisAlignedBB(0, bottom, side, 1 - front, top, 1 - side);
+                case SOUTH: return new AxisAlignedBB(side, bottom, 0, 1 - side, top, 1 - front);
+                case WEST: return new AxisAlignedBB(front, bottom, side, 1, top, 1 - side);
+                default: return new AxisAlignedBB(side, bottom, front, 1 - side, top, 1);
+            }
         }
     }
 

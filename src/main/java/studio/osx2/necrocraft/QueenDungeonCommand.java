@@ -8,6 +8,7 @@ import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
@@ -31,6 +32,12 @@ final class QueenDungeonCommand extends CommandBase {
         if (args.length == 1 && "list".equals(args[0])) {
             WorldServer world = (WorldServer) sender.getEntityWorld();
             boolean found = false;
+            NaturalLairRoutes.Route standard = LairPortals.standardRoute(world);
+            if (standard != null) {
+                found = true;
+                sender.sendMessage(new TextComponentTranslation(TEXT + "standard_site",
+                        new TextComponentTranslation(LairPortalKind.STANDARD.nameKey()), coordinates(standard.entry)));
+            }
             for (QueenDungeons.Site site : QueenDungeons.sites(world)) {
                 found = true;
                 sender.sendMessage(new TextComponentTranslation(TEXT + "site", new TextComponentTranslation(site.variant.nameKey()),
@@ -41,26 +48,18 @@ final class QueenDungeonCommand extends CommandBase {
         }
         boolean visiting = args.length == 2 && "visit".equals(args[0]);
         if (args.length != 1 && !visiting) throw new WrongUsageException(getUsage(sender));
-        QueenVariant variant = QueenVariant.byId(args[visiting ? 1 : 0]);
-        if (variant == null) throw new WrongUsageException(getUsage(sender));
+        String id = args[visiting ? 1 : 0];
+        LairPortalKind kind = LairPortalKind.byId(id);
+        if (!kind.id.equals(id)) throw new WrongUsageException(getUsage(sender));
         Entity entity = sender.getCommandSenderEntity();
         if (!(entity instanceof EntityPlayerMP)) throw new PlayerNotFoundException("commands.generic.player.unspecified");
         EntityPlayerMP player = (EntityPlayerMP) entity;
         WorldServer world = player.getServerWorld();
-        TextComponentTranslation title = new TextComponentTranslation(variant.nameKey());
+        TextComponentTranslation title = new TextComponentTranslation(kind.nameKey());
         if (visiting) {
-            QueenDungeons.Site nearest = null;
-            double distance = Double.POSITIVE_INFINITY;
-            for (QueenDungeons.Site site : QueenDungeons.sites(world)) {
-                if (site.variant != variant) continue;
-                double candidate = player.getDistanceSqToCenter(site.entry);
-                if (candidate < distance) {
-                    distance = candidate;
-                    nearest = site;
-                }
-            }
-            if (nearest == null) throw new CommandException(TEXT + "missing", title);
-            BlockPos entry = nearest.entry;
+            NaturalLairRoutes.Route route = LairPortals.findRoute(world, player, kind);
+            if (route == null) throw new CommandException(TEXT + "missing", title);
+            BlockPos entry = route.entry;
             AxisAlignedBB room = new AxisAlignedBB(entry.getX() + .2, entry.getY(), entry.getZ() + .2,
                     entry.getX() + .8, entry.getY() + 1.8, entry.getZ() + .8);
             if (!LairPortals.loadExistingArea(world, entry, 1) || !ServantAi.safeGround(world, entry)
@@ -71,10 +70,18 @@ final class QueenDungeonCommand extends CommandBase {
             sender.sendMessage(new TextComponentTranslation(TEXT + "visited", title, coordinates(entry)));
             return;
         }
-        QueenDungeonBuilder.Plan plan = QueenDungeonBuilder.build(player, variant);
-        QueenDungeons.record(world, plan);
-        enter(player, plan.entry);
-        sender.sendMessage(new TextComponentTranslation(TEXT + "built", title, coordinates(plan.entry)));
+        if (kind == LairPortalKind.STANDARD) {
+            SpiderLairCommand.buildHere(player);
+            return;
+        }
+        AutomaticLairPortals.requireIdle(world);
+        EnumFacing forward = player.getHorizontalFacing();
+        LairBuildWork work = QueenDungeonBuilder.prepare(player, kind.variant, player.getPosition().offset(forward, 5),
+                forward, plan -> {
+                    QueenDungeons.record(world, plan);
+                    player.sendMessage(new TextComponentTranslation(TEXT + "built", title, coordinates(plan.entry)));
+                });
+        AutomaticLairPortals.queue(world, work, player, null);
     }
 
     private static void enter(EntityPlayerMP player, BlockPos entry) {
@@ -84,7 +91,8 @@ final class QueenDungeonCommand extends CommandBase {
     private static String coordinates(BlockPos pos) { return pos.getX() + " " + pos.getY() + " " + pos.getZ(); }
 
     private static List<String> subcommands() {
-        List<String> names = new ArrayList<>(QueenVariant.ids());
+        List<String> names = new ArrayList<>();
+        Collections.addAll(names, LairPortalKind.commandIds());
         names.add("list");
         names.add("visit");
         return Collections.unmodifiableList(names);
@@ -93,7 +101,7 @@ final class QueenDungeonCommand extends CommandBase {
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos pos) {
         if (args.length == 1) return getListOfStringsMatchingLastWord(args, SUBCOMMANDS);
-        if (args.length == 2 && "visit".equals(args[0])) return getListOfStringsMatchingLastWord(args, QueenVariant.ids());
+        if (args.length == 2 && "visit".equals(args[0])) return getListOfStringsMatchingLastWord(args, LairPortalKind.commandIds());
         return Collections.emptyList();
     }
 }

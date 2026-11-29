@@ -39,6 +39,16 @@ public final class BestiaryProgress {
     private final Map<ServantType, NBTTagCompound> variants = new EnumMap<>(ServantType.class);
     private int playerExperience;
     private int mana = maxManaAtLevel(1);
+    RestorationCircle circle;
+    long circleReadyAt;
+    int personalUnlocked;
+    int personalTrials;
+    PersonalTrials.Aim aimTrial;
+    long resolveUntil, resolveReady;
+    int personalLayout = PersonalSkill.DEFAULT_LAYOUT;
+    final long[] personalReady = new long[PersonalSkill.values().length];
+    long domainUntil;
+    net.minecraft.world.World domainWorld;
     private final Map<ServantType, Long> summonReadyAt = new EnumMap<>(ServantType.class);
     private final Map<ServantType, long[]> skillReadyAt = new EnumMap<>(ServantType.class);
     private int goldenEggSeconds;
@@ -81,6 +91,12 @@ public final class BestiaryProgress {
             replacement.variants.putAll(original.variants);
             replacement.playerExperience = original.playerExperience;
             replacement.mana = original.mana;
+            replacement.circleReadyAt = original.circleReadyAt;
+            replacement.personalUnlocked = original.personalUnlocked;
+            replacement.personalTrials = original.personalTrials;
+            replacement.resolveReady = original.resolveReady;
+            replacement.personalLayout = original.personalLayout;
+            System.arraycopy(original.personalReady, 0, replacement.personalReady, 0, original.personalReady.length);
             replacement.summonReadyAt.clear();
             replacement.summonReadyAt.putAll(original.summonReadyAt);
             replacement.skillReadyAt.clear();
@@ -181,7 +197,8 @@ public final class BestiaryProgress {
     int[] upgradeSnapshot() { return playerUpgrades.clone(); }
 
     boolean purchaseUpgrade(EntityPlayerMP player, PlayerUpgrade upgrade) {
-        if (upgradeRank(upgrade) >= PlayerUpgrade.MAX_RANK || player.experienceLevel < PlayerUpgrade.XP_COST) return false;
+        if (upgradeRank(upgrade) >= upgrade.maxRank() || player.experienceLevel < PlayerUpgrade.XP_COST
+                || upgrade == PlayerUpgrade.UNBROKEN && (personalTrials & PersonalTrials.ENDURED) == 0) return false;
         player.addExperienceLevel(-PlayerUpgrade.XP_COST);
         playerUpgrades[upgrade.ordinal()]++;
         return true;
@@ -302,6 +319,12 @@ public final class BestiaryProgress {
             progress.variants.forEach((servant, variant) -> variants.setTag(servant.id.toString(), variant));
             data.setTag("Variants", variants);
             data.setInteger("Mana", progress.mana);
+            data.setLong("CircleReadyAt", progress.circleReadyAt);
+            data.setInteger("PersonalUnlocked", progress.personalUnlocked);
+            data.setInteger("PersonalTrials", progress.personalTrials);
+            data.setLong("ResolveReady", progress.resolveReady);
+            data.setInteger("PersonalLayoutV2", progress.personalLayout);
+            for (PersonalSkill skill : PersonalSkill.values()) data.setLong("PersonalReady_" + skill.id, progress.personalReady[skill.ordinal()]);
             NBTTagCompound cooldowns = new NBTTagCompound();
             progress.summonReadyAt.forEach((servant, readyAt) -> cooldowns.setLong(servant.id.toString(), readyAt));
             data.setTag("SummonReadyAt", cooldowns);
@@ -337,6 +360,8 @@ public final class BestiaryProgress {
             progress.variants.clear();
             progress.playerExperience = 0;
             progress.mana = maxManaAtLevel(1);
+            progress.circle = null;
+            progress.circleReadyAt = 0;
             progress.summonReadyAt.clear();
             progress.skillReadyAt.clear();
             progress.goldenEggSeconds = 0;
@@ -349,6 +374,15 @@ public final class BestiaryProgress {
                 return;
             }
             NBTTagCompound data = (NBTTagCompound) nbt;
+            progress.circleReadyAt = Math.max(0, data.getLong("CircleReadyAt"));
+            progress.personalUnlocked = data.getInteger("PersonalUnlocked") & PersonalSkill.mask();
+            progress.personalTrials = data.getInteger("PersonalTrials") & PersonalTrials.ALL;
+            progress.resolveReady = Math.max(0, data.getLong("ResolveReady"));
+            progress.resolveUntil = 0;
+            int layout = data.hasKey("PersonalLayoutV2") ? data.getInteger("PersonalLayoutV2")
+                    : data.hasKey("PersonalLayout") ? PersonalSkill.migrateLayout(data.getInteger("PersonalLayout")) : PersonalSkill.DEFAULT_LAYOUT;
+            progress.personalLayout = PersonalSkill.validLayout(layout) ? layout : PersonalSkill.DEFAULT_LAYOUT;
+            for (PersonalSkill skill : PersonalSkill.values()) progress.personalReady[skill.ordinal()] = Math.max(0, data.getLong("PersonalReady_" + skill.id));
             if (data.hasKey("QueenTaming", NBT.TAG_COMPOUND)) {
                 NBTTagCompound taming = data.getCompoundTag("QueenTaming");
                 for (QueenVariant variant : QueenVariant.values()) {
@@ -365,7 +399,7 @@ public final class BestiaryProgress {
             int[] ranks = data.getIntArray("PlayerUpgrades");
             if (ranks.length == 0) ranks = new int[]{data.getInteger("BossLootLuck")};
             for (int i = 0; i < Math.min(ranks.length, progress.playerUpgrades.length); i++) {
-                progress.playerUpgrades[i] = Math.max(0, Math.min(PlayerUpgrade.MAX_RANK, ranks[i]));
+                progress.playerUpgrades[i] = Math.max(0, Math.min(PlayerUpgrade.values()[i].maxRank(), ranks[i]));
             }
             progress.goldenEggReady = data.getBoolean("GoldenEggReady");
             progress.nextSheepBlue = data.getBoolean("NextSheepBlue");

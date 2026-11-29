@@ -6,6 +6,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -17,7 +18,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
 
-import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,37 +55,66 @@ final class SpiderLairCommand extends CommandBase {
     @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         if (args.length != 0) throw new CommandException(getUsage(sender));
-        EntityPlayerMP player = getCommandSenderAsPlayer(sender);
-        WorldServer world = player.getServerWorld();
-        EnumFacing forward = player.getHorizontalFacing();
-        Layout layout = new Layout(player.getPosition().offset(forward, 5), forward);
-        for (Section section : PLAN.sections) checkSpace(world, layout, section);
-        layout.build();
+        Entity entity = sender.getCommandSenderEntity();
+        buildHere(entity instanceof EntityPlayerMP ? (EntityPlayerMP) entity : getCommandSenderAsPlayer(sender));
+    }
 
-        List<BlockPos> placed = new ArrayList<>(layout.blocks.size());
-        try {
-            for (Map.Entry<BlockPos, IBlockState> block : layout.blocks.entrySet()) {
-                BlockPos pos = block.getKey();
-                if (!world.isBlockModifiable(player, pos) || world.getBlockState(pos).getBlock() != Blocks.AIR
-                        || !world.setBlockState(pos, block.getValue(), 2)) {
+    static void buildHere(EntityPlayerMP player) throws CommandException {
+        WorldServer world = player.getServerWorld();
+        AutomaticLairPortals.requireIdle(world);
+        EnumFacing forward = player.getHorizontalFacing();
+        BlockPos floor = player.getPosition().offset(forward, 5);
+        BlockPos entrance = floor.up();
+        LairBuildWork work = prepare(world, player, floor, forward, false, () ->
+                player.sendMessage(new TextComponentTranslation(TEXT + "built",
+                        entrance.getX(), entrance.getY(), entrance.getZ())));
+        AutomaticLairPortals.queue(world, work, player, null);
+    }
+
+    static LairBuildWork prepare(WorldServer world, EntityPlayerMP player, BlockPos floor, EnumFacing forward,
+                                 boolean automatic, LairBuildWork.Finish finish) throws CommandException {
+        Layout layout = new Layout(floor, forward);
+        if (automatic) {
+            AxisAlignedBB[] sections = new AxisAlignedBB[PLAN.sections.size()];
+            for (int i = 0; i < sections.length; i++) {
+                sections[i] = checkBounds(world, layout, PLAN.sections.get(i));
+            }
+            layout.build();
+            // Do not generate chunks for a layout that crosses spawn protection.
+            for (BlockPos pos : layout.blocks.keySet()) {
+                if (!world.isBlockModifiable(player, pos)) {
                     throw new CommandException(TEXT + "obstructed", pos.getX(), pos.getY(), pos.getZ());
                 }
-                placed.add(pos);
             }
+            for (AxisAlignedBB section : sections) checkSpace(world, section);
+        } else {
+            for (Section section : PLAN.sections) checkSpace(world, checkBounds(world, layout, section));
+            layout.build();
+        }
+
+        return new LairBuildWork(world, () -> new LairBuildWork.Cursor() {
+            private final Iterator<Map.Entry<BlockPos, IBlockState>> it = layout.blocks.entrySet().iterator();
+            private Map.Entry<BlockPos, IBlockState> block;
+
+            @Override public boolean advance() {
+                if (!it.hasNext()) return false;
+                block = it.next();
+                return true;
+            }
+            @Override public BlockPos position() { return block.getKey(); }
+            @Override public IBlockState state() { return block.getValue(); }
+        }, pos -> {
+            if (!world.isBlockModifiable(player, pos) || world.getBlockState(pos).getBlock() != Blocks.AIR) {
+                throw new CommandException(TEXT + "obstructed", pos.getX(), pos.getY(), pos.getZ());
+            }
+        }, () -> {
             for (int stage = 0; stage < PLAN.gates.length; stage++) {
                 linkGate(world, layout.gateRoot(PLAN.gates[stage], false), forward, stage, false, false);
             }
             linkGate(world, layout.gateRoot(PLAN.arena.start, PLAN.grand), forward, SpiderLairLayout.QUEEN_STAGE, PLAN.grand, false);
-        } catch (CommandException exception) {
-            for (int i = placed.size() - 1; i >= 0; i--) {
-                BlockPos pos = placed.get(i);
-                if (world.getBlockState(pos).equals(layout.blocks.get(pos))) world.setBlockToAir(pos);
-            }
-            throw exception;
-        }
-        LairEntranceData.get(world).record(layout.origin.up(), forward, PLAN);
-        player.sendMessage(new TextComponentTranslation(TEXT + "built",
-                layout.origin.getX(), layout.origin.getY() + 1, layout.origin.getZ()));
+            LairEntranceData.get(world).record(floor.up(), forward, PLAN);
+            finish.run();
+        }, TEXT + "obstructed");
     }
 
     static void linkGate(WorldServer world, BlockPos root, EnumFacing forward, int stage, boolean grand, boolean qa)
@@ -98,7 +128,7 @@ final class SpiderLairCommand extends CommandBase {
         for (BlockPos part : cells) SpiderGate.tile(world, part).sync();
     }
 
-    private static void checkSpace(WorldServer world, Layout layout, Section section) throws CommandException {
+    private static AxisAlignedBB checkBounds(WorldServer world, Layout layout, Section section) throws CommandException {
         BlockPos cornerA = layout.at(section.left, 0, section.start);
         BlockPos cornerB = layout.at(section.right, section.roof, section.end);
         BlockPos min = new BlockPos(Math.min(cornerA.getX(), cornerB.getX()), cornerA.getY(), Math.min(cornerA.getZ(), cornerB.getZ()));
@@ -109,6 +139,12 @@ final class SpiderLairCommand extends CommandBase {
         }
         AxisAlignedBB volume = new AxisAlignedBB(min, max.add(1, 1, 1));
         if (QueenDungeons.intersectsThemed(world, volume)) throw new CommandException("necrocraft.queen_dungeon.overlap");
+        return volume;
+    }
+
+    private static void checkSpace(WorldServer world, AxisAlignedBB volume) throws CommandException {
+        BlockPos min = new BlockPos(volume.minX, volume.minY, volume.minZ);
+        BlockPos max = new BlockPos(volume.maxX - 1, volume.maxY - 1, volume.maxZ - 1);
         for (int x = min.getX() >> 4; x <= max.getX() >> 4; x++) {
             for (int z = min.getZ() >> 4; z <= max.getZ() >> 4; z++) world.getChunkFromChunkCoords(x, z);
         }

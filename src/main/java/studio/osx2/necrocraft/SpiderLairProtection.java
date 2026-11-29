@@ -36,8 +36,8 @@ public final class SpiderLairProtection {
         if (!(event.getWorld() instanceof WorldServer)) return;
         WorldServer world = (WorldServer) event.getWorld();
         for (BlockSnapshot snapshot : snapshots(event)) {
-            if (snapshot.getReplacedBlock().getBlock() != Blocks.AIR
-                    && snapshot.getReplacedBlock().getBlock() != QueenWeb.BLOCK && protectedAt(world, snapshot.getPos())) {
+            if (QueenDungeons.reservedEchoAir(world,snapshot.getPos()) || (snapshot.getReplacedBlock().getBlock() != Blocks.AIR
+                    && snapshot.getReplacedBlock().getBlock() != QueenWeb.BLOCK && protectedAt(world, snapshot.getPos()))) {
                 event.setCanceled(true);
                 return;
             }

@@ -14,7 +14,7 @@ final class QueenChestGeometry {
         if (emissive) {
             model.plate(body, "Heart light", 0, 3.8F, -3.8F, .95F, .95F, .12F, 1, 45, CORE);
             for (int side : new int[]{-1, 1}) {
-                ModelRenderer arm = side < 0 ? model.bipedRightArm : model.bipedLeftArm;
+                ModelRenderer arm = model.guard(side);
                 half(model, body, side, "Pectoral pulse", 2.25F, 3.08F, -3.34F, .28F, 1.18F, .08F, .72F, 45, GLINT);
                 half(model, body, side, "Dorsal pulse", .83F, 4.35F, 3.27F, .24F, .96F, .08F, .8F, 22.5F, GLINT);
                 half(model, arm, side, "Pauldron eye", 1.67F, -.7F, -3.48F, .43F, .56F, .10F, .46F, 22.5F, CORE);
@@ -31,7 +31,7 @@ final class QueenChestGeometry {
 
         for (int side : new int[]{-1, 1}) {
             torso(model, body, side);
-            shoulder(model, side < 0 ? model.bipedRightArm : model.bipedLeftArm, side);
+            shoulder(model, model.guard(side), side);
         }
     }
 

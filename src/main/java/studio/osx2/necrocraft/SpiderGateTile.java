@@ -24,6 +24,8 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     private static final int GRAND_TRAVEL_TICKS = 40;
     private static final int HOLD_TICKS = 8 * 20;
     private static final int CLEAR_TICKS = 10;
+    public static final int FIRST_THEMED_DESIGN = 5;
+    private static final int LAST_THEMED_DESIGN = 8;
     private BlockPos root;
     private EnumFacing forward = EnumFacing.NORTH;
     private long legacyMoveStart = -1;
@@ -132,7 +134,9 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     void openFor(EntityPlayer player) {
         if (player.isSpectator() || destination == 1) return;
         int side = sideOf(player) > 0 ? 1 : -1;
-        if (!qa && side < 0 && !LairRoomEncounters.canPass(world, pos, player)) return;
+        if (!qa && side < 0 && (design >= FIRST_THEMED_DESIGN
+                ? world instanceof WorldServer && !QueenDungeons.canPass((WorldServer) world, pos, player)
+                : !LairRoomEncounters.canPass(world, pos, player))) return;
         entrant = player.getUniqueID();
         approachSide = side;
         crossed = false;
@@ -226,7 +230,8 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
         if (!motionSounded) {
             motionSounded = true;
             playMotionSound();
-            if (destination == 1 && !qa && entrant != null && approachSide < 0 && world instanceof WorldServer) {
+            if (destination == 1 && !qa && design < FIRST_THEMED_DESIGN && entrant != null
+                    && approachSide < 0 && world instanceof WorldServer) {
                 LairTorchSequence.onGateOpened((WorldServer) world, pos);
             }
         }
@@ -400,7 +405,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
         destination = data.getFloat("Destination");
         approachSide = data.getInteger("ApproachSide");
         crossed = data.getBoolean("Crossed");
-        design = data.hasKey("Design") ? MathHelper.clamp(data.getInteger("Design"), 0, 4) : -1;
+        design = data.hasKey("Design") ? MathHelper.clamp(data.getInteger("Design"), 0, LAST_THEMED_DESIGN) : -1;
         grand = data.getBoolean("Grand");
         qa = data.getBoolean("QaGate");
         lightPending = true;

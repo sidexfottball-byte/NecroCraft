@@ -105,6 +105,8 @@ public final class BestiaryClient {
             mobKey(ServantType.CREEPER, "creeper_implosion", Keyboard.KEY_NUMPAD0)
     };
     private static EntityPlayerSP syncedPlayer;
+    private static INetHandler ritualUnlockConnection;
+    private static final RitualUnlocks RITUAL_UNLOCKS = new RitualUnlocks();
     private static int nextArmyRequest;
     private static int mana = -1;
     static final ManaGauge MANA_GAUGE = new ManaGauge();
@@ -139,12 +141,16 @@ public final class BestiaryClient {
                 manager -> new RenderSnowball<>(manager, Items.EGG, Minecraft.getMinecraft().getRenderItem()));
         RenderingRegistry.registerEntityRenderingHandler(EntityZombieEffect.class, ZombieEffectRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityCowPhantom.class, CowPhantomRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityShadowDouble.class, ShadowDoubleRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMirrorTrial.class, MirrorTrialRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityEchoVault.class, EchoVaultRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityPigRollVisual.class, PigRollRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityMushroomCap.class, MushroomCapRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityCreeperMineVisual.class, CreeperMineRenderer::new);
     }
 
     public static void registerKey() {
+        ClientRegistry.registerKeyBinding(RitualWheel.KEY);
         ClientRegistry.registerKeyBinding(OPEN);
         ClientRegistry.registerKeyBinding(RECALL);
         ClientRegistry.registerKeyBinding(DECOY_EGG);
@@ -195,6 +201,7 @@ public final class BestiaryClient {
             if (PARROT_COMMANDS[1].isPressed()) BestiaryProgressNetwork.requestParrotSkill(1);
             return;
         }
+        RitualWheel.input();
         for (int i = 0; i < PARROT_COMMANDS.length; i++) {
             if (PARROT_COMMANDS[i].isPressed()) BestiaryProgressNetwork.requestParrotSkill(i);
         }
@@ -266,15 +273,18 @@ public final class BestiaryClient {
         EntityPlayerSP player = client.world != null && client.getConnection() != null ? client.player : null;
         if (player == null) {
             PENDING_REVEALS.clear();
+            if (client.getConnection() == null) ritualUnlockConnection = null;
         }
         if (syncedPlayer != player) {
             syncedPlayer = player;
+            RitualWheel.reset();
             mana = -1;
             MANA_GAUGE.reset();
             if (player != null) {
                 BestiaryProgressNetwork.requestProgress();
             }
         }
+        RitualWheel.tick(client);
     }
 
     public static void receiveGoldenEggState(INetHandler connection, boolean ready) {
@@ -321,6 +331,7 @@ public final class BestiaryClient {
     public static void receiveProgress(INetHandler connection, Map<ResourceLocation, Integer> counts,
                                        int currentMana, int active, int playerExperience,
                                        Map<ResourceLocation, SoulProgress> souls, int[] queenTameChances, int[] upgrades,
+                                       int ritualMask, int ritualLayout, int trialFlags, int[] ritualCooldowns,
                                        @Nullable ResourceLocation unlockedSoul) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
@@ -328,6 +339,21 @@ public final class BestiaryClient {
                 return;
             }
             mana = currentMana;
+            RitualWheel.kills = counts.getOrDefault(studio.osx2.necrocraft.RestorationCircle.CHALLENGE_MOB, 0);
+            if (ritualUnlockConnection != connection) {
+                ritualUnlockConnection = connection;
+                RITUAL_UNLOCKS.reset();
+            }
+            int newRituals = RITUAL_UNLOCKS.update(ritualMask);
+            if (newRituals != 0) {
+                for (studio.osx2.necrocraft.PersonalSkill skill : studio.osx2.necrocraft.PersonalSkill.values()) {
+                    if ((newRituals & skill.bit()) != 0) client.getToastGui().add(new RitualUnlockToast(skill,connection));
+                }
+            }
+            RitualWheel.mask = ritualMask;
+            RitualWheel.layout = ritualLayout;
+            RitualWheel.trialFlags = trialFlags;
+            RitualWheel.COOLDOWNS.sync(ritualCooldowns);
             maxMana = BestiaryProgress.maxManaAtLevel(SoulProgress.levelAt(playerExperience))
                     + PlayerUpgrade.RESERVE.manaBonus(upgrades[PlayerUpgrade.RESERVE.ordinal()]);
             MANA_GAUGE.update(mana, maxMana);

@@ -190,10 +190,10 @@ public final class NecroCraftConfig {
     }
 
     public static final class LairPortals {
+        @Config.Comment("Percent chance per check for one natural Overworld portal. Zero disables natural portals.")
         @Config.RangeInt(min = 0, max = 100) public int spawnChancePercent = 75;
         @Config.RangeInt(min = 1, max = 1440) public int checkIntervalMinutes = 30;
         @Config.RangeInt(min = 1, max = 1440) public int entranceLifetimeMinutes = 20;
-        @Config.RangeInt(min = 1, max = 1440) public int returnGraceMinutes = 30;
     }
 
     public static final class CreeperSkills {

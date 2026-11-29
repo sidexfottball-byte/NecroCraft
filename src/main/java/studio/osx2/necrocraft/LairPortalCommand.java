@@ -3,13 +3,19 @@ package studio.osx2.necrocraft;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
+
+import javax.annotation.Nullable;
+import java.util.Collections;
+import java.util.List;
 
 final class LairPortalCommand extends CommandBase {
     private static final String TEXT = "necrocraft.lair_portal.";
@@ -25,12 +31,25 @@ final class LairPortalCommand extends CommandBase {
 
     @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
-        if (args.length != 0 && args.length != 3) throw new CommandException(getUsage(sender));
-        EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+        if (args.length != 0 && args.length != 1 && args.length != 3) throw new CommandException(getUsage(sender));
+        Entity entity = sender.getCommandSenderEntity();
+        EntityPlayerMP player = entity instanceof EntityPlayerMP ? (EntityPlayerMP) entity : getCommandSenderAsPlayer(sender);
         WorldServer world = player.getServerWorld();
         EnumFacing forward = player.getHorizontalFacing();
         BlockPos base = findPortalBase(world, player, forward);
         if (base == null) throw new CommandException(TEXT + "space");
+
+        if (args.length == 1) {
+            LairPortalKind kind = LairPortalKind.byId(args[0]);
+            if (!kind.id.equals(args[0])) throw new CommandException(getUsage(sender));
+            NaturalLairRoutes.Route route = LairPortals.portalRoute(world, player, kind);
+            if (route == null) throw new CommandException(TEXT + "missing", new TextComponentTranslation(kind.nameKey()), kind.id);
+            if (LairPortals.spawnLinked(world, player, base, forward, kind, route, LairPortals.lifetimeEnd(world)) == null) {
+                throw new CommandException(TEXT + "failed");
+            }
+            LairPortals.announce(world, base, kind);
+            return;
+        }
 
         LairEntranceData data = LairEntranceData.get(world);
         BlockPos entrance = args.length == 3 ? parseBlockPos(sender, args, 0, false) : data.entrance;
@@ -49,7 +68,7 @@ final class LairPortalCommand extends CommandBase {
                 else if (hasArenaGate(world, entrance, lairFacing, SpiderLairLayout.DEEP)) layout = SpiderLairLayout.DEEP;
             }
         }
-        EntityLairPortal portal = LairPortals.spawn(world, player, base, forward, entrance, lairFacing, false, 0, 0);
+        EntityLairPortal portal = LairPortals.spawnManual(world, player, base, forward, entrance, lairFacing);
         if (portal == null) throw new CommandException(TEXT + "failed");
         LairPortals.announce(world, base);
         if (!portal.linked()) {
@@ -81,7 +100,8 @@ final class LairPortalCommand extends CommandBase {
 
     private BlockPos findPortalBase(WorldServer world, EntityPlayerMP player, EnumFacing forward) {
         EntityLairPortal sample = new EntityLairPortal(world);
-        RayTraceResult hit = player.rayTrace(8, 1);
+        Vec3d eyes = player.getPositionEyes(1);
+        RayTraceResult hit = world.rayTraceBlocks(eyes, eyes.add(player.getLook(1).scale(8)), false, true, false);
         if (hit != null && hit.typeOfHit == RayTraceResult.Type.BLOCK && hit.sideHit == EnumFacing.UP) {
             BlockPos aimed = hit.getBlockPos().up();
             sample.prepare(aimed, forward, null, forward);
@@ -93,6 +113,11 @@ final class LairPortalCommand extends CommandBase {
             if (LairPortals.space(world, sample)) return base;
         }
         return null;
+    }
+
+    @Override
+    public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos pos) {
+        return args.length == 1 ? getListOfStringsMatchingLastWord(args, LairPortalKind.commandIds()) : Collections.emptyList();
     }
 
 }

@@ -1,5 +1,7 @@
 package studio.osx2.necrocraft.client;
 
+import studio.osx2.necrocraft.PersonalSkill;
+
 import studio.osx2.necrocraft.NecroCraftConfig;
 import studio.osx2.necrocraft.PlayerUpgrade;
 import studio.osx2.necrocraft.QueenVariant;
@@ -47,11 +49,11 @@ final class BestiaryScreen extends GuiScreen {
             "textures/gui/bestiary_book.png");
     private static final int BOOK_WIDTH = 640;
     private static final int BOOK_HEIGHT = 360;
-    private static final int INK = 0xff332017;
-    private static final int PAPER = 0xffffe4ad;
-    private static final int GOLD = 0xffb47d43;
-    private static final int DARK = 0xff3a2920;
-    private static final int GREEN = 0xffa0d760;
+    private static final int INK = BestiaryStyle.INK;
+    private static final int PAPER = BestiaryStyle.PAPER;
+    private static final int GOLD = BestiaryStyle.GOLD;
+    private static final int DARK = BestiaryStyle.DARK;
+    private static final int GREEN = BestiaryStyle.GREEN;
 
     private static final int LIST_X = 76;
     private static final int LIST_WIDTH = 228;
@@ -161,6 +163,7 @@ final class BestiaryScreen extends GuiScreen {
     private List<BestiaryPreview> unlockedCards;
     private int[] queenTameChances;
     private int[] playerUpgrades = new int[PlayerUpgrade.values().length];
+    private final PlayerSkillTree playerTree = new PlayerSkillTree();
 
     void setQueenTameChances(int[] chances) {
         if (!Arrays.equals(queenTameChances, chances)) unlockedCards = null;
@@ -170,7 +173,12 @@ final class BestiaryScreen extends GuiScreen {
     private int queenTameChance(ServantType type) {
         return queenTameChances == null ? -1 : queenTameChances[type.queenVariant.ordinal()];
     }
-    void setPlayerUpgrades(int[] ranks) { playerUpgrades = ranks; }
+    void setPlayerUpgrades(int[] ranks) {
+        playerUpgrades = ranks;
+        if (playerTree.sync(ranks) && page == Page.PLAYER_TREE) {
+            mc.getSoundHandler().playSound(PositionedSoundRecord.getMasterRecord(SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 1.25F));
+        }
+    }
 
     private int maxMana() {
         return BestiaryProgress.maxManaAtLevel(SoulProgress.levelAt(playerExperience))
@@ -205,6 +213,7 @@ final class BestiaryScreen extends GuiScreen {
 
     @Override
     public void updateScreen() {
+        playerTree.tick();
         if (page == Page.ARMY_PENDING && System.nanoTime() - armyRequestStarted > 3_000_000_000L) {
             page = Page.SUMMON_CARDS;
             BestiaryProgressNetwork.requestProgress();
@@ -213,6 +222,7 @@ final class BestiaryScreen extends GuiScreen {
 
     @Override
     public void initGui() {
+        playerTree.cancelPress();
         pageTurn.release();
         scale = Math.min((width - 8.0F) / BOOK_WIDTH, (height - 8.0F) / BOOK_HEIGHT);
         left = (width - BOOK_WIDTH * scale) / 2;
@@ -317,14 +327,120 @@ final class BestiaryScreen extends GuiScreen {
         return I18n.format("necrocraft.bestiary.reference." + key, values);
     }
 
+    private PersonalSkill ritualFocus;
+    private static final int RITUAL_SLOTS = 9, RITUAL_BACK = 14, RITUAL_TAB = 15, RITUAL_PREVIEW = 16, TRIAL_ACTION = 17;
+    private static final int[][] RITUAL_BUTTONS = {
+            {86,71,222,20}, {86,92,222,20}, {86,113,222,20}, {86,134,222,20},
+            {86,155,222,20}, {86,176,222,20}, {86,197,222,20}, {86,218,222,20}, {86,239,222,20},
+            {346,237,39,21}, {389,237,39,21}, {432,237,39,21}, {475,237,39,21}, {518,237,39,21},
+            {76,279,106,20}, {202,279,130,24}, {346,279,216,23}, {346,237,216,21}
+    };
+    private final float[] ritualHover = new float[RITUAL_BUTTONS.length], ritualDepth = new float[RITUAL_BUTTONS.length];
+    private int ritualHeld = -1, ritualMouse;
+    private long ritualFrame;
+    private long ritualPreviewAt;
+    private boolean knifeConfirm;
+    private boolean knifeStage(int bit) { return (RitualWheel.trialFlags & bit) != 0; }
+    private boolean knifeAction() {
+        return ritualFocus == PersonalSkill.KNIFE && !RitualWheel.known(ritualFocus) && ritualPreviewAt == 0
+                && knifeStage(studio.osx2.necrocraft.PersonalTrials.VOID_WIN);
+    }
+    private float ritualDelta;
+
+    private int ritualHit(int x, int y, int mouse) {
+        int[] trial = RITUAL_BUTTONS[TRIAL_ACTION];
+        if (knifeAction() && inside(x,y,trial[0],trial[1],trial[2],trial[3])) return mouse == 0 ? TRIAL_ACTION : -1;
+        int[] preview = RITUAL_BUTTONS[RITUAL_PREVIEW];
+        if (ritualFocus != null && mouse == 0 && inside(x,y,preview[0],preview[1],preview[2],preview[3])) return RITUAL_PREVIEW;
+        int start = ritualFocus == null ? RITUAL_TAB : mouse == 1 ? RITUAL_SLOTS : 0;
+        int end = ritualFocus == null ? RITUAL_TAB+1 : mouse == 1 ? RITUAL_BACK : RITUAL_TAB;
+        if (mouse != 0 && (mouse != 1 || ritualFocus == null)) return -1;
+        for (int i=start;i<end;i++) {
+            if (ritualPreviewAt != 0 && i >= RITUAL_SLOTS && i < RITUAL_BACK) continue;
+            if (mouse == 0 && i >= RITUAL_SLOTS && i < RITUAL_BACK && !RitualWheel.known(ritualFocus)) continue;
+            int[] b=RITUAL_BUTTONS[i];
+            if (inside(x,y,b[0],b[1],b[2],b[3])) return i;
+        }
+        return -1;
+    }
+
+    private int drawRitualButton(int id, String name, boolean enabled, boolean selected, int x, int y, int gem) {
+        int[] b=RITUAL_BUTTONS[id];
+        boolean over=inside(x,y,b[0],b[1],b[2],b[3]);
+        ritualHover[id]=RitualGilding.ease(ritualHover[id],enabled && over ? 1 : selected ? .52F : 0,ritualDelta,15);
+        ritualDepth[id]=RitualGilding.ease(ritualDepth[id],ritualHeld==id && over ? 1 : 0,ritualDelta,28);
+        int offset=Math.round(ritualDepth[id]*2);
+        RitualGilding.button(mc,b[0],b[1]+offset,b[2],b[3],ritualHover[id],enabled);
+        drawFittedLabel(name,b[0]+b[2]/2,b[1]+(b[3]-8)/2+offset,b[2]-14,enabled ? PAPER : BestiaryStyle.MUTED);
+        if (gem != 0) RitualGilding.gem(b[0]+b[2]-10,b[1]+b[3]/2+offset,2,gem);
+        return offset;
+    }
+
+    private void drawRitualBook(int x, int y) {
+        RitualGilding.panel(mc,76,64,244,206);
+        RitualGilding.panel(mc,333,64,242,206);
+        for (PersonalSkill skill : PersonalSkill.values()) {
+            int id = skill.ordinal();
+            int offset = drawRitualButton(id,I18n.format(skill.nameKey()),true,skill==ritualFocus,x,y,skill==ritualFocus ? skill.color : 0);
+            RitualWheel.icon(mc,skill,102,RITUAL_BUTTONS[id][1]+10+offset,19,RitualWheel.known(skill));
+        }
+        drawFittedLabel(I18n.format(ritualFocus.nameKey()),453,76,214,ritualFocus.color);
+        RitualWheel.icon(mc, ritualFocus, 355, 80, 26, RitualWheel.known(ritualFocus));
+        drawRitualButton(RITUAL_BACK,referenceText("back"),true,false,x,y,0);
+        String preview = ritualPreviewAt == 0 ? "open" : "close";
+        drawRitualButton(RITUAL_PREVIEW,I18n.format("necrocraft.ritual.preview."+preview),true,false,x,y,ritualFocus.color);
+        if (ritualPreviewAt != 0) {
+            RitualPreview.draw(ritualFocus,454,151,(ritualFrame-ritualPreviewAt)/50_000_000.0);
+            drawFittedLabel(I18n.format("necrocraft.ritual.preview.note"),454,220,212,BestiaryStyle.BODY_TEXT);
+            return;
+        }
+        drawFittedParagraph(I18n.format(ritualFocus.nameKey()+".effect"),346,96,216,46,PAPER);
+        drawFittedParagraph(I18n.format("necrocraft.ritual.cost",ritualFocus.cost,ritualFocus.seconds),346,145,216,18,PAPER);
+        boolean known = RitualWheel.known(ritualFocus);
+        String hint;
+        if (known) hint = I18n.format("necrocraft.ritual.slot_hint");
+        else if (ritualFocus == PersonalSkill.CIRCLE) hint = I18n.format("necrocraft.ritual.goal",RitualWheel.kills,5);
+        else if (ritualFocus == PersonalSkill.BLOOD) hint = I18n.format(ritualFocus.goalKey(),counts.getOrDefault(new ResourceLocation("minecraft","skeleton"),0));
+        else if (ritualFocus == PersonalSkill.SLASH) {
+            int wins = 0;
+            for (studio.osx2.necrocraft.QueenVariant v : studio.osx2.necrocraft.QueenVariant.values()) if (counts.getOrDefault(v.soulId,0)>0) wins++;
+            hint = I18n.format(ritualFocus.goalKey(),Math.min(2,wins));
+        } else if (knifeAction()) hint = I18n.format("necrocraft.trial." + (knifeStage(studio.osx2.necrocraft.PersonalTrials.AIM_DONE)
+                ? knifeConfirm ? "confirm_hint" : "offer_hint" : "aim_hint"));
+        else hint = I18n.format(ritualFocus.goalKey());
+        drawFittedParagraph(hint,346,171,216,54,BestiaryStyle.BODY_TEXT);
+        if (knifeAction()) {
+            drawRitualButton(TRIAL_ACTION,I18n.format("necrocraft.trial." + (knifeStage(studio.osx2.necrocraft.PersonalTrials.AIM_DONE)
+                    ? knifeConfirm ? "confirm" : "offer" : "start")),true,false,x,y,ritualFocus.color);
+            return;
+        }
+        for (int i=0;i<PersonalSkill.SLOTS;i++) {
+            boolean placed=PersonalSkill.at(RitualWheel.layout,i)==ritualFocus;
+            PersonalSkill assigned = PersonalSkill.at(RitualWheel.layout,i);
+            drawRitualButton(RITUAL_SLOTS+i,String.valueOf(i+1),known,placed,x,y,
+                    assigned==null ? 0 : RitualWheel.known(assigned) ? assigned.color : BestiaryStyle.MUTED);
+        }
+    }
+
     private void drawReferencePage(int x, int y) {
         String title = page == Page.STATUS ? "status" : page == Page.PLAYER_TREE ? "tree" : "boss";
         drawFittedLabel(referenceText(title), 320, 34, 340, PAPER);
-        drawChooserButton(referenceText("back"), 76, 279, 106, 20, true, x, y);
+        if (page != Page.PLAYER_TREE) drawChooserButton(referenceText("back"), 76, 279, 106, 20, true, x, y);
         if (page == Page.BOSS_INFO) {
             drawBossReference();
         } else if (page == Page.PLAYER_TREE) {
-            drawPlayerTree(x, y);
+            long now=System.nanoTime();
+            ritualDelta=Math.min(.05F,(now-ritualFrame)*1e-9F); ritualFrame=now;
+            if (ritualFocus != null) { drawRitualBook(x,y); return; }
+            playerTree.draw(mc, x, y, playerUpgrades);
+            int kills = counts.getOrDefault(studio.osx2.necrocraft.RestorationCircle.CHALLENGE_MOB, 0);
+            int required = studio.osx2.necrocraft.RestorationCircle.REQUIRED_KILLS;
+            String ritual = kills >= required ? I18n.format("necrocraft.ritual.controls", RitualWheel.KEY.getDisplayName())
+                    : I18n.format("necrocraft.ritual.goal", kills, required);
+            RitualGilding.button(mc,349,279,225,38,0,true);
+            fontRenderer.drawString(I18n.format("necrocraft.ritual.circle"), 357, 285, PAPER, false);
+            drawFittedParagraph(ritual, 357, 297, 209, 17, BestiaryStyle.BODY_TEXT);
+            drawRitualButton(RITUAL_TAB,I18n.format("necrocraft.ritual.tab"),true,false,x,y,0);
         } else {
             drawPlayerStatus(x, y);
         }
@@ -342,18 +458,13 @@ final class BestiaryScreen extends GuiScreen {
         drawChooserButton(referenceText("tree"), 349, 173, 225, 24, true, x, y);
     }
 
-    private void drawPlayerTree(int x, int y) {
-        int xp = mc.player == null ? 0 : mc.player.experienceLevel;
-        referenceCard(76, 77, 228, 58, "tree.cost", referenceText("tree.cost.body", xp, PlayerUpgrade.XP_COST));
-        for (PlayerUpgrade upgrade : PlayerUpgrade.values()) {
-            int rank = playerUpgrades[upgrade.ordinal()];
-            String key = "tree." + upgrade.name().toLowerCase(java.util.Locale.ROOT);
-            int top = 74 + 65 * upgrade.ordinal();
-            referenceCard(349, top, 225, 58, key, referenceText(key + ".body"));
-            drawChooserButton(referenceText(rank >= PlayerUpgrade.MAX_RANK ? "tree.max" : "tree.buy",
-                    rank, PlayerUpgrade.MAX_RANK), 451, top + 36, 114, 18,
-                    rank < PlayerUpgrade.MAX_RANK && xp >= PlayerUpgrade.XP_COST, x, y);
-        }
+    private void openPlayerTree() {
+        ritualFocus = null;
+        ritualPreviewAt = 0;
+        ritualHeld = -1;
+        playerTree.open();
+        page = Page.PLAYER_TREE;
+        playClick();
     }
 
     private void drawBossReference() {
@@ -375,7 +486,7 @@ final class BestiaryScreen extends GuiScreen {
     private void referenceCard(int x, int y, int width, int height, String title, String body) {
         panel(x, y, width, height, GOLD, DARK);
         fontRenderer.drawString(referenceText(title), x + 8, y + 6, PAPER, false);
-        drawFittedParagraph(body, x + 8, y + 18, width - 16, height - 21, 0xffe6cca4);
+        drawFittedParagraph(body, x + 8, y + 18, width - 16, height - 21, BestiaryStyle.BODY_TEXT);
     }
 
     private void drawSummonCards(int x, int y) {
@@ -500,8 +611,8 @@ final class BestiaryScreen extends GuiScreen {
 
     private void drawChooserButton(String label, int left, int top, int width, int height, boolean enabled, int x, int y) {
         boolean hover = enabled && inside(x, y, left, top, width, height);
-        panel(left, top, width, height, hover ? GREEN : GOLD, hover ? 0xff3b5326 : DARK);
-        drawFittedLabel(label, left + width / 2, top + height / 2, width - 8, enabled ? PAPER : 0xffa99578);
+        panel(left, top, width, height, hover ? GREEN : GOLD, hover ? BestiaryStyle.HOVER_BODY : DARK);
+        drawFittedLabel(label, left + width / 2, top + height / 2, width - 8, enabled ? PAPER : BestiaryStyle.MUTED);
     }
 
     private List<BestiaryPreview> summonCards() {
@@ -829,7 +940,8 @@ final class BestiaryScreen extends GuiScreen {
             boolean hover = insideRank(x, y, skill);
             boolean highlighted = skill == selectedSkill;
             panel(SKILL_LEFT, top, SKILL_WIDTH, SKILL_ROW_HEIGHT,
-                    highlighted ? GOLD : 0xff705037, skill == hovered || highlighted ? 0xff634932 : 0xff513b2c);
+                    highlighted ? GOLD : BestiaryStyle.FRAME_MUTED,
+                    skill == hovered || highlighted ? BestiaryStyle.SLOT_FOCUSED : BestiaryStyle.SLOT);
 
             String key = skillKey(entry, skill);
             String title = I18n.hasKey(key) ? I18n.format(key) : I18n.format("necrocraft.bestiary.skill.slot", skill + 1);
@@ -1120,9 +1232,7 @@ final class BestiaryScreen extends GuiScreen {
     }
 
     private void panel(int x, int y, int width, int height, int border, int body) {
-        drawRect(x + 1, y + 2, x + width + 1, y + height + 1, 0x66362010);
-        drawRect(x, y, x + width, y + height, border);
-        drawRect(x + 1, y + 1, x + width - 1, y + height - 1, body);
+        BestiaryStyle.panel(x, y, width, height, border, body);
     }
 
     private void centered(String text, int x, int y, float size, int color, boolean shadow) {
@@ -1148,6 +1258,11 @@ final class BestiaryScreen extends GuiScreen {
             return;
         }
         super.mouseClicked(mouseX, mouseY, mouseButton);
+        if (!pageTurn.isTurning() && page == Page.PLAYER_TREE && (mouseButton==0 || mouseButton==1)) {
+            int id=ritualHit(x,y,mouseButton);
+            if (id>=0) { ritualHeld=id; ritualMouse=mouseButton; playerTree.cancelPress(); return; }
+            if (ritualFocus!=null) return;
+        }
         if (mouseButton != 0 || pageTurn.isTurning()) {
             return;
         }
@@ -1160,24 +1275,21 @@ final class BestiaryScreen extends GuiScreen {
             return;
         }
         if (page == Page.ARMY_PENDING) return;
-        if (page == Page.STATUS || page == Page.PLAYER_TREE || page == Page.BOSS_INFO) {
+        if (page == Page.PLAYER_TREE) {
+            playerTree.press(mc, x, y, playerUpgrades);
+            return;
+        }
+        if (page == Page.STATUS || page == Page.BOSS_INFO) {
             if (inside(x, y, 76, 279, 106, 20)) {
                 page = Page.SOUL;
+                playClick();
             } else if (page == Page.STATUS && inside(x, y, 349, 173, 225, 24)) {
-                page = Page.PLAYER_TREE;
-            } else if (page == Page.PLAYER_TREE && mc.player.experienceLevel >= PlayerUpgrade.XP_COST) {
-                for (PlayerUpgrade upgrade : PlayerUpgrade.values()) {
-                    if (playerUpgrades[upgrade.ordinal()] < PlayerUpgrade.MAX_RANK
-                            && inside(x, y, 451, 110 + 65 * upgrade.ordinal(), 114, 18)) {
-                        BestiaryProgressNetwork.requestPlayerUpgrade(upgrade);
-                        break;
-                    }
-                }
+                openPlayerTree();
             }
             return;
         }
         if (inside(x, y, 76, 49, 100, 16)) { page = Page.STATUS; return; }
-        if (inside(x, y, 182, 49, 122, 16)) { page = Page.PLAYER_TREE; return; }
+        if (inside(x, y, 182, 49, 122, 16)) { openPlayerTree(); return; }
         if (inside(x, y, 349, 49, 225, 16)) { page = Page.BOSS_INFO; return; }
         if (inside(x, y, LIST_X, CHOOSER_ENTRY_Y, LIST_WIDTH, CHOOSER_ENTRY_HEIGHT)) {
             openSummonCards();
@@ -1257,7 +1369,42 @@ final class BestiaryScreen extends GuiScreen {
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int mouseButton) {
         super.mouseReleased(mouseX, mouseY, mouseButton);
-        if (mouseButton == 0) listDragOffset = -1;
+        if (ritualHeld >= 0 && mouseButton==ritualMouse) {
+            int id=ritualHeld;
+            ritualHeld=-1;
+            if (page==Page.PLAYER_TREE && !pageTurn.isTurning() && editedBinding==null
+                    && ritualHit(bookX(mouseX),bookY(mouseY),mouseButton)==id) {
+                if (id==TRIAL_ACTION) {
+                    boolean offer = knifeStage(studio.osx2.necrocraft.PersonalTrials.AIM_DONE);
+                    if (offer && !knifeConfirm) knifeConfirm = true;
+                    else { knifeConfirm = false; BestiaryProgressNetwork.requestKnifeTrial(offer); }
+                }
+                else if (id==RITUAL_PREVIEW) { knifeConfirm=false; ritualPreviewAt=ritualPreviewAt==0 ? System.nanoTime() : 0; }
+                else if (id==RITUAL_TAB) { ritualFocus=PersonalSkill.CIRCLE; ritualPreviewAt=0; }
+                else if (id==RITUAL_BACK) { ritualFocus=null; ritualPreviewAt=0; knifeConfirm=false; }
+                else if (id<RITUAL_SLOTS) {
+                    ritualFocus=PersonalSkill.byId(id);
+                    knifeConfirm=false;
+                    if (ritualPreviewAt!=0) ritualPreviewAt=System.nanoTime();
+                }
+                else if (mouseButton==1) BestiaryProgressNetwork.clearSkillSlot(id-RITUAL_SLOTS);
+                else BestiaryProgressNetwork.requestSkillSlot(ritualFocus,id-RITUAL_SLOTS);
+                playClick();
+            }
+            return;
+        }
+        if (mouseButton != 0) return;
+        listDragOffset = -1;
+        if (page != Page.PLAYER_TREE || ritualFocus != null || pageTurn.isTurning() || editedBinding != null) {
+            playerTree.cancelPress();
+            return;
+        }
+        PlayerSkillTree.Control control = playerTree.release(mc, bookX(mouseX), bookY(mouseY), playerUpgrades);
+        if (control == null) return;
+        if (control == PlayerSkillTree.Control.BACK && !playerTree.back()) page = Page.SOUL;
+        float pitch = control == PlayerSkillTree.Control.CONFIRM ? 1.15F
+                : control == PlayerSkillTree.Control.BACK || control == PlayerSkillTree.Control.CANCEL ? .88F : 1.04F;
+        mc.getSoundHandler().playSound(PositionedSoundRecord.getMasterRecord(SoundEvents.UI_BUTTON_CLICK, pitch));
     }
 
     @Override
@@ -1295,7 +1442,10 @@ final class BestiaryScreen extends GuiScreen {
             leaveSummonCards();
         } else if ((page == Page.STATUS || page == Page.PLAYER_TREE || page == Page.BOSS_INFO)
                 && keyCode == Keyboard.KEY_ESCAPE) {
-            page = Page.SOUL;
+            ritualHeld=-1;
+            if (page == Page.PLAYER_TREE && ritualPreviewAt != 0) ritualPreviewAt = 0;
+            else if (page == Page.PLAYER_TREE && ritualFocus != null) ritualFocus = null;
+            else if (page != Page.PLAYER_TREE || !playerTree.back()) page = Page.SOUL;
         } else if (BestiaryClient.isBestiaryKey(keyCode)) {
             close();
         } else {
@@ -1311,6 +1461,7 @@ final class BestiaryScreen extends GuiScreen {
 
     @Override
     public void onGuiClosed() {
+        playerTree.cancelPress();
         pageTurn.release();
         super.onGuiClosed();
     }

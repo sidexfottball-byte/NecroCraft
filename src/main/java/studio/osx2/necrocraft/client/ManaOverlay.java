@@ -12,6 +12,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import studio.osx2.necrocraft.NecroCraft;
+import studio.osx2.necrocraft.PersonalSkill;
 
 @SideOnly(Side.CLIENT)
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
@@ -65,6 +66,10 @@ public final class ManaOverlay {
             client.fontRenderer.drawStringWithShadow(label, -labelWidth / 2.0F, 0, 0xffc8e9ff);
         } finally {
             GlStateManager.popMatrix();
+        }
+        PersonalSkill skill = RitualWheel.hudSelection();
+        if (skill != null && !ParrotScoutCamera.isViewing() && y >= 46) {
+            RitualStatus.draw(client, skill, right - 17, y - 28, 24, mana, event.getPartialTicks(), false);
         }
     }
 }

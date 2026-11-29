@@ -14,28 +14,23 @@ final class LairPortals {
     private LairPortals() {}
 
     @Nullable
-    static EntityLairPortal spawn(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing forward,
-                                  @Nullable BlockPos entrance, EnumFacing lairFacing, boolean automatic,
-                                  long entranceUntil, long exitUntil) {
+    static EntityLairPortal spawnManual(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing forward,
+                                        @Nullable BlockPos entrance, EnumFacing lairFacing) {
         BlockPos nearEntry = null;
         EntityLairPortal exit = null;
         if (entrance != null) {
             BlockPos landing = entrance.offset(lairFacing, 2);
             BlockPos returnLanding = base.offset(forward.getOpposite(), 2);
-            if (!EntityLairPortal.clearLanding(world, returnLanding, player) && !automatic) returnLanding = player.getPosition();
-            boolean lairLoaded = !automatic || loadExistingArea(world, landing, 1);
-            if (lairLoaded && EntityLairPortal.clearLanding(world, landing, player)
+            if (!EntityLairPortal.clearLanding(world, returnLanding, player)) returnLanding = player.getPosition();
+            if (EntityLairPortal.clearLanding(world, landing, player)
                     && EntityLairPortal.clearLanding(world, returnLanding, player)) {
-                exit = createExit(world, entrance, lairFacing, base, returnLanding, forward.getOpposite(), automatic);
+                exit = createExit(world, entrance, lairFacing, base, returnLanding, forward.getOpposite());
                 if (exit != null) nearEntry = landing;
             }
         }
-        if (automatic && exit == null) return null;
         EntityLairPortal portal = new EntityLairPortal(world);
         portal.prepare(base, forward, nearEntry, lairFacing);
-        portal.expireAt(entranceUntil);
         if (exit != null) {
-            exit.expireAt(exitUntil);
             if (!world.spawnEntity(exit)) return null;
         }
         if (!world.spawnEntity(portal)) {
@@ -45,16 +40,83 @@ final class LairPortals {
         return portal;
     }
 
+    static final long TICKS_PER_MINUTE = 60 * 20;
+
+    static long lifetimeEnd(WorldServer world) {
+        return world.getTotalWorldTime() + TICKS_PER_MINUTE * NecroCraftConfig.LAIR_PORTALS.entranceLifetimeMinutes;
+    }
+
+    @Nullable
+    static NaturalLairRoutes.Route standardRoute(WorldServer world) {
+        LairEntranceData data = LairEntranceData.get(world);
+        return data.entrance == null ? null : new NaturalLairRoutes.Route(data.entrance.offset(data.forward, 2), data.forward);
+    }
+
+    @Nullable
+    static NaturalLairRoutes.Route findRoute(WorldServer world, EntityPlayerMP player, LairPortalKind kind) {
+        if (kind == LairPortalKind.STANDARD) return standardRoute(world);
+        QueenDungeons.Site site = QueenDungeons.nearest(world, player, kind.variant);
+        return site == null ? null : new NaturalLairRoutes.Route(site.entry, site.facing());
+    }
+
+    @Nullable
+    static NaturalLairRoutes.Route portalRoute(WorldServer world, EntityPlayerMP player, LairPortalKind kind) {
+        if (kind == LairPortalKind.STANDARD) return standardRoute(world);
+        QueenDungeons.Site site = QueenDungeons.nearestExpanded(world, player, kind.variant);
+        return site == null ? null : new NaturalLairRoutes.Route(site.entry, site.facing());
+    }
+
+    @Nullable
+    static EntityLairPortal spawnLinked(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing facing,
+                                        LairPortalKind kind, NaturalLairRoutes.Route route, long expiresAt) {
+        BlockPos back = base.offset(facing.getOpposite(), 2);
+        EntityLairPortal entrance = new EntityLairPortal(world);
+        entrance.prepare(base, facing, route.entry, route.facing);
+        if (!space(world, entrance) || !EntityLairPortal.clearLanding(world, back, player)
+                || !loadExistingArea(world, route.entry, 1) || !EntityLairPortal.clearLanding(world, route.entry, player)) return null;
+        EntityLairPortal exit = returnPortal(world, kind, route, back, facing.getOpposite());
+        if (exit == null) return null;
+        entrance.setKind(kind);
+        entrance.route(true, route.entry);
+        entrance.returnsTo(back, facing.getOpposite());
+        entrance.expireAt(expiresAt);
+        return world.spawnEntity(entrance) ? entrance : null;
+    }
+
+    @Nullable
+    private static EntityLairPortal returnPortal(WorldServer world, LairPortalKind kind, NaturalLairRoutes.Route route,
+                                                 BlockPos back, EnumFacing returnFacing) {
+        if (!loadExistingArea(world, route.entry, 1)) return null;
+        loadNearbyExistingChunks(world, route.entry, 8);
+        for (EntityLairPortal existing : world.getEntitiesWithinAABB(EntityLairPortal.class,
+                new AxisAlignedBB(route.entry).grow(12, 2, 12), portal -> portal.available() && portal.isReturnFor(route.entry))) {
+            // The latest surface gate is a backup for visitors without a ticket or whose original landing was blocked.
+            existing.fallbackTo(back, returnFacing);
+            return existing;
+        }
+        EntityLairPortal exit = new EntityLairPortal(world);
+        int preferred = kind == LairPortalKind.PLAGUE || kind == LairPortalKind.VOID ? -4 : 4;
+        for (int depth : new int[]{0, 2, 4, 6}) {
+            for (int side : new int[]{preferred, -preferred, preferred - Integer.signum(preferred), -preferred + Integer.signum(preferred)}) {
+                BlockPos position = route.entry.offset(route.facing, depth).offset(route.facing.rotateY(), side);
+                exit.prepare(position, route.facing, back, returnFacing);
+                if (!space(world, exit)) continue;
+                exit.setKind(kind);
+                exit.route(false, route.entry);
+                return world.spawnEntity(exit) ? exit : null;
+            }
+        }
+        return null;
+    }
+
     @Nullable
     private static EntityLairPortal createExit(WorldServer world, BlockPos entrance, EnumFacing facing,
-                                               BlockPos base, BlockPos landing, EnumFacing returnFacing, boolean automatic) {
+                                               BlockPos base, BlockPos landing, EnumFacing returnFacing) {
         EntityLairPortal candidate = new EntityLairPortal(world);
-        // Automatic exits use different positions from manually placed ones.
-        int[] depths = automatic ? new int[]{6, 10, 14, 4, 8, 12} : new int[]{4, 8, 12, 6, 10, 14};
-        for (int depth : depths) {
+        for (int depth : new int[]{4, 8, 12, 6, 10, 14}) {
             for (int side : new int[]{4, -4}) {
                 BlockPos position = entrance.offset(facing, depth).offset(facing.rotateY(), side);
-                if (position.distanceSq(base) < 16 || (automatic && !loadExistingArea(world, position, 2))) continue;
+                if (position.distanceSq(base) < 16) continue;
                 candidate.prepare(position, facing, landing, returnFacing);
                 if (space(world, candidate)) return candidate;
             }
@@ -84,9 +146,27 @@ final class LairPortals {
         return true;
     }
 
+    private static void loadNearbyExistingChunks(WorldServer world, BlockPos point, int radius) {
+        ChunkProviderServer chunks = world.getChunkProvider();
+        for (int x = (point.getX() - radius) >> 4; x <= (point.getX() + radius) >> 4; x++) {
+            for (int z = (point.getZ() - radius) >> 4; z <= (point.getZ() + radius) >> 4; z++) {
+                if (chunks.getLoadedChunk(x, z) == null) chunks.loadChunk(x, z);
+            }
+        }
+    }
+
     static void announce(WorldServer world, BlockPos base) {
         TextComponentTranslation announcement = new TextComponentTranslation("necrocraft.lair_portal.announce",
                 base.getX(), base.getY(), base.getZ());
+        announce(world, announcement);
+    }
+
+    static void announce(WorldServer world, BlockPos base, LairPortalKind kind) {
+        announce(world, new TextComponentTranslation("necrocraft.lair_portal.natural",
+                new TextComponentTranslation(kind.nameKey()), base.getX(), base.getY(), base.getZ()));
+    }
+
+    private static void announce(WorldServer world, TextComponentTranslation announcement) {
         for (EntityPlayerMP member : world.getMinecraftServer().getPlayerList().getPlayers()) {
             if (member.world == world) member.sendMessage(announcement.createCopy());
         }

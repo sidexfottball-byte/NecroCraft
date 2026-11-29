@@ -53,7 +53,7 @@ public final class SpiderQueenLoot {
     private static final NecroCraftConfig.SpiderQueen CONFIG = NecroCraftConfig.SPIDER_QUEEN;
     static final DamageSource PLAGUE_ACID = new DamageSource("necrocraft.plague_acid").setDamageBypassesArmor();
     private static final String VENOM_READY = "necrocraft.queen_venom_ready";
-    private static final Potion VENOM = new QueenVenom("queen_venom", 0x8BBB29, false);
+    static final Potion VENOM = new QueenVenom("queen_venom", 0x8BBB29, false);
     private static final Potion CONTAGION = new QueenVenom("queen_contagion", 0xA9E541, true);
 
     private SpiderQueenLoot() {}

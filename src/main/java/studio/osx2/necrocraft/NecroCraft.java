@@ -6,6 +6,7 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
+import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
 import net.minecraftforge.fml.common.registry.EntityRegistry;
 import net.minecraftforge.fml.relauncher.Side;
 import studio.osx2.necrocraft.client.BestiaryClient;
@@ -16,7 +17,12 @@ import studio.osx2.necrocraft.client.BestiaryClient;
 public final class NecroCraft {
     public static final String ID = "necrocraft";
     public static final String NAME = "2OSXStudio's NecroCraft";
-    public static final String VERSION = "0.3.0";
+    public static final String VERSION = "0.3.7";
+
+    @Mod.EventHandler
+    public void serverStopping(FMLServerStoppingEvent event) {
+        AutomaticLairPortals.cancelBuild();
+    }
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -46,6 +52,12 @@ public final class NecroCraft {
                 "queen_web_shot", 9, this, 64, 1, true);
         EntityRegistry.registerModEntity(QueenAcidShot.ID, QueenAcidShot.class,
                 "queen_acid_shot", 10, this, 64, 2, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "shadow_double"), EntityShadowDouble.class,
+                "shadow_double", 11, this, 64, 2, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "mirror_trial"), EntityMirrorTrial.class,
+                "mirror_trial", 12, this, 64, 2, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "echo_vault"), EntityEchoVault.class,
+                "echo_vault", 13, this, 48, 2, false);
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerEntityRenderers();
         }

@@ -2,6 +2,8 @@ package studio.osx2.necrocraft.client;
 
 import com.google.common.collect.ImmutableMap;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
@@ -14,6 +16,8 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemArmor;
 import net.minecraft.item.ItemSword;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
+import net.minecraft.util.EnumHandSide;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.client.event.ModelBakeEvent;
 import net.minecraftforge.client.event.ModelRegistryEvent;
@@ -86,17 +90,19 @@ public final class SpiderQueenItemModels {
                         "#emissive", materials.resolveTextureName("emissive")));
                 geometry = mesh.bake(mesh.getDefaultState(), DefaultVertexFormats.ITEM, ModelLoader.defaultTextureGetter());
             }
-            event.getModelRegistry().putObject(iconKey, new GearModel(held, icon, geometry));
+            event.getModelRegistry().putObject(iconKey, new GearModel(held, icon, geometry, item instanceof ItemSword));
         }
     }
 
     private static final class GearModel extends BakedModelWrapper<IBakedModel> {
         private final IBakedModel icon;
+        private final boolean blade;
         private final List<List<BakedQuad>> faces = new ArrayList<>(7);
 
-        GearModel(IBakedModel held, IBakedModel icon, IBakedModel geometry) {
+        GearModel(IBakedModel held, IBakedModel icon, IBakedModel geometry, boolean blade) {
             super(held);
             this.icon = icon;
+            this.blade = blade;
             for (EnumFacing side : EnumFacing.values()) faces.add(prepare(geometry.getQuads(null, side, 0)));
             faces.add(prepare(geometry.getQuads(null, null, 0)));
         }
@@ -104,7 +110,21 @@ public final class SpiderQueenItemModels {
         @Override
         public Pair<? extends IBakedModel, Matrix4f> handlePerspective(TransformType camera) {
             if (camera == TransformType.GUI) return icon.handlePerspective(camera);
-            return Pair.of(this, originalModel.handlePerspective(camera).getRight());
+            Matrix4f base = originalModel.handlePerspective(camera).getRight();
+            if (!blade || (camera != TransformType.FIRST_PERSON_LEFT_HAND && camera != TransformType.FIRST_PERSON_RIGHT_HAND)) return Pair.of(this, base);
+            Minecraft mc = Minecraft.getMinecraft();
+            EntityPlayerSP player = mc.player;
+            if (player == null) return Pair.of(this, base);
+            boolean left = camera == TransformType.FIRST_PERSON_LEFT_HAND;
+            EnumHand hand = left == (player.getPrimaryHand() == EnumHandSide.LEFT) ? EnumHand.MAIN_HAND : EnumHand.OFF_HAND;
+            if (player.swingingHand != hand) return Pair.of(this, base);
+            float roll = QueenGearMotion.bladeRoll(player.getSwingProgress(mc.getRenderPartialTicks()));
+            if (roll == 0) return Pair.of(this, base);
+            Matrix4f motion = new Matrix4f();
+            // Forge mirrors the resulting transform for the left hand.
+            motion.rotZ(roll);
+            if (base != null) motion.mul(base);
+            return Pair.of(this, motion);
         }
 
         @Override public List<BakedQuad> getQuads(@Nullable IBlockState state, @Nullable EnumFacing side, long random) {

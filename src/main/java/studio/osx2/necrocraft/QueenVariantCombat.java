@@ -447,7 +447,7 @@ final class QueenVariantCombat {
         }
         if (!target.attackEntityFrom(source, damage)) return;
         if (queen.variant() == QueenVariant.PLAGUE) {
-            SpiderQueenLoot.applyVenom(target, 20 * EntitySpiderQueen.CONFIG.poisonSeconds);
+            if (SpiderQueenLoot.applyVenom(target, 20 * EntitySpiderQueen.CONFIG.poisonSeconds)) queen.ritualPoison(target);
         } else if (queen.variant() == QueenVariant.ABYSS) {
             abyssBiteEffect(target);
         }
@@ -514,6 +514,7 @@ final class QueenVariantCombat {
     private void infect(EntityLivingBase victim) {
         if (infected.size() >= INFECTION_LIMIT || infected.contains(victim)) return;
         if (SpiderQueenLoot.applyVenom(victim, Math.max(70, 20 * EntitySpiderQueen.CONFIG.poisonSeconds))) {
+            queen.ritualPoison(victim);
             infected.add(victim);
         }
     }
@@ -533,7 +534,7 @@ final class QueenVariantCombat {
             if (victim.getDistanceSq(center.x, center.y, center.z) <= 3.5
                     && world.rayTraceBlocks(origin, victim.getPositionEyes(1), false, true, false) == null) {
                 victim.attackEntityFrom(SpiderQueenLoot.PLAGUE_ACID, 3F);
-                SpiderQueenLoot.applyVenom(victim, 60);
+                if (SpiderQueenLoot.applyVenom(victim, 60)) queen.ritualPoison(victim);
             }
         }
     }
@@ -577,7 +578,7 @@ final class QueenVariantCombat {
                 case ACID:
                 case FOG:
                 case WEB:
-                    SpiderQueenLoot.applyVenom(victim, area.zone == Zone.WEB ? 65 : 50);
+                    if (SpiderQueenLoot.applyVenom(victim, area.zone == Zone.WEB ? 65 : 50)) queen.ritualPoison(victim);
                     if (area.zone == Zone.WEB) {
                         victim.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 28, 2, false, false));
                     } else if (area.zone == Zone.ACID) {
@@ -709,6 +710,8 @@ final class QueenVariantCombat {
         begin(hunt);
         return true;
     }
+
+    boolean personalWindow() { return cast != null; }
 
     void cancelWindup() {
         cast = null;

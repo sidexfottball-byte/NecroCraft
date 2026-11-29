@@ -277,7 +277,9 @@ public final class Servants {
         if (regenerate) {
             progress.changeMana(1);
         }
-        if (regenerate || armyChanged) {
+        boolean ritualRegenerated = progress != null && RestorationCircle.tick(player, progress);
+        if (progress != null && player.ticksExisted % 10 == 0) PersonalSkills.tick(player, progress);
+        if (regenerate || ritualRegenerated || armyChanged) {
             BestiaryProgressNetwork.sendProgress(player);
         }
     }

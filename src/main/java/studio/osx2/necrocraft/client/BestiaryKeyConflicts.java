@@ -41,11 +41,12 @@ public final class BestiaryKeyConflicts {
     }
 
     @Nullable
-    private static KeyBinding conflict(GameSettings settings, KeyBinding binding, int code, KeyModifier modifier) {
+    private static KeyBinding conflict(GameSettings settings, KeyBinding binding, int code, KeyModifier modifier, boolean repair) {
         boolean necroCraft = isNecroCraft(binding);
         for (KeyBinding other : settings.keyBindings) {
             int otherCode = other.getKeyCode();
-            if (other == binding || otherCode == Keyboard.KEY_NONE || !necroCraft && !isNecroCraft(other)) continue;
+            if (other == binding || otherCode == Keyboard.KEY_NONE || !necroCraft && !isNecroCraft(other)
+                    || repair && other == RitualWheel.KEY) continue;
             KeyModifier otherModifier = other.getKeyModifier();
             // NecroCraft uses Forge's universal context. In-game an unmodified binding reserves its base key.
             if (modifier.matches(otherCode) || otherModifier.matches(code) || code == otherCode
@@ -62,7 +63,7 @@ public final class BestiaryKeyConflicts {
         if (isNecroCraft(binding) && isReserved(code, modifier)) {
             return I18n.format("necrocraft.bestiary.binding.reserved", modifier.getLocalizedComboName(code));
         }
-        KeyBinding other = conflict(settings, binding, code, modifier);
+        KeyBinding other = conflict(settings, binding, code, modifier, false);
         return other == null ? null : I18n.format("necrocraft.bestiary.binding.occupied", I18n.format(other.getKeyDescription()));
     }
 
@@ -79,11 +80,11 @@ public final class BestiaryKeyConflicts {
             int code = binding.getKeyCode();
             if (code == Keyboard.KEY_NONE || !isNecroCraft(binding)) continue;
             KeyModifier modifier = binding.getKeyModifier();
-            if (!isReserved(code, modifier) && conflict(settings, binding, code, modifier) == null) continue;
+            if (!isReserved(code, modifier) && conflict(settings, binding, code, modifier, true) == null) continue;
             int defaultCode = binding.getKeyCodeDefault();
             KeyModifier defaultModifier = binding.getKeyModifierDefault();
             if (defaultCode != Keyboard.KEY_NONE && !isReserved(defaultCode, defaultModifier)
-                    && conflict(settings, binding, defaultCode, defaultModifier) == null) {
+                    && conflict(settings, binding, defaultCode, defaultModifier, true) == null) {
                 binding.setToDefault();
             } else {
                 binding.setKeyModifierAndCode(KeyModifier.NONE, Keyboard.KEY_NONE);

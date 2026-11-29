@@ -130,6 +130,7 @@ public final class LairRoomEncounters {
             placeChests(world, data, room);
             dressSides(world, data, section, room, false);
             placeLootCocoons(world, data, section, room);
+            placeBroodCocoon(world,data,section,room);
             if (world.getDifficulty() != EnumDifficulty.PEACEFUL
                     && hasVisitor(world, section.bounds(data), true)) {
                 populate(world, data, room);
@@ -140,6 +141,7 @@ public final class LairRoomEncounters {
             dressSection(world, data, data.layout.arena, 4, true);
             dressSides(world, data, data.layout.arena, 4, true);
             placeLootCocoons(world, data, data.layout.arena, 4);
+            placeBroodCocoon(world,data,data.layout.arena,4);
             ambience(world, data, data.layout.arena, 4, now);
         }
     }
@@ -518,6 +520,17 @@ public final class LairRoomEncounters {
                 && world.getBlockState(pos).getBlock() == fixture) world.getTileEntity(pos);
     }
 
+    private static void placeBroodCocoon(WorldServer world,LairEntranceData data,SpiderLairLayout.Section section,int room) {
+        int bit = 1 << room;
+        if ((data.broodCocoonsPlaced & bit) != 0) return;
+        BlockPos origin = at(data,(section.left+section.right)/2,(section.start+section.end)/2);
+        if (DungeonCocoons.install(world,data.entrance,origin,data.forward,data.forward.rotateYCCW(),
+                section.bounds(data),false,false,false,-2)) {
+            data.broodCocoonsPlaced |= bit;
+            data.markDirty();
+        }
+    }
+
     private static void placeLootCocoons(WorldServer world, LairEntranceData data, SpiderLairLayout.Section section, int room) {
         for (int side = 0; side < 2; side++) {
             int bit = 1 << (room * 2 + side);
@@ -525,6 +538,7 @@ public final class LairRoomEncounters {
             int x = side == 0 ? section.left + 4 : section.right - 4;
             int z = side == 0 ? section.end - 8 : section.start + 9;
             int inward = side == 0 ? 1 : -1;
+            boolean installed = false;
             for (int delta : new int[]{0, 1, -1, 2, -2}) {
                 BlockPos spot = at(data, x + (Math.abs(delta) == 2 ? inward : 0), z + delta);
                 if (!world.isBlockLoaded(spot.up()) || !world.isAirBlock(spot) || !world.isAirBlock(spot.up())
@@ -532,9 +546,18 @@ public final class LairRoomEncounters {
                 double lift = side == (room & 1) ? .65 + room * .24 : Math.max(3.1, section.roof * .50);
                 QueenMarker cocoon = QueenMarker.lootCocoon(world, data.entrance, spot, lift);
                 if (cocoon == null || !world.spawnEntity(cocoon)) continue;
+                installed = true;
+                break;
+            }
+            if (!installed) {
+                BlockPos center = at(data,(section.left+section.right)/2,(section.start+section.end)/2);
+                EnumFacing edge = side == 0 ? data.forward.rotateYCCW() : data.forward.rotateY();
+                installed = DungeonCocoons.install(world,data.entrance,center,data.forward,edge,
+                        section.bounds(data),false,true,false,1);
+            }
+            if (installed) {
                 data.lootCocoonsPlaced |= bit;
                 data.markDirty();
-                break;
             }
         }
     }

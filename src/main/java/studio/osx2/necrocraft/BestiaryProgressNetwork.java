@@ -71,6 +71,35 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(PetStateHandler.class,PetState.class,34,Side.CLIENT);
         CHANNEL.registerMessage(SquadSnapshotHandler.class,SquadSnapshot.class,35,Side.CLIENT);
         CHANNEL.registerMessage(SquadOrderHandler.class,SquadOrder.class,36,Side.SERVER);
+        CHANNEL.registerMessage(HarpoonHandler.class,HarpoonVisual.class,37,Side.CLIENT);
+    }
+
+    static void harpoon(EntityPlayerMP player,net.minecraft.util.EnumHand hand,Vec3d contact,int flight) {
+        HarpoonVisual m=new HarpoonVisual();
+        m.id=player.getEntityId(); m.dimension=player.dimension; m.hand=hand.ordinal(); m.contact=contact; m.flight=flight;
+        CHANNEL.sendToAllTracking(m,player);
+        CHANNEL.sendTo(m,player);
+    }
+
+    public static final class HarpoonVisual implements IMessage {
+        int id,dimension,hand,flight;
+        Vec3d contact;
+        @Override public void toBytes(ByteBuf b) {
+            b.writeInt(id).writeInt(dimension).writeByte(hand).writeByte(flight);
+            b.writeDouble(contact.x).writeDouble(contact.y).writeDouble(contact.z);
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            id=b.readInt(); dimension=b.readInt(); hand=b.readUnsignedByte(); flight=b.readUnsignedByte();
+            contact=new Vec3d(b.readDouble(),b.readDouble(),b.readDouble());
+        }
+    }
+
+    public static final class HarpoonHandler implements IMessageHandler<HarpoonVisual,IMessage> {
+        @Override public IMessage onMessage(HarpoonVisual m,MessageContext ctx) {
+            if (m.hand<2 && m.flight<=5 && Double.isFinite(m.contact.x) && Double.isFinite(m.contact.y) && Double.isFinite(m.contact.z))
+                studio.osx2.necrocraft.client.HarpoonClient.receive(ctx.netHandler,m.id,m.dimension,m.hand,m.contact,m.flight);
+            return null;
+        }
     }
 
     static void sendSquad(EntityPlayerMP owner,java.util.List<SquadStatus.Entry> entries) {

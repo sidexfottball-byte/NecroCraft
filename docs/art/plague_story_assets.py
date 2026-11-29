@@ -60,7 +60,7 @@ d.polygon([(21,5),(29,2),(27,11),(23,13),(24,9),(19,11)],fill='#aebdb2',outline=
 d.line([(8,27),(15,27),(18,24),(18,20),(16,18)],fill='#d2b17b',width=2)
 d.line([(3,24),(8,29)],fill='#76634a',width=3)
 item.save(root/'textures/items/plague_harpoon.png')
-write('models/item/plague_harpoon.json',{'parent':'item/handheld','textures':{'layer0':'necrocraft:items/plague_harpoon'}})
+# The 3D item models are generated separately by plague_harpoon_model.py.
 write('recipes/plague_harpoon.json',{'type':'minecraft:crafting_shaped','pattern':['  I',' SI','RS '],
       'key':{'I':{'item':'minecraft:iron_ingot'},'S':{'item':'minecraft:stick'},'R':{'item':'minecraft:string'}},
       'result':{'item':'necrocraft:plague_harpoon'}})

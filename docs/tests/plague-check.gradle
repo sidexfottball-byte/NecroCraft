@@ -9,4 +9,13 @@ gradle.projectsEvaluated {
             p.exec { commandLine 'javac', '-cp', classpath.asPath, '-d', 'build/plague-test', 'docs/tests/PlagueVaultCheck.java' }
         }
     }
+    p.tasks.create('plagueRemainsMesh', JavaExec) {
+        dependsOn 'classes'
+        classpath = p.sourceSets.main.runtimeClasspath + p.files('build/plague-art-test')
+        main = 'studio.osx2.necrocraft.client.RemainsMeshExport'
+        doFirst {
+            p.file('build/plague-art-test').mkdirs()
+            p.exec { commandLine 'javac', '-cp', classpath.asPath, '-d', 'build/plague-art-test', 'docs/tests/RemainsMeshExport.java' }
+        }
+    }
 }

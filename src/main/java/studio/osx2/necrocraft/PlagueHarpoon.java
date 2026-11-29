@@ -28,7 +28,7 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class PlagueHarpoon extends Item {
     static final double RANGE=12;
-    static final int TICKS=18;
+    public static final int TICKS=18;
     private static final Map<EntityPlayerMP,Pull> PULLS=new WeakHashMap<>();
 
     PlagueHarpoon() { setMaxStackSize(1); setMaxDamage(48); setCreativeTab(CreativeTabs.TOOLS); }
@@ -63,7 +63,8 @@ public final class PlagueHarpoon extends Item {
         BlockPos anchor=hit.getBlockPos();
         if (!arena.anchor(anchor) || world.getBlockState(anchor).getBlock()!=LairDecor.HARPOON_ANCHOR) return false;
         Vec3d start=player.getPositionVector(), goal=new Vec3d(anchor).addVector(.5,1.02,.5);
-        Pull pull=new Pull(world,hand,held,anchor,hit.hitVec,start,goal);
+        int flight=Math.max(2,Math.min(5,(int)Math.ceil(hit.hitVec.distanceTo(eyes)/2.5)));
+        Pull pull=new Pull(world,hand,held,anchor,hit.hitVec,start,goal,flight);
         Vec3d prev=start;
         for (int tick=1;tick<=TICKS;tick++) {
             Vec3d next=point(start,goal,tick);
@@ -72,8 +73,8 @@ public final class PlagueHarpoon extends Item {
         }
         PULLS.put(player,pull);
         player.getCooldownTracker().setCooldown(this,240);
-        world.playSound(null,anchor,SoundEvents.BLOCK_IRON_TRAPDOOR_CLOSE,SoundCategory.PLAYERS,.7F,1.45F);
-        SkeletonArrowSkills.trace(world,eyes,hit.hitVec);
+        world.playSound(null,feet,SoundEvents.ENTITY_ARROW_SHOOT,SoundCategory.PLAYERS,.6F,.74F);
+        BestiaryProgressNetwork.harpoon(player,hand,hit.hitVec,flight);
         return true;
     }
 
@@ -102,22 +103,32 @@ public final class PlagueHarpoon extends Item {
         EntityPlayerMP p=(EntityPlayerMP)event.player;
         Pull pull=PULLS.get(p);
         if (pull==null) return;
-        Vec3d actual=p.getPositionVector(), next=point(pull.start,pull.goal,++pull.tick);
+        Vec3d actual=p.getPositionVector();
         if (!canPull(p) || p.world!=pull.world || p.getHeldItem(pull.hand)!=pull.stack
                 || pull.world.getBlockState(pull.anchor).getBlock()!=LairDecor.HARPOON_ANCHOR
-                || actual.squareDistanceTo(pull.last)>1 || !clear(p,pull.world,actual,actual,next)) {
-            PULLS.remove(p); return;
+                || actual.squareDistanceTo(pull.last)>1) {
+            cancel(p,pull); return;
         }
+        if (pull.delay>0) {
+            if (--pull.delay==0) pull.world.playSound(null,pull.anchor,SoundEvents.BLOCK_IRON_TRAPDOOR_CLOSE,SoundCategory.PLAYERS,.75F,1.45F);
+            return;
+        }
+        Vec3d next=point(pull.start,pull.goal,++pull.tick);
+        if (!clear(p,pull.world,actual,actual,next)) { cancel(p,pull); return; }
         p.motionX=p.motionY=p.motionZ=0;
         p.velocityChanged=true;
         p.setPositionAndUpdate(next.x,next.y,next.z);
         p.fallDistance=0;
         pull.last=next;
-        if ((pull.tick&1)==0) SkeletonArrowSkills.trace(pull.world,SkeletonArrowSkills.middle(p),pull.hit);
         if (pull.tick==TICKS) {
             PULLS.remove(p);
             pull.stack.damageItem(1,p);
         }
+    }
+
+    private static void cancel(EntityPlayerMP p,Pull pull) {
+        PULLS.remove(p);
+        if (p.world==pull.world) BestiaryProgressNetwork.harpoon(p,pull.hand,pull.hit,0);
     }
 
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) { PULLS.remove(event.player); }
@@ -130,10 +141,10 @@ public final class PlagueHarpoon extends Item {
         final BlockPos anchor;
         final Vec3d hit,start,goal;
         Vec3d last;
-        int tick;
-        Pull(WorldServer world,EnumHand hand,ItemStack stack,BlockPos anchor,Vec3d hit,Vec3d start,Vec3d goal) {
+        int tick,delay;
+        Pull(WorldServer world,EnumHand hand,ItemStack stack,BlockPos anchor,Vec3d hit,Vec3d start,Vec3d goal,int delay) {
             this.world=world; this.hand=hand; this.stack=stack; this.anchor=anchor;
-            this.hit=hit; this.start=start; this.last=start; this.goal=goal;
+            this.hit=hit; this.start=start; this.last=start; this.goal=goal; this.delay=delay;
         }
     }
 }

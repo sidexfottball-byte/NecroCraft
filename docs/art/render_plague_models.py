@@ -44,9 +44,14 @@ def project(im,mesh,center,scale,yaw,tilt,focus=(0,0,0)):
         mask=Image.new('L',region.size); ImageDraw.Draw(mask).polygon(pts,fill=255)
         im.paste(region,(x0,y0),mask)
 
-def item(n):
-    name='plague_harpoon'+(f'_{n}' if n else '')
-    model=json.loads((assets/'models/item'/f'{name}.json').read_text())
+def item(n,wood='oak'):
+    def load(name):
+        model=json.loads((assets/'models/item'/f'{name}.json').read_text())
+        if 'parent' not in model: return model
+        parent=load(model['parent'].split('/')[-1])
+        return {**parent,**model,'textures':{**parent['textures'],**model.get('textures',{})}}
+    name='plague_harpoon'+('_'+wood if wood!='oak' else '')+(f'_{n}' if n else '')
+    model=load(name)
     mats={k:Image.open(assets/'textures'/f'{v.split(":")[1]}.png').convert('RGB') for k,v in model['textures'].items() if not v.startswith('#')}
     out=[]
     for e in model['elements']:
@@ -68,22 +73,21 @@ def panel(d,x,w,tag):
     d.rounded_rectangle((x,111,x+w,510),15,fill='#26332b',outline='#42564a',width=2)
     d.text((x+18,469),tag,fill='#e7cf9c',font=font(size=22))
 
-its=[item(i) for i in range(7)]
-img,d=bg('Спасательный гарпун','Офлайн-рендер · обновлённые текстуры · NecroCraft 0.3.43')
+its=[item(i,'spruce') for i in range(7)]
+img,d=bg('Еловый гарпун','Офлайн-рендер · NecroCraft 0.3.44')
 for x,yaw,tag in ((35,-21,'Дерево и катушка с нитью'),(557,155,'Железный крюк')):
     panel(d,x,485,tag); d.ellipse((x+155,425,x+325,453),fill='#1b2520')
     project(img,its[0],(x+244,281),28,yaw,23,(8,7.1,8))
-img.save(build/'plague-harpoon-3d-0.3.43.png')
+img.save(build/'plague-harpoon-spruce-0.3.44.png')
 
-prev=build/'plague-harpoon-3d-0.3.42.png'
-if prev.is_file():
-    compare,d=bg('Гарпун · до и после','Офлайн-рендер · один ракурс, та же модель')
-    with Image.open(prev) as before:
-        compare.paste(before.crop((35,111,521,460)), (35,111))
-    compare.paste(img.crop((35,111,521,460)), (557,111))
-    d.text((53,472),'Было · 0.3.42',fill='#a6b7aa',font=font(size=22))
-    d.text((575,472),'Стало · 0.3.43',fill='#e7cf9c',font=font(size=22))
-    compare.save(build/'plague-harpoon-texture-comparison-0.3.43.png')
+compare,d=bg('Спасательный гарпун · шесть пород','Офлайн-рендер · оттенок зависит от досок в рецепте')
+for i,(wood,label) in enumerate((('spruce','Ель'),('dark_oak','Тёмный дуб'),('oak','Дуб'),
+                                  ('birch','Берёза'),('jungle','Тропическое дерево'),('acacia','Акация'))):
+    x=35+(i%3)*340; y=108+(i//3)*210
+    d.rounded_rectangle((x,y,x+322,y+192),15,fill='#26332b',outline='#42564a',width=2)
+    project(compare,item(0,wood),(x+161,y+82),19,-21,23,(8,7.1,8))
+    d.text((x+17,y+154),label,fill='#e7cf9c',font=font(size=22))
+compare.save(build/'plague-harpoon-woods-0.3.44.png')
 
 if len(sys.argv)>1:
     with ZipFile(sys.argv[1]) as jar:
@@ -118,4 +122,4 @@ for i in range(29):
     tag='Готов' if wait else 'Выстрел / отдача' if age<4 else 'Зацеп / натяжение' if age<9 else 'Подъём / вращение катушки' if age<22 else 'Возврат в исходное положение'
     d.text((486,134),tag,fill='#e9d4a7',font=font(size=23))
     seq.append(im.resize((864,440),Image.Resampling.LANCZOS))
-seq[0].save(build/'plague-harpoon-animation-0.3.43.gif',save_all=True,append_images=seq[1:],duration=[70]*28+[800],loop=0,optimize=True)
+seq[0].save(build/'plague-harpoon-animation-0.3.44.gif',save_all=True,append_images=seq[1:],duration=[70]*28+[800],loop=0,optimize=True)

@@ -31,6 +31,8 @@ public final class HarpoonClient {
     private HarpoonClient() {}
 
     @SubscribeEvent public static void properties(ModelRegistryEvent event) {
+        SpiderQueenLoot.Items.HARPOON.addPropertyOverride(new ResourceLocation(NecroCraft.ID,"harpoon_wood"),
+                (stack,world,holder)->PlagueHarpoon.wood(stack));
         SpiderQueenLoot.Items.HARPOON.addPropertyOverride(new ResourceLocation(NecroCraft.ID,"harpoon_pose"),(stack,world,holder)-> {
             if (!(holder instanceof EntityPlayer) || holder.world!=scene) return 0;
             Shot s=SHOTS.get(holder.getEntityId());

@@ -12,6 +12,12 @@ colors={'wood':('#74462d','#8d5835','#a76d41','#bd8852','#d39d61'),
         'steel':('#787e80','#9ea5a4','#b2b9b6','#c2c8c3','#d8dbd1'),
         'rope':('#8b7859','#a5916e','#bda984','#cfbe99','#e1d1ac')}
 faces=('north','south','east','west','up','down')
+woods={'oak':colors['wood'],
+       'spruce':('#38281d','#483323','#62462c','#795839','#94724c'),
+       'birch':('#82704d','#a48e66','#c6ae80','#dac49b','#f0dfb7'),
+       'jungle':('#713f2a','#905337','#ad6947','#c48259','#dfa276'),
+       'acacia':('#783b28','#9d4d30','#bd613c','#d77c50','#e89a67'),
+       'dark_oak':('#2a1d18','#382520','#4b3227','#654638','#82614d')}
 
 def part(a,b,mat,angle=0,pivot=None):
     p={'from':a,'to':b,'faces':{f:{'texture':'#'+mat,'uv':[0,0,16,16]} for f in faces}}
@@ -51,10 +57,11 @@ def model(n):
 
 def uid(k): return str(uuid5(NAMESPACE_URL,'necrocraft:plague_harpoon/'+k))
 
-def blockbench():
+def blockbench(wood):
     m=model(0); textures=[]; elems=[]
     for i,k in enumerate(colors):
-        name=f'harpoon_{k}.png'; raw=(root/'textures/items'/name).read_bytes()
+        suffix='_'+wood if k=='wood' and wood!='oak' else ''
+        name=f'harpoon_{k}{suffix}.png'; raw=(root/'textures/items'/name).read_bytes()
         textures.append({'name':name,'id':str(i),'namespace':'necrocraft','folder':'items','uuid':uid(k),
                          'mode':'bitmap','visible':True,'width':16,'height':16,'uv_width':16,'uv_height':16,
                          'source':'data:image/png;base64,'+base64.b64encode(raw).decode()})
@@ -63,12 +70,12 @@ def blockbench():
         elems.append({'name':f'{material}_{i+1}','uuid':id,'type':'cube','from':p['from'],'to':p['to'],
                       'origin':r.get('origin',[8,8,8]),'rotation':[0,0,r.get('angle',0)],'box_uv':False,'export':True,
                       'faces':{side:{'uv':v['uv'],'texture':list(colors).index(material)} for side,v in p['faces'].items()}})
-    return {'meta':{'format_version':'4.10','model_format':'java_block','box_uv':False},'name':'NecroCraft · Plague Harpoon',
+    return {'meta':{'format_version':'4.10','model_format':'java_block','box_uv':False},'name':f'NecroCraft · Plague Harpoon · {wood}',
             'resolution':{'width':16,'height':16},'elements':elems,'outliner':[e['uuid'] for e in elems],
             'textures':textures,'display':m['display']}
 
-def surface(kind):
-    low,shadow,base,light,high=colors[kind]
+def surface(kind,palette=None):
+    low,shadow,base,light,high=palette or colors[kind]
     image=Image.new('RGB',(16,16),base)
     d=ImageDraw.Draw(image)
     if kind=='wood':
@@ -105,9 +112,33 @@ def surface(kind):
 if __name__=='__main__':
     for k in colors:
         surface(k).save(root/'textures/items'/f'harpoon_{k}.png')
-    for n in range(7):
-        data=model(n)
-        if n==0: data['overrides']=[{'predicate':{'necrocraft:harpoon_pose':i},'model':f'necrocraft:item/plague_harpoon_{i}'} for i in range(1,7)]
-        (root/'models/item'/('plague_harpoon'+(f'_{n}' if n else '')+'.json')).write_text(json.dumps(data,separators=(',',':'))+'\n')
+    def save(path,data):
+        (root/path).write_text(json.dumps(data,separators=(',',':'))+'\n')
+
+    overrides=[]
+    for index,(kind,palette) in enumerate(woods.items()):
+        name='plague_harpoon'+('_'+kind if index else '')
+        result={'item':'necrocraft:plague_harpoon'}
+        if index:
+            result['nbt']={'HarpoonWood':index}
+            surface('wood',palette).save(root/'textures/items'/f'harpoon_wood_{kind}.png')
+        save(f'recipes/{name}.json',{'type':'forge:ore_shaped','pattern':['  I',' PI','RP '],
+             'key':{'I':{'item':'minecraft:iron_ingot'},'P':{'item':'minecraft:planks','data':index},'R':{'item':'minecraft:string'}},
+             'result':result})
+        for n in range(7):
+            pose_suffix=f'_{n}' if n else ''
+            path=name+pose_suffix
+            if index:
+                parent=f'plague_harpoon_{n}' if n else 'plague_harpoon_oak_base'
+                save(f'models/item/{path}.json',{'parent':f'necrocraft:item/{parent}',
+                     'textures':{'wood':f'necrocraft:items/harpoon_wood_{kind}'}})
+            elif n:
+                save(f'models/item/{path}.json',model(n))
+            if index or n:
+                overrides.append({'predicate':{'necrocraft:harpoon_wood':index,'necrocraft:harpoon_pose':n},
+                                  'model':f'necrocraft:item/{path}'})
+    save('models/item/plague_harpoon_oak_base.json',model(0))
+    save('models/item/plague_harpoon.json',{'parent':'necrocraft:item/plague_harpoon_oak_base','overrides':overrides})
     build=project/'build'; build.mkdir(exist_ok=True)
-    (build/'necrocraft-harpoon-0.3.43.bbmodel').write_text(json.dumps(blockbench(),ensure_ascii=False)+'\n',encoding='utf-8')
+    for wood in woods:
+        (build/f'necrocraft-harpoon-{wood}-0.3.44.bbmodel').write_text(json.dumps(blockbench(wood),ensure_ascii=False)+'\n',encoding='utf-8')

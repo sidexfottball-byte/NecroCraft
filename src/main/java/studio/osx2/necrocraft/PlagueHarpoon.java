@@ -8,6 +8,8 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.NonNullList;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
@@ -27,11 +29,37 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 /** A rescue line anchored only to the rim of the same Plague arena. No attacks or target pulling. */
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class PlagueHarpoon extends Item {
+    private static final String WOOD_KEY="HarpoonWood";
+    private static final String[] WOODS={"oak","spruce","birch","jungle","acacia","dark_oak"};
     static final double RANGE=12;
     public static final int TICKS=18;
     private static final Map<EntityPlayerMP,Pull> PULLS=new WeakHashMap<>();
 
     PlagueHarpoon() { setMaxStackSize(1); setMaxDamage(48); setCreativeTab(CreativeTabs.TOOLS); }
+
+    public static int wood(ItemStack stack) {
+        NBTTagCompound tag=stack.getTagCompound();
+        int wood=tag==null ? 0 : tag.getInteger(WOOD_KEY);
+        return wood>=0 && wood<WOODS.length ? wood : 0;
+    }
+
+    @Override public void getSubItems(CreativeTabs tab,NonNullList<ItemStack> items) {
+        if (!isInCreativeTab(tab)) return;
+        for (int i=0;i<WOODS.length;i++) {
+            ItemStack stack=new ItemStack(this);
+            if (i!=0) {
+                NBTTagCompound tag=new NBTTagCompound();
+                tag.setInteger(WOOD_KEY,i);
+                stack.setTagCompound(tag);
+            }
+            items.add(stack);
+        }
+    }
+
+    @Override public String getUnlocalizedName(ItemStack stack) {
+        int wood=wood(stack);
+        return wood==0 ? super.getUnlocalizedName(stack) : super.getUnlocalizedName(stack)+"_"+WOODS[wood];
+    }
 
     @Override public ActionResult<ItemStack> onItemRightClick(World world,EntityPlayer user,EnumHand hand) {
         ItemStack held=user.getHeldItem(hand);

@@ -1,0 +1,1 @@
+{"type":"forge:ore_shaped","pattern":["  I"," PI","RP "],"key":{"I":{"item":"minecraft:iron_ingot"},"P":{"item":"minecraft:planks","data":1},"R":{"item":"minecraft:string"}},"result":{"item":"necrocraft:plague_harpoon","nbt":{"HarpoonWood":1}}}

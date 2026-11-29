@@ -7,6 +7,15 @@ import net.minecraft.block.BlockHorizontal;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
+import net.minecraft.init.Items;
+import net.minecraft.inventory.Container;
+import net.minecraft.inventory.InventoryCrafting;
+import net.minecraft.item.ItemStack;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraftforge.common.crafting.JsonContext;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
+import net.minecraftforge.oredict.ShapedOreRecipe;
+import com.google.gson.JsonParser;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -14,6 +23,35 @@ import net.minecraft.world.IBlockAccess;
 
 /** Offline plan test: runs the actual builder without changing a save. */
 public final class PlagueVaultCheck {
+    private static void checkHarpoonRecipes() throws Exception {
+        String[] variants={"","_spruce","_birch","_jungle","_acacia","_dark_oak"};
+        PlagueHarpoon harpoon=new PlagueHarpoon();
+        harpoon.setRegistryName("necrocraft","plague_harpoon");
+        ForgeRegistries.ITEMS.register(harpoon);
+        InventoryCrafting grid=new InventoryCrafting(new Container() {
+            @Override public boolean canInteractWith(EntityPlayer player) { return true; }
+        },3,3);
+        grid.setInventorySlotContents(2,new ItemStack(Items.IRON_INGOT));
+        grid.setInventorySlotContents(5,new ItemStack(Items.IRON_INGOT));
+        grid.setInventorySlotContents(6,new ItemStack(Items.STRING));
+        for (int i=0;i<variants.length;i++) {
+            String path="/assets/necrocraft/recipes/plague_harpoon"+variants[i]+".json";
+            try (Reader in=new InputStreamReader(PlagueVaultCheck.class.getResourceAsStream(path),"UTF-8")) {
+                ShapedOreRecipe recipe=ShapedOreRecipe.factory(new JsonContext("necrocraft"),new JsonParser().parse(in).getAsJsonObject());
+                for (int a=0;a<variants.length;a++) for (int b=0;b<variants.length;b++) {
+                    grid.setInventorySlotContents(4,new ItemStack(Blocks.PLANKS,1,a));
+                    grid.setInventorySlotContents(7,new ItemStack(Blocks.PLANKS,1,b));
+                    require(recipe.matches(grid,null)==(a==i && b==i));
+                }
+                ItemStack result=recipe.getCraftingResult(grid);
+                require(result.getItem()==harpoon && PlagueHarpoon.wood(result)==i);
+                result.setItemDamage(17);
+                require(PlagueHarpoon.wood(new ItemStack(result.serializeNBT()))==i);
+            }
+        }
+        System.out.println("Harpoon recipes: six woods, mixed planks rejected, variant survives a damaged stack round trip");
+    }
+
     public static void main(String[] args) throws Exception {
         require(PlagueLightTint.color(15 << 20) == 0xFFFFFF);
         for (int level = 3; level <= 15; level++) {
@@ -23,6 +61,7 @@ public final class PlagueVaultCheck {
         }
         Bootstrap.register();
         LairDecor.registerTile();
+        checkHarpoonRecipes();
         checkValveMotion();
         checkPipeConnections();
         Class<QueenDungeonBuilder> type = QueenDungeonBuilder.class;

@@ -46,6 +46,8 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class ServantAi {
     private static final int FOLLOW_DISTANCE = 24;
+    private static final int EXCHANGE_HOLD_TICKS = 5 * 20;
+    private static final String EXCHANGE_HOLD = "necrocraft.exchange_hold_until";
     private static final int[] LANDING_HEIGHTS = {0, -1, 1, -2, 2, -3, 3};
     private static final double SPEED = 1.1;
 
@@ -133,7 +135,7 @@ public final class ServantAi {
     }
 
     private static boolean canOrder(WorldServer world, EntityLiving servant, @Nullable ServantType type) {
-        if (type == null || !servant.isEntityAlive() || servant.world != world
+        if (type == null || !servant.isEntityAlive() || servant.world != world || holdingAfterExchange(servant)
                 || world.getEntityFromUuid(servant.getUniqueID()) != servant) {
             return false;
         }
@@ -235,6 +237,23 @@ public final class ServantAi {
         servant.getNavigator().clearPath();
     }
 
+    static void holdAfterExchange(EntityLiving servant) {
+        servant.getEntityData().setLong(EXCHANGE_HOLD, servant.world.getTotalWorldTime() + EXCHANGE_HOLD_TICKS);
+        clearAttack(servant);
+        ParrotSkills.setOrderRange(servant, 0);
+        servant.motionX = servant.motionY = servant.motionZ = 0;
+        if (servant instanceof net.minecraft.entity.passive.EntitySquid) {
+            ((net.minecraft.entity.passive.EntitySquid) servant).setMovementVector(0, 0, 0);
+        }
+    }
+
+    private static boolean holdingAfterExchange(EntityLiving servant) {
+        if (!servant.getEntityData().hasKey(EXCHANGE_HOLD)) return false;
+        if (servant.world.getTotalWorldTime() < servant.getEntityData().getLong(EXCHANGE_HOLD)) return true;
+        servant.getEntityData().removeTag(EXCHANGE_HOLD);
+        return false;
+    }
+
     @Nullable
     private static EntityPlayer liveOwner(EntityLiving servant, UUID ownerId) {
         EntityPlayer owner = servant.world.getPlayerEntityByUUID(ownerId);
@@ -242,7 +261,7 @@ public final class ServantAi {
     }
 
     private static boolean canFollow(EntityLiving servant) {
-        return !servant.getLeashed() && !servant.isRiding() && !servant.isBeingRidden();
+        return !holdingAfterExchange(servant) && !servant.getLeashed() && !servant.isRiding() && !servant.isBeingRidden();
     }
 
     private static void teleportNearOwner(WorldServer world, EntityLiving servant, EntityPlayer owner, boolean legacyAi) {
@@ -324,6 +343,7 @@ public final class ServantAi {
 
         @Override
         public void updateTask() {
+            if (!canContinue()) return;
             servant.getLookHelper().setLookPositionWithEntity(owner, 10, servant.getVerticalFaceSpeed());
             if (--repath <= 0) {
                 repath = 10;

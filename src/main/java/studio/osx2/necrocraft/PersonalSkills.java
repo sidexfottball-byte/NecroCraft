@@ -173,7 +173,7 @@ public final class PersonalSkills {
                 || !safe(w,p,s,b) || !safe(w,s,p,a)) return false;
         p.connection.setPlayerLocation(b.x,b.y,b.z,p.rotationYaw,p.rotationPitch);
         s.setPositionAndUpdate(a.x,a.y,a.z);
-        s.getNavigator().clearPath();
+        ServantAi.holdAfterExchange(s);
         p.fallDistance=s.fallDistance=0;
         for (Vec3d v:new Vec3d[]{a,b}) {
             BestiaryProgressNetwork.rune(w,PersonalSkill.EXCHANGE,v.addVector(0,.08,0),-1,30,1.14F,0);

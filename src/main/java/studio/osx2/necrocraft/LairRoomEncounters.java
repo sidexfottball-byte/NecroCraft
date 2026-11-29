@@ -37,12 +37,10 @@ import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingEvent.LivingUpdateEvent;
-import net.minecraftforge.event.entity.living.LivingSpawnEvent;
 import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
-import net.minecraftforge.fml.common.eventhandler.Event.Result;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
@@ -177,20 +175,6 @@ public final class LairRoomEncounters {
             return;
         }
         data.retiredFixturesPending &= ~bit;
-    }
-
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void denyNaturalSpawns(LivingSpawnEvent.CheckSpawn event) {
-        if (!(event.getWorld() instanceof WorldServer)) return;
-        LairEntranceData data = LairEntranceData.get((WorldServer) event.getWorld());
-        if (data.entrance == null) return;
-        Vec3d position = new Vec3d(event.getX(), event.getY(), event.getZ());
-        for (SpiderLairLayout.Section section : data.layout.sections) {
-            if (section.bounds(data).contains(position)) {
-                event.setResult(Result.DENY);
-                return;
-            }
-        }
     }
 
     private static boolean hasVisitor(WorldServer world, AxisAlignedBB area, boolean survivalOnly) {

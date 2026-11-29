@@ -10,6 +10,7 @@ import net.minecraft.block.properties.PropertyInteger;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
+import net.minecraft.client.renderer.block.model.ModelBakery;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.Entity;
@@ -24,6 +25,7 @@ import net.minecraft.util.EnumBlockRenderType;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
 import net.minecraft.util.Mirror;
 import net.minecraft.util.Rotation;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -58,10 +60,16 @@ public final class LairDecor {
     static final Block PLAGUE_LIGHT = new Fixture("plague_lightstone", 1F, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_SAC = new Fixture("plague_cocoon", 0F, new AxisAlignedBB(.18, 0, .18, .82, 1, .82));
     static final Block PLAGUE_ACID = new AcidFixture();
+    static final Block PLAGUE_MOAT = new AcidFixture("plague_moat");
     static final Block PLAGUE_MOSS = new Fixture("plague_moss", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_BRICK = new Fixture("plague_brick", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_CRACKED = new Fixture("plague_cracked", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_PIPE = new PlaguePipe();
+    public static final Block PLAGUE_VALVE = new ValveFixture();
+    static final PropertyBool PUMP_ACTIVE = PropertyBool.create("active");
+    static final Block PLAGUE_GAUGE = new PumpIndicator("plague_gauge");
+    static final Block PLAGUE_SIGHT = new PumpIndicator("plague_sight");
+    static final Block PLAGUE_OUTLET = new PumpIndicator("plague_outlet");
     static final Block WALL_WEB = new WallFixture("lair_wall_web", 0);
     static final Block BONE_HEAP = new HeapFixture();
     static final Block CHAIN = new Fixture("lair_chain", 0, new AxisAlignedBB(.31, 0, .31, .69, 1, .69));
@@ -69,12 +77,16 @@ public final class LairDecor {
             new AxisAlignedBB(.05, 0, .05, .95, 1.95, .95));
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
-            PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_PIPE};
+            PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_PIPE,
+            PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT};
+
+    static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 
     private LairDecor() {}
 
     static void registerTile() {
         GameRegistry.registerTileEntity(Remains.class, new ResourceLocation(NecroCraft.ID, "lair_remains"));
+        GameRegistry.registerTileEntity(PumpValveTile.class, new ResourceLocation(NecroCraft.ID, "plague_valve"));
     }
 
     public static final class Remains extends TileEntity {
@@ -100,6 +112,8 @@ public final class LairDecor {
 
     @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
     public static final class Models {
+        public static final ModelResourceLocation VALVE_WHEEL = new ModelResourceLocation(
+                new ResourceLocation(NecroCraft.ID, "plague_valve_wheel"), "inventory");
         private static final EnumFacing[] LIGHT_FACES = EnumFacing.values();
 
         @SubscribeEvent
@@ -114,6 +128,8 @@ public final class LairDecor {
 
         @SubscribeEvent
         public static void register(ModelRegistryEvent event) {
+            ModelBakery.registerItemVariants(Item.getItemFromBlock(PLAGUE_VALVE),
+                    new ResourceLocation(NecroCraft.ID, "plague_valve_wheel"));
             for (Block block : BLOCKS) {
                 ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(block), 0,
                         new ModelResourceLocation(block.getRegistryName(), "inventory"));
@@ -224,7 +240,8 @@ public final class LairDecor {
     }
 
     private static final class AcidFixture extends Fixture {
-        AcidFixture() { super("plague_acid", .54F, new AxisAlignedBB(0, 0, 0, 1, .875, 1)); }
+        AcidFixture() { this("plague_acid"); }
+        AcidFixture(String id) { super(id, .54F, new AxisAlignedBB(0, 0, 0, 1, .875, 1)); }
 
         @Override public void onEntityCollidedWithBlock(World world, BlockPos pos, IBlockState state, Entity entity) {
             if (world.isRemote || !(entity instanceof EntityPlayer)) return;
@@ -239,7 +256,7 @@ public final class LairDecor {
 
         @SideOnly(Side.CLIENT) @Override public boolean shouldSideBeRendered(IBlockState state, IBlockAccess world,
                                                                               BlockPos pos, EnumFacing facing) {
-            return world.getBlockState(pos.offset(facing)).getBlock() != this
+            return !(world.getBlockState(pos.offset(facing)).getBlock() instanceof AcidFixture)
                     && super.shouldSideBeRendered(state, world, pos, facing);
         }
 
@@ -284,6 +301,41 @@ public final class LairDecor {
                 case WEST: return new AxisAlignedBB(front, bottom, side, 1, top, 1 - side);
                 default: return new AxisAlignedBB(side, bottom, front, 1 - side, top, 1);
             }
+        }
+    }
+
+    private static final class ValveFixture extends WallFixture {
+        ValveFixture() { super("plague_valve", 0); }
+
+        @Override public boolean hasTileEntity(IBlockState state) { return true; }
+        @Override public TileEntity createTileEntity(World world, IBlockState state) { return new PumpValveTile(); }
+        @Override public EnumBlockRenderType getRenderType(IBlockState state) { return EnumBlockRenderType.MODEL; }
+
+        @Override public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,
+                                                  EnumHand hand, EnumFacing side, float x, float y, float z) {
+            if (hand != EnumHand.MAIN_HAND || player.isSpectator()) return false;
+            if (!world.isRemote && world.getTileEntity(pos) instanceof PumpValveTile) {
+                PumpValveTile tile = (PumpValveTile) world.getTileEntity(pos);
+                if (!(world instanceof net.minecraft.world.WorldServer)
+                        || !QueenDungeons.usePumpValve((net.minecraft.world.WorldServer)world, pos, player, tile)) tile.turn();
+            }
+            return true;
+        }
+    }
+
+    private static final class PumpIndicator extends WallFixture {
+        PumpIndicator(String id) {
+            super(id, 0);
+            setDefaultState(getDefaultState().withProperty(PUMP_ACTIVE, true));
+        }
+        @Override protected BlockStateContainer createBlockState() {
+            return new BlockStateContainer(this, BlockHorizontal.FACING, PUMP_ACTIVE);
+        }
+        @Override public IBlockState getStateFromMeta(int meta) {
+            return super.getStateFromMeta(meta).withProperty(PUMP_ACTIVE, (meta & 4) == 0);
+        }
+        @Override public int getMetaFromState(IBlockState state) {
+            return super.getMetaFromState(state) | (state.getValue(PUMP_ACTIVE) ? 0 : 4);
         }
     }
 

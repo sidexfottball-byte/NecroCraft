@@ -138,6 +138,7 @@ public final class BestiaryClient {
                 manager -> new RenderSnowball<>(manager, net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.WEB),
                         Minecraft.getMinecraft().getRenderItem()));
         ClientRegistry.bindTileEntitySpecialRenderer(SpiderGateTile.class, new SpiderGateRenderer());
+        ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.PumpValveTile.class, new PumpValveRenderer());
         ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.LairDecor.Remains.class, new SkeletonRemainsRenderer());
         RenderingRegistry.registerEntityRenderingHandler(EntityDecoyEgg.class,
                 manager -> new RenderSnowball<>(manager, Items.EGG, Minecraft.getMinecraft().getRenderItem()));

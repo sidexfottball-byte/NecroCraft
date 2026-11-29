@@ -192,8 +192,14 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
             markDirty();
         }
         long now = world.getTotalWorldTime();
+        boolean pumpGate = !qa && design >= FIRST_THEMED_DESIGN && world instanceof WorldServer
+                && QueenDungeons.pumpGateOpen((WorldServer) world, pos);
+        if (pumpGate && destination != 1) {
+            entrant = null;
+            moveTo(1);
+        }
         if (from != destination && motionAge < travelTicks()) advance(now);
-        if (destination == 1) {
+        if (!pumpGate && destination == 1) {
             if (!crossed && entrant != null) {
                 EntityPlayer player = world.getPlayerEntityByUUID(entrant);
                 if (player == null || !player.isEntityAlive() || sideOf(player) * approachSide < -.65) {

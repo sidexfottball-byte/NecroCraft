@@ -1,0 +1,36 @@
+{
+  "variants": {
+    "active=true,facing=north": {
+      "model": "necrocraft:plague_outlet",
+      "y": 0
+    },
+    "active=false,facing=north": {
+      "model": "necrocraft:plague_outlet_idle",
+      "y": 0
+    },
+    "active=true,facing=east": {
+      "model": "necrocraft:plague_outlet",
+      "y": 90
+    },
+    "active=false,facing=east": {
+      "model": "necrocraft:plague_outlet_idle",
+      "y": 90
+    },
+    "active=true,facing=south": {
+      "model": "necrocraft:plague_outlet",
+      "y": 180
+    },
+    "active=false,facing=south": {
+      "model": "necrocraft:plague_outlet_idle",
+      "y": 180
+    },
+    "active=true,facing=west": {
+      "model": "necrocraft:plague_outlet",
+      "y": 270
+    },
+    "active=false,facing=west": {
+      "model": "necrocraft:plague_outlet_idle",
+      "y": 270
+    }
+  }
+}

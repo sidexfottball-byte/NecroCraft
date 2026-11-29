@@ -52,6 +52,46 @@
       "apply": {
         "model": "necrocraft:plague_pipe_east"
       }
+    },
+    {
+      "when": {
+        "flow": "0"
+      },
+      "apply": {
+        "model": "necrocraft:plague_pipe_window_0"
+      }
+    },
+    {
+      "when": {
+        "flow": "1"
+      },
+      "apply": {
+        "model": "necrocraft:plague_pipe_window_1"
+      }
+    },
+    {
+      "when": {
+        "flow": "2"
+      },
+      "apply": {
+        "model": "necrocraft:plague_pipe_window_2"
+      }
+    },
+    {
+      "when": {
+        "flow": "3"
+      },
+      "apply": {
+        "model": "necrocraft:plague_pipe_window_3"
+      }
+    },
+    {
+      "when": {
+        "flow": "4"
+      },
+      "apply": {
+        "model": "necrocraft:plague_pipe_window_4"
+      }
     }
   ]
 }

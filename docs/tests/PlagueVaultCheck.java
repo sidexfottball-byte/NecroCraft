@@ -20,6 +20,8 @@ public final class PlagueVaultCheck {
             require((color & 0xFF00) == 0xFF00 && color == PlagueLightTint.color((15 << 20) | (level << 4)));
         }
         Bootstrap.register();
+        LairDecor.registerTile();
+        checkValveMotion();
         checkPipeConnections();
         Class<QueenDungeonBuilder> type = QueenDungeonBuilder.class;
         Constructor<?> ctor = type.getDeclaredConstructor(BlockPos.class, EnumFacing.class, int.class, int.class, int.class, int.class);
@@ -34,7 +36,8 @@ public final class PlagueVaultCheck {
             require(plan.arena.maxY - plan.arena.minY == 23 && plan.arena.maxX - plan.arena.minX == (direction.getAxis() == EnumFacing.Axis.X ? 67 : 61));
             for (int z = -152; z <= 66; z++) {
                 require(get(cells, 0, 0, z) != null);
-                for (int y=1; y<=2 && z<66; y++) require(get(cells, 0, y, z) == null || get(cells,0,y,z) == SpiderGate.BLOCK);
+                for (int y=1; y<=2 && z<66; y++) require(get(cells, 0, y, z) == null || get(cells,0,y,z) == SpiderGate.BLOCK
+                        || get(cells,0,y,z) == LairDecor.PLAGUE_MOAT && y == 1 && z >= -117 && z <= -114);
             }
             for (int i=0; i<plan.rooms.length; i++) {
                 for (BlockPos spawn : plan.rooms[i].spawns) {
@@ -60,6 +63,7 @@ public final class PlagueVaultCheck {
             }
             require(acid>500 && lamps>100 && sacs>30 && moss>1000);
             checkPipeLayout(cells);
+            checkPump(plan, cells);
             System.out.printf("%s: %d acid cells, %d lamps, %d cocoons sections, %d mossy cobblestone blocks%n",direction,acid,lamps,sacs,moss);
             if (direction == EnumFacing.SOUTH) {
                 Block[] palette = {null, LairDecor.PLAGUE_BRICK, LairDecor.PLAGUE_MOSS, Blocks.OBSIDIAN, LairDecor.PLAGUE_LIGHT,
@@ -75,9 +79,78 @@ public final class PlagueVaultCheck {
         }
     }
     static Block get(IBlockState[] cells,int x,int y,int z) {
-        IBlockState s=cells[((z+152)*23+y)*61+x+30];
+        IBlockState s=state(cells,x,y,z);
         return s==null?null:s.getBlock();
     }
+    static IBlockState state(IBlockState[] cells,int x,int y,int z) { return cells[((z+152)*23+y)*61+x+30]; }
+
+    private static void checkPump(QueenDungeonBuilder.Plan plan, IBlockState[] cells) {
+        final int front = -128;
+        PlaguePumpRoom pump = plan.pump;
+        require(pump != null && plan.rooms[0].spawns.length == 0);
+        require(get(cells,-9,2,front+7) == LairDecor.PLAGUE_VALVE && get(cells,9,2,front+19) == LairDecor.PLAGUE_VALVE);
+        require(pump.valveAt(pump.valve(0)) == 0 && pump.valveAt(pump.valve(1)) == 1 && pump.valveAt(plan.entry) < 0);
+        for (int z = 1; z <= 24; z++) {
+            boolean moat = z >= PlaguePumpRoom.MOAT_FIRST && z <= PlaguePumpRoom.MOAT_LAST;
+            // Direct route to the gate; each station is reachable from the adjacent dry aisle.
+            require(get(cells,0,1,front+z) == (moat ? LairDecor.PLAGUE_MOAT : null));
+            if (moat) for (int x=-7; x<=7; x++) {
+                require(get(cells,x,1,front+z) == LairDecor.PLAGUE_MOAT && get(cells,x,0,front+z) != null);
+                require(get(cells,x,2,front+z) == null);
+            }
+        }
+        for (int i=1; i<=8; i++) for (int y=1; y<=2; y++) {
+            require(get(cells,-i,y,front+7) == null && get(cells,i,y,front+19) == null);
+        }
+        for (int z = 2; z <= 21; z++) for (int y = 2; y <= 9; y++) for (int x = -10; x <= 10; x++) {
+            IBlockState s = state(cells,x,y,front+z);
+            if (s == null || s.getBlock() != LairDecor.PLAGUE_PIPE) continue;
+            int phase = s.getValue(PlaguePipe.FLOW);
+            require(phase != 0 && phase == PlaguePumpRoom.flow(0,x,y,z));
+            require(s.getBlock().getStateFromMeta(phase).getValue(PlaguePipe.FLOW) == phase);
+            require(PlaguePumpRoom.flow(1,x,y,z) == (x <= 0 ? 0 : phase));
+            require(PlaguePumpRoom.flow(2,x,y,z) == 0);
+        }
+        int t = PumpMotion.DURATION;
+        require(!pump.begin(1,100) && pump.begin(0,100) && !pump.begin(0,101) && !pump.begin(1,101));
+        pump = PlaguePumpRoom.read(pump.write());
+        require(pump.forward == plan.pump.forward && pump.valve(0).equals(plan.pump.valve(0)));
+        require(!pump.advance(99+t) && pump.advance(100+t) && pump.stage == PlaguePumpRoom.DRAINED);
+        require(!pump.begin(0,200) && pump.begin(1,200) && !pump.advance(199+t));
+        require(pump.advance(200+t) && !pump.advance(201+t));
+        pump = PlaguePumpRoom.read(pump.write());
+        require(pump.stage == PlaguePumpRoom.COMPLETE && !pump.begin(1,500));
+        for (Block fixture : new Block[]{LairDecor.PLAGUE_GAUGE,LairDecor.PLAGUE_SIGHT,LairDecor.PLAGUE_OUTLET}) {
+            for (EnumFacing f : EnumFacing.HORIZONTALS) for (boolean active : new boolean[]{true,false}) {
+                IBlockState s = LairDecor.onWall(fixture,f).withProperty(LairDecor.PUMP_ACTIVE,active);
+                require(fixture.getStateFromMeta(fixture.getMetaFromState(s)) == s);
+            }
+        }
+        System.out.println("Pump: route, ordering, independent branches, indicator metadata and persisted stages verified.");
+    }
+    private static void checkValveMotion() {
+        require(PumpMotion.angle(-1, true) == 0 && PumpMotion.angle(0, false) == 132);
+        require(PumpMotion.angle(PumpMotion.TURN, true) == 138);
+        require(PumpMotion.angle(PumpMotion.DURATION, true) == 132 && PumpMotion.angle(500, false) == 0);
+        float previous = 0;
+        for (int i = 1; i <= PumpMotion.DURATION * 20; i++) {
+            float age = i / 20F;
+            float angle = PumpMotion.angle(age, true);
+            require(Math.abs(angle - previous) <= .7F);
+            require(age <= PumpMotion.TURN ? angle >= previous - .001F : angle <= previous + .001F);
+            require(Math.abs(angle + PumpMotion.angle(age, false) - 132) < .001F);
+            previous = angle;
+        }
+        net.minecraft.nbt.NBTTagCompound saved = new net.minecraft.nbt.NBTTagCompound();
+        saved.setBoolean("OpenPose", true);
+        saved.setLong("TurnStart", 123);
+        PumpValveTile tile = new PumpValveTile();
+        tile.readFromNBT(saved);
+        net.minecraft.nbt.NBTTagCompound roundTrip = tile.writeToNBT(new net.minecraft.nbt.NBTTagCompound());
+        require(roundTrip.getBoolean("OpenPose") && roundTrip.getLong("TurnStart") == 123);
+        System.out.println("Valve: sampled motion, settling and persisted target verified.");
+    }
+
     private static void checkPipeConnections() {
         PlaguePipe pipe = (PlaguePipe) LairDecor.PLAGUE_PIPE;
         for (int mask = 0; mask < 64; mask++) {

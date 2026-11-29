@@ -4,6 +4,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.PropertyBool;
+import net.minecraft.block.properties.PropertyInteger;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.creativetab.CreativeTabs;
@@ -14,9 +15,10 @@ import net.minecraft.world.IBlockAccess;
 
 import javax.annotation.Nullable;
 
-/** Decorative pipe: all six sockets are derived from neighbouring pipe blocks, not saved metadata. */
+/** Sockets come from neighbours; only the flow indicator is persisted. */
 final class PlaguePipe extends Block {
     static final EnumFacing[] FACES = EnumFacing.values();
+    static final PropertyInteger FLOW = PropertyInteger.create("flow", 0, 4);
     private static final PropertyBool[] ARMS = {
             PropertyBool.create("down"), PropertyBool.create("up"), PropertyBool.create("north"),
             PropertyBool.create("south"), PropertyBool.create("west"), PropertyBool.create("east")
@@ -33,13 +35,18 @@ final class PlaguePipe extends Block {
         setLightOpacity(0);
     }
 
-    @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, ARMS); }
-    @Override public int getMetaFromState(IBlockState state) { return 0; }
-    @Override public IBlockState getStateFromMeta(int meta) { return getDefaultState(); }
+    @Override protected BlockStateContainer createBlockState() {
+        return new BlockStateContainer(this, ARMS[0],ARMS[1],ARMS[2],ARMS[3],ARMS[4],ARMS[5],FLOW);
+    }
+    @Override public int getMetaFromState(IBlockState state) { return state.getValue(FLOW); }
+    @Override public IBlockState getStateFromMeta(int meta) { return getDefaultState().withProperty(FLOW, meta >= 0 && meta <= 4 ? meta : 0); }
 
     @Override public IBlockState getActualState(IBlockState state, IBlockAccess world, BlockPos pos) {
         for (EnumFacing face : FACES) {
-            state = state.withProperty(ARMS[face.ordinal()], world.getBlockState(pos.offset(face)).getBlock() == this);
+            IBlockState other = world.getBlockState(pos.offset(face));
+            boolean fitting = (LairDecor.isPumpIndicator(other) || other.getBlock() == LairDecor.PLAGUE_VALVE)
+                    && other.getValue(net.minecraft.block.BlockHorizontal.FACING) == face;
+            state = state.withProperty(ARMS[face.ordinal()], other.getBlock() == this || fitting);
         }
         return state;
     }

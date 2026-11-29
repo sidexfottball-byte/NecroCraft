@@ -81,6 +81,7 @@ public final class QueenDungeons extends WorldSavedData {
         Site site = new Site(plan.variant, plan.entry, plan.home, plan.rematch, plan.bounds, plan.arena, rooms);
         site.echoEntry=plan.echoEntry;
         site.echoCenter=plan.echoCenter;
+        site.pump = plan.pump;
         data.insert(site);
         data.markDirty();
     }
@@ -126,9 +127,14 @@ public final class QueenDungeons extends WorldSavedData {
     }
 
     static boolean canPass(WorldServer world, BlockPos gateRoot, EntityPlayer player) {
-        if (player.isCreative() || player.isSpectator() || world.getDifficulty() == EnumDifficulty.PEACEFUL) return true;
+        if (player.isCreative() || player.isSpectator()) return true;
         Site site = get(world).byGate.get(gateRoot);
         if (site == null) return true;
+        if (site.pump != null && !site.rooms[0].cleared) {
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.pump.locked"), true);
+            return false;
+        }
+        if (world.getDifficulty() == EnumDifficulty.PEACEFUL) return true;
         for (RoomEncounter room : site.rooms) {
             if (!room.cleared) {
                 player.sendStatusMessage(new TextComponentTranslation(ROOM + "blocked"), true);
@@ -137,6 +143,59 @@ public final class QueenDungeons extends WorldSavedData {
             if (room.gate.equals(gateRoot)) return true;
         }
         return true;
+    }
+
+    static boolean pumpGateOpen(WorldServer world, BlockPos pos) {
+        Site site = get(world).byGate.get(pos);
+        return site != null && site.pump != null && site.rooms[0].gate.equals(pos) && site.rooms[0].cleared;
+    }
+
+    static boolean usePumpValve(WorldServer world, BlockPos pos, EntityPlayer player, PumpValveTile tile) {
+        QueenDungeons data = get(world);
+        for (Site site : data.byHome.values()) {
+            if (site.pump == null) continue;
+            PlaguePumpRoom pump = site.pump;
+            int index = pump.valveAt(pos);
+            if (index < 0) continue;
+            if (pump.begin(index, world.getTotalWorldTime())) {
+                tile.startOpening(pump.finish);
+                data.markDirty();
+            } else {
+                String key = pump.finish >= 0 ? "turning" : index > pump.stage ? "first" : "done";
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.pump." + key), true);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    static void finishPump(WorldServer world, BlockPos pos) {
+        QueenDungeons data = get(world);
+        for (Site site : data.byHome.values()) {
+            if (site.pump != null && site.pump.valveAt(pos) >= 0) data.updatePump(world, site);
+        }
+    }
+
+    private void updatePump(WorldServer world, Site site) {
+        PlaguePumpRoom pump = site.pump;
+        if (pump.advance(world.getTotalWorldTime())) {
+            markDirty();
+            BlockPos valve = pump.valve(pump.stage - 1);
+            if (world.isBlockLoaded(valve)) world.playSound(null, valve, SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.BLOCKS, .7F, .53F);
+            for (EntityPlayer player : world.playerEntities) {
+                if (!player.isSpectator() && contains(site.rooms[0].bounds, player)) {
+                    player.sendStatusMessage(new TextComponentTranslation("necrocraft.pump."
+                            + (pump.stage == PlaguePumpRoom.COMPLETE ? "open" : "drained")), true);
+                }
+            }
+        }
+        pump.apply(world);
+        RoomEncounter room = site.rooms[0];
+        if (pump.stage == PlaguePumpRoom.COMPLETE && !room.cleared) {
+            room.cleared = true;
+            markDirty();
+            if (world.isBlockLoaded(room.gate)) world.playSound(null, room.gate, SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.BLOCKS, 1, .9F);
+        }
     }
 
     static boolean intersectsExisting(WorldServer world, AxisAlignedBB bounds) {
@@ -269,6 +328,7 @@ public final class QueenDungeons extends WorldSavedData {
         WorldServer world = (WorldServer) event.world;
         QueenDungeons data = get(world);
         for (Site site : data.byHome.values()) {
+            if (site.pump != null) data.updatePump(world, site);
             if(site.selectionHall!=null) site.selectionHall.tick(world,site);
             if(site.mirrorHall!=null) site.mirrorHall.tick(world,site);
             if (site.echoEntry != null && site.echoCenter != null && site.rooms.length>0 && site.rooms[0].cleared
@@ -297,7 +357,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (world.getDifficulty() == EnumDifficulty.PEACEFUL) continue;
             RoomEncounter room = site.nextRoom();
             if (room != null) {
-                room.tick(world, data, site.variant);
+                if (site.pump == null || room != site.rooms[0]) room.tick(world, data, site.variant);
                 continue;
             }
             if (site.defeated || site.queen != null && world.getEntityFromUuid(site.queen) != null) continue;
@@ -435,6 +495,11 @@ public final class QueenDungeons extends WorldSavedData {
             Site site = new Site(variant, BlockPos.fromLong(row.getLong("Entry")), BlockPos.fromLong(row.getLong("Home")),
                     BlockPos.fromLong(row.getLong("Rematch")), bounds, arena, readRooms(row));
             site.defeated = row.getBoolean("Defeated");
+            if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[0].pads.length == 0
+                    && row.hasKey("Pump", Constants.NBT.TAG_COMPOUND)) {
+                site.pump = PlaguePumpRoom.read(row.getCompoundTag("Pump"));
+                site.rooms[0].cleared = site.pump.stage == PlaguePumpRoom.COMPLETE;
+            }
             site.mirrorDone = row.getBoolean("MirrorDone");
             if (variant==QueenVariant.VOID && row.hasKey("EchoEntry",Constants.NBT.TAG_LONG) && row.hasKey("EchoCenter",Constants.NBT.TAG_LONG)) {
                 BlockPos entry=BlockPos.fromLong(row.getLong("EchoEntry")), center=BlockPos.fromLong(row.getLong("EchoCenter"));
@@ -469,6 +534,7 @@ public final class QueenDungeons extends WorldSavedData {
             row.setTag("Bounds", box(site.bounds));
             row.setTag("Arena", box(site.arena));
             row.setBoolean("Defeated", site.defeated);
+            if (site.pump != null) row.setTag("Pump", site.pump.write());
             row.setBoolean("MirrorDone", site.mirrorDone);
             if(site.mirrorHall!=null) row.setLong("MirrorHall",site.mirrorHall.origin.toLong());
             if(site.selectionHall!=null) row.setLong("SelectionHall",site.selectionHall.origin.toLong());
@@ -721,7 +787,7 @@ public final class QueenDungeons extends WorldSavedData {
         static RoomEncounter read(int number, NBTTagCompound row) {
             AxisAlignedBB bounds = box(row.getCompoundTag("Bounds"));
             NBTTagList spawns = row.getTagList("Pads", Constants.NBT.TAG_LONG);
-            if (bounds == null || !row.hasKey("Gate", Constants.NBT.TAG_LONG) || spawns.tagCount() == 0) return null;
+            if (bounds == null || !row.hasKey("Gate", Constants.NBT.TAG_LONG) || spawns.tagCount() == 0 && number != 1) return null;
             BlockPos[] pads = new BlockPos[spawns.tagCount()];
             for (int i = 0; i < pads.length; i++) pads[i] = BlockPos.fromLong(((NBTTagLong) spawns.get(i)).getLong());
             RoomEncounter room = new RoomEncounter(number, bounds, BlockPos.fromLong(row.getLong("Gate")), pads);
@@ -773,6 +839,7 @@ public final class QueenDungeons extends WorldSavedData {
         int echoStep, echoPrevious;
         long echoPulse;
         int cocoons;
+        PlaguePumpRoom pump;
 
         private Site(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch, AxisAlignedBB bounds,
                      AxisAlignedBB arena, RoomEncounter[] rooms) {

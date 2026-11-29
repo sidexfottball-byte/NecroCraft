@@ -62,6 +62,7 @@ final class QueenDungeonBuilder {
         final AxisAlignedBB bounds, arena;
         final Room[] rooms;
         BlockPos echoEntry, echoCenter;
+        PlaguePumpRoom pump;
 
         private Plan(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch,
                      AxisAlignedBB bounds, AxisAlignedBB arena, Room[] rooms) {
@@ -223,7 +224,7 @@ final class QueenDungeonBuilder {
             doorway(-edge, edge, front, roof, -2, 1, 1, SpiderGate.HEIGHT, MOSS);
             doorway(-edge, edge, rear, roof, left, right, 1, gateHeight, MOSS);
             box(left, 1, rear, right, gateHeight, rear, SpiderGate.BLOCK.getDefaultState());
-            BlockPos[] spawns = {at(-5, 1, front + 5), at(-5, 1, rear - 5),
+            BlockPos[] spawns = i == 0 ? new BlockPos[0] : new BlockPos[]{at(-5, 1, front + 5), at(-5, 1, rear - 5),
                     at(5, 1, front + 5), at(5, 1, rear - 5)};
             rooms[i] = new Room(volume(2 - edge, 1, front + 1, edge - 2, roof - 3, rear - 1),
                     at(left, 1, rear), spawns);
@@ -255,8 +256,10 @@ final class QueenDungeonBuilder {
             else if (cells[i] == MOSS) cells[i] = LairDecor.PLAGUE_BRICK.getDefaultState();
             else if (cells[i] == CRACKED) cells[i] = LairDecor.PLAGUE_CRACKED.getDefaultState();
         }
-        return new Plan(QueenVariant.PLAGUE, at(0, 1, start + 2), at(0, 1, 34), at(4, 0, start + 9),
+        Plan plan = new Plan(QueenVariant.PLAGUE, at(0, 1, start + 2), at(0, 1, 34), at(4, 0, start + 9),
                 bounds, volume(arenaFront), rooms);
+        plan.pump = new PlaguePumpRoom(at(0, 0, foyerEnd + 1), forward);
+        return plan;
     }
 
     private void plaguePipework(int front) {
@@ -271,7 +274,20 @@ final class QueenDungeonBuilder {
             for (int z : new int[]{front + 5, front + 11, front + 17}) {
                 box(Math.min(x + side, side * 14), 4, z, Math.max(x + side, side * 14), 4, z, CRACKED);
             }
+            int z = front + (side < 0 ? 7 : 19);
+            EnumFacing inward = side < 0 ? right : right.getOpposite();
+            put(x - side, 2, z, LairDecor.onWall(LairDecor.PLAGUE_VALVE, inward));
+            put(x - side, 3, z, LairDecor.onWall(LairDecor.PLAGUE_GAUGE, inward));
+            put(x - side, 4, z, LairDecor.onWall(LairDecor.PLAGUE_SIGHT, inward));
+            put(x - side, 2, front + (side < 0 ? 19 : 7), LairDecor.onWall(LairDecor.PLAGUE_OUTLET, inward));
         }
+        for (int z = 2; z <= 21; z++) for (int y = 2; y <= 9; y++) for (int x = -10; x <= 10; x++) {
+            if (cells[index(x,y,front+z)] == pipe) put(x,y,front+z,pipe.withProperty(PlaguePipe.FLOW,PlaguePumpRoom.flow(0,x,y,z)));
+        }
+        int low = front + PlaguePumpRoom.MOAT_FIRST, high = front + PlaguePumpRoom.MOAT_LAST;
+        box(-PlaguePumpRoom.MOAT_EDGE, 1, low, PlaguePumpRoom.MOAT_EDGE, 1, high, LairDecor.PLAGUE_MOAT.getDefaultState());
+        box(-14, 1, low, -PlaguePumpRoom.MOAT_EDGE - 1, 3, high, CRACKED);
+        box(PlaguePumpRoom.MOAT_EDGE + 1, 1, low, 14, 3, high, CRACKED);
     }
 
     private void plagueVault(int edge, int front, int rear, int roof, int lane) {

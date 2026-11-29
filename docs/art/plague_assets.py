@@ -41,6 +41,8 @@ block('plague_lantern', {'core': 'core', 'iron': 'iron'}, [
 ], False)
 block('plague_lightstone', {'light': 'lightstone'}, [cube([0, 0, 0], [16, 16, 16], 'light', faces, faces)], False)
 block('plague_acid', {'liquid': 'acid'}, [cube([0, 0, 0], [16, 14, 16], 'liquid', faces[1:], faces[2:])], False)
+write('blockstates/plague_moat.json', {'variants': {'normal': {'model': 'necrocraft:plague_acid'}}})
+write('models/item/plague_moat.json', {'parent': 'necrocraft:block/plague_acid'})
 block('plague_cocoon', {'silk': 'silk'}, [
     cube([6, 0, 6], [10, 2, 10], 'silk'), cube([4.5, 2, 4.5], [11.5, 4, 11.5], 'silk'),
     cube([3, 4, 3], [13, 10, 13], 'silk'), cube([4, 10, 4], [12, 13, 12], 'silk'),
@@ -133,8 +135,8 @@ tex = {k: 'necrocraft:blocks/plague_' + v for k, v in materials.items()}
 tex['particle'] = '#iron'
 
 
-def pipe_model(name, pieces):
-    write(f'models/block/{name}.json', {'parent': 'block/block', 'textures': tex, 'elements': pieces})
+def pipe_model(name, pieces, **extra):
+    write(f'models/block/{name}.json', {'parent': 'block/block', 'textures': dict(tex, **extra), 'elements': pieces})
 
 
 joint = [cube([5, 4, 5], [11, 12, 11], 'iron'), cube([4, 5, 4], [12, 11, 12], 'rim'),
@@ -153,6 +155,119 @@ for face, axis, positive in [('down', 1, False), ('up', 1, True), ('north', 2, F
     pipe_model(name, [section(0, 5, 5.5, 'iron', False), section(1, 2.7, 4, 'rim'),
                       section(0, 1, 5, 'rim', False)])
     connections.append({'when': {face: 'true'}, 'apply': {'model': f'necrocraft:{name}'}})
+def flow_window(x, y, t, phase):
+    if min(x, y, 31-x, 31-y) < 3:
+        return 55, 94, 73, 255
+    wave = 0 if phase == 0 else (.5+.5*math.cos(t - (phase-1)*math.pi/2 -(x+y)*.135))**3
+    bubble = 24 if phase and (x*19 + y*11) % 59 < 3 else 0
+    return 18+85*wave, 31+186*wave+bubble, 26+105*wave, 255
+
+windows = []
+for i in range(5):
+    name = f'plague_pipe_window_{i}'
+    if i == 0:
+        tile('pipe_window_0', lambda x,y,r: flow_window(x,y,0,0)[:3])
+    else:
+        animated(f'pipe_window_{i}', 24, 1, lambda x,y,t: flow_window(x,y,t,i))
+    pieces = [cube([5,6.25,3.98],[11,9.75,4.0],'glass',('north',)),
+              cube([5,6.25,12],[11,9.75,12.02],'glass',('south',)),
+              cube([3.98,6.25,5],[4,9.75,11],'glass',('west',)),
+              cube([12,6.25,5],[12.02,9.75,11],'glass',('east',)),
+              cube([5,12,5],[11,12.02,11],'glass',('up',)),
+              cube([5,3.98,5],[11,4,11],'glass',('down',))]
+    for piece in pieces:
+        piece['shade'] = False
+        for side in piece['faces'].values():
+            side['uv'] = [0,0,16,16]
+    pipe_model(name, pieces, glass=f'necrocraft:blocks/{name}')
+    windows.append({'when': {'flow': str(i)}, 'apply': {'model': f'necrocraft:{name}'}})
 write('blockstates/plague_pipe.json', {'multipart': [
-    {'apply': {'model': 'necrocraft:plague_pipe_body'}}, *connections]})
+    {'apply': {'model': 'necrocraft:plague_pipe_body'}}, *connections, *windows]})
 write('models/item/plague_pipe.json', {'parent': 'necrocraft:block/plague_pipe_body'})
+
+# Pump hardware: moving and idle models share the same frame and fittings.
+def gauge_face():
+    frames = 24
+    img = Image.new('RGB', (32, 32), '#b9b18b')
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((1, 1, 30, 30), fill='#d7cb9e', outline='#574d3f', width=2)
+    for i in range(9):
+        a = math.radians(145 + 32 * i)
+        c, s = math.cos(a), math.sin(a)
+        draw.line((16+11*c, 16+11*s, 16+13*c, 16+13*s), fill='#784339' if i >= 7 else '#313a34', width=2)
+    sheet = Image.new('RGB', (32, 32 * frames))
+    for i in range(frames):
+        frame = img.copy()
+        ink = ImageDraw.Draw(frame)
+        a = -1.05 + .23 * math.sin(2 * math.pi * i / frames)
+        ink.line((16, 16, 16+11*math.cos(a),16+11*math.sin(a)), fill='#9b3e36', width=2)
+        ink.ellipse((14, 14, 18, 18), fill='#302c27')
+        sheet.paste(frame, (0, i*32))
+    sheet.save(textures / 'plague_pump_dial.png')
+    a = math.radians(145)
+    draw.line((16,16,16+11*math.cos(a),16+11*math.sin(a)), fill='#9b3e36', width=2)
+    draw.ellipse((14,14,18,18), fill='#302c27')
+    img.save(textures / 'plague_pump_dial_idle.png')
+    write('textures/blocks/plague_pump_dial.png.mcmeta', {'animation': {'frametime': 2, 'interpolate': True}})
+
+
+gauge_face()
+def pump_liquid(x, y, t):
+    wave = .5 + .5 * math.sin((x + 2*y) * math.pi / 8 - t + .45 * math.sin(y * math.pi / 8))
+    return 35 + 34*wave, 111 + 80*wave, 51 + 40*wave, 255
+
+
+animated('pump_liquid', 20, 2, pump_liquid)
+tile('pump_liquid_idle', lambda x,y,r: (15+r.randrange(7), 35+r.randrange(8), 31+r.randrange(8)))
+tile('pump_handle', lambda x,y,r: (107+r.randrange(42), 61+r.randrange(34), 38+r.randrange(23)))
+
+
+def fixture(suffix, pieces):
+    name = 'plague_' + suffix
+    indicator = suffix != 'valve'
+    variants = {}
+    for i, face in enumerate(('north','east','south','west')):
+        if indicator:
+            for active, variant in [('true',name),('false',name+'_idle')]:
+                variants[f'active={active},facing={face}'] = {'model': 'necrocraft:'+variant, 'y': i*90}
+        else:
+            variants['facing='+face] = {'model': 'necrocraft:'+name, 'y': i*90}
+    write(f'blockstates/{name}.json', {'variants': variants})
+    for mode in ('', '_idle') if indicator else ('',):
+        pipe_model(name+mode, pieces, dial='necrocraft:blocks/plague_pump_dial'+mode,
+                   liquid='necrocraft:blocks/plague_pump_liquid'+mode, handle='necrocraft:blocks/plague_pump_handle')
+    write(f'models/item/{name}.json', {'parent': 'necrocraft:block/'+name,
+        'display': {'gui': {'rotation':[22,155,0], 'translation':[0,0,0], 'scale':[.85,.85,.85]}}})
+
+
+mount = [cube([3,3,11], [13,13,15], 'iron'), cube([4,4,10], [12,12,12], 'rim'),
+         *(cube([x,y,9], [x+1.2,y+1.2,11], 'iron') for x in (4,10.8) for y in (4,10.8))]
+wheel = []
+for x0,y0,x1,y1 in [(5,13,11,14.6),(5,1.4,11,3),(.9,5,2.7,11),(13.3,5,15.1,11),
+                     (2.1,10.8,5.2,13.5),(10.8,10.8,13.9,13.5),(2.1,2.5,5.2,5.2),(10.8,2.5,13.9,5.2)]:
+    wheel.append(cube([x0,y0,.85], [x1,y1,3], 'handle'))
+wheel += [cube([6.8,2.4,1.25],[9.2,13.6,2.8],'iron'),
+    cube([2.4,6.8,1.25],[13.6,9.2,2.8],'iron'), cube([6,6,.5],[10,10,3.6],'rim')]
+body = mount + [cube([6.65,6.65,3.6],[9.35,9.35,11],'iron')]
+fixture('valve', body)
+pipe_model('plague_valve_wheel', wheel, handle='necrocraft:blocks/plague_pump_handle')
+pipe_model('plague_valve_display', body + wheel, handle='necrocraft:blocks/plague_pump_handle')
+write('models/item/plague_valve_wheel.json', {'parent': 'necrocraft:block/plague_valve_wheel'})
+write('models/item/plague_valve.json', {'parent': 'necrocraft:block/plague_valve_display',
+      'display': {'gui': {'rotation':[22,155,0], 'translation':[0,0,0], 'scale':[.85,.85,.85]}}})
+
+dial = cube([3.4,3.4,3.4],[12.6,12.6,4.2],'iron')
+dial['faces']['north'] = {'texture':'#dial','uv':[0,0,16,16]}
+fixture('gauge', mount + [cube([2.2,2.2,4],[13.8,13.8,10],'iron'),
+    cube([2.5,2.5,3.6],[13.5,13.5,5],'rim'), dial, cube([6.3,.5,7],[9.7,2.5,11],'rim')])
+
+fixture('sight', [cube([0,4,6],[16,12,13],'iron'), cube([1,3,4],[4,13,13.5],'rim'),
+    cube([12,3,4],[15,13,13.5],'rim'), cube([4,4,4.75],[12,12,6],'rim'),
+    cube([4.7,5.1,4.2],[11.3,10.9,5.2],'liquid'), cube([4.7,10.3,4],[11.3,10.9,4.2],'rim'),
+    cube([4.7,5.1,4],[11.3,5.7,4.2],'rim')])
+
+fixture('outlet', mount + [cube([4,6,3],[12,11,12],'iron'), cube([3.7,5,3],[12.3,11.5,5],'rim'),
+    cube([4.5,3.5,2],[11.5,8.4,7],'iron'),
+    cube([3.5,2.5,1],[12.5,3.5,8],'rim', ['down','north','south','west','east']),
+    cube([3.5,3.5,1],[4.5,5.5,8],'rim'), cube([11.5,3.5,1],[12.5,5.5,8],'rim'),
+    cube([4.6,3.51,1.9],[11.4,4.65,2.2],'liquid')])

@@ -508,6 +508,31 @@ final class SpiderQueenModel extends ModelBase {
                     thrust = 1.9F * impact;
                     reach = .43F * impact;
                     break;
+                case WALL_PREP:
+                    crouch=4.6F*anticipation; fold=.68F*anticipation; reach=-.42F*anticipation;
+                    dip=-.23F*anticipation; walk=0;
+                    break;
+                case WALL_LEAP: case WALL_RETURN:
+                    float arc=MathHelper.sin(progress*(float)Math.PI);
+                    fold=.78F*arc; fan=.44F*anticipation; reach=.66F*anticipation;
+                    dip=(pose==QueenPose.WALL_LEAP ? -.32F : .30F)*arc; bellyLag=-.29F*arc;
+                    walk=0;
+                    break;
+                case WALL_PERCH:
+                    crouch=2.8F; fan=.40F; brace=.55F; dip=.15F; walk=0;
+                    break;
+                case WALL_SCUTTLE:
+                    walkFloor=.86F; crouch=1.7F; fan=.4F;
+                    twist=.12F*MathHelper.sin(progress*(float)Math.PI); walk=1;
+                    break;
+                case WALL_SPIT:
+                    float tension=smooth(progress*1.38F)*(1-smooth((progress-.72F)*3.55F));
+                    crouch=2.8F; fan=.40F; brace=.64F; dip=.15F-.48F*tension;
+                    mandibles=.94F*tension; thrust=-2.1F*tension; walk=0;
+                    break;
+                case WALL_BRACE:
+                    crouch=5.2F*impact; fan=.52F*impact; dip=.35F*impact; brace=.8F*impact; walk=0;
+                    break;
                 case ACID_CHARGE:
                     walk = 0;
                     crouch = 2.5F * smooth(progress * 2) * (1 - .56F * anticipation);

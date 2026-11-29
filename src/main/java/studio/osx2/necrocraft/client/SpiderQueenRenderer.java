@@ -60,6 +60,9 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
                 if (!eyesOnly && queen.pose() == QueenPose.ACID_CHARGE && queen.poseDuration() > 0) {
                     model.chargingAcid(scale, queen.poseAge(partial) / queen.poseDuration(), age);
                 }
+                if (!eyesOnly && queen.pose() == QueenPose.WALL_SPIT && queen.poseAge(partial)<16) {
+                    model.chargingAcid(scale, queen.poseAge(partial) / 16, age);
+                }
             }
 
             @Override public boolean shouldCombineTextures() { return false; }

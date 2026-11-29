@@ -47,6 +47,7 @@ public final class QueenMarker extends Entity {
     private EntitySpiderQueen owner;
     private EntityPlayerMP victim;
     private boolean themedBrood;
+    private boolean wallBrood;
     @Nullable private BlockPos nestEntrance;
     @Nullable private BlockPos lootEntrance;
     @Nullable private BlockPos broodFloor;
@@ -67,6 +68,12 @@ public final class QueenMarker extends Entity {
         marker.themedBrood = themed;
         int ceiling = ceilingHeight(queen.world, pos);
         marker.prepareEgg(pos, duration, ceiling, ceiling > 0 ? HANGING_LIFT : 0);
+        return marker;
+    }
+
+    static QueenMarker wallEgg(EntitySpiderQueen queen,BlockPos pos,int duration) {
+        QueenMarker marker=cocoon(queen,pos,duration,false);
+        marker.wallBrood=true;
         return marker;
     }
 
@@ -284,7 +291,7 @@ public final class QueenMarker extends Entity {
             BlockPos hatchPos = getPosition();
             setDead();
             boolean hatched = nest ? LairRoomEncounters.resolveLairEgg(this, true)
-                    : victim == null && (owner.spawnHelper(hatchPos, posY - hatchPos.getY() + .94, themedBrood)
+                    : victim == null && (wallBrood ? owner.spawnWallHelper(hatchPos) : owner.spawnHelper(hatchPos, posY - hatchPos.getY() + .94, themedBrood)
                             || owner.spawnHelper(hatchPos, 0, themedBrood));
             if (hatched) {
                 playSound(SoundEvents.ENTITY_SPIDER_AMBIENT, .7F, 1.65F);

@@ -86,6 +86,7 @@ public final class QueenDungeons extends WorldSavedData {
         site.ossuary = plan.ossuary;
         site.overflow = plan.overflow;
         site.respite = plan.respite;
+        site.plagueArena = plan.plagueArena;
         data.insert(site);
         data.markDirty();
     }
@@ -375,6 +376,16 @@ public final class QueenDungeons extends WorldSavedData {
         return site == null ? null : site.arena;
     }
 
+    static PlagueArena plagueArena(WorldServer world, BlockPos home) {
+        Site site=get(world).byHome.get(home);
+        return site==null ? null : site.plagueArena;
+    }
+
+    static boolean plaguePit(WorldServer world,BlockPos pos) {
+        for (Site site:sites(world)) if (site.plagueArena!=null && site.plagueArena.pit(pos)) return true;
+        return false;
+    }
+
     static boolean defeated(WorldServer world, BlockPos home, UUID queen) {
         QueenDungeons data = get(world);
         Site site = data.byHome.get(home);
@@ -645,6 +656,7 @@ public final class QueenDungeons extends WorldSavedData {
             site.defeated = row.getBoolean("Defeated");
             if (variant==QueenVariant.PLAGUE && row.hasKey("Respite",Constants.NBT.TAG_LONG))
                 site.respite=BlockPos.fromLong(row.getLong("Respite"));
+            if (variant==QueenVariant.PLAGUE && row.getBoolean("PlagueRing")) site.plagueArena=new PlagueArena(site.home,site.facing());
             if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[3].pads.length == 0
                     && row.hasKey("Overflow",Constants.NBT.TAG_COMPOUND)) {
                 site.overflow=PlagueOverflow.read(row.getCompoundTag("Overflow"));
@@ -704,6 +716,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (site.ossuary != null) row.setTag("Ossuary", site.ossuary.write());
             if (site.overflow != null) row.setTag("Overflow",site.overflow.write());
             if (site.respite != null) row.setLong("Respite",site.respite.toLong());
+            if (site.plagueArena != null) row.setBoolean("PlagueRing",true);
             row.setBoolean("MirrorDone", site.mirrorDone);
             if(site.mirrorHall!=null) row.setLong("MirrorHall",site.mirrorHall.origin.toLong());
             if(site.selectionHall!=null) row.setLong("SelectionHall",site.selectionHall.origin.toLong());
@@ -1013,6 +1026,7 @@ public final class QueenDungeons extends WorldSavedData {
         PlagueOssuary ossuary;
         PlagueOverflow overflow;
         BlockPos respite;
+        PlagueArena plagueArena;
         long nextRespiteSound;
 
         private Site(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch, AxisAlignedBB bounds,

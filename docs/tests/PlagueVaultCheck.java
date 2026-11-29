@@ -32,13 +32,15 @@ public final class PlagueVaultCheck {
             Object builder = ctor.newInstance(new BlockPos(20+16*mirror, 144, 20), direction, 30, 22, 66, -152);
             QueenDungeonBuilder.Plan plan = (QueenDungeonBuilder.Plan) layout.invoke(builder);
             IBlockState[] cells = (IBlockState[]) cellField.get(builder);
-            require(plan.rooms.length == 4 && plan.entry.getY() == 145 && plan.home.getY() == 145);
+            require(plan.rooms.length == 4 && plan.entry.getY() == 145 && plan.home.getY() == 148);
             require(plan.arena.maxY - plan.arena.minY == 23 && plan.arena.maxX - plan.arena.minX == (direction.getAxis() == EnumFacing.Axis.X ? 67 : 61));
             for (int z = -152; z <= 66; z++) {
                 require(get(cells, 0, 0, z) != null);
                 for (int y=1; y<=2 && z<66; y++) require(get(cells, 0, y, z) == null || get(cells,0,y,z) == SpiderGate.BLOCK
                         || get(cells,0,y,z) == LairDecor.PLAGUE_MOAT && y == 1 && z >= -117 && z <= -114
                         || get(cells,0,y,z) == LairDecor.OVERFLOW_CHANNEL && y == 1 && PlagueOverflow.channel(z+50)>=0
+                        || z>0 && y<=PlagueArena.FLOOR && PlagueArena.deck(0,z-PlagueArena.CENTER)
+                        || z>0 && y==1 && get(cells,0,y,z)==LairDecor.PLAGUE_PIT
                         || get(cells,0,y,z) == LairDecor.GALLERY_COCOON && y == 2 && (z == -96 || z == -90 || z == -84));
             }
             for (int i=0; i<plan.rooms.length; i++) {
@@ -63,13 +65,15 @@ public final class PlagueVaultCheck {
                 if (b==LairDecor.PLAGUE_SAC) sacs++;
                 if (b==LairDecor.PLAGUE_MOSS) moss++;
             }
-            require(acid>500 && lamps>100 && sacs>30 && moss>1000);
+            if (!(acid>150 && lamps>65 && sacs>20 && moss>1000))
+                throw new AssertionError("Old vault decor counts: acid="+acid+", lamps="+lamps+", sacs="+sacs+", moss="+moss);
             checkPipeLayout(cells);
             checkPump(plan, cells);
             checkGallery(plan, cells);
             checkOssuary(plan,cells);
             checkOverflow(plan,cells);
             checkRespite(plan,cells,direction);
+            checkRing(plan,cells);
             System.out.printf("%s: %d acid cells, %d lamps, %d cocoons sections, %d mossy cobblestone blocks%n",direction,acid,lamps,sacs,moss);
             if (direction == EnumFacing.SOUTH && mirror == 0) {
                 try (PrintWriter out = new PrintWriter("build/plague-puzzle-geometry.txt")) {
@@ -86,7 +90,7 @@ public final class PlagueVaultCheck {
                 Block[] palette = {null, LairDecor.PLAGUE_BRICK, LairDecor.PLAGUE_MOSS, Blocks.OBSIDIAN, LairDecor.PLAGUE_LIGHT,
                         LairDecor.PLAGUE_LAMP, LairDecor.CHAIN, LairDecor.PLAGUE_ACID, LairDecor.PLAGUE_SAC, Blocks.WEB,
                         LairDecor.BONE_HEAP, LairDecor.CHAINED_SKELETON, LairDecor.BONES, LairDecor.PLAGUE_HUSK,
-                        Blocks.BONE_BLOCK, Blocks.STONE};
+                        Blocks.BONE_BLOCK, Blocks.STONE, LairDecor.PLAGUE_PIT, Blocks.STONE_BRICK_STAIRS};
                 try (OutputStream out = new BufferedOutputStream(new FileOutputStream("build/plague-layout.bin"))) {
                     for (IBlockState state : cells) {
                         int index = java.util.Arrays.asList(palette).indexOf(state == null ? null : state.getBlock());
@@ -101,6 +105,37 @@ public final class PlagueVaultCheck {
         return s==null?null:s.getBlock();
     }
     static IBlockState state(IBlockState[] cells,int x,int y,int z) { return cells[((z+152)*23+y)*61+x+30]; }
+
+    private static void checkRing(QueenDungeonBuilder.Plan plan,IBlockState[] cells) {
+        PlagueArena ring=plan.plagueArena;
+        require(ring.at(0,4,0).equals(plan.home));
+        for (int z=4;z<66;z++) for (int x=-29;x<=29;x++) {
+            int dz=z-PlagueArena.CENTER;
+            boolean deck=PlagueArena.deck(x,dz);
+            require(ring.pit(ring.at(x,1,dz))!=deck);
+            require(get(cells,x,1,z)==LairDecor.PLAGUE_PIT || deck);
+            if (deck) require(get(cells,x,3,z)!=null && get(cells,x,4,z)==null);
+        }
+        for (int z=1;z<=3;z++) {
+            require(get(cells,0,z,z)==Blocks.STONE_BRICK_STAIRS);
+            for (int s:new int[]{-1,1}) require(get(cells,s*5,3,z)==Blocks.OBSIDIAN);
+        }
+        for(int s:new int[]{-1,1}) {
+            int at=PlagueArena.CENTER+s*PlagueArena.WALL_SHIFT;
+            require(get(cells,PlagueArena.WALL_X,PlagueArena.WALL_Y-1,at)==LairDecor.PLAGUE_LIGHT);
+            require(get(cells,PlagueArena.WALL_X,PlagueArena.WALL_Y,at)==null);
+            net.minecraft.util.math.Vec3d start=ring.feet(0,4,0), last=start;
+            for(int t=1;t<=360;t++) {
+                net.minecraft.util.math.Vec3d step=PlagueArena.flight(start,ring.wall(s),t/360D,3.4);
+                require(step.squareDistanceTo(last)<.032 && step.y+3.2<plan.arena.maxY && step.y>=start.y);
+                last=step;
+            }
+            require(last.squareDistanceTo(ring.wall(s))<.000001);
+        }
+        require(PlagueWallFight.wave(1)==2 && PlagueWallFight.wave(10)==5);
+        require(PlagueWallFight.arrows(1)==3 && PlagueWallFight.arrows(10)==6);
+        System.out.println("Ring: round deck, acid exclusions, stair approach, wall stations and sampled motion verified.");
+    }
 
     private static void checkRespite(QueenDungeonBuilder.Plan plan,IBlockState[] cells,EnumFacing forward) {
         BlockPos source=plan.respite;

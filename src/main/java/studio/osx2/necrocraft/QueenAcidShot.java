@@ -20,6 +20,7 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
     private EntitySpiderQueen queen;
     private BlockPos intendedBlock;
     private Vec3d plagueAim;
+    private int flightLimit=20;
     private EntitySpiderQueen.AcidTarget intendedCover;
 
     public QueenAcidShot(World world) {
@@ -45,6 +46,11 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
         launch(mouth, aim);
     }
 
+    QueenAcidShot(WorldServer world, EntitySpiderQueen queen, Vec3d mouth, Vec3d aim,int flightLimit) {
+        this(world,queen,mouth,aim);
+        this.flightLimit=flightLimit;
+    }
+
     private void launch(Vec3d mouth, Vec3d aim) {
         setPosition(mouth.x, mouth.y, mouth.z);
         Vec3d course = aim.subtract(mouth).normalize().scale(1.48);
@@ -60,7 +66,7 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
         boolean reached = plagueAim != null && (plagueAim.x - end.x) * motionX
                 + (plagueAim.y - end.y) * motionY + (plagueAim.z - end.z) * motionZ <= 0;
         if (reached) end = plagueAim;
-        if (!world.isRemote && (queen == null || !queen.fighting() || ticksExisted > 20
+        if (!world.isRemote && (queen == null || !queen.fighting() || ticksExisted > flightLimit
                 || !world.isBlockLoaded(new BlockPos(end)))) {
             setDead();
             return;

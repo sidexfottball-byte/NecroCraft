@@ -35,8 +35,13 @@ public final class SpiderLairProtection {
     public static void protectReplacedBlocks(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getWorld() instanceof WorldServer)) return;
         WorldServer world = (WorldServer) event.getWorld();
+        Entity placer=event.getEntity();
+        if (placer instanceof EntityPlayer && QueenDungeons.plaguePit(world,placer.getPosition())) {
+            event.setCanceled(true);
+            return;
+        }
         for (BlockSnapshot snapshot : snapshots(event)) {
-            if (QueenDungeons.reservedEchoAir(world,snapshot.getPos()) || (snapshot.getReplacedBlock().getBlock() != Blocks.AIR
+            if (QueenDungeons.plaguePit(world,snapshot.getPos()) || QueenDungeons.reservedEchoAir(world,snapshot.getPos()) || (snapshot.getReplacedBlock().getBlock() != Blocks.AIR
                     && snapshot.getReplacedBlock().getBlock() != QueenWeb.BLOCK && protectedAt(world, snapshot.getPos()))) {
                 event.setCanceled(true);
                 return;
@@ -103,10 +108,20 @@ public final class SpiderLairProtection {
 
     @SubscribeEvent
     public static void onFluidTransform(BlockEvent.FluidPlaceBlockEvent event) {
-        if (event.getWorld() instanceof WorldServer && protectedAt((WorldServer) event.getWorld(), event.getPos())
-                && event.getWorld().getBlockState(event.getPos()).getBlock() != Blocks.AIR) {
+        if (event.getWorld() instanceof WorldServer && (QueenDungeons.plaguePit((WorldServer)event.getWorld(),event.getPos())
+                || protectedAt((WorldServer) event.getWorld(), event.getPos())
+                && event.getWorld().getBlockState(event.getPos()).getBlock() != Blocks.AIR)) {
             event.setNewState(event.getWorld().getBlockState(event.getPos()));
         }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onBucket(net.minecraftforge.event.entity.player.FillBucketEvent event) {
+        if (!(event.getWorld() instanceof WorldServer) || event.getTarget()==null || event.getTarget().getBlockPos()==null) return;
+        WorldServer world=(WorldServer)event.getWorld();
+        BlockPos pos=event.getTarget().getBlockPos();
+        if (QueenDungeons.plaguePit(world,event.getEntityPlayer().getPosition()) || QueenDungeons.plaguePit(world,pos)
+                || event.getTarget().sideHit!=null && QueenDungeons.plaguePit(world,pos.offset(event.getTarget().sideHit))) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)

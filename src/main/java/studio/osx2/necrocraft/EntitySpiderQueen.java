@@ -76,6 +76,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     private long decoyUntil;
     @Nullable private QueenVariantCombat decoyOwner;
     @Nullable private QueenVariantCombat variantCombat;
+    @Nullable private PlagueWallFight wallFight;
     private boolean shadowLeap;
     private boolean qaScreamCocoon;
     private boolean qaBoss, qaAutomatic;
@@ -414,6 +415,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     public void setDead() {
         if (!world.isRemote) {
             releaseGrab();
+            clearWallFight();
             if (variantCombat != null) variantCombat.clear();
             if (qaBoss) clearQaArtifacts((WorldServer) world);
         }
@@ -521,6 +523,18 @@ public final class EntitySpiderQueen extends EntitySpider {
             veilGlints(server);
         }
         if (variantCombat != null) variantCombat.tickEffects(server, now);
+        if (wallFight!=null) {
+            if (wallFight.tick(this,server,alive,now)) return;
+            clearWallFight();
+            idle();
+            return;
+        }
+        PlagueArena ring=plagueRing();
+        if (ring!=null && posY<home.getY()-.7) {
+            getNavigator().clearPath();
+            motionX=motionY=motionZ=0;
+            setPositionAndUpdate(home.getX()+.5,home.getY(),home.getZ()+.5);
+        }
         if (variant() == QueenVariant.CRIMSON || qaBoss && !automatic) tickPools(server, alive, now);
         if (variant() != QueenVariant.ABYSS && !ambushHidden() && isInvisible() && now % 8 == 0 && onGround
                 && (posX - prevPosX) * (posX - prevPosX) + (posZ - prevPosZ) * (posZ - prevPosZ) > .004) {
@@ -759,6 +773,18 @@ public final class EntitySpiderQueen extends EntitySpider {
         return lair.entrance != null && lair.layout.bossHome(lair).equals(home) ? lair.layout.arena.bounds(lair) : null;
     }
 
+    private PlagueArena plagueRing() {
+        return dungeonBoss && home!=null && variant()==QueenVariant.PLAGUE && world instanceof WorldServer
+                ? QueenDungeons.plagueArena((WorldServer)world,home) : null;
+    }
+
+    private void clearWallFight() {
+        if (wallFight!=null) {
+            wallFight.clear(this);
+            wallFight=null;
+        }
+    }
+
     private boolean inFightArea(Vec3d point) {
         AxisAlignedBB arena = arenaBounds();
         if (arena != null) return containsArenaPoint(arena, point);
@@ -843,7 +869,11 @@ public final class EntitySpiderQueen extends EntitySpider {
         stalledPursuit = pursuitSample != null && current.squareDistanceTo(pursuitSample) < .035
                 ? stalledPursuit + 1 : 0;
         pursuitSample = current;
-        getNavigator().tryMoveToEntityLiving(target, 1.14);
+        PlagueArena ring=plagueRing();
+        if (ring!=null) {
+            Vec3d point=ring.inside(target.getPositionVector(),PlagueArena.RADIUS-3.5);
+            getNavigator().tryMoveToXYZ(point.x,home.getY(),point.z,1.14);
+        } else getNavigator().tryMoveToEntityLiving(target, 1.14);
         // The spider navigator also returns true when it only remembers a destination.
         if (!arenaBoss && !squeezed()
                 && (stalledPursuit >= 2 || getNavigator().noPath() && (!visible || distance > 36))) {
@@ -1283,6 +1313,14 @@ public final class EntitySpiderQueen extends EntitySpider {
                 readyAt = world.getTotalWorldTime() + 3;
                 return;
             case SCREAM:
+                if (phase==2) {
+                    PlagueArena ring=plagueRing();
+                    if (ring!=null) {
+                        if (variantCombat!=null) variantCombat.clear();
+                        wallFight=new PlagueWallFight(this,ring);
+                        return;
+                    }
+                }
                 if (phase == 3 && (variant() == QueenVariant.CRIMSON || qaScreamCocoon)) {
                     beginHealingCocoon(world, world.getTotalWorldTime());
                     return;
@@ -1572,6 +1610,12 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     boolean spawnHelper(BlockPos pos, double height, boolean themed) {
+        return spawnHelper(pos,height,themed,false);
+    }
+
+    boolean spawnWallHelper(BlockPos pos) { return wallFight!=null && spawnHelper(pos,0,false,true); }
+
+    private boolean spawnHelper(BlockPos pos, double height, boolean themed, boolean wall) {
         if ((!isSummonedQueen() && !fighting()) || !hasHelperSlot() || !world.isAirBlock(pos)) return false;
         if (!isSummonedQueen() && !validAttackPoint(new Vec3d(pos).addVector(.5, .5, .5))) return false;
         EntityCaveSpider spider = new EntityCaveSpider(world);
@@ -1581,6 +1625,7 @@ public final class EntitySpiderQueen extends EntitySpider {
                 || !world.checkNoEntityCollision(spider.getEntityBoundingBox(), spider)) return false;
         long expires = world.getTotalWorldTime() + 20L * CONFIG.broodSeconds;
         SpiderQueenEvents.markHelper(spider, getUniqueID(), expires, themed);
+        if (wall) spider.getEntityData().setBoolean(PlagueArena.WALL_BROOD,true);
         if (themed || isSummonedQueen()) {
             if (isSummonedQueen()) spider.getEntityData().setUniqueId(BestiaryKills.SERVANT_OWNER_TAG, Servants.ownerOf(this));
             for (net.minecraft.entity.ai.EntityAITasks.EntityAITaskEntry task : new ArrayList<>(spider.targetTasks.taskEntries)) {
@@ -1728,6 +1773,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private void resetFight() {
+        clearWallFight();
         if (variantCombat != null) {
             variantCombat.clear();
             if (!qaBoss) discardBrood((WorldServer) world);
@@ -1830,6 +1876,14 @@ public final class EntitySpiderQueen extends EntitySpider {
             Entity attacker = source.getTrueSource();
             if (variant() == QueenVariant.CRIMSON && automaticFight() && attacker instanceof EntityPlayerMP && source.getImmediateSource() == attacker
                     && tryDodge(attacker)) return false;
+            if (wallFight!=null && pose()!=QueenPose.WALL_BRACE && pose()!=QueenPose.WALL_PREP) {
+                if (!wallFight.arrowWindow(this) || !(source.getImmediateSource() instanceof net.minecraft.entity.projectile.EntityArrow)
+                        || !(attacker instanceof EntityPlayerMP) || !combatant((EntityPlayerMP)attacker)) return false;
+                float hp=getHealth();
+                boolean took=super.attackEntityFrom(source,amount);
+                if (took && getHealth()<hp && wallFight!=null) wallFight.hit(nearbyPlayers().size());
+                return took;
+            }
             if (source.isProjectile() && attacker != null && getDistanceSq(attacker) > CONFIG.fullArrowRange * CONFIG.fullArrowRange) {
                 amount *= .5F;
             }
@@ -1863,6 +1917,7 @@ public final class EntitySpiderQueen extends EntitySpider {
         if (!isNonBoss() && !world.isRemote && !alreadyDead && dead) {
             cancelThread();
             releaseGrab();
+            clearWallFight();
             WorldServer server = (WorldServer) world;
             if (variantCombat != null) {
                 variantCombat.clear();
@@ -1935,6 +1990,10 @@ public final class EntitySpiderQueen extends EntitySpider {
         home = nbt.hasKey("QueenHome") ? BlockPos.fromLong(nbt.getLong("QueenHome")) : null;
         arenaBoss = nbt.getBoolean("ArenaBoss");
         dungeonBoss = nbt.getBoolean("DungeonBoss");
+        if (dungeonBoss && hasNoGravity() && home!=null) {
+            setNoGravity(false);
+            setPosition(home.getX()+.5,home.getY(),home.getZ()+.5);
+        }
         QueenVariant loadedVariant = QueenVariant.byId(nbt.getString("QueenVariant"));
         setVariant(loadedVariant == null ? QueenVariant.CRIMSON : loadedVariant);
         qaBoss = nbt.getBoolean("QaBoss");

@@ -73,6 +73,7 @@ public final class LairDecor {
     static Block glyph(int index) { return GLYPHS[index]; }
     static final Block PLAGUE_ACID = new AcidFixture();
     static final Block PLAGUE_MOAT = new AcidFixture("plague_moat");
+    static final Block PLAGUE_PIT = new AcidFixture("plague_pit");
     static final PropertyInteger OVERFLOW_PHASE = PropertyInteger.create("phase",0,2);
     static final Block OVERFLOW_CHANNEL = new OverflowChannel();
     static final Block OVERFLOW_LATCH = new OverflowLatch();
@@ -94,7 +95,7 @@ public final class LairDecor {
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_HUSK, PLAGUE_PIPE,
-            PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, GALLERY_COCOON, GALLERY_THREAD,
+            PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, PLAGUE_PIT, GALLERY_COCOON, GALLERY_THREAD,
             GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5], OVERFLOW_CHANNEL, OVERFLOW_LATCH};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
@@ -294,8 +295,11 @@ public final class LairDecor {
             if (world.isRemote || !(entity instanceof EntityPlayer)) return;
             EntityPlayer player = (EntityPlayer) entity;
             PotionEffect active = player.getActivePotionEffect(MobEffects.POISON);
-            if (player.isCreative() || player.isSpectator() || active != null && active.getDuration() > 60
+            if (player.isCreative() || player.isSpectator()
                     || !getBoundingBox(state, world, pos).offset(pos).intersects(player.getEntityBoundingBox())) return;
+            if (this == PLAGUE_PIT && player.ticksExisted % 20 == 0)
+                player.attackEntityFrom(SpiderQueenLoot.PLAGUE_ACID, 3F);
+            if (active != null && active.getDuration() > 60) return;
             if (active == null || active.getAmplifier() == 0) player.addPotionEffect(new PotionEffect(MobEffects.POISON, 80));
         }
 

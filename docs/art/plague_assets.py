@@ -43,6 +43,8 @@ block('plague_lightstone', {'light': 'lightstone'}, [cube([0, 0, 0], [16, 16, 16
 block('plague_acid', {'liquid': 'acid'}, [cube([0, 0, 0], [16, 14, 16], 'liquid', faces[1:], faces[2:])], False)
 write('blockstates/plague_moat.json', {'variants': {'normal': {'model': 'necrocraft:plague_acid'}}})
 write('models/item/plague_moat.json', {'parent': 'necrocraft:block/plague_acid'})
+write('blockstates/plague_pit.json', {'variants': {'normal': {'model': 'necrocraft:plague_acid'}}})
+write('models/item/plague_pit.json', {'parent': 'necrocraft:block/plague_acid'})
 block('plague_cocoon', {'silk': 'silk'}, [
     cube([6, 0, 6], [10, 2, 10], 'silk'), cube([4.5, 2, 4.5], [11.5, 4, 11.5], 'silk'),
     cube([3, 4, 3], [13, 10, 13], 'silk'), cube([4, 10, 4], [12, 13, 12], 'silk'),

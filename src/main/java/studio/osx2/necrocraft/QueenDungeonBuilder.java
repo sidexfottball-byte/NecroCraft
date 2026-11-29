@@ -67,6 +67,7 @@ final class QueenDungeonBuilder {
         PlagueOssuary ossuary;
         PlagueOverflow overflow;
         BlockPos respite;
+        PlagueArena plagueArena;
 
         private Plan(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch,
                      AxisAlignedBB bounds, AxisAlignedBB arena, Room[] rooms) {
@@ -254,34 +255,54 @@ final class QueenDungeonBuilder {
         doorway(-18, 18, arenaFront - 1, 15, -5, 5, 1, 7, CRACKED);
         plagueRespite(front, arenaFront - 1);
 
-        plagueVault(halfWidth, arenaFront, back, height, 16);
-        doorway(-halfWidth, halfWidth, arenaFront, height, -5, 5, 1, 7, CRACKED);
+        plagueVault(halfWidth, arenaFront, back, height, halfWidth);
+        doorway(-halfWidth, halfWidth, arenaFront, height, -4, 4, 1, 7, CRACKED);
         box(-halfWidth, 1, back, halfWidth, height - 1, back, MOSS);
-        // Broken ribs frame the throne. The queen's combat floor stays wide and level.
-        for (int side : new int[]{-1, 1}) {
-            for (int i = 0; i < 4; i++) {
-                int x = side * (5 + i * 3);
-                column(x, back - 2, 1, 16 - 2 * i, CRACKED);
-                put(x, 17 - 2 * i, back - 2, LairDecor.PLAGUE_LIGHT.getDefaultState());
-                put(x, 15 - 2 * i, back - 3, WEB);
-                put(x + side, 14 - 2 * i, back - 4, WEB);
-            }
-        }
-        sigil(0, 0, 34, MOSS, LairDecor.PLAGUE_LIGHT.getDefaultState());
+        plagueRing();
         IBlockState mossRock = Blocks.MOSSY_COBBLESTONE.getDefaultState();
         for (int i = 0; i < cells.length; i++) {
             if (cells[i] == mossRock) cells[i] = LairDecor.PLAGUE_MOSS.getDefaultState();
             else if (cells[i] == MOSS) cells[i] = LairDecor.PLAGUE_BRICK.getDefaultState();
             else if (cells[i] == CRACKED) cells[i] = LairDecor.PLAGUE_CRACKED.getDefaultState();
         }
-        Plan plan = new Plan(QueenVariant.PLAGUE, at(0, 1, start + 2), at(0, 1, 34), at(4, 0, start + 9),
+        Plan plan = new Plan(QueenVariant.PLAGUE, at(0, 1, start + 2), at(0, PlagueArena.FLOOR+1, PlagueArena.CENTER), at(4, 0, start + 9),
                 bounds, volume(arenaFront), rooms);
         plan.pump = pump;
         plan.gallery = gallery;
         plan.ossuary = ossuary;
         plan.overflow = overflow;
         plan.respite = at(0,2,arenaFront-1);
+        plan.plagueArena = new PlagueArena(plan.home,forward);
         return plan;
+    }
+
+    private void plagueRing() {
+        IBlockState light=LairDecor.PLAGUE_LIGHT.getDefaultState();
+        IBlockState stair=Blocks.STONE_BRICK_STAIRS.getDefaultState().withProperty(net.minecraft.block.BlockStairs.FACING,forward);
+        for (int z=1;z<back;z++) for (int x=1-halfWidth;x<halfWidth;x++) {
+            int d=z-PlagueArena.CENTER;
+            boolean deck=PlagueArena.deck(x,d);
+            for (int y=1;y<=16;y++) put(x,y,z,null);
+            if (!deck) {
+                put(x,1,z,LairDecor.PLAGUE_PIT.getDefaultState());
+                continue;
+            }
+            boolean rim=!PlagueArena.deck(x-1,d)||!PlagueArena.deck(x+1,d)||!PlagueArena.deck(x,d-1)||!PlagueArena.deck(x,d+1);
+            int floor=Math.min(z,PlagueArena.FLOOR);
+            for (int y=1;y<=floor;y++) put(x,y,z,y==floor && z<=3 ? stair
+                    : rim && y==floor ? ((x+z&3)==0 ? light : OBSIDIAN) : ((x^z)&7)==0 ? CRACKED : MOSS);
+        }
+        sigil(0,PlagueArena.FLOOR,PlagueArena.CENTER,CRACKED,light);
+        for (int side:new int[]{-1,1}) box(side*5,1,1,side*5,5,3,OBSIDIAN);
+        int y=PlagueArena.WALL_Y-1;
+        box(24,9,PlagueArena.CENTER-13,29,17,PlagueArena.CENTER+13,null);
+        box(25,y,PlagueArena.CENTER-13,30,y,PlagueArena.CENTER+13,CRACKED);
+        box(30,y+1,PlagueArena.CENTER-13,30,y+6,PlagueArena.CENTER+13,OBSIDIAN);
+        for (int sign:new int[]{-1,1}) {
+            int z=PlagueArena.CENTER+sign*PlagueArena.WALL_SHIFT;
+            put(25,y,z,light);
+            put(28,y,z,light);
+        }
     }
 
     private void plagueRespite(int front, int rear) {

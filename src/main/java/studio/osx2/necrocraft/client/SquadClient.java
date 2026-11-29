@@ -28,7 +28,7 @@ import java.util.UUID;
 public final class SquadClient extends Gui {
     static final KeyBinding KEY=new KeyBinding("key.necrocraft.squad",Keyboard.KEY_F8,"key.categories.necrocraft");
     private static final String[] ORDERS={"follow","stay","guard","passive"};
-    private static final String[] MARKS={">","II","+","~"};
+
     private static final int[] COLORS={0xffa3d0ad,0xffe3b57e,0xff97bedc,0xffbb9edb};
     private static final Row[] ROWS=new Row[SquadRules.LIMIT];
     private static final ServantType[] TYPES=ServantType.values();
@@ -149,25 +149,22 @@ public final class SquadClient extends Gui {
                 || mc.currentScreen!=null || mc.gameSettings.hideGUI || mc.gameSettings.showDebugInfo || ParrotScoutCamera.isViewing()) return;
         List<Row> list=rows();
         if(list.isEmpty()) return;
+        // Leave the portraits and individual orders in F8; the HUD only tracks count and health.
+        final int x=7,w=42,h=20;
         int width=event.getResolution().getScaledWidth(),height=event.getResolution().getScaledHeight();
-        int y=height-Math.max(66,Math.max(GuiIngameForge.left_height,GuiIngameForge.right_height)+43);
-        if(y<5) return;
+        int vanillaHeight=Math.max(GuiIngameForge.left_height,GuiIngameForge.right_height);
+        int y=height-Math.max(56,vanillaHeight+10)-h-13;
+        if (x+w<=width/2-122) y=height-h-8;
+        if(y<5 || x+w>width-7) return;
         GlStateManager.pushMatrix();
         GlStateManager.disableDepth();
         try {
-            for(int i=0;i<list.size();i++) {
-                Row row=list.get(i);
-                int x=7+i*36;
-                if(x+33>width) break;
-                double time=now();
-                int top=y+(int)Math.round((1-row.hp.entrance(time))*8);
-                float hit=(float)row.hp.impact(time),pulse=(float)WheelMotion.pulse(System.nanoTime(),row.orderChanged);
-                RitualGilding.button(mc,x,top,33,36,Math.max(hit*.8F,pulse*.65F),row.data.loaded()&&!row.far());
-                portrait(mc,row,x+16,top+13,20,12);
-                mc.fontRenderer.drawStringWithShadow(Integer.toString(row.number),x+3,top+23,0xfff0d7b7);
-                String mark=!row.data.loaded()?"?":row.far()?"!":MARKS[row.data.order];
-                mc.fontRenderer.drawStringWithShadow(mark,x+29-mc.fontRenderer.getStringWidth(mark),top+23,color(row));
-                health(row,x+4,top+32,25,2);
+            RitualGilding.button(mc,x,y,w,h,0,true);
+            mc.fontRenderer.drawStringWithShadow(Integer.toString(list.size()),x+6,y+6,0xfff0d7b7);
+            int top=y+(h-(list.size()*3-1))/2;
+            for(Row row:list) {
+                health(row,x+16,top,20,2);
+                top+=3;
             }
         } finally {
             GlStateManager.color(1,1,1,1);

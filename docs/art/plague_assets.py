@@ -1,4 +1,4 @@
-"""Generate the four Plague vault block models and their pixel-art textures."""
+"""Generate the Plague vault block models and their pixel-art textures."""
 import json
 import math
 import random
@@ -46,6 +46,17 @@ block('plague_cocoon', {'silk': 'silk'}, [
     cube([3, 4, 3], [13, 10, 13], 'silk'), cube([4, 10, 4], [12, 13, 12], 'silk'),
     cube([5, 13, 5], [11, 15, 11], 'silk'), cube([7, 15, 7], [9, 16, 9], 'silk'),
 ])
+
+for name, vanilla in [('plague_moss', 'cobblestone_mossy'), ('plague_brick', 'stonebrick_mossy'),
+                      ('plague_cracked', 'stonebrick_cracked')]:
+    element = cube([0, 0, 0], [16, 16, 16], 'stone', faces, faces)
+    for i, face in enumerate(faces):
+        element['faces'][face]['tintindex'] = i
+    write(f'blockstates/{name}.json', {'variants': {'normal': {'model': f'necrocraft:{name}'}}})
+    write(f'models/block/{name}.json', {'parent': 'block/block',
+          'textures': {'stone': f'minecraft:blocks/{vanilla}', 'particle': '#stone'}, 'elements': [element]})
+    write(f'models/item/{name}.json', {'parent': 'block/cube_all', 'textures': {'all': f'minecraft:blocks/{vanilla}'}})
+
 
 def color(rgb):
     return tuple(max(0, min(255, int(x))) for x in rgb)

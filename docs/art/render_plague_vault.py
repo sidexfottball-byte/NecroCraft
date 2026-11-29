@@ -1,5 +1,6 @@
 """Illustrated cutaway rendered from the cell export of PlagueVaultCheck."""
 from pathlib import Path
+from collections import deque
 import random
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -21,7 +22,7 @@ small = ImageFont.load_default(size=16)
 head = ImageFont.load_default(size=44)
 muted, bright = '#a3b8a8', '#ddf9d9'
 d.text((48, 28), 'THE PLAGUE QUEEN', font=head, fill=bright)
-d.text((50, 89), 'Mossbound cistern   /   NecroCraft 0.3.26', font=body, fill=muted)
+d.text((50, 89), 'Mossbound cistern   /   NecroCraft 0.3.27', font=body, fill=muted)
 d.rounded_rectangle((46, 140, 1394, 688), radius=16, fill='#0a100e', outline='#345440')
 palette = [(0,0,0),(64,73,64),(65,89,58),(31,30,36),(125,244,92),(173,255,109),
            (75,81,75),(39,163,58),(153,150,107),(148,172,153),(167,158,127),(167,158,127),(167,158,127)]
@@ -39,6 +40,27 @@ for z in range(0, 67):
             k = cell(x, y, z)
             if k and not (y >= 15 and 0 < z < 66 or x >= 26 and y >= 1 or z < 2 and y >= 1):
                 voxel[x,y,z] = k
+
+# Approximate the block-light field using the uncut plan, so removing the roof for
+# this view does not add light. Apply the same face tint curve used in the mod.
+steps = [(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]
+levels = {}
+for z in range(67):
+    for y in range(23):
+        for x in range(-30,31):
+            k = cell(x,y,z)
+            if k in (4,5,7): levels[x,y,z] = 8 if k == 7 else 15
+queue = deque(levels)
+while queue:
+    x,y,z = queue.popleft()
+    level = levels[x,y,z] - 1
+    for dx,dy,dz in steps:
+        n = (x+dx,y+dy,z+dz)
+        a,b,c = n
+        if level <= levels.get(n,0) or not (-30 <= a <= 30 and 0 <= b < 23 and 0 <= c <= 66): continue
+        if cell(*n) in (1,2,3,4): continue
+        levels[n] = level
+        queue.append(n)
 
 for (x,y,z), k in sorted(voxel.items(), key=lambda kv:(kv[0][0]-kv[0][2], kv[0][1])):
     if k in (5, 6, 8, 9, 10, 11, 12):
@@ -66,6 +88,10 @@ for (x,y,z), k in sorted(voxel.items(), key=lambda kv:(kv[0][0]-kv[0][2], kv[0][
     for nb, points, shade in quads:
         if voxel.get(nb,0) in (1,2,3,4,7): continue
         rgb = tuple(min(255, int(c*shade*v)) for c in palette[k])
+        if k in (1,2):
+            level = levels.get(nb,0)
+            strength = max(0,level-2)
+            rgb = (rgb[0]*(255-10*strength)//255, rgb[1], rgb[2]*(255-8*strength)//255)
         d.polygon([project(*p) for p in points], fill=rgb)
         if k == 7 and nb[1] == y+1 and (x*3+z) % 4 == 0:
             d.line((project(x+.17,ym,z+.52),project(x+.9,ym,z+.32)), fill='#79d963')
@@ -93,4 +119,4 @@ for z in range(-152, 67):
 for z,label in [(-152,'ENTRY'),(-128,'01'),(-102,'02'),(-76,'03'),(-50,'04'),(-24,'ANTECHAMBER'),(0,'ARENA')]:
     d.text((origin + (z+152)*step, 731), label, font=small, fill=bright)
 d.text((62, 866), 'Rendered from the generation plan   •   Illustration, not a Minecraft screenshot', font=small, fill=muted)
-im.save(root / 'build/plague-vault-preview.png')
+im.save(root / 'build/plague-vault-0.3.27-preview.png')

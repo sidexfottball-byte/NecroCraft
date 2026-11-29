@@ -12,6 +12,12 @@ import net.minecraft.util.math.BlockPos;
 /** Offline plan test: runs the actual builder without changing a save. */
 public final class PlagueVaultCheck {
     public static void main(String[] args) throws Exception {
+        require(PlagueLightTint.color(15 << 20) == 0xFFFFFF);
+        for (int level = 3; level <= 15; level++) {
+            int color = PlagueLightTint.color(level << 4);
+            require(color < PlagueLightTint.color((level - 1) << 4));
+            require((color & 0xFF00) == 0xFF00 && color == PlagueLightTint.color((15 << 20) | (level << 4)));
+        }
         Bootstrap.register();
         Class<QueenDungeonBuilder> type = QueenDungeonBuilder.class;
         Constructor<?> ctor = type.getDeclaredConstructor(BlockPos.class, EnumFacing.class, int.class, int.class, int.class, int.class);
@@ -43,17 +49,17 @@ public final class PlagueVaultCheck {
                 require(b!=Blocks.WOOL && b!=Blocks.WATER && b!=Blocks.FLOWING_WATER && b!=Blocks.GLOWSTONE);
                 if (b==LairDecor.PLAGUE_ACID) {
                     acid++;
-                    require(y==1 && Math.abs(x)>=8 && get(cells,x,0,z)==Blocks.MOSSY_COBBLESTONE);
+                    require(y==1 && Math.abs(x)>=8 && get(cells,x,0,z)==LairDecor.PLAGUE_MOSS);
                     for (int[] step:new int[][]{{-1,0},{1,0},{0,-1},{0,1}}) require(get(cells,x+step[0],1,z+step[1]) != null);
                 }
                 if (b==LairDecor.PLAGUE_LAMP) { lamps++; require(get(cells,x,y+1,z)==LairDecor.CHAIN); }
                 if (b==LairDecor.PLAGUE_SAC) sacs++;
-                if (b==Blocks.MOSSY_COBBLESTONE) moss++;
+                if (b==LairDecor.PLAGUE_MOSS) moss++;
             }
             require(acid>500 && lamps>100 && sacs>30 && moss>1000);
             System.out.printf("%s: %d acid cells, %d lamps, %d cocoons sections, %d mossy cobblestone blocks%n",direction,acid,lamps,sacs,moss);
             if (direction == EnumFacing.SOUTH) {
-                Block[] palette = {null, Blocks.STONEBRICK, Blocks.MOSSY_COBBLESTONE, Blocks.OBSIDIAN, LairDecor.PLAGUE_LIGHT,
+                Block[] palette = {null, LairDecor.PLAGUE_BRICK, LairDecor.PLAGUE_MOSS, Blocks.OBSIDIAN, LairDecor.PLAGUE_LIGHT,
                         LairDecor.PLAGUE_LAMP, LairDecor.CHAIN, LairDecor.PLAGUE_ACID, LairDecor.PLAGUE_SAC, Blocks.WEB,
                         LairDecor.BONE_HEAP, LairDecor.CHAINED_SKELETON, LairDecor.BONES};
                 try (OutputStream out = new BufferedOutputStream(new FileOutputStream("build/plague-layout.bin"))) {

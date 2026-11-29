@@ -31,6 +31,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.client.event.ModelRegistryEvent;
+import net.minecraftforge.client.event.ColorHandlerEvent;
 import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -57,13 +58,17 @@ public final class LairDecor {
     static final Block PLAGUE_LIGHT = new Fixture("plague_lightstone", 1F, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_SAC = new Fixture("plague_cocoon", 0F, new AxisAlignedBB(.18, 0, .18, .82, 1, .82));
     static final Block PLAGUE_ACID = new AcidFixture();
+    static final Block PLAGUE_MOSS = new Fixture("plague_moss", 0, Block.FULL_BLOCK_AABB);
+    static final Block PLAGUE_BRICK = new Fixture("plague_brick", 0, Block.FULL_BLOCK_AABB);
+    static final Block PLAGUE_CRACKED = new Fixture("plague_cracked", 0, Block.FULL_BLOCK_AABB);
     static final Block WALL_WEB = new WallFixture("lair_wall_web", 0);
     static final Block BONE_HEAP = new HeapFixture();
     static final Block CHAIN = new Fixture("lair_chain", 0, new AxisAlignedBB(.31, 0, .31, .69, 1, .69));
     static final Block CHAINED_SKELETON = new WallFixture("lair_chained_skeleton", 0,
             new AxisAlignedBB(.05, 0, .05, .95, 1.95, .95));
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
-            BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID};
+            BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
+            PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED};
 
     private LairDecor() {}
 
@@ -94,6 +99,18 @@ public final class LairDecor {
 
     @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
     public static final class Models {
+        private static final EnumFacing[] LIGHT_FACES = EnumFacing.values();
+
+        @SubscribeEvent
+        public static void registerColors(ColorHandlerEvent.Block event) {
+            event.getBlockColors().registerBlockColorHandler((state, world, pos, face) -> {
+                if (world == null || pos == null || face < 0 || face >= LIGHT_FACES.length) return 0xFFFFFF;
+                // Sample the open side of this face, not the interior of the opaque stone.
+                int light = world.getCombinedLight(pos.offset(LIGHT_FACES[face]), 0);
+                return PlagueLightTint.color(light);
+            }, PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED);
+        }
+
         @SubscribeEvent
         public static void register(ModelRegistryEvent event) {
             for (Block block : BLOCKS) {

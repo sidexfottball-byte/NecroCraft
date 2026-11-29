@@ -248,6 +248,12 @@ final class QueenDungeonBuilder {
             }
         }
         sigil(0, 0, 34, MOSS, LairDecor.PLAGUE_LIGHT.getDefaultState());
+        IBlockState mossRock = Blocks.MOSSY_COBBLESTONE.getDefaultState();
+        for (int i = 0; i < cells.length; i++) {
+            if (cells[i] == mossRock) cells[i] = LairDecor.PLAGUE_MOSS.getDefaultState();
+            else if (cells[i] == MOSS) cells[i] = LairDecor.PLAGUE_BRICK.getDefaultState();
+            else if (cells[i] == CRACKED) cells[i] = LairDecor.PLAGUE_CRACKED.getDefaultState();
+        }
         return new Plan(QueenVariant.PLAGUE, at(0, 1, start + 2), at(0, 1, 34), at(4, 0, start + 9),
                 bounds, volume(arenaFront), rooms);
     }

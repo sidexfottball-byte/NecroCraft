@@ -50,18 +50,20 @@ public final class EquivalentExchange {
         if (product.isEmpty()) { result(p,token,INVALID); return; }
         ItemStack[] snapshot=new ItemStack[p.inventory.mainInventory.size()];
         for(int i=0;i<snapshot.length;i++) snapshot[i]=p.inventory.mainInventory.get(i).copy();
-        int source=-1, limit=p.inventory.getInventoryStackLimit();
+        int limit=p.inventory.getInventoryStackLimit(), emptyCapacity=Math.min(limit,product.getMaxStackSize());
+        int[] essence=new int[snapshot.length];
         int[] capacity=new int[snapshot.length];
         for(int i=0;i<snapshot.length;i++) {
             ItemStack s=snapshot[i];
-            if (source<0 && !s.isEmpty() && s.getItem()==payment.getItem() && s.getCount()>=PRICE) source=i;
-            if (s.isEmpty()) capacity[i]=Math.min(limit,product.getMaxStackSize());
+            if (!s.isEmpty() && s.getItem()==payment.getItem()) essence[i]=s.getCount();
+            if (s.isEmpty()) capacity[i]=emptyCapacity;
             else if (ItemStack.areItemsEqual(s,product) && ItemStack.areItemStackTagsEqual(s,product))
                 capacity[i]=Math.max(0,Math.min(limit,s.getMaxStackSize())-s.getCount());
         }
+        ExchangePacking.Purchase purchase=ExchangePacking.purchase(essence,PRICE,capacity,product.getCount(),emptyCapacity);
+        int source=purchase.paymentSlot;
         if (source<0) { result(p,token,NO_ESSENCE); return; }
-        if (snapshot[source].getCount()==PRICE) capacity[source]=Math.min(limit,product.getMaxStackSize());
-        int[] plan=ExchangePacking.plan(capacity,product.getCount());
+        int[] plan=purchase.placements;
         if (plan==null) { result(p,token,NO_ROOM); return; }
         snapshot[source].shrink(PRICE);
         for(int i=0;i<plan.length;i++) if(plan[i]>0) {

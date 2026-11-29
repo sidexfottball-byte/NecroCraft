@@ -19,7 +19,7 @@ final class PetTreeScreen extends PetPanel {
     private final BestiaryPreview entry;
 
     private SoulProgress soul;
-    private int node=5,pending=-1,lastRank;
+    private int node=5,pending=-1,lastRank,rankedNode=-1;
     private boolean abilities,confirm;
     private long previewAt,clickedAt,requestedAt;
     private EntityLivingBase model;
@@ -38,13 +38,14 @@ final class PetTreeScreen extends PetPanel {
     @Override public void initGui() {BestiaryProgressNetwork.requestProgress();}
     @Override public void updateScreen() {
         SoulProgress next=BestiaryClient.petSoul(type.id);
-        if(pending>=0 && next.rank(pending)>lastRank) {pending=-1;pulsed=System.nanoTime();}
+        if(pending>=0 && next.rank(pending)>lastRank) {rankedNode=pending;pending=-1;pulsed=System.nanoTime();}
         if(pending>=0 && System.nanoTime()-requestedAt>2_000_000_000L) pending=-1;
         soul=next;
     }
     @Override public void drawScreen(int x,int y,float partial) {
         start(x,y);
         long now=System.nanoTime();
+        double age=age();
         if(model==null && mc.world!=null) model=entry==null?type.create(mc.world):entry.createModel(mc.world);
         label(text("tree")+"  •  "+SummonWheel.name(type),276,17,494,BestiaryStyle.PAPER);
         RitualGilding.panel(mc,14,38,326,187);
@@ -53,20 +54,37 @@ final class PetTreeScreen extends PetPanel {
         button(11,text("abilities"),183,48,143,23,type.hasSkills(),abilities);
         int accent=COLORS[node%5];
         for(int i=0;i<5;i++) {
-            int shade=RitualGilding.mix(0xff785240,accent,(float)(.28+.28*Math.sin(age()*4-i*.8)));
+            int shade=RitualGilding.mix(0xff785240,accent,(float)(.28+.28*Math.sin(age*4-i*.8)));
             drawRect(Math.min(177,X[i]),83,Math.max(177,X[i])+1,84,shade);
             drawRect(X[i],84,X[i]+1,Y[i]-11,shade);
             RitualGilding.gem(X[i],83,2,shade);
         }
+        int branch=node%5;
+        double path=(age*.85)%1;
+        double horizontal=Math.abs(X[branch]-177), vertical=Y[branch]-94;
+        double distance=(horizontal+vertical)*path;
+        double sx=177+Math.signum(X[branch]-177)*Math.min(horizontal,distance);
+        double sy=83+Math.max(0,distance-horizontal);
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(sx,sy,0);
+        RitualGilding.gem(0,0,1,RitualGilding.mix(accent,0xffffedc4,(float)Math.sin(Math.PI*path)));
+        GlStateManager.popMatrix();
         for(int i=0;i<5;i++) {
             int index=abilities?i:5+i;
             boolean selected=node==index;
             int px=X[i],py=Y[i];
             button(i,"",px-23,py-16,46,39,true,selected);
-            double pop=selected?Math.sin(Math.PI*WheelMotion.ease(WheelMotion.seconds(now-clickedAt)/.30))*.11:0;
-            int size=30+(int)(pop*30);
-            PetIcons.icon(mc,abilities?5+i:i,px-size/2,py-size/2,size,
-                    soul.level()>=SoulProgress.requiredLevel(index)?0xffffffff:0xffa89890);
+            boolean unlocked=soul.level()>=SoulProgress.requiredLevel(index);
+            double pop=selected?Math.sin(Math.PI*WheelMotion.ease(WheelMotion.seconds(now-clickedAt)/.30))*.09:0;
+            float flash=index==rankedNode?(float)WheelMotion.pulse(now,pulsed):0;
+            float glow=unlocked?Math.max(flash,highlight(i)*(selected?.92F:.48F)):0;
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(px,py+2,0);
+            double zoom=1+pop+highlight(i)*.08+flash*.12;
+            GlStateManager.scale(zoom,zoom,1);
+            PetIcons.icon(mc,abilities?5+i:i,-15,-15,30,unlocked?0xffffffff:0xffa89890);
+            PetIcons.shine(mc,0,0,34,age+i*.49,glow);
+            GlStateManager.popMatrix();
             label(soul.rank(index)+" / "+SoulProgress.maxRank(index),px,py+25,49,selected?accent:BestiaryStyle.PAPER);
         }
         label(text("points",soul.level(),soul.freePoints()),177,207,305,BestiaryStyle.PAPER);

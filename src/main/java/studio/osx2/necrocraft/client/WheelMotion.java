@@ -6,7 +6,7 @@ final class WheelMotion {
     private long closing=-1;
     private double from;
     private int slot=-1;
-    private double target, needle;
+    private double target, needle, angularVelocity;
     WheelMotion(long time) { opened=time; }
     boolean closing() { return closing!=-1; }
     void close(long time) { if (!closing()) { from=amount(time); closing=time; } }
@@ -22,7 +22,15 @@ final class WheelMotion {
         else target=needle+Math.IEEEremainder(a-needle,2*Math.PI);
         slot=next;
     }
-    double angle(double dt) { needle=target+(needle-target)*Math.exp(-dt*18); return needle; }
+    double angle(double dt) {
+        double offset=needle-target, rate=23, slope=angularVelocity+rate*offset;
+        double decay=Math.exp(-rate*dt);
+        needle=target+(offset+slope*dt)*decay;
+        angularVelocity=(angularVelocity-rate*slope*dt)*decay;
+        return needle;
+    }
+    static double stagger(long now,long start,int index) { return ease((seconds(now-start)-index*.018)/.24); }
+    static double pulse(long now,long start) { return 1-ease(seconds(now-start)/.48); }
     static double seconds(long nanos) { return Math.max(0,nanos)*1e-9; }
-    private static double ease(double p) { p=Math.max(0,Math.min(1,p)); return p*p*(3-2*p); }
+    static double ease(double p) { p=Math.max(0,Math.min(1,p)); return p*p*(3-2*p); }
 }

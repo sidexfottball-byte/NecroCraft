@@ -112,13 +112,14 @@ final class SummonWheel extends GuiScreen {
         double amount=motion.amount(now);
         drawRect(0,0,width,height,((int)(153*amount)<<24)|0x120c17);
         if(amount<=.001) return;
-        double scale=Math.min(1,Math.min(width/272.0,height/278.0))*(.16+.84*amount);
+        double scale=Math.min(1,Math.min(width/272.0,height/278.0))*amount;
         GlStateManager.pushMatrix();
         GlStateManager.translate(width/2.0,height/2.0,0);
         GlStateManager.scale(scale,scale,1);
         RitualWheel.arc(0,18,21,0,0xff9a7855);
         motion.select(hovered,SLOTS);
-        if(hovered>=0) RitualWheel.arc(motion.angle(dt),83,86,540,0xffffce83,0xff956344,0,0);
+        double age=WheelMotion.seconds(now-opened);
+        if(hovered>=0) RitualWheel.beacon(motion.angle(dt),age);
         for(int i=0;i<SLOTS;i++) {
             double a=i*STEP;
             ServantType t=at(i);
@@ -130,6 +131,7 @@ final class SummonWheel extends GuiScreen {
             RitualWheel.arc(a,26,79,32,rim);
             RitualWheel.arc(a,28,77,44,0xff4a3028);
             RitualWheel.arc(a,30,75,60,RitualGilding.mix(0xff352630,0xff5b4148,light),0xff1c151c,0,0);
+            RitualWheel.sectorLight(a,light,age,ink);
             double r=52+3*light;
             GlStateManager.pushMatrix();
             GlStateManager.translate(Math.sin(a)*r,-Math.cos(a)*r,0);

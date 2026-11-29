@@ -30,6 +30,13 @@ public final class SummonWheelCheck {
         for(int i=0;i<6;i++) fast=a.angle(1.0/60);
         for(int i=0;i<3;i++) slow=b.angle(1.0/30);
         check(Math.abs(fast-slow)<1e-9);
-        System.out.println("Summon slot swap/clear/bounds, wheel opening/closing, and shortest-path frame-independent selection passed.");
+        double p=a.angle(0), q=a.angle(.000001), velocity=(q-p)/.000001;
+        a.select(0,5);
+        check(Math.abs(a.angle(0)-q)<1e-10);
+        check(Math.abs((a.angle(.000001)-q)/.000001-velocity)<.002);
+        check(WheelMotion.stagger(ms(15),0,0)>0 && WheelMotion.stagger(ms(15),0,1)==0);
+        check(WheelMotion.stagger(ms(330),0,5)==1);
+        check(WheelMotion.pulse(0,0)==1 && Math.abs(WheelMotion.pulse(ms(240),0)-.5)<1e-9 && WheelMotion.pulse(ms(480),0)==0);
+        System.out.println("Summon layout, frame-independent wheel motion, continuous retargeting, branch stagger and slot pulse passed.");
     }
 }

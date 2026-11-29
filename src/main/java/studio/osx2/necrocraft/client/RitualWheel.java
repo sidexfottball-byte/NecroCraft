@@ -182,14 +182,14 @@ final class RitualWheel extends GuiScreen {
         GlStateManager.pushMatrix();
         GlStateManager.translate(width / 2F, height / 2F, 0);
         if(open<=.001F) { GlStateManager.popMatrix(); return; }
-        double shown=scale*(.16+.84*open);
+        double shown=scale*open;
         GlStateManager.scale(shown, shown, 1);
         arc(0, 19, 21, 0, 0xff906642);
         arc(0, 16, 17, 0, 0xff593b2b);
         int indicator=hovered>=0?hovered:slotOf(selected);
         motion.select(indicator,SLOTS);
         double needle=motion.angle(delta);
-        if(indicator>=0) arc(needle,83,86,548,0xffffd084,0xff765137,0,0);
+        if(indicator>=0) beacon(needle,age);
         RitualGilding.gem(0,0,4,hovered<0 ? 0xffebc68a : 0xff99704a);
         int mana = BestiaryClient.hudMana(mc.player);
         for (int i = 0; i < SLOTS; i++) {
@@ -206,6 +206,7 @@ final class RitualWheel extends GuiScreen {
             arc(angle, 27, 78, 45, 0xff513224);
             arc(angle, 29, 76, 55, RitualGilding.mix(0xff875c3c,border,.48F));
             arc(angle, 30, 75, 69, leather, RitualGilding.mix(leather,0xff21171d,.48F),0,0);
+            sectorLight(angle,shine,age,skill==null?border:skill.color);
             for (int side=-1;side<=1;side+=2) {
                 double corner=angle+side*.46;
                 for (int j=0;j<3;j++) {
@@ -246,6 +247,18 @@ final class RitualWheel extends GuiScreen {
 
     static void arc(double angle, int inner, int outer, int inset, int color) {
         arc(angle, inner, outer, inset, color, 0, 0);
+    }
+
+    static void beacon(double angle,double age) {
+        arc(angle,82,89,425,RitualGilding.mix(0xff2e2026,0xff966544,(float)(.65+.25*Math.sin(age*4))));
+        arc(angle,83,86,540,0xffffd084,0xff765137,0,0);
+    }
+
+    static void sectorLight(double angle,float light,double age,int color) {
+        if(light<.015F) return;
+        double orbit=Math.sin(age*2.3);
+        int sheen=RitualGilding.mix(0xff48313a,color,light*.72F);
+        arc(angle+orbit*.28,73,76,535,sheen,0xff49303b,0,0);
     }
 
     private static void arc(double angle, int inner, int outer, int inset, int color, int x, int y) {

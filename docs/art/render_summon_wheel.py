@@ -67,3 +67,19 @@ label(cx,370,'RMB: recall aimed servant   •   MMB: stay / follow',13,colors[2]
 label(580,424,'STATIC UI MOCKUP  /  NOT AN IN-GAME SCREENSHOT',11,'#bda6b8')
 (root/'build').mkdir(exist_ok=True)
 canvas.convert('RGB').save(root/'build/summon-wheel-preview.png',optimize=True)
+
+# A static storyboard of the new motion, not consecutive frames from Minecraft.
+board=Image.new('RGB',(1160,570),'#17101c')
+board.paste(canvas.convert('RGB'),(0,0))
+d=ImageDraw.Draw(board)
+label(580,453,'MOTION STUDY  /  THREE MOMENTS IN A SECTOR CHANGE',14)
+for i,(title,angle,pulse) in enumerate((('01  Start',0,1),('02  Glide',.55,.54),('03  Settle',1.25,.06))):
+    x=30+375*i
+    d.rounded_rectangle((x,477,x+350,550),radius=11,fill='#281c2b',outline='#7b583f')
+    xx,yy=x+41,513
+    d.ellipse((xx-23,yy-23,xx+23,yy+23),outline='#816046',width=2)
+    d.arc((xx-23,yy-23,xx+23,yy+23),angle*57.2958-101,angle*57.2958-79,fill='#ffd084',width=4)
+    label(x+143,513,title,15)
+    size=max(1,round(8*pulse))
+    d.polygon(((x+266,513-size),(x+266+size,513),(x+266,513+size),(x+266-size,513)),fill='#ffe0a1')
+board.save(root/'build/summon-motion-preview.png',optimize=True)

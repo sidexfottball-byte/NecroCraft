@@ -74,6 +74,9 @@ final class SquadScreen extends PetPanel {
                 if(armed) button(10,I18n.format("gui.cancel"),380,190,139,24,true,false);
                 label(SquadClient.text(canRecall?"addressed":"approach",SquadRules.RANGE),380,231,287,BestiaryStyle.MUTED);
             }
+            button(11,SquadClient.text("call"),22,244,183,20,rows.stream().anyMatch(row->row.data.loaded()),false);
+            boolean protect=SquadClient.protection;
+            button(12,SquadClient.text(protect?"protection_on":"protection_off"),235,244,284,20,SquadClient.fresh(),protect);
         } finally {end();}
     }
 
@@ -94,6 +97,14 @@ final class SquadScreen extends PetPanel {
 
     @Override void choose(int index,int mouseButton) {
         if(mouseButton!=0) return;
+        if(index==11) {
+            if(SquadClient.rows().stream().anyMatch(row->row.data.loaded())) BestiaryProgressNetwork.callSquad();
+            return;
+        }
+        if(index==12) {
+            if(SquadClient.fresh()) BestiaryProgressNetwork.setPetProtection(!SquadClient.protection);
+            return;
+        }
         if(index<5) {
             SquadClient.Row row=displayed[index];
             if(row==null || row!=pressedNumber || SquadClient.find(row.data.id)!=row) return;

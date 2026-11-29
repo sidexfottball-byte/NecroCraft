@@ -16,6 +16,8 @@ import net.minecraftforge.common.crafting.JsonContext;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import net.minecraftforge.oredict.ShapedOreRecipe;
 import com.google.gson.JsonParser;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -23,6 +25,35 @@ import net.minecraft.world.IBlockAccess;
 
 /** Offline plan test: runs the actual builder without changing a save. */
 public final class PlagueVaultCheck {
+    private static void checkSquadControl() {
+        ByteBuf buffer=Unpooled.buffer();
+        try {
+            for (int action=0;action<=2;action++) {
+                BestiaryProgressNetwork.SquadControl sent=new BestiaryProgressNetwork.SquadControl();
+                sent.action=action;
+                sent.toBytes(buffer.clear());
+                BestiaryProgressNetwork.SquadControl received=new BestiaryProgressNetwork.SquadControl();
+                received.fromBytes(buffer);
+                require(received.action==action && !buffer.isReadable());
+            }
+            BestiaryProgressNetwork.SquadControl invalid=new BestiaryProgressNetwork.SquadControl();
+            invalid.fromBytes(buffer.clear().writeShort(0));
+            require(invalid.action==-1);
+            for (boolean protect : new boolean[]{false,true}) {
+                BestiaryProgressNetwork.SquadSnapshot sent=new BestiaryProgressNetwork.SquadSnapshot();
+                sent.dimension=-1;
+                sent.protection=protect;
+                sent.entries=new SquadStatus.Entry[]{new SquadStatus.Entry(new java.util.UUID(3,7),1,0,1,5,8,10)};
+                sent.toBytes(buffer.clear());
+                BestiaryProgressNetwork.SquadSnapshot received=new BestiaryProgressNetwork.SquadSnapshot();
+                received.fromBytes(buffer);
+                require(received.dimension==-1 && received.protection==protect && received.entries.length==1
+                        && received.entries[0].id.equals(sent.entries[0].id) && !buffer.isReadable());
+            }
+        } finally { buffer.release(); }
+        System.out.println("Squad control packet and protection snapshots verified");
+    }
+
     private static void checkHarpoonRecipes() throws Exception {
         String[] variants={"","_spruce","_birch","_jungle","_acacia","_dark_oak"};
         PlagueHarpoon harpoon=new PlagueHarpoon();
@@ -61,6 +92,7 @@ public final class PlagueVaultCheck {
         }
         Bootstrap.register();
         LairDecor.registerTile();
+        checkSquadControl();
         checkHarpoonRecipes();
         checkValveMotion();
         checkPipeConnections();

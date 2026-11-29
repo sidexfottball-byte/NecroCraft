@@ -192,7 +192,7 @@ public final class ServantAi {
         if(owner!=null && !holdingAfterExchange(servant)) PetOrders.guard(servant);
         if (tooFar && (!legacyAi || !CaveSpiderSkills.fetching((EntityCreature) servant))
                 && canFollow(servant) && servant.ticksExisted % 10 == 0) {
-            teleportNearOwner(world, servant, owner, legacyAi);
+            teleportNearOwner(world, servant, owner, legacyAi, false);
         }
         if (legacyAi && owner instanceof EntityPlayerMP && servant.ticksExisted % 20 == 0) {
             ServantSkills.onSecond((EntityCreature) servant, (EntityPlayerMP) owner);
@@ -287,7 +287,19 @@ public final class ServantAi {
         return !PetOrders.anchored(servant) && !ParrotSkills.scouting(servant) && !holdingAfterExchange(servant) && !servant.getLeashed() && !servant.isRiding() && !servant.isBeingRidden();
     }
 
-    private static void teleportNearOwner(WorldServer world, EntityLiving servant, EntityPlayer owner, boolean legacyAi) {
+    static boolean callNearOwner(WorldServer world, EntityLiving servant, EntityPlayerMP owner) {
+        ServantType type = ServantType.of(servant);
+        if (type == null || servant.getLeashed() || servant.isRiding() || servant.isBeingRidden()
+                || ParrotSkills.scouting(servant)) return false;
+        int order = PetOrders.order(servant);
+        if (!teleportNearOwner(world, servant, owner, type.legacyAi, true)) return false;
+        servant.getEntityData().removeTag(EXCHANGE_HOLD);
+        PetOrders.setOrder(servant, order);
+        stopMoving(servant);
+        return true;
+    }
+
+    private static boolean teleportNearOwner(WorldServer world, EntityLiving servant, EntityPlayer owner, boolean legacyAi, boolean manual) {
         BlockPos center = new BlockPos(owner.posX, owner.getEntityBoundingBox().minY, owner.posZ);
         AxisAlignedBB original = servant.getEntityBoundingBox();
         for (int dy : LANDING_HEIGHTS) {
@@ -301,17 +313,20 @@ public final class ServantAi {
                     double y = landing.getY();
                     double z = landing.getZ() + 0.5;
                     AxisAlignedBB bounds = original.offset(x - servant.posX, y - servant.posY, z - servant.posZ);
+                    if (manual && (!world.isBlockLoaded(landing, false) || !world.isBlockModifiable(owner, landing)
+                            || bounds.intersects(owner.getEntityBoundingBox()) || !world.checkNoEntityCollision(bounds, servant))) continue;
                     if (legacyAi ? safeGround(world, landing) && Servants.hasRoom(servant, world, bounds)
                             : VanillaServantBehavior.canLand(servant, world, landing, bounds)) {
                         servant.setPositionAndUpdate(x, y, z);
                         servant.fallDistance = 0;
                         servant.motionX = servant.motionY = servant.motionZ = 0;
                         servant.getNavigator().clearPath();
-                        return;
+                        return true;
                     }
                 }
             }
         }
+        return false;
     }
 
     static boolean safeGround(WorldServer world, BlockPos landing) {

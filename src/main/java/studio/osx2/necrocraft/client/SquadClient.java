@@ -37,6 +37,7 @@ public final class SquadClient extends Gui {
     private static Object world,player;
     private static INetHandler connection;
     private static long received;
+    static boolean protection;
 
     static final class Row {
         final int number;
@@ -76,7 +77,7 @@ public final class SquadClient extends Gui {
     static int color(Row row) {return row.data.loaded() && !row.far()?COLORS[row.data.order]:0xffa3939c;}
     private static void sync(Minecraft mc) {
         if(mc.world==world && mc.player==player && mc.getConnection()==connection) return;
-        world=mc.world;player=mc.player;connection=mc.getConnection();received=0;
+        world=mc.world;player=mc.player;connection=mc.getConnection();received=0;protection=false;
         java.util.Arrays.fill(ROWS,null);
     }
     static boolean fresh() {
@@ -92,12 +93,13 @@ public final class SquadClient extends Gui {
         if(id!=null && fresh()) for(Row row:ROWS) if(row!=null && row.data.id.equals(id)) return row;
         return null;
     }
-    public static void receive(INetHandler handler,int dimension,SquadStatus.Entry[] entries) {
+    public static void receive(INetHandler handler,int dimension,boolean protect,SquadStatus.Entry[] entries) {
         Minecraft mc=Minecraft.getMinecraft();
         mc.addScheduledTask(()->{
             sync(mc);
             if(mc.player==null || mc.world==null || connection!=handler || mc.player.dimension!=dimension) return;
             received=System.nanoTime();
+            protection=protect;
             for(int slot=0;slot<ROWS.length;slot++) {
                 Row row=ROWS[slot];
                 if(row==null) continue;

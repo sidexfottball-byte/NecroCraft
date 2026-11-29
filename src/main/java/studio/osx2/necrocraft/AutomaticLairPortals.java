@@ -102,12 +102,21 @@ public final class AutomaticLairPortals {
         EnumFacing buildFacing = facing;
         BlockPos center = player.getPosition();
         BlockPos spawn = world.getSpawnPoint();
-        int protection = world.getMinecraftServer().getSpawnProtectionSize();
-        if (Math.abs(center.getX() - spawn.getX()) <= protection + 30
-                && Math.abs(center.getZ() - spawn.getZ()) <= protection + 30 && !world.isBlockModifiable(player, spawn)) {
-            EnumFacing away = EnumFacing.getFacingFromVector(base.getX() - spawn.getX(), 0, base.getZ() - spawn.getZ());
-            center = spawn.offset(away, protection + 27);
-            buildFacing = away.rotateY();
+        // Ask the world about protection rather than linking to a server-only accessor.
+        if (!world.isBlockModifiable(player, spawn)) {
+            int low=0, high=256;
+            while (high-low>1) {
+                int mid=(low+high)/2;
+                if (world.isBlockModifiable(player,spawn.east(mid))) high=mid;
+                else low=mid;
+            }
+            int protection=low;
+            if (Math.abs(center.getX()-spawn.getX())<=protection+30
+                    && Math.abs(center.getZ()-spawn.getZ())<=protection+30) {
+                EnumFacing away = EnumFacing.getFacingFromVector(base.getX() - spawn.getX(), 0, base.getZ() - spawn.getZ());
+                center = spawn.offset(away, protection + 27);
+                buildFacing = away.rotateY();
+            }
         }
         final EnumFacing destinationFacing = buildFacing;
         LairBuildWork work;

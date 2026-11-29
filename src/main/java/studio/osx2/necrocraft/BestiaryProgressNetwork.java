@@ -72,6 +72,7 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(SquadSnapshotHandler.class,SquadSnapshot.class,35,Side.CLIENT);
         CHANNEL.registerMessage(SquadOrderHandler.class,SquadOrder.class,36,Side.SERVER);
         CHANNEL.registerMessage(HarpoonHandler.class,HarpoonVisual.class,37,Side.CLIENT);
+        CHANNEL.registerMessage(SquadControlHandler.class,SquadControl.class,38,Side.SERVER);
     }
 
     static void harpoon(EntityPlayerMP player,net.minecraft.util.EnumHand hand,Vec3d contact,int flight) {
@@ -105,6 +106,7 @@ public final class BestiaryProgressNetwork {
     static void sendSquad(EntityPlayerMP owner,java.util.List<SquadStatus.Entry> entries) {
         SquadSnapshot msg=new SquadSnapshot();
         msg.dimension=owner.dimension;
+        msg.protection=PetSafety.enabled(owner);
         msg.entries=entries.toArray(new SquadStatus.Entry[0]);
         CHANNEL.sendTo(msg,owner);
     }
@@ -114,9 +116,10 @@ public final class BestiaryProgressNetwork {
     public static final class SquadSnapshot implements IMessage {
         private static final int ROW_BYTES=29;
         int dimension;
+        boolean protection;
         SquadStatus.Entry[] entries;
         @Override public void toBytes(ByteBuf b) {
-            b.writeInt(dimension);b.writeByte(entries.length);
+            b.writeInt(dimension);b.writeBoolean(protection);b.writeByte(entries.length);
             for(SquadStatus.Entry e:entries) {
                 b.writeLong(e.id.getMostSignificantBits());b.writeLong(e.id.getLeastSignificantBits());
                 b.writeByte(e.type);b.writeByte(e.order);b.writeByte(e.flags);b.writeShort(e.distance);
@@ -124,8 +127,8 @@ public final class BestiaryProgressNetwork {
             }
         }
         @Override public void fromBytes(ByteBuf b) {
-            if(b.readableBytes()<5) return;
-            dimension=b.readInt();int count=b.readUnsignedByte();
+            if(b.readableBytes()<6) return;
+            dimension=b.readInt();protection=b.readBoolean();int count=b.readUnsignedByte();
             if(count>SquadRules.LIMIT || b.readableBytes()!=count*ROW_BYTES) return;
             SquadStatus.Entry[] next=new SquadStatus.Entry[count];
             java.util.Set<UUID> ids=new java.util.HashSet<>();
@@ -142,7 +145,7 @@ public final class BestiaryProgressNetwork {
     }
     public static final class SquadSnapshotHandler implements IMessageHandler<SquadSnapshot,IMessage> {
         @Override public IMessage onMessage(SquadSnapshot m,MessageContext ctx) {
-            if(m.entries!=null) studio.osx2.necrocraft.client.SquadClient.receive(ctx.netHandler,m.dimension,m.entries);
+            if(m.entries!=null) studio.osx2.necrocraft.client.SquadClient.receive(ctx.netHandler,m.dimension,m.protection,m.entries);
             return null;
         }
     }
@@ -157,6 +160,24 @@ public final class BestiaryProgressNetwork {
     public static final class SquadOrderHandler implements IMessageHandler<SquadOrder,IMessage> {
         @Override public IMessage onMessage(SquadOrder m,MessageContext ctx) {
             if(m.id!=null && m.action<=PetOrders.RECALL) onServer(ctx,p->SquadStatus.order(p,m.id,m.action));
+            return null;
+        }
+    }
+
+    public static void callSquad() { squadControl(0); }
+    public static void setPetProtection(boolean enabled) { squadControl(enabled?2:1); }
+    private static void squadControl(int action) {
+        SquadControl msg=new SquadControl();msg.action=action;CHANNEL.sendToServer(msg);
+    }
+    public static final class SquadControl implements IMessage {
+        int action=-1;
+        @Override public void toBytes(ByteBuf b) {b.writeByte(action);}
+        @Override public void fromBytes(ByteBuf b) {if(b.readableBytes()==1) action=b.readUnsignedByte();}
+    }
+    public static final class SquadControlHandler implements IMessageHandler<SquadControl,IMessage> {
+        @Override public IMessage onMessage(SquadControl m,MessageContext ctx) {
+            if(m.action==0) onServer(ctx,Servants::callArmy);
+            else if(m.action==1 || m.action==2) onServer(ctx,p->PetSafety.set(p,m.action==2));
             return null;
         }
     }

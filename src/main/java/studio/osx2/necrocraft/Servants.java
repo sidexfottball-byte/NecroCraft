@@ -185,6 +185,33 @@ public final class Servants {
         finishRecall(player, refund, "recalled");
     }
 
+    static void callArmy(EntityPlayerMP player) {
+        if (!player.isEntityAlive() || player.isSpectator()) return;
+        long now=worldTime(player);
+        net.minecraft.nbt.NBTTagCompound data=player.getEntityData();
+        String timer="NecroCallArmyUntil";
+        if (data.hasKey(timer) && now<data.getLong(timer)) return;
+        data.setLong(timer,now+20);
+        WorldServer world=player.getServerWorld();
+        QueenArmyData queens=QueenArmyData.get(player);
+        UUID owner=player.getUniqueID(), queen=queens.activeId(owner);
+        int moved=0, skipped=0;
+        boolean queenSeen=false;
+        for (EntityLiving pet : servantsOf(player)) {
+            boolean isQueen=pet instanceof EntitySpiderQueen;
+            if (!pet.isEntityAlive() || !owner.equals(ownerOf(pet)) || isQueen && !pet.getUniqueID().equals(queen)) continue;
+            queenSeen|=isQueen;
+            if (pet.world==world
+                    && world.getEntityFromUuid(pet.getUniqueID())==pet && ServantAi.callNearOwner(world,pet,player)) {
+                if (isQueen) queens.update(owner,(EntitySpiderQueen)pet);
+                moved++;
+            } else skipped++;
+        }
+        if (queen!=null && !queenSeen) skipped++;
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.squad.call_result",moved,skipped),true);
+        SquadStatus.send(player);
+    }
+
     @Nullable
     static EntityLiving recallTarget(EntityPlayerMP player, int entityId) {
         Entity target = player.world.getEntityByID(entityId);

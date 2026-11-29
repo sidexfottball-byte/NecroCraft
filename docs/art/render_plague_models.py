@@ -69,31 +69,32 @@ def panel(d,x,w,tag):
     d.text((x+18,469),tag,fill='#e7cf9c',font=font(size=22))
 
 its=[item(i) for i in range(7)]
-img,d=bg('Спасательный гарпун · 3D','Офлайн-рендер геометрии из JAR · NecroCraft 0.3.40')
-for x,yaw,tag in ((35,-48,'Катушка и рукоять'),(557,37,'Крюк и направляющая')):
+img,d=bg('Спасательный гарпун · новая модель','Офлайн-рендер игровой модели · NecroCraft 0.3.41')
+for x,yaw,tag in ((35,-21,'Катушка и рукоять'),(557,155,'Вилка и наконечник')):
     panel(d,x,485,tag); d.ellipse((x+155,425,x+325,453),fill='#1b2520')
-    project(img,its[0],(x+244,287),21,yaw,16,(8,8,8))
-img.save(build/'plague-harpoon-3d-0.3.40.png')
+    project(img,its[0],(x+244,281),28,yaw,23,(8,7.1,8))
+img.save(build/'plague-harpoon-3d-0.3.41.png')
 
-with ZipFile(sys.argv[1]) as jar:
-    mats={k:Image.open(io.BytesIO(jar.read('assets/minecraft/textures/entity/'+v))).convert('RGB') for k,v in [('steve','steve.png'),('skeleton','skeleton/skeleton.png')]}
-mats['iron']=Image.open(assets/'textures/blocks/lair_fixtures.png').convert('RGB')
-mesh={k:[] for k in ('seated','slumped','hanging')}
-for line in (build/'plague-remains-mesh.txt').read_text().splitlines():
-    pose,key,*numbers=line.split(); n=list(map(float,numbers)); mesh[pose].append((mats[key],[tuple(n[i:i+5]) for i in range(0,20,5)]))
-assert all(len(m)>30 for m in mesh.values())
-im,d=bg('Останки Заражения · 3D','Офлайн-рендер ванильных моделей и текстур в позах из мода')
-for x,pose,tag in ((35,'seated','Сидящий у двери'),(379,'slumped','Узник · нижние путы'),(723,'hanging','Узник · верхние путы')):
-    panel(d,x,322,tag); d.ellipse((x+76,421,x+247,443),fill='#1a221c')
-    project(im,mesh[pose],(x+163,309),166,-31,10,(0,.77,0))
-im.save(build/'plague-remains-3d-0.3.40.png')
+if len(sys.argv)>1:
+    with ZipFile(sys.argv[1]) as jar:
+        mats={k:Image.open(io.BytesIO(jar.read('assets/minecraft/textures/entity/'+v))).convert('RGB') for k,v in [('steve','steve.png'),('skeleton','skeleton/skeleton.png')]}
+    mats['iron']=Image.open(assets/'textures/blocks/lair_fixtures.png').convert('RGB')
+    mesh={k:[] for k in ('seated','slumped','hanging')}
+    for line in (build/'plague-remains-mesh.txt').read_text().splitlines():
+        pose,key,*numbers=line.split(); n=list(map(float,numbers)); mesh[pose].append((mats[key],[tuple(n[i:i+5]) for i in range(0,20,5)]))
+    assert all(len(m)>30 for m in mesh.values())
+    im,d=bg('Останки Заражения · 3D','Офлайн-рендер ванильных моделей и текстур в позах из мода')
+    for x,pose,tag in ((35,'seated','Сидящий у двери'),(379,'slumped','Узник · нижние путы'),(723,'hanging','Узник · верхние путы')):
+        panel(d,x,322,tag); d.ellipse((x+76,421,x+247,443),fill='#1a221c')
+        project(im,mesh[pose],(x+163,309),166,-31,10,(0,.77,0))
+    im.save(build/'plague-remains-3d-0.3.40.png')
 
 seq=[]
 for i in range(29):
     wait=i<4; age=max(0,i-4); n=0 if wait else 1 if age<2 else 2+(age//2)%4 if age<21 else 6 if age<24 else 0
     im,d=bg('Гарпун · цикл анимации','Раскадровка с 3D-моделью и схемой троса — не запись из Minecraft')
     panel(d,35,405,'Модель в руке'); panel(d,466,577,'Полёт и подтягивание');
-    project(im,its[n],(231,287),20,-48+(10 if n==1 else 0),14,(8,8,8))
+    project(im,its[n],(231,287+(12 if n==1 else 0)),22,-24+(12 if n==1 else 0),20,(8,7,8))
     d.rectangle((869,236,1021,386),fill='#455544',outline='#8b9672',width=2)
     d.ellipse((875,240,895,260),outline='#dba86c',width=4)
     d.rectangle((485,386,869,413),fill='#35683c')
@@ -107,4 +108,4 @@ for i in range(29):
     tag='Готов' if wait else 'Выстрел / отдача' if age<4 else 'Зацеп / натяжение' if age<9 else 'Подъём / вращение катушки' if age<22 else 'Возврат в исходное положение'
     d.text((486,134),tag,fill='#e9d4a7',font=font(size=23))
     seq.append(im.resize((864,440),Image.Resampling.LANCZOS))
-seq[0].save(build/'plague-harpoon-animation-0.3.40.gif',save_all=True,append_images=seq[1:],duration=[70]*28+[800],loop=0,optimize=True)
+seq[0].save(build/'plague-harpoon-animation-0.3.41.gif',save_all=True,append_images=seq[1:],duration=[70]*28+[800],loop=0,optimize=True)

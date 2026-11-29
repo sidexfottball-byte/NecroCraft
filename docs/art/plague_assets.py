@@ -152,6 +152,51 @@ write('blockstates/plague_gallery_cocoon.json',{'variants':{
     for axis in range(3) for loose in (False,True)}})
 write('models/item/plague_gallery_cocoon.json',{'parent':'necrocraft:block/plague_cocoon'})
 
+def mural(kind):
+    name = 'plague_glyph_' + kind
+    ink = Image.new('L',(32,32))
+    draw = ImageDraw.Draw(ink)
+    if kind == 'fang':
+        draw.polygon([(7,7),(13,4),(23,5),(26,10),(24,15),(20,20),(16,27),(13,29),
+                      (12,27),(15,22),(17,16),(16,12),(13,10),(9,13),(6,12)],fill=255)
+        draw.line([(8,15),(14,14),(13,19)],fill=255,width=2)
+    elif kind == 'paw':
+        draw.polygon([(5,10),(9,8),(12,11),(11,17),(7,16)],fill=255)
+        draw.polygon([(13,7),(16,4),(19,7),(19,14),(14,15)],fill=255)
+        draw.polygon([(22,8),(26,7),(28,11),(24,16),(21,14)],fill=255)
+        draw.polygon([(7,22),(11,19),(13,16),(18,17),(21,19),(26,22),(24,27),(19,26),(15,29),(10,27)],fill=255)
+    else:
+        draw.polygon([(8,8),(13,5),(20,5),(25,8),(27,14),(24,19),(22,21),(22,27),
+                      (10,27),(10,21),(7,19),(5,14)],fill=255)
+        draw.polygon([(8,12),(13,13),(14,16),(11,18),(8,16)],fill=0)
+        draw.polygon([(18,16),(20,13),(24,12),(24,16),(22,18)],fill=0)
+        draw.polygon([(16,17),(18,21),(14,21)],fill=0)
+        for x in (13,17,20): draw.line((x,24,x,27),fill=0,width=1)
+    # Short marks around the glyph suggest hand-painted script, not a plaque or a font.
+    draw.line([(4,24),(6,26),(6,29)],fill=255,width=1)
+    draw.line([(26,23),(28,21),(28,19)],fill=255,width=1)
+    draw.point([(4,20),(28,25),(11,3)],fill=255)
+    pigment = Image.new('RGBA',ink.size)
+    rng = random.Random(name)
+    for y in range(32):
+        for x in range(32):
+            if ink.getpixel((x,y)) and rng.random() > .075:
+                dust = rng.randrange(-37,24) - (16 if y in (10,21) else 0)
+                pigment.putpixel((x,y),color((197+dust,161+dust,107+dust,255)))
+    pigment.save(textures / (name+'.png'))
+    pl = cube([0,0,15.75],[16,16,16],'paint',('north',))
+    write(f'models/block/{name}.json',{'parent':'block/block','ambientocclusion':False,
+          'textures':{'paint':f'necrocraft:blocks/{name}','particle':'#paint'},'elements':[pl]})
+    write(f'blockstates/{name}.json', {'variants':{
+        f'facing={face}': {'model': 'necrocraft:'+name,'y':index*90}
+        for index,face in enumerate(('north','east','south','west'))}})
+    write(f'models/item/{name}.json',{'parent':'item/generated','textures':{'layer0':f'necrocraft:blocks/{name}'}})
+
+
+for glyph in ('fang','paw','skull'):
+    mural(glyph)
+
+
 def pipe_metal(x, y, rng):
     n = rng.randrange(13)
     return 38+n, 43+n, 41+n

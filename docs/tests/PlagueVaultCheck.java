@@ -66,6 +66,14 @@ public final class PlagueVaultCheck {
             checkPipeLayout(cells);
             checkPump(plan, cells);
             checkGallery(plan, cells);
+            int[] marks = {-8,-5,5};
+            Block[] murals = {LairDecor.GLYPH_FANG,LairDecor.GLYPH_PAW,LairDecor.GLYPH_SKULL};
+            for (int i=0;i<marks.length;i++) {
+                IBlockState paint=state(cells,marks[i],4,-52);
+                require(paint.getBlock()==murals[i] && paint.getValue(net.minecraft.block.BlockHorizontal.FACING)==direction.getOpposite());
+                require(murals[i].getStateFromMeta(murals[i].getMetaFromState(paint))==paint);
+                require(get(cells,marks[i],4,-51)==LairDecor.PLAGUE_BRICK);
+            }
             System.out.printf("%s: %d acid cells, %d lamps, %d cocoons sections, %d mossy cobblestone blocks%n",direction,acid,lamps,sacs,moss);
             if (direction == EnumFacing.SOUTH && mirror == 0) {
                 try (PrintWriter out = new PrintWriter("build/plague-puzzle-geometry.txt")) {

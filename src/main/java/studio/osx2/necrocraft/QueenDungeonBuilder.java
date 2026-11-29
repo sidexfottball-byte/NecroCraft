@@ -228,6 +228,12 @@ final class QueenDungeonBuilder {
             doorway(-edge, edge, front, roof, -2, 1, 1, SpiderGate.HEIGHT, MOSS);
             doorway(-edge, edge, rear, roof, left, right, 1, gateHeight, MOSS);
             box(left, 1, rear, right, gateHeight, rear, SpiderGate.BLOCK.getDefaultState());
+            if (i == 2) {
+                // Pigment directly on the masonry, not another pedestal or standing prop.
+                put(-8, 4, rear-1, LairDecor.onWall(LairDecor.GLYPH_FANG, forward.getOpposite()));
+                put(-5, 4, rear-1, LairDecor.onWall(LairDecor.GLYPH_PAW, forward.getOpposite()));
+                put(5, 4, rear-1, LairDecor.onWall(LairDecor.GLYPH_SKULL, forward.getOpposite()));
+            }
             BlockPos[] spawns = i <= 1 ? new BlockPos[0] : new BlockPos[]{at(-5, 1, front + 5), at(-5, 1, rear - 5),
                     at(5, 1, front + 5), at(5, 1, rear - 5)};
             rooms[i] = new Room(volume(2 - edge, 1, front + 1, edge - 2, roof - 3, rear - 1),

@@ -1,0 +1,27 @@
+{
+  "parent": "block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "paint": "necrocraft:blocks/plague_glyph_skull",
+    "particle": "#paint"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        15.75
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#paint"
+        }
+      }
+    }
+  ]
+}

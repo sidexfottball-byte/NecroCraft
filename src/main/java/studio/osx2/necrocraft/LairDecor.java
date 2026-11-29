@@ -63,6 +63,9 @@ public final class LairDecor {
     static final PropertyInteger THREAD_AXIS = PropertyInteger.create("axis", 0, 2);
     static final Block GALLERY_COCOON = new GalleryFixture(false);
     static final Block GALLERY_THREAD = new GalleryFixture(true);
+    static final Block GLYPH_FANG = new Mural("plague_glyph_fang");
+    static final Block GLYPH_PAW = new Mural("plague_glyph_paw");
+    static final Block GLYPH_SKULL = new Mural("plague_glyph_skull");
     static final Block PLAGUE_ACID = new AcidFixture();
     static final Block PLAGUE_MOAT = new AcidFixture("plague_moat");
     static final Block PLAGUE_MOSS = new Fixture("plague_moss", 0, Block.FULL_BLOCK_AABB);
@@ -82,7 +85,8 @@ public final class LairDecor {
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_PIPE,
-            PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, GALLERY_COCOON, GALLERY_THREAD};
+            PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, GALLERY_COCOON, GALLERY_THREAD,
+            GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 
@@ -354,6 +358,21 @@ public final class LairDecor {
                         || !QueenDungeons.usePumpValve((net.minecraft.world.WorldServer)world, pos, player, tile)) tile.turn();
             }
             return true;
+        }
+    }
+
+    private static final class Mural extends WallFixture {
+        Mural(String name) { super(name, 0); }
+
+        @SideOnly(Side.CLIENT) @Override public BlockRenderLayer getBlockLayer() { return BlockRenderLayer.CUTOUT; }
+
+        @Override public AxisAlignedBB getBoundingBox(IBlockState s, IBlockAccess w, BlockPos pos) {
+            switch (s.getValue(BlockHorizontal.FACING)) {
+                case NORTH: return new AxisAlignedBB(0,0,.98,1,1,1);
+                case EAST: return new AxisAlignedBB(0,0,0,.02,1,1);
+                case SOUTH: return new AxisAlignedBB(0,0,0,1,1,.02);
+                default: return new AxisAlignedBB(.98,0,0,1,1,1);
+            }
         }
     }
 

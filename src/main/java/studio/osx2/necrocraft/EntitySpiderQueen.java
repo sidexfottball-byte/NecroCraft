@@ -80,6 +80,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     @Nullable private Vec3d qaHome;
     @Nullable private List<Entity> qaArtifacts;
     private int phase = 1;
+    private int barPhase;
     private int attacks;
     private long started;
     private long readyAt;
@@ -161,7 +162,7 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     public void setVariant(QueenVariant variant) {
         dataManager.set(VARIANT, variant.ordinal());
-        bar.setName(new TextComponentTranslation(variant.nameKey()));
+        updateBarTitle();
         switch (variant) {
             case PLAGUE: bar.setColor(BossInfo.Color.GREEN); break;
             case ABYSS: bar.setColor(BossInfo.Color.WHITE); break;
@@ -467,6 +468,7 @@ public final class EntitySpiderQueen extends EntitySpider {
         if (home == null) home = getPosition();
         long now = server.getTotalWorldTime();
         bar.setPercent(getHealth() / getMaxHealth());
+        if (barPhase!=phase) updateBarTitle();
         if (now % 10 == 0) {
             if (pose() != QueenPose.COCOON) brood.entrySet().removeIf(entry -> entry.getValue() <= now);
             if (qaArtifacts != null) qaArtifacts.removeIf(entity -> entity.isDead);
@@ -1768,6 +1770,12 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     float phaseThreshold() {
         return isNonBoss() || !automaticFight() ? 0 : getMaxHealth() * thresholdRatio(phase);
+    }
+
+    private void updateBarTitle() {
+        // Name translations do not interpolate arguments; carry the real phase in vanilla UPDATE_NAME.
+        bar.setName(new TextComponentTranslation(variant().nameKey(),Integer.toString(phase)));
+        barPhase=phase;
     }
 
     private float thresholdRatio(int stage) {

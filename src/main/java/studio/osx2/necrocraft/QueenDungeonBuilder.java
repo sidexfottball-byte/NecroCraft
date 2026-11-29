@@ -25,6 +25,8 @@ final class QueenDungeonBuilder {
     private static final String TEXT = "necrocraft.queen_dungeon.";
     // Keep the original arena coordinates and prepend the encounter wing at negative local depths.
     private static final int START = -72;
+    private static final int PLAGUE_START = -152;
+    static final int PLAGUE_HEIGHT = 22;
     private static final int FOYER_END = START + 11;
     private static final int[] GATE_DEPTHS = {START + 25, START + 38, START + 52, START + 67};
     private static final IBlockState BRICK = Blocks.STONEBRICK.getDefaultState();
@@ -75,13 +77,23 @@ final class QueenDungeonBuilder {
 
     private final BlockPos origin;
     private final EnumFacing forward, right;
-    private final int halfWidth, height, back, width;
+    private final int halfWidth, height, back, width, start;
     private final AxisAlignedBB bounds;
     // Compose into local cells before writing any world blocks. Null cells stay empty.
     private final IBlockState[] cells;
 
     private QueenDungeonBuilder(EntityPlayerMP player, BlockPos floor, EnumFacing forward,
                                 int halfWidth, int height, int back) throws CommandException {
+        this(player, floor, forward, halfWidth, height, back, START);
+    }
+
+    private QueenDungeonBuilder(EntityPlayerMP player, BlockPos floor, EnumFacing forward,
+                                int halfWidth, int height, int back, int start) throws CommandException {
+        this(floor, forward, halfWidth, height, back, start);
+        preflight(player.getServerWorld(), player);
+    }
+
+    private QueenDungeonBuilder(BlockPos floor, EnumFacing forward, int halfWidth, int height, int back, int start) {
         this.forward = forward;
         this.right = forward.rotateY();
         this.origin = floor;
@@ -89,9 +101,9 @@ final class QueenDungeonBuilder {
         this.height = height;
         this.back = back;
         this.width = 2 * halfWidth + 1;
-        this.bounds = volume(START);
-        preflight(player.getServerWorld(), player);
-        this.cells = new IBlockState[width * (height + 1) * (back - START + 1)];
+        this.start = start;
+        this.bounds = volume(start);
+        this.cells = new IBlockState[width * (height + 1) * (back - start + 1)];
     }
 
     static LairBuildWork prepare(EntityPlayerMP player, QueenVariant variant, BlockPos floor, EnumFacing forward,
@@ -104,7 +116,7 @@ final class QueenDungeonBuilder {
                 plan = layout.crimson();
                 break;
             case PLAGUE:
-                layout = new QueenDungeonBuilder(player, floor, forward, 17, 11, 53);
+                layout = new QueenDungeonBuilder(player, floor, forward, 30, PLAGUE_HEIGHT, 66, PLAGUE_START);
                 plan = layout.plague();
                 break;
             case ABYSS:
@@ -190,65 +202,120 @@ final class QueenDungeonBuilder {
     }
 
     private Plan plague() {
-        IBlockState lime = clay(EnumDyeColor.LIME);
-        IBlockState green = clay(EnumDyeColor.GREEN);
-        IBlockState glass = glass(EnumDyeColor.LIME);
-        hall(-6, 6, 0, 10, 7, MOSS);
-        box(-5, 1, 1, 5, 1, 10, BRICK);
-        doorway(-6, 6, 0, 7, -2, 2, 1, 5, MOSS);
-        doorway(-6, 6, 10, 7, -3, 3, 2, 5, CRACKED);
-        hall(-4, 4, 11, 18, 7, MOSS);
-        box(-3, 1, 11, 3, 1, 18, BRICK);
-        for (int z : new int[]{3, 7, 12, 16}) {
-            int side = z <= 7 ? 5 : 3;
-            for (int x : new int[]{-side, side}) {
-                column(x, z, 3, 6, MOSS);
-                put(x, 3, z, GLOW);
-                put(x - Integer.signum(x), 3, z, glass);
-                put(x, 3, z + 1, WEB);
-            }
+        int foyerEnd = -129;
+        int[] rears = {-103, -77, -51, -25};
+        int[] edges = {15, 17, 19, 21};
+        plagueVault(14, start, foyerEnd, 12, 5);
+        doorway(-14, 14, start, 12, -3, 3, 1, 6, CRACKED);
+        doorway(-14, 14, foyerEnd, 12, -2, 1, 1, SpiderGate.HEIGHT, MOSS);
+        sigil(4, 0, start + 9, MOSS, LairDecor.PLAGUE_LIGHT.getDefaultState());
+
+        Room[] rooms = new Room[rears.length];
+        int front = foyerEnd + 1;
+        for (int i = 0; i < rooms.length; i++) {
+            int rear = rears[i], edge = edges[i], roof = 13 + i;
+            boolean grand = i == rooms.length - 1;
+            int left = SpiderLairLayout.gateX(grand);
+            int right = left + (grand ? SpiderGate.BOSS_WIDTH : SpiderGate.WIDTH) - 1;
+            int gateHeight = grand ? SpiderGate.BOSS_HEIGHT : SpiderGate.HEIGHT;
+            plagueVault(edge, front, rear, roof, 7);
+            doorway(-edge, edge, front, roof, -2, 1, 1, SpiderGate.HEIGHT, MOSS);
+            doorway(-edge, edge, rear, roof, left, right, 1, gateHeight, MOSS);
+            box(left, 1, rear, right, gateHeight, rear, SpiderGate.BLOCK.getDefaultState());
+            BlockPos[] spawns = {at(-5, 1, front + 5), at(-5, 1, rear - 5),
+                    at(5, 1, front + 5), at(5, 1, rear - 5)};
+            rooms[i] = new Room(volume(2 - edge, 1, front + 1, edge - 2, roof - 3, rear - 1),
+                    at(left, 1, rear), spawns);
+            front = rear + 1;
         }
 
-        // The channels are depressed, inlaid masonry, not a second damage system.
-        int front = 19;
-        IntUnaryOperator cistern = z -> halfWidth - Math.max(0, 4 - Math.min(z - front, back - z));
-        chamber(front, cistern, (x, z) -> height, -3, 3, 2, 6, MOSS);
-        for (int z = front + 1; z < back; z++) {
-            for (int x = -cistern.applyAsInt(z) + 2; x <= cistern.applyAsInt(z) - 2; x++) {
-                int side = Math.abs(x);
-                boolean deck = side <= 5 || Math.abs(z - 36) <= 3 || side >= 8 && side <= 13
-                        && (z >= 25 && z <= 31 || z >= 41 && z <= 47)
-                        || side <= 13 && (Math.abs(z - 28) <= 1 || Math.abs(z - 44) <= 1);
-                if (deck) {
-                    put(x, 1, z, side == 5 || z == 33 || z == 39 ? CRACKED : BRICK);
-                } else {
-                    put(x, 0, z, (x + z & 3) == 0 ? green : lime);
-                    if ((x + z & 7) == 0) put(x, 0, z, GLOW);
+        int arenaFront = 0;
+        plagueVault(18, front, arenaFront - 1, 15, 7);
+        doorway(-18, 18, front, 15, -4, 3, 1, SpiderGate.BOSS_HEIGHT, MOSS);
+        doorway(-18, 18, arenaFront - 1, 15, -5, 5, 1, 7, CRACKED);
+
+        plagueVault(halfWidth, arenaFront, back, height, 16);
+        doorway(-halfWidth, halfWidth, arenaFront, height, -5, 5, 1, 7, CRACKED);
+        box(-halfWidth, 1, back, halfWidth, height - 1, back, MOSS);
+        // Broken ribs frame the throne. The queen's combat floor stays wide and level.
+        for (int side : new int[]{-1, 1}) {
+            for (int i = 0; i < 4; i++) {
+                int x = side * (5 + i * 3);
+                column(x, back - 2, 1, 16 - 2 * i, CRACKED);
+                put(x, 17 - 2 * i, back - 2, LairDecor.PLAGUE_LIGHT.getDefaultState());
+                put(x, 15 - 2 * i, back - 3, WEB);
+                put(x + side, 14 - 2 * i, back - 4, WEB);
+            }
+        }
+        sigil(0, 0, 34, MOSS, LairDecor.PLAGUE_LIGHT.getDefaultState());
+        return new Plan(QueenVariant.PLAGUE, at(0, 1, start + 2), at(0, 1, 34), at(4, 0, start + 9),
+                bounds, volume(arenaFront), rooms);
+    }
+
+    private void plagueVault(int edge, int front, int rear, int roof, int lane) {
+        IBlockState mossRock = Blocks.MOSSY_COBBLESTONE.getDefaultState();
+        IBlockState lamp = LairDecor.PLAGUE_LAMP.getDefaultState();
+        IBlockState light = LairDecor.PLAGUE_LIGHT.getDefaultState();
+        IBlockState acid = LairDecor.PLAGUE_ACID.getDefaultState();
+        hall(-edge, edge, front, rear, roof, MOSS);
+        for (int z = front + 1; z < rear; z++) {
+            for (int x = 1 - edge; x < edge; x++) {
+                int grain = (x * 23 ^ z * 37 ^ x * z) & 15;
+                put(x, 0, z, grain < 5 ? mossRock : grain < 7 ? CRACKED : MOSS);
+                int basinRow = (z - front) % 12;
+                if (Math.abs(x) >= lane + 2 && Math.abs(x) <= edge - 4 && z >= front + 2
+                        && z <= rear - 3 && basinRow >= 2 && basinRow <= 9 && z + 9 - basinRow <= rear - 3) {
+                    boolean rim = Math.abs(x) == lane + 2 || Math.abs(x) == edge - 4 || basinRow == 2 || basinRow == 9;
+                    put(x, 0, z, mossRock);
+                    put(x, 1, z, rim ? ((x + z & 7) == 0 ? light : MOSS) : acid);
+                }
+                if (grain < 5) put(x, roof, z, mossRock);
+            }
+            for (int side : new int[]{-1, 1}) for (int y = 1; y < roof; y++) {
+                if (((z * 37 ^ y * 21 ^ side * y * z) & 7) < 4) put(side * edge, y, z, mossRock);
+            }
+        }
+        // Ground-level fixtures light broad walkways; extra lanterns keep the high ceiling readable.
+        for (int z = front + 3; z < rear; z += 6) {
+            for (int x = -edge + 3; x <= edge - 3; x++) {
+                if ((x % 6 == 0 || Math.abs(x) == edge - 3) && cells[index(x, 1, z)] != acid) put(x, 0, z, light);
+            }
+            for (int x = -edge + 4; x <= edge - 4; x++) {
+                if (x % 8 != 0 && Math.abs(x) != edge - 4) continue;
+                int chain = 2 + ((x + z) & 1);
+                column(x, z, roof - chain, roof - 1, LairDecor.CHAIN.getDefaultState());
+                put(x, roof - chain - 1, z, lamp);
+                if (roof >= 18 && ((x / 4 + z / 6) & 1) == 0) {
+                    put(x, 10, z, lamp);
+                    column(x, z, 11, roof - 1, LairDecor.CHAIN.getDefaultState());
                 }
             }
         }
-        box(-3, 1, front, 3, 1, front, BRICK);
-        for (int side : new int[]{-1, 1}) {
-            for (int z : new int[]{24, 32, 40, 48}) {
-                int x = side * 15;
-                column(x, z, 1, 9, CRACKED);
-                put(x, 4, z, GLOW);
-                put(x - side, 4, z, glass);
-                put(x - side, 5, z, WEB);
-                put(x - side * 2, 6, z, WEB);
+        for (int z = front + 6; z < rear - 4; z += 12) {
+            int rib = (z - front) % 24 == 6 ? 1 : 0;
+            for (int x = 1 - edge; x < edge; x++) {
+                int bulge = Math.max(0, Math.abs(x) - edge + 5);
+                column(x, z, roof - Math.max(1, bulge), roof - 1, (x & 3) == 0 ? mossRock : CRACKED);
             }
-            for (int z : new int[]{28, 44}) sigil(side * 10, 1, z, green, GLOW);
-        }
-        for (int z : new int[]{26, 36, 46}) {
-            box(-14, 10, z, 14, 10, z, CRACKED);
-            for (int x : new int[]{-12, -8, 8, 12}) {
-                put(x, 9, z, GLOW);
-                put(x, 8, z, glass);
-                put(x, 7, z + 1, WEB);
+            for (int side : new int[]{-1, 1}) {
+                int x = side * (edge - 2);
+                column(x, z, 1, roof - 1, OBSIDIAN);
+                put(x, 4, z, light);
+                put(x - side, 1, z + 2, LairDecor.heap(rib == 1 ? 3 : 2));
+                put(x - side, 2, z, LairDecor.onWall(LairDecor.CHAINED_SKELETON, side == 1 ? right.getOpposite() : right));
+                for (int i = 1; i <= edge - 3; i++) {
+                    int wx = x - side * i, wy = roof - 2 - Math.min(i, edge - i) / 3, wz = z + i / 3;
+                    if (cells[index(wx, wy, wz)] == null) put(wx, wy, wz, WEB);
+                }
+                int sacX = x - side * (4 + rib * 2);
+                int sacZ = z - 2;
+                column(sacX, sacZ, roof - 3, roof - 1, WEB);
+                put(sacX, roof - 4, sacZ, LairDecor.PLAGUE_SAC.getDefaultState());
+                put(sacX, roof - 5, sacZ, LairDecor.PLAGUE_SAC.getDefaultState());
+                put(sacX + side, roof - 4, sacZ, WEB);
+                put(x - side, 1, z - 2, LairDecor.BONES.getDefaultState());
             }
         }
-        sigil(0, 1, 36, green, lime);
-        return plan(QueenVariant.PLAGUE, 2, 36, front, MOSS, CRACKED, lime, GLOW);
     }
 
     private Plan abyss() {
@@ -591,11 +658,14 @@ final class QueenDungeonBuilder {
     }
 
     private int index(int x, int y, int z) {
-        return ((z - START) * (height + 1) + y) * width + x + halfWidth;
+        if (Math.abs(x) > halfWidth || y < 0 || y > height || z < start || z > back) {
+            throw new IllegalArgumentException("Queen dungeon cell outside layout: " + x + "," + y + "," + z);
+        }
+        return ((z - start) * (height + 1) + y) * width + x + halfWidth;
     }
 
     private BlockPos at(int x, int y, int z) {
-        return SpiderLairLayout.at(origin, forward, x, y, z - START);
+        return SpiderLairLayout.at(origin, forward, x, y, z - start);
     }
 
     private void locate(int index, BlockPos.MutableBlockPos pos) {

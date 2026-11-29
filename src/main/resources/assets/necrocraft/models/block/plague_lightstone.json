@@ -1,0 +1,49 @@
+{
+  "parent": "block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "light": "necrocraft:blocks/plague_lightstone",
+    "particle": "#light"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "down": {
+          "texture": "#light",
+          "cullface": "down"
+        },
+        "up": {
+          "texture": "#light",
+          "cullface": "up"
+        },
+        "north": {
+          "texture": "#light",
+          "cullface": "north"
+        },
+        "south": {
+          "texture": "#light",
+          "cullface": "south"
+        },
+        "west": {
+          "texture": "#light",
+          "cullface": "west"
+        },
+        "east": {
+          "texture": "#light",
+          "cullface": "east"
+        }
+      },
+      "shade": false
+    }
+  ]
+}

@@ -380,8 +380,9 @@ public final class QueenDungeons extends WorldSavedData {
     @SubscribeEvent
     public static void rematch(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getWorld() instanceof WorldServer) || !(event.getEntityPlayer() instanceof EntityPlayerMP)
-                || event.getHand() != EnumHand.MAIN_HAND || !event.getItemStack().isEmpty()
-                || event.getWorld().getBlockState(event.getPos()).getBlock() != Blocks.GLOWSTONE) return;
+                || event.getHand() != EnumHand.MAIN_HAND || !event.getItemStack().isEmpty()) return;
+        net.minecraft.block.Block markerBlock = event.getWorld().getBlockState(event.getPos()).getBlock();
+        if (markerBlock != Blocks.GLOWSTONE && markerBlock != LairDecor.PLAGUE_LIGHT) return;
         WorldServer world = (WorldServer) event.getWorld();
         QueenDungeons data = get(world);
         Site site = data.byRematch.get(event.getPos());

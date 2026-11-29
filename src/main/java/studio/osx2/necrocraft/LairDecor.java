@@ -12,6 +12,10 @@ import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.MobEffects;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.tileentity.TileEntity;
@@ -49,13 +53,17 @@ public final class LairDecor {
     static final PropertyBool LIT = PropertyBool.create("lit");
     private static final PropertyInteger HEAP_SIZE = PropertyInteger.create("size", 0, 3);
     static final Block RED_TORCH = new RedFixture();
+    static final Block PLAGUE_LAMP = new Fixture("plague_lantern", 1F, new AxisAlignedBB(.20, .08, .20, .80, 1, .80));
+    static final Block PLAGUE_LIGHT = new Fixture("plague_lightstone", 1F, Block.FULL_BLOCK_AABB);
+    static final Block PLAGUE_SAC = new Fixture("plague_cocoon", 0F, new AxisAlignedBB(.18, 0, .18, .82, 1, .82));
+    static final Block PLAGUE_ACID = new AcidFixture();
     static final Block WALL_WEB = new WallFixture("lair_wall_web", 0);
     static final Block BONE_HEAP = new HeapFixture();
     static final Block CHAIN = new Fixture("lair_chain", 0, new AxisAlignedBB(.31, 0, .31, .69, 1, .69));
     static final Block CHAINED_SKELETON = new WallFixture("lair_chained_skeleton", 0,
             new AxisAlignedBB(.05, 0, .05, .95, 1.95, .95));
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
-            BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH};
+            BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID};
 
     private LairDecor() {}
 
@@ -181,6 +189,12 @@ public final class LairDecor {
 
         @SideOnly(Side.CLIENT) @Override
         public void randomDisplayTick(IBlockState state, World world, BlockPos pos, Random random) {
+            if (this == PLAGUE_LAMP) {
+                for (int i = 0; i < 2; i++) world.spawnParticle(EnumParticleTypes.REDSTONE,
+                        pos.getX() + .5 + (random.nextDouble() - .5) * .8, pos.getY() + .22 + random.nextDouble() * .6,
+                        pos.getZ() + .5 + (random.nextDouble() - .5) * .8, .015, .93, .14);
+                return;
+            }
             if (this != TORCH || random.nextInt(3) != 0) return;
             double x = pos.getX() + .5, y = pos.getY() + .86, z = pos.getZ() + .5;
             world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, x, y, z, 0, .033, 0);
@@ -188,6 +202,32 @@ public final class LairDecor {
                 world.spawnParticle(EnumParticleTypes.FLAME, x + (random.nextDouble() - .5) * .13, y - .08, z,
                         0, .012, 0);
             }
+        }
+    }
+
+    private static final class AcidFixture extends Fixture {
+        AcidFixture() { super("plague_acid", .54F, new AxisAlignedBB(0, 0, 0, 1, .875, 1)); }
+
+        @Override public void onEntityCollidedWithBlock(World world, BlockPos pos, IBlockState state, Entity entity) {
+            if (world.isRemote || !(entity instanceof EntityPlayer)) return;
+            EntityPlayer player = (EntityPlayer) entity;
+            PotionEffect active = player.getActivePotionEffect(MobEffects.POISON);
+            if (player.isCreative() || player.isSpectator() || active != null && active.getDuration() > 60
+                    || !getBoundingBox(state, world, pos).offset(pos).intersects(player.getEntityBoundingBox())) return;
+            if (active == null || active.getAmplifier() == 0) player.addPotionEffect(new PotionEffect(MobEffects.POISON, 80));
+        }
+
+        @SideOnly(Side.CLIENT) @Override public BlockRenderLayer getBlockLayer() { return BlockRenderLayer.TRANSLUCENT; }
+
+        @SideOnly(Side.CLIENT) @Override public boolean shouldSideBeRendered(IBlockState state, IBlockAccess world,
+                                                                              BlockPos pos, EnumFacing facing) {
+            return world.getBlockState(pos.offset(facing)).getBlock() != this
+                    && super.shouldSideBeRendered(state, world, pos, facing);
+        }
+
+        @SideOnly(Side.CLIENT) @Override public void randomDisplayTick(IBlockState state, World world, BlockPos pos, Random random) {
+            if (random.nextInt(5) == 0) world.spawnParticle(EnumParticleTypes.SPELL_MOB,
+                    pos.getX() + random.nextDouble(), pos.getY() + .89, pos.getZ() + random.nextDouble(), .12, .79, .20);
         }
     }
 

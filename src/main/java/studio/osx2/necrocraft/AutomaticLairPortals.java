@@ -119,7 +119,8 @@ public final class AutomaticLairPortals {
             int height;
             switch (kind) {
                 case CRIMSON: height = 169; break;
-                case PLAGUE: height = 184; break;
+                // Leave the taller Plague vault below the Crimson stratum (169).
+                case PLAGUE: height = 144; break;
                 case VOID: height = 199; break;
                 case ABYSS: height = 218; break;
                 default: throw new IllegalArgumentException(kind.name());

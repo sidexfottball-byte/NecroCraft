@@ -1,0 +1,12 @@
+gradle.projectsEvaluated {
+    def p = rootProject
+    p.tasks.create('plagueGeometry', JavaExec) {
+        dependsOn 'classes'
+        classpath = p.sourceSets.main.runtimeClasspath + p.files('build/plague-test')
+        main = 'studio.osx2.necrocraft.PlagueVaultCheck'
+        doFirst {
+            p.file('build/plague-test').mkdirs()
+            p.exec { commandLine 'javac', '-cp', classpath.asPath, '-d', 'build/plague-test', 'docs/tests/PlagueVaultCheck.java' }
+        }
+    }
+}

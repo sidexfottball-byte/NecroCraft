@@ -1,0 +1,44 @@
+{
+  "parent": "block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "liquid": "necrocraft:blocks/plague_acid",
+    "particle": "#liquid"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        14,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#liquid"
+        },
+        "north": {
+          "texture": "#liquid",
+          "cullface": "north"
+        },
+        "south": {
+          "texture": "#liquid",
+          "cullface": "south"
+        },
+        "west": {
+          "texture": "#liquid",
+          "cullface": "west"
+        },
+        "east": {
+          "texture": "#liquid",
+          "cullface": "east"
+        }
+      },
+      "shade": false
+    }
+  ]
+}

@@ -101,7 +101,7 @@ final class QueenVariantCombat {
 
     private final EntitySpiderQueen queen;
     private final List<Area> areas = new ArrayList<>();
-    private final List<EntitySpiderQueen> decoys = new ArrayList<>(2);
+    private final List<EntitySpiderQueen> decoys = new ArrayList<>(VoidAmbush.BAIT_COUNT);
     private final List<EntityLivingBase> infected = new ArrayList<>();
     @Nullable private Cast cast;
     @Nullable private VoidAmbush ambush;
@@ -664,12 +664,15 @@ final class QueenVariantCombat {
         Vec3d feet = target.getPositionVector();
         double a = queen.getRNG().nextDouble() * Math.PI * 2;
         Vec3d hide = flank(world,queen,feet,a+Math.PI/2,10);
-        if (hide == null) return false;
+        Vec3d here = queen.getPositionVector();
+        if (hide == null) hide=here;
+        List<Vec3d> spots = baitSpots(world,feet,hide,a);
+        if (spots.size()<VoidAmbush.BAIT_COUNT && hide!=here) {
+            List<Vec3d> stationary = baitSpots(world,feet,here,a);
+            if (stationary.size()>spots.size()) {spots=stationary;hide=here;}
+        }
         VoidAmbush prepared = new VoidAmbush(now);
-        for (int i = 0; i < 2; i++) {
-            Vec3d spot = flank(world, queen, feet, a + i * Math.PI, 6.5);
-            if (spot == null || spot.squareDistanceTo(hide)<49) continue;
-            if (!decoys.isEmpty() && decoys.get(0).getDistanceSq(spot.x,spot.y,spot.z)<49) continue;
+        for (Vec3d spot:spots) {
             EntitySpiderQueen copy = new EntitySpiderQueen(world);
             float yaw = (float) (Math.toDegrees(Math.atan2(target.posZ - spot.z, target.posX - spot.x)) - 90);
             copy.prepareDecoy(this,spot,yaw,prepared.expires);
@@ -684,9 +687,17 @@ final class QueenVariantCombat {
         baitTarget=target;
         portal(world,queen.getPositionVector(),25);
         queen.hideForAmbush(true);
-        relocate(queen,hide);
+        if (hide!=here) relocate(queen,hide);
         queen.setPose(QueenPose.BLINK_WINDUP,VoidAmbush.WAIT);
         return true;
+    }
+
+    private List<Vec3d> baitSpots(WorldServer world,Vec3d target,Vec3d hide,double angle) {
+        return VoidAmbush.arrange(angle,(dx,dz)->{
+            Vec3d spot=floor(world,target.addVector(dx,0,dz));
+            return spot!=null && VoidAmbush.separated(spot.x-hide.x,spot.z-hide.z)
+                    && safeBody(world,queen,spot,true)?spot:null;
+        },p->p.x,p->p.z);
     }
 
     boolean baitAlive(EntitySpiderQueen copy) {
@@ -700,6 +711,8 @@ final class QueenVariantCombat {
         WorldServer world=(WorldServer)queen.world;
         long now=world.getTotalWorldTime();
         if (!ambush.spring(now)) return;
+        // The disappearing copies must not block the real queen's landing check.
+        clearAmbush(false);
         Vec3d mark=attacker.getPositionVector();
         Vec3d rear=Vec3d.fromPitchYaw(0,attacker.rotationYaw+180);
         Vec3d at=null;
@@ -711,7 +724,6 @@ final class QueenVariantCombat {
                     && Math.abs(feet.y-mark.y)<=1.6 && safeBody(world,queen,feet,true)
                     && world.rayTraceBlocks(feet.addVector(0,queen.getEyeHeight(),0),attacker.getPositionEyes(1),false,true,false)==null) at=feet;
         }
-        clearAmbush(false);
         if (at==null) {
             portal(world,queen.getPositionVector(),24);
             queen.setPose(QueenPose.RECOVER);

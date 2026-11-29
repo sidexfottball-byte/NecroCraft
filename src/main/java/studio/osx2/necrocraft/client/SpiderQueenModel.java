@@ -244,10 +244,10 @@ final class SpiderQueenModel extends ModelBase {
 
         float breathing = MathHelper.sin(age * .095F) * .36F;
         float walk = Math.max(motion.walkFloor, Math.min(speed, 1) * motion.walk);
-        float collapse = MathHelper.clamp((float) queen.deathTime / COLLAPSE_TICKS, 0, 1);
+        float collapse = queen.deathTime==0?0:smooth((queen.deathTime + MathHelper.clamp(partial,0,1)) / COLLAPSE_TICKS);
         float gait = stride * (queen.isSummonedQueen() ? .72F : .92F);
         float sway = MathHelper.sin(gait) * walk;
-        float bounce = Math.abs(MathHelper.cos(gait)) * walk * .75F;
+        float bounce = (.5F+.5F*MathHelper.cos(gait*2)) * walk * .75F;
         float body = 15.0F + breathing + motion.crouch - motion.rise - bounce + collapse * 5;
         thorax.setRotationPoint(0, body, 0);
         thorax.rotateAngleX = motion.dip * .45F;
@@ -270,11 +270,9 @@ final class SpiderQueenModel extends ModelBase {
             int leg = i % 4;
             float phase = gait + leg * .38F + (leg % 2 == 0 ? 0 : (float) Math.PI)
                     + (side > 0 ? 0 : (float) Math.PI);
-            float cycle = (float) (phase / (2 * Math.PI));
-            cycle -= MathHelper.floor(cycle);
-            float swing = (cycle - .62F) / .38F;
-            float step = (swing <= 0 ? 1 - 2 * cycle / .62F : 2 * smooth(swing) - 1) * walk;
-            float lift = swing <= 0 ? 0 : MathHelper.sin(swing * (float) Math.PI) * walk;
+            double cycle = SpiderMotion.cycle(phase);
+            float step = (float)SpiderMotion.sweep(cycle,.62) * walk;
+            float lift = (float)SpiderMotion.lift(cycle,.62) * walk;
             if (leg < 2) {
                 step += motion.brace * (leg == 0 ? .76F : .41F);
                 lift += motion.frontDrop - motion.brace * .39F;
@@ -418,8 +416,11 @@ final class SpiderQueenModel extends ModelBase {
                             * MathHelper.sin(elapsed * .82F);
                     mandibles -= .045F * strain;
                     fangPitch -= .045F * strain;
-                    twist = .033F * strain;
-                    headRoll = -.028F * strain;
+                    float weightShift = lift * MathHelper.sin(elapsed * .36F);
+                    twist = .033F * strain + .027F * weightShift;
+                    headRoll = -.028F * strain - .035F * weightShift;
+                    brace += .12F * weightShift;
+                    bellyLag -= .052F * weightShift;
                     break;
                 case GRAB_THROW:
                     releaseGrip(elapsed, duration);

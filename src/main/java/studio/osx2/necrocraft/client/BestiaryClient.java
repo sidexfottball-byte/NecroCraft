@@ -128,6 +128,8 @@ public final class BestiaryClient {
     }
 
     public static void registerEntityRenderers() {
+        RenderingRegistry.registerEntityRenderingHandler(net.minecraft.entity.monster.EntitySpider.class, FluidSpiderRenderers.Normal::new);
+        RenderingRegistry.registerEntityRenderingHandler(net.minecraft.entity.monster.EntityCaveSpider.class, FluidSpiderRenderers.Cave::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityLairPortal.class, LairPortalRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(EntitySpiderQueen.class, SpiderQueenRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(QueenMarker.class, QueenMarkerRenderer::new);

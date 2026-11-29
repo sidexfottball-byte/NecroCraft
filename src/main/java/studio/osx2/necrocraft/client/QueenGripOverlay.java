@@ -5,6 +5,7 @@ import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.multiplayer.WorldClient;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.network.INetHandler;
@@ -24,30 +25,38 @@ import studio.osx2.necrocraft.NecroCraft;
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class QueenGripOverlay {
     private static long gripId;
-    private static int progress, ticksLeft, duration, age, lastClick;
-    private static float previousFill, fill;
+    private static int progress, ticksLeft, duration, age;
+    private static float previousFill, fill, tempo, previousTempo;
+    private static boolean steady, expired;
+    private static long lastClick, successAt;
     private static WorldClient gripWorld;
     private static EntityPlayerSP gripPlayer;
 
     private QueenGripOverlay() {}
 
-    public static void receive(INetHandler connection, long id, int meter, int time) {
+    public static void receive(INetHandler connection, long id, int meter, int time, boolean rhythm) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
             if (client.getConnection() != connection) return;
             if (time < 0) {
-                if (gripId == id) clear();
+                if (gripId == id && held(client)) {
+                    if (progress == 100) {gripId=0; successAt=System.nanoTime();}
+                    else clear();
+                }
             } else if (client.world != null && client.player != null && client.player.isEntityAlive()) {
                 if (gripId != id || !held(client)) {
                     duration = Math.max(1, time);
                     age = 0;
-                    lastClick = -10;
+                    lastClick = successAt = 0;
+                    tempo = previousTempo = 0;
                     previousFill = fill = MathHelper.clamp(meter, 0, 100);
                 }
                 gripId = id;
                 gripWorld = client.world;
                 gripPlayer = client.player;
                 progress = MathHelper.clamp(meter, 0, 100);
+                steady = rhythm;
+                expired = time == 0 && progress < 100;
                 if (progress == 100) previousFill = fill = 100;
                 ticksLeft = time;
                 suppressActions(client);
@@ -56,11 +65,16 @@ public final class QueenGripOverlay {
     }
 
     private static boolean held(Minecraft client) {
-        return gripId != 0 && client.world == gripWorld && client.player == gripPlayer && gripPlayer.isEntityAlive();
+        return gripId != 0 && sameSession(client);
+    }
+
+    private static boolean sameSession(Minecraft client) {
+        return gripPlayer != null && client.world == gripWorld && client.player == gripPlayer && gripPlayer.isEntityAlive();
     }
 
     private static void clear() {
         gripId = 0;
+        successAt = 0;
         gripWorld = null;
         gripPlayer = null;
     }
@@ -68,13 +82,15 @@ public final class QueenGripOverlay {
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
         Minecraft client = Minecraft.getMinecraft();
-        if (!held(client)) {
+        if (!held(client) && (successAt==0 || !sameSession(client) || WheelMotion.seconds(System.nanoTime()-successAt)>.76)) {
             clear();
-        } else if (event.phase == TickEvent.Phase.START) {
+        } else if (held(client) && event.phase == TickEvent.Phase.START) {
             ++age;
             if (ticksLeft > 0) --ticksLeft;
             previousFill = fill;
-            fill = Math.abs(progress - fill) < .25F ? progress : fill + (progress - fill) * .55F;
+            fill = Math.abs(progress - fill) < .25F ? progress : fill + (progress - fill) * .48F;
+            previousTempo=tempo;
+            tempo+=((steady?1F:0F)-tempo)*.38F;
             suppressActions(client);
         }
     }
@@ -85,8 +101,8 @@ public final class QueenGripOverlay {
         int button = event.getButton();
         if (!held(client) || client.currentScreen != null || button < 0) return;
         // LWJGL emits button press/release events, not repeats while a button is held.
-        if (button == 0 && event.isButtonstate() && progress < 100) {
-            if (ticksLeft > 0) lastClick = age;
+        if (button == 0 && event.isButtonstate() && progress < 100 && !expired) {
+            lastClick=System.nanoTime();
             BestiaryProgressNetwork.sendQueenGripClick(gripId);
         }
         if (button == 0 || button - 100 == client.gameSettings.keyBindAttack.getKeyCode()
@@ -125,63 +141,83 @@ public final class QueenGripOverlay {
     public static void draw(RenderGameOverlayEvent.Post event) {
         if (event.getType() != RenderGameOverlayEvent.ElementType.ALL) return;
         Minecraft client = Minecraft.getMinecraft();
-        if (!held(client) || (ticksLeft <= 0 && progress < 100)) return;
+        long clock=System.nanoTime();
+        double release=successAt==0?1:WheelMotion.seconds(clock-successAt);
+        boolean freed=progress==100 && (held(client)||sameSession(client)&&release<.76);
+        if (client.gameSettings.hideGUI || !held(client)&&!freed) return;
         ScaledResolution screen = event.getResolution();
         float partial = event.getPartialTicks();
         float elapsed = age + partial;
-        float entry = 1F - MathHelper.clamp(elapsed / 5F, 0F, 1F);
-        float press = 1F - MathHelper.clamp((elapsed - lastClick) / 4F, 0F, 1F);
+        float entry = (float)(1-WheelMotion.ease(elapsed/5));
+        float press = lastClick==0?0:(float)(1-WheelMotion.ease(WheelMotion.seconds(clock-lastClick)/.22));
         float time = MathHelper.clamp(ticksLeft - partial, 0F, duration);
-        float urgency = time <= 20 ? (.5F + .5F * MathHelper.sin(elapsed * .65F)) : 0F;
-        boolean critical = time <= 20;
+        float urgency = !freed && time <= 20 ? (.5F + .5F * MathHelper.sin(elapsed * .65F)) : 0F;
+        float beat = previousTempo+(tempo-previousTempo)*partial;
 
-        int width = Math.min(168, screen.getScaledWidth() - 8);
+        int width = Math.min(212, screen.getScaledWidth() - 10);
         if (width < 80) return;
         int left = (screen.getScaledWidth() - width) / 2;
         int right = left + width;
-        int y = Math.max(0, Math.min(screen.getScaledHeight() * 2 / 3 - 13,
-                screen.getScaledHeight() - 98) + Math.round(8F * entry * entry));
-        int edge = tint(0xff815052, 0xffff5f57, urgency);
-        Gui.drawRect(left + 2, y + 3, right + 2, y + 52, 0x8009000c);
-        Gui.drawRect(left, y, right, y + 49, tint(edge, 0xffffbc95, press * .6F));
-        Gui.drawRect(left + 1, y + 1, right - 1, y + 48, 0xee21151b);
-
-        int icon = left + 9;
-        int down = Math.round(press * 2F);
-        Gui.drawRect(icon, y + 6, icon + 12, y + 20, 0xff9f7073);
-        Gui.drawRect(icon + 1, y + 7, icon + 11, y + 19, 0xff4c363d);
-        Gui.drawRect(icon + 1, y + 7 + down, icon + 6, y + 13 + down, tint(0xffdb665c, 0xffffd0a0, press));
-        Gui.drawRect(icon + 6, y + 7, icon + 7, y + 14, 0xff21151b);
-        String message = I18n.format("necrocraft.queen.grab.hud");
-        String percent = progress + "%";
-        int percentX = right - 9 - client.fontRenderer.getStringWidth(percent);
-        client.fontRenderer.drawStringWithShadow(client.fontRenderer.trimStringToWidth(message, percentX - left - 29),
-                left + 26, y + 9, tint(0xffffdfda, 0xffffbf88, press));
-        client.fontRenderer.drawStringWithShadow(percent, percentX, y + 9, 0xffffc3a8);
-
-        int inner = width - 18;
-        int filled = Math.round(inner * (previousFill + (fill - previousFill) * partial) / 100F);
-        Gui.drawRect(icon, y + 24, icon + inner, y + 32, 0xff4b2c32);
-        if (filled > 0) {
-            Gui.drawRect(icon, y + 24, icon + filled, y + 32, tint(0xffdf615a, 0xfffa9367, press));
-            Gui.drawRect(icon, y + 24, icon + filled, y + 25, 0xffffa186);
-        }
-
-        String timer = I18n.format("necrocraft.queen.grab.timer", (ticksLeft + 19) / 20);
-        int timerX = right - 9 - client.fontRenderer.getStringWidth(timer);
-        client.fontRenderer.drawStringWithShadow(timer, timerX, y + 36,
-                critical ? tint(0xffffb1a8, 0xffff766a, urgency) : 0xfff2e4e0);
-        int track = Math.max(0, timerX - icon - 7);
-        int remaining = Math.round(track * time / duration);
-        Gui.drawRect(icon, y + 39, icon + track, y + 43, 0xff3e2931);
-        if (remaining > 0) Gui.drawRect(icon, y + 39, icon + remaining, y + 43,
-                critical ? edge : 0xffcbb09a);
+        int y = Math.max(2, Math.min(screen.getScaledHeight()*2/3-14,screen.getScaledHeight()-94));
+        int x=left+13,w=width-26,bar=y+26;
+        int filled=Math.round(w*(previousFill+(fill-previousFill)*partial)/100F);
+        int energy=freed?0xff92e3c4:RitualGilding.mix(0xffc65367,0xffffc275,beat);
+        float finish=freed&&successAt!=0?(float)WheelMotion.ease(release/.76):0;
+        if(freed&&successAt!=0) elapsed+=release*20;
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(0,9*entry+15*finish,0);
+        try {
+            Gui.drawRect(left+6,y+4,right-3,y+58,0x810b0710);
+            RitualGilding.button(client,left,y,width,53,Math.min(1,.30F*beat+.55F*press+.35F*urgency+(freed?.5F:0)),true);
+            Gui.drawRect(left+7,y+5,right-7,y+48,0xc61e1421);
+            RitualGilding.gem(left+10,y+8,2,energy);
+            RitualGilding.gem(right-11,y+8,2,energy);
+            String title=I18n.format("necrocraft.queen.grab."+(freed?"hud_free":expired?"hud_locked":"hud"));
+            centered(client,title,left+width/2,y+8,width-30,freed?energy:0xffffe1c8);
+            String percent=progress+"%";
+            client.fontRenderer.drawStringWithShadow(percent,right-13-client.fontRenderer.getStringWidth(percent),y+17,0xffffd9b8);
+            int gap=freed?5+Math.round(finish*6):Math.round(2*press);
+            fang(x+6-gap,bar-1,1,energy);
+            fang(x+w-6+gap,bar-1,-1,energy);
+            Gui.drawRect(x-1,bar-1,x+w+1,bar+8,0xff99735e);
+            Gui.drawRect(x,bar,x+w,bar+7,0xff452d3d);
+            if(filled>0) {
+                Gui.drawRect(x,bar,x+filled,bar+7,RitualGilding.mix(energy,0xff391927,.35F));
+                Gui.drawRect(x,bar,x+filled,bar+2,energy);
+                for(int i=0;i<3;i++) {
+                    int wave=x+(int)(elapsed*(2+beat*1.8F)+i*36)%(w+24)-18;
+                    int begin=Math.max(x,wave),end=Math.min(x+filled,wave+14);
+                    if(end>begin) Gui.drawRect(begin,bar+2,end,bar+6,RitualGilding.mix(energy,0xffffecd0,.14F+i*.10F));
+                }
+                RitualGilding.gem(x+filled-1,bar+3,2,0xffffe5bd);
+                if(press>.1F || freed) for(int i=0;i<6;i++) {
+                    float f=freed?finish:1-press;
+                    RitualGilding.gem(MathHelper.clamp(x+filled-2+(int)((i-2.5)*f*5),x-2,x+w+3),
+                            bar+3+(int)((i%2==0?-1:1)*(3+i%3)*f),i%3==0?2:1,energy);
+                }
+            }
+            if(!freed) {
+                String status=I18n.format("necrocraft.queen.grab."+(expired?"hud_failed":steady?"hud_steady":"hud_faster"));
+                String timer=I18n.format("necrocraft.queen.grab.timer",(ticksLeft+19)/20);
+                int tx=right-12-client.fontRenderer.getStringWidth(timer);
+                client.fontRenderer.drawStringWithShadow(client.fontRenderer.trimStringToWidth(status,Math.max(0,tx-x-4)),x,y+38,energy);
+                client.fontRenderer.drawStringWithShadow(timer,tx,y+38,RitualGilding.mix(0xffffe6c9,0xffff666c,urgency));
+                Gui.drawRect(x,y+47,x+w,y+49,0xff4e3543);
+                int remaining=Math.round(w*time/duration);
+                if(remaining>0) Gui.drawRect(x,y+47,x+remaining,y+49,RitualGilding.mix(0xffc9996e,0xffff666c,urgency));
+            }
+        } finally {GlStateManager.popMatrix();}
     }
 
-    private static int tint(int from, int to, float amount) {
-        int r = (from >> 16 & 255), g = (from >> 8 & 255), b = from & 255;
-        return 0xff000000 | (r + Math.round(((to >> 16 & 255) - r) * amount)) << 16
-                | (g + Math.round(((to >> 8 & 255) - g) * amount)) << 8
-                | (b + Math.round(((to & 255) - b) * amount));
+    private static void centered(Minecraft mc,String text,int x,int y,int width,int color) {
+        String fits=mc.fontRenderer.trimStringToWidth(text,width);
+        mc.fontRenderer.drawStringWithShadow(fits,x-mc.fontRenderer.getStringWidth(fits)/2F,y,color);
+    }
+
+    private static void fang(int x,int y,int side,int tint) {
+        for(int i=0;i<7;i++) {
+            int middle=x+side*(i/2),size=(6-i)/2;
+            Gui.drawRect(middle-size,y-6+i,middle+size+1,y-5+i,RitualGilding.mix(0xfff9dfc0,tint,i/11F));
+        }
     }
 }

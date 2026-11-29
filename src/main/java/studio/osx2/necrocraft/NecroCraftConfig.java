@@ -131,9 +131,9 @@ public final class NecroCraftConfig {
         @Config.RangeInt(min = 3, max = 12) public int grabRange = 7;
         @Config.Comment("Time from the start of the grip to the crush windup, in ticks.")
         @Config.RangeInt(min = 40, max = 200) public int grabQteTicks = 80;
-        @Config.Comment("Escape meter points gained per accepted left mouse click.")
+        @Config.Comment("Escape points per fast click; isolated presses give one quarter of this.")
         @Config.RangeDouble(min = 1, max = 100) public double grabClickGain = 8;
-        @Config.Comment("Escape meter points lost per second while held.")
+        @Config.Comment("Base escape points lost per second while held; pauses also cause additional drain.")
         @Config.RangeDouble(min = 0, max = 100) public double grabDecayPerSecond = 10;
         @Config.RangeInt(min = 5, max = 90) public int grabCooldownSeconds = 13;
         @Config.RangeInt(min = 8, max = 30) public int grabFlightTicks = 22;

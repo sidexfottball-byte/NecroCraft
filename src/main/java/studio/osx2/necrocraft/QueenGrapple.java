@@ -28,7 +28,7 @@ import java.util.WeakHashMap;
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class QueenGrapple {
     private static final NecroCraftConfig.SpiderQueen CONFIG = NecroCraftConfig.SPIDER_QUEEN;
-    private static final int MIN_CLICK_INTERVAL = 2;
+
     private static final int SYNC_INTERVAL = 4;
     private static long nextGripId;
     private static final Map<EntityPlayerMP, Grip> HELD = new WeakHashMap<>();
@@ -101,20 +101,16 @@ public final class QueenGrapple {
 
     static boolean escaped(EntityPlayerMP player) {
         Grip grip = HELD.get(player);
-        return grip != null && grip.progress >= 100;
+        return grip != null && grip.meter.complete();
     }
 
     static void click(EntityPlayerMP player, long gripId) {
         Grip grip = HELD.get(player);
-        if (grip == null || grip.id != gripId || grip.progress >= 100 || !valid(grip.queen, player)
+        if (grip == null || grip.id != gripId || !valid(grip.queen, player)
                 || !grip.queen.isEntityAlive() || player.isRiding() || player.isBeingRidden()
                 || grip.queen.world.getEntityByID(grip.queen.getEntityId()) != grip.queen) return;
         long now = player.world.getTotalWorldTime();
-        if (now >= grip.deadline || now < grip.nextClick) return;
-        grip.decay(now);
-        grip.nextClick = now + MIN_CLICK_INTERVAL;
-        grip.progress = Math.min(100, grip.progress + CONFIG.grabClickGain);
-        grip.sync(player, now);
+        if (grip.meter.click(now)) grip.sync(player, now);
     }
 
     private static void stop(EntityPlayerMP player) {
@@ -128,7 +124,7 @@ public final class QueenGrapple {
         Grip grip = HELD.get(player);
         if (grip != null && grip.queen == queen) {
             HELD.remove(player);
-            if (player.connection != null) BestiaryProgressNetwork.sendQueenGrip(player, grip.id, 0, -1);
+            if (player.connection != null) BestiaryProgressNetwork.sendQueenGrip(player, grip.id, 0, -1, false);
         }
     }
 
@@ -203,8 +199,8 @@ public final class QueenGrapple {
             } else {
                 long now = player.world.getTotalWorldTime();
                 stop(player);
-                grip.decay(now);
-                if (now == grip.deadline || (now < grip.deadline && now - grip.lastSync >= SYNC_INTERVAL)) {
+                grip.meter.advance(now);
+                if (now >= grip.meter.deadline ? grip.lastSync < grip.meter.deadline : now - grip.lastSync >= SYNC_INTERVAL) {
                     grip.sync(player, now);
                 }
             }
@@ -281,35 +277,27 @@ public final class QueenGrapple {
     }
 
     private static final class Grip {
-        final long id, deadline;
+        final long id;
         final EntitySpiderQueen queen;
         final Vec3d start, lift;
-        long nextClick, updated, lastSync;
-        double progress, x, y, z;
+        final GripResistance meter;
+        long lastSync;
+        double x, y, z;
 
         Grip(long id, EntitySpiderQueen queen, Vec3d start, Vec3d lift, long now) {
             this.id = id;
             this.queen = queen;
             this.start = start;
             this.lift = lift;
-            deadline = now + durationTicks();
-            nextClick = updated = now;
+            meter = new GripResistance(now,durationTicks(),CONFIG.grabClickGain,CONFIG.grabDecayPerSecond);
             x = start.x;
             y = start.y;
             z = start.z;
         }
 
-        void decay(long now) {
-            long tick = Math.min(now, deadline);
-            if (progress < 100 && tick > updated) {
-                progress = Math.max(0, progress - (tick - updated) * CONFIG.grabDecayPerSecond / 20);
-            }
-            updated = tick;
-        }
-
         void sync(EntityPlayerMP player, long now) {
             lastSync = now;
-            BestiaryProgressNetwork.sendQueenGrip(player, id, (int) progress, (int) Math.max(0, deadline - now));
+            BestiaryProgressNetwork.sendQueenGrip(player, id, meter.displayed(), (int)Math.max(0,meter.deadline-now),meter.steady(now));
         }
     }
 

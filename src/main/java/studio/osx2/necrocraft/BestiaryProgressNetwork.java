@@ -734,38 +734,42 @@ public final class BestiaryProgressNetwork {
         }
     }
 
-    static void sendQueenGrip(EntityPlayerMP player, long gripId, int progress, int ticksLeft) {
-        CHANNEL.sendTo(new QueenGrip(gripId, progress, ticksLeft), player);
+    static void sendQueenGrip(EntityPlayerMP player, long gripId, int progress, int ticksLeft, boolean steady) {
+        CHANNEL.sendTo(new QueenGrip(gripId, progress, ticksLeft, steady), player);
     }
 
     public static final class QueenGrip implements IMessage {
         private long gripId;
         private int progress, ticksLeft;
+        private boolean steady;
 
         public QueenGrip() {}
 
-        private QueenGrip(long gripId, int progress, int ticksLeft) {
+        private QueenGrip(long gripId, int progress, int ticksLeft, boolean steady) {
             this.gripId = gripId;
             this.progress = progress;
             this.ticksLeft = ticksLeft;
+            this.steady = steady;
         }
 
         @Override public void fromBytes(ByteBuf buffer) {
             gripId = buffer.readLong();
             progress = buffer.readUnsignedByte();
             ticksLeft = buffer.readShort();
+            steady = buffer.readBoolean();
         }
 
         @Override public void toBytes(ByteBuf buffer) {
             buffer.writeLong(gripId);
             buffer.writeByte(progress);
             buffer.writeShort(ticksLeft);
+            buffer.writeBoolean(steady);
         }
     }
 
     public static final class QueenGripHandler implements IMessageHandler<QueenGrip, IMessage> {
         @Override public IMessage onMessage(QueenGrip message, MessageContext context) {
-            QueenGripOverlay.receive(context.netHandler, message.gripId, message.progress, message.ticksLeft);
+            QueenGripOverlay.receive(context.netHandler, message.gripId, message.progress, message.ticksLeft, message.steady);
             return null;
         }
     }

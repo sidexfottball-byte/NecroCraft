@@ -219,6 +219,7 @@ final class QueenDungeonBuilder {
             int right = left + (grand ? SpiderGate.BOSS_WIDTH : SpiderGate.WIDTH) - 1;
             int gateHeight = grand ? SpiderGate.BOSS_HEIGHT : SpiderGate.HEIGHT;
             plagueVault(edge, front, rear, roof, 7);
+            if (i == 0) plaguePipework(front);
             doorway(-edge, edge, front, roof, -2, 1, 1, SpiderGate.HEIGHT, MOSS);
             doorway(-edge, edge, rear, roof, left, right, 1, gateHeight, MOSS);
             box(left, 1, rear, right, gateHeight, rear, SpiderGate.BLOCK.getDefaultState());
@@ -256,6 +257,21 @@ final class QueenDungeonBuilder {
         }
         return new Plan(QueenVariant.PLAGUE, at(0, 1, start + 2), at(0, 1, 34), at(4, 0, start + 9),
                 bounds, volume(arenaFront), rooms);
+    }
+
+    private void plaguePipework(int front) {
+        IBlockState pipe = LairDecor.PLAGUE_PIPE.getDefaultState();
+        int cross = front + 2;
+        box(-10, 9, cross, 10, 9, cross, pipe);
+        for (int side : new int[]{-1, 1}) {
+            int x = side * 10;
+            column(x, cross, 4, 9, pipe);
+            box(x, 4, cross, x, 4, front + 21, pipe);
+            for (int z : new int[]{front + 7, front + 19}) column(x, z, 2, 4, pipe);
+            for (int z : new int[]{front + 5, front + 11, front + 17}) {
+                box(Math.min(x + side, side * 14), 4, z, Math.max(x + side, side * 14), 4, z, CRACKED);
+            }
+        }
     }
 
     private void plagueVault(int edge, int front, int rear, int roof, int lane) {

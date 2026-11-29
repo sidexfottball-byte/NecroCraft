@@ -115,3 +115,44 @@ def flame(x, y, t):
 
 animated('acid', 16, 2, acid)
 animated('core', 12, 2, flame)
+
+def pipe_metal(x, y, rng):
+    n = rng.randrange(13)
+    return 38+n, 43+n, 41+n
+
+
+def pipe_rim(x, y, rng):
+    n = rng.randrange(19)
+    return (94+n, 75+n, 47+n) if (x+y)%9 < 4 else (48+n, 99+n, 79+n)
+
+
+tile('pipe_iron', pipe_metal)
+tile('pipe_rim', pipe_rim)
+materials = {'iron': 'pipe_iron', 'rim': 'pipe_rim'}
+tex = {k: 'necrocraft:blocks/plague_' + v for k, v in materials.items()}
+tex['particle'] = '#iron'
+
+
+def pipe_model(name, pieces):
+    write(f'models/block/{name}.json', {'parent': 'block/block', 'textures': tex, 'elements': pieces})
+
+
+joint = [cube([5, 4, 5], [11, 12, 11], 'iron'), cube([4, 5, 4], [12, 11, 12], 'rim'),
+         cube([4, 6, 4], [12, 10, 12], 'iron')]
+pipe_model('plague_pipe_body', joint)
+connections = []
+for face, axis, positive in [('down', 1, False), ('up', 1, True), ('north', 2, False),
+                             ('south', 2, True), ('west', 0, False), ('east', 0, True)]:
+    def section(lo, hi, edge, mat, ends=True):
+        a, b = [edge]*3, [16-edge]*3
+        a[axis], b[axis] = (16-hi, 16-lo) if positive else (lo, hi)
+        opposite = {'down':'up', 'up':'down', 'north':'south', 'south':'north', 'west':'east', 'east':'west'}
+        sides = faces if ends else [f for f in faces if f not in (face, opposite[face])]
+        return cube(a, b, mat, sides)
+    name = f'plague_pipe_{face}'
+    pipe_model(name, [section(0, 5, 5.5, 'iron', False), section(1, 2.7, 4, 'rim'),
+                      section(0, 1, 5, 'rim', False)])
+    connections.append({'when': {face: 'true'}, 'apply': {'model': f'necrocraft:{name}'}})
+write('blockstates/plague_pipe.json', {'multipart': [
+    {'apply': {'model': 'necrocraft:plague_pipe_body'}}, *connections]})
+write('models/item/plague_pipe.json', {'parent': 'necrocraft:block/plague_pipe_body'})

@@ -61,6 +61,7 @@ public final class LairDecor {
     static final Block PLAGUE_MOSS = new Fixture("plague_moss", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_BRICK = new Fixture("plague_brick", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_CRACKED = new Fixture("plague_cracked", 0, Block.FULL_BLOCK_AABB);
+    static final Block PLAGUE_PIPE = new PlaguePipe();
     static final Block WALL_WEB = new WallFixture("lair_wall_web", 0);
     static final Block BONE_HEAP = new HeapFixture();
     static final Block CHAIN = new Fixture("lair_chain", 0, new AxisAlignedBB(.31, 0, .31, .69, 1, .69));
@@ -68,7 +69,7 @@ public final class LairDecor {
             new AxisAlignedBB(.05, 0, .05, .95, 1.95, .95));
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
-            PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED};
+            PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_PIPE};
 
     private LairDecor() {}
 

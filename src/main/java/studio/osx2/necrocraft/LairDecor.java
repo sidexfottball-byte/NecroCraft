@@ -63,9 +63,14 @@ public final class LairDecor {
     static final PropertyInteger THREAD_AXIS = PropertyInteger.create("axis", 0, 2);
     static final Block GALLERY_COCOON = new GalleryFixture(false);
     static final Block GALLERY_THREAD = new GalleryFixture(true);
+    static final PropertyInteger MURAL_STATE = PropertyInteger.create("mark",0,2);
     static final Block GLYPH_FANG = new Mural("plague_glyph_fang");
     static final Block GLYPH_PAW = new Mural("plague_glyph_paw");
     static final Block GLYPH_SKULL = new Mural("plague_glyph_skull");
+    private static final Block[] GLYPHS = {GLYPH_FANG,GLYPH_PAW,GLYPH_SKULL,
+            new Mural("plague_glyph_eye"),new Mural("plague_glyph_crown"),new Mural("plague_glyph_moth")};
+
+    static Block glyph(int index) { return GLYPHS[index]; }
     static final Block PLAGUE_ACID = new AcidFixture();
     static final Block PLAGUE_MOAT = new AcidFixture("plague_moat");
     static final Block PLAGUE_MOSS = new Fixture("plague_moss", 0, Block.FULL_BLOCK_AABB);
@@ -86,7 +91,7 @@ public final class LairDecor {
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_PIPE,
             PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, GALLERY_COCOON, GALLERY_THREAD,
-            GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL};
+            GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5]};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 
@@ -363,6 +368,19 @@ public final class LairDecor {
 
     private static final class Mural extends WallFixture {
         Mural(String name) { super(name, 0); }
+
+        @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this,BlockHorizontal.FACING,MURAL_STATE); }
+        @Override public IBlockState getStateFromMeta(int meta) { return super.getStateFromMeta(meta).withProperty(MURAL_STATE,Math.min(2,meta >> 2 & 3)); }
+        @Override public int getMetaFromState(IBlockState s) { return super.getMetaFromState(s) | s.getValue(MURAL_STATE)<<2; }
+
+        @Override public boolean onBlockActivated(World world, BlockPos pos, IBlockState s, EntityPlayer player,
+                                                  EnumHand hand, EnumFacing side, float x, float y, float z) {
+            if (hand != EnumHand.MAIN_HAND || player.isSpectator()) return false;
+            if (world instanceof net.minecraft.world.WorldServer) {
+                return QueenDungeons.useOssuary((net.minecraft.world.WorldServer)world,pos,player);
+            }
+            return true;
+        }
 
         @SideOnly(Side.CLIENT) @Override public BlockRenderLayer getBlockLayer() { return BlockRenderLayer.CUTOUT; }
 

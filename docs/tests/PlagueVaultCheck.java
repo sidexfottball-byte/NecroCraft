@@ -66,14 +66,7 @@ public final class PlagueVaultCheck {
             checkPipeLayout(cells);
             checkPump(plan, cells);
             checkGallery(plan, cells);
-            int[] marks = {-8,-5,5};
-            Block[] murals = {LairDecor.GLYPH_FANG,LairDecor.GLYPH_PAW,LairDecor.GLYPH_SKULL};
-            for (int i=0;i<marks.length;i++) {
-                IBlockState paint=state(cells,marks[i],4,-52);
-                require(paint.getBlock()==murals[i] && paint.getValue(net.minecraft.block.BlockHorizontal.FACING)==direction.getOpposite());
-                require(murals[i].getStateFromMeta(murals[i].getMetaFromState(paint))==paint);
-                require(get(cells,marks[i],4,-51)==LairDecor.PLAGUE_BRICK);
-            }
+            checkOssuary(plan,cells);
             System.out.printf("%s: %d acid cells, %d lamps, %d cocoons sections, %d mossy cobblestone blocks%n",direction,acid,lamps,sacs,moss);
             if (direction == EnumFacing.SOUTH && mirror == 0) {
                 try (PrintWriter out = new PrintWriter("build/plague-puzzle-geometry.txt")) {
@@ -104,6 +97,39 @@ public final class PlagueVaultCheck {
         return s==null?null:s.getBlock();
     }
     static IBlockState state(IBlockState[] cells,int x,int y,int z) { return cells[((z+152)*23+y)*61+x+30]; }
+
+    private static void checkOssuary(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {
+        PlagueOssuary room=plan.ossuary;
+        int[] counts=new int[6], target=new int[3];
+        final int front=-76;
+        require(plan.rooms[2].spawns.length==0);
+        for (int i=0;i<PlagueOssuary.COUNT;i++) {
+            int x=PlagueOssuary.x(i), z=front+PlagueOssuary.z(i), kind=room.glyph(i);
+            counts[kind]++;
+            if (kind<3) target[kind]=i;
+            IBlockState s=state(cells,x,2,z);
+            require(room.index(room.panel(i))==i && s==room.state(i) && s.getValue(LairDecor.MURAL_STATE)==1);
+            require(s.getBlock().getStateFromMeta(s.getBlock().getMetaFromState(s))==s);
+            require(get(cells,x,1,z)==null && get(cells,x,0,z)==LairDecor.PLAGUE_LIGHT);
+            require(get(cells,i<4 ? x-1 : i<8 ? x+1 : x,2,i<8 ? z : z+1)!=null);
+            require(room.touch(i)==PlagueOssuary.Result.REVEALED && room.progress()==0);
+        }
+        require(java.util.Arrays.equals(counts,new int[]{1,1,1,3,3,3}));
+        for (int p=0;p<3;p++) {
+            room=PlagueOssuary.read(room.write());
+            for (int i=0;i<12;i++) {
+                require(room.revealed(i));
+                if (i!=target[p]) require(room.touch(i)==(room.glyph(i)<p ? PlagueOssuary.Result.ALREADY : PlagueOssuary.Result.WRONG));
+            }
+            require(room.progress()==p && room.touch(target[p])==PlagueOssuary.Result.MATCH);
+            require(room.state(target[p]).getValue(LairDecor.MURAL_STATE)==2);
+        }
+        require(PlagueOssuary.read(room.write()).complete());
+        if (room.forward==EnumFacing.SOUTH) try (PrintWriter out=new PrintWriter("build/plague-ossuary-layout.txt")) {
+            for (int i=0;i<PlagueOssuary.COUNT;i++) out.printf("%d %d %d%n",PlagueOssuary.x(i),PlagueOssuary.z(i),room.glyph(i));
+        }
+        System.out.println("Ossuary: 12 covered panels, wall backing, decoy rejection, sequence and NBT verified.");
+    }
 
     private static void checkGallery(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {
         PlagueGallery g = plan.gallery;

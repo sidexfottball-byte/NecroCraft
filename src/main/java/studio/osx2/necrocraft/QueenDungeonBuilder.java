@@ -64,6 +64,7 @@ final class QueenDungeonBuilder {
         BlockPos echoEntry, echoCenter;
         PlaguePumpRoom pump;
         PlagueGallery gallery;
+        PlagueOssuary ossuary;
 
         private Plan(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch,
                      AxisAlignedBB bounds, AxisAlignedBB arena, Room[] rooms) {
@@ -215,6 +216,7 @@ final class QueenDungeonBuilder {
         Room[] rooms = new Room[rears.length];
         PlaguePumpRoom pump = PlaguePumpRoom.create(at(0, 0, foyerEnd + 1), forward);
         PlagueGallery gallery = PlagueGallery.create(at(0, 0, rears[0] + 1), forward);
+        PlagueOssuary ossuary = new PlagueOssuary(at(0,0,rears[1]+1),forward);
         int front = foyerEnd + 1;
         for (int i = 0; i < rooms.length; i++) {
             int rear = rears[i], edge = edges[i], roof = 13 + i;
@@ -229,12 +231,14 @@ final class QueenDungeonBuilder {
             doorway(-edge, edge, rear, roof, left, right, 1, gateHeight, MOSS);
             box(left, 1, rear, right, gateHeight, rear, SpiderGate.BLOCK.getDefaultState());
             if (i == 2) {
-                // Pigment directly on the masonry, not another pedestal or standing prop.
-                put(-8, 4, rear-1, LairDecor.onWall(LairDecor.GLYPH_FANG, forward.getOpposite()));
-                put(-5, 4, rear-1, LairDecor.onWall(LairDecor.GLYPH_PAW, forward.getOpposite()));
-                put(5, 4, rear-1, LairDecor.onWall(LairDecor.GLYPH_SKULL, forward.getOpposite()));
+                for (int n=0;n<PlagueOssuary.COUNT;n++) {
+                    int x=PlagueOssuary.x(n), z=front+PlagueOssuary.z(n);
+                    put(x,2,z,ossuary.state(n));
+                    put(x,1,z,null);
+                    put(x,0,z,LairDecor.PLAGUE_LIGHT.getDefaultState());
+                }
             }
-            BlockPos[] spawns = i <= 1 ? new BlockPos[0] : new BlockPos[]{at(-5, 1, front + 5), at(-5, 1, rear - 5),
+            BlockPos[] spawns = i <= 2 ? new BlockPos[0] : new BlockPos[]{at(-5, 1, front + 5), at(-5, 1, rear - 5),
                     at(5, 1, front + 5), at(5, 1, rear - 5)};
             rooms[i] = new Room(volume(2 - edge, 1, front + 1, edge - 2, roof - 3, rear - 1),
                     at(left, 1, rear), spawns);
@@ -270,6 +274,7 @@ final class QueenDungeonBuilder {
                 bounds, volume(arenaFront), rooms);
         plan.pump = pump;
         plan.gallery = gallery;
+        plan.ossuary = ossuary;
         return plan;
     }
 

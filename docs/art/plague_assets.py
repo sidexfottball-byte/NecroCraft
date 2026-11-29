@@ -165,13 +165,22 @@ def mural(kind):
         draw.polygon([(13,7),(16,4),(19,7),(19,14),(14,15)],fill=255)
         draw.polygon([(22,8),(26,7),(28,11),(24,16),(21,14)],fill=255)
         draw.polygon([(7,22),(11,19),(13,16),(18,17),(21,19),(26,22),(24,27),(19,26),(15,29),(10,27)],fill=255)
-    else:
+    elif kind == 'skull':
         draw.polygon([(8,8),(13,5),(20,5),(25,8),(27,14),(24,19),(22,21),(22,27),
                       (10,27),(10,21),(7,19),(5,14)],fill=255)
         draw.polygon([(8,12),(13,13),(14,16),(11,18),(8,16)],fill=0)
         draw.polygon([(18,16),(20,13),(24,12),(24,16),(22,18)],fill=0)
         draw.polygon([(16,17),(18,21),(14,21)],fill=0)
         for x in (13,17,20): draw.line((x,24,x,27),fill=0,width=1)
+    elif kind == 'eye':
+        draw.polygon([(3,16),(10,9),(17,7),(25,11),(29,16),(23,22),(15,24),(8,21)],outline=255,width=2)
+        draw.polygon([(16,10),(20,16),(16,22),(12,16)],fill=255)
+    elif kind == 'crown':
+        draw.polygon([(5,8),(11,16),(16,6),(21,16),(27,8),(24,24),(8,24)],outline=255,width=2)
+        draw.line((9,27,23,27),fill=255,width=2)
+    else:
+        draw.polygon([(16,13),(5,6),(4,16),(11,22),(16,17),(21,22),(28,16),(27,6)],outline=255,width=2)
+        draw.line((16,9,16,26),fill=255,width=2)
     # Short marks around the glyph suggest hand-painted script, not a plaque or a font.
     draw.line([(4,24),(6,26),(6,29)],fill=255,width=1)
     draw.line([(26,23),(28,21),(28,19)],fill=255,width=1)
@@ -184,17 +193,39 @@ def mural(kind):
                 dust = rng.randrange(-37,24) - (16 if y in (10,21) else 0)
                 pigment.putpixel((x,y),color((197+dust,161+dust,107+dust,255)))
     pigment.save(textures / (name+'.png'))
-    pl = cube([0,0,15.75],[16,16,16],'paint',('north',))
-    write(f'models/block/{name}.json',{'parent':'block/block','ambientocclusion':False,
-          'textures':{'paint':f'necrocraft:blocks/{name}','particle':'#paint'},'elements':[pl]})
+    for suffix, img in (('',pigment),('_set',pigment.copy())):
+        if suffix:
+            for y in range(32):
+                for x in range(32):
+                    r,g,b,a = img.getpixel((x,y))
+                    if a: img.putpixel((x,y),(min(255,r+28),min(255,g+43),min(255,b+32),255))
+            d = ImageDraw.Draw(img)
+            for x in (10,15,20): d.rectangle((x,30,x+1,31), fill='#e4e6a0')
+            img.save(textures / (name+suffix+'.png'))
+        pl = cube([0,0,15.75],[16,16,16],'paint',('north',))
+        write(f'models/block/{name+suffix}.json',{'parent':'block/block','ambientocclusion':False,
+              'textures':{'paint':f'necrocraft:blocks/{name+suffix}','particle':'#paint'},'elements':[pl]})
     write(f'blockstates/{name}.json', {'variants':{
-        f'facing={face}': {'model': 'necrocraft:'+name,'y':index*90}
-        for index,face in enumerate(('north','east','south','west'))}})
+        f'facing={face},mark={mark}': {'model': 'necrocraft:'+variant,'y':index*90}
+        for index,face in enumerate(('north','east','south','west'))
+        for mark,variant in enumerate((name,'plague_glyph_cover',name+'_set'))}})
     write(f'models/item/{name}.json',{'parent':'item/generated','textures':{'layer0':f'necrocraft:blocks/{name}'}})
 
 
-for glyph in ('fang','paw','skull'):
+for glyph in ('fang','paw','skull','eye','crown','moth'):
     mural(glyph)
+
+cover = Image.new('RGBA',(32,32))
+rim = ImageDraw.Draw(cover)
+rim.polygon([(2,5),(5,2),(27,2),(30,5),(30,27),(27,30),(5,30),(2,27)],fill='#7e7561',outline='#292923',width=2)
+rim.rectangle((6,6,26,26),fill='#524e43',outline='#a09477')
+rim.rectangle((11,12,21,21),fill='#38372f',outline='#b39764',width=2)
+rim.line((13,17,19,17),fill='#dfbf83',width=2)
+for x,y in ((5,5),(26,5),(5,26),(26,26)): rim.rectangle((x,y,x+1,y+1),fill='#c4b798')
+cover.save(textures/'plague_glyph_cover.png')
+face = cube([0,0,15.75],[16,16,16],'paint',('north',))
+write('models/block/plague_glyph_cover.json',{'parent':'block/block','ambientocclusion':False,
+      'textures':{'paint':'necrocraft:blocks/plague_glyph_cover','particle':'#paint'},'elements':[face]})
 
 
 def pipe_metal(x, y, rng):

@@ -66,6 +66,7 @@ final class QueenDungeonBuilder {
         PlagueGallery gallery;
         PlagueOssuary ossuary;
         PlagueOverflow overflow;
+        BlockPos respite;
 
         private Plan(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch,
                      AxisAlignedBB bounds, AxisAlignedBB arena, Room[] rooms) {
@@ -251,6 +252,7 @@ final class QueenDungeonBuilder {
         plagueVault(18, front, arenaFront - 1, 15, 18);
         doorway(-18, 18, front, 15, -4, 3, 1, SpiderGate.BOSS_HEIGHT, MOSS);
         doorway(-18, 18, arenaFront - 1, 15, -5, 5, 1, 7, CRACKED);
+        plagueRespite(front, arenaFront - 1);
 
         plagueVault(halfWidth, arenaFront, back, height, 16);
         doorway(-halfWidth, halfWidth, arenaFront, height, -5, 5, 1, 7, CRACKED);
@@ -278,7 +280,74 @@ final class QueenDungeonBuilder {
         plan.gallery = gallery;
         plan.ossuary = ossuary;
         plan.overflow = overflow;
+        plan.respite = at(0,2,arenaFront-1);
         return plan;
+    }
+
+    private void plagueRespite(int front, int rear) {
+        IBlockState light=LairDecor.PLAGUE_LIGHT.getDefaultState(), lamp=LairDecor.PLAGUE_LAMP.getDefaultState();
+        IBlockState chain=LairDecor.CHAIN.getDefaultState(), husk=LairDecor.PLAGUE_HUSK.getDefaultState();
+        IBlockState bone=Blocks.BONE_BLOCK.getDefaultState();
+        for (int z=front+1;z<rear;z++) {
+            box(-3,0,z,3,0,z,z%4==0 ? CRACKED : MOSS);
+            for (int side:new int[]{-1,1}) put(side*4,0,z,z%5==0 ? light : OBSIDIAN);
+        }
+        for (int side:new int[]{-1,1}) {
+            int a=Math.min(side*10,side*17), b=Math.max(side*10,side*17);
+            int z=front+3;
+            // Two open-front alcoves with low lanterns and broad stone benches.
+            box(a,1,z,b,7,z+8,null);
+            box(a,0,z,b,0,z+8,ANDESITE);
+            for (int end:new int[]{z,z+8}) {
+                int near=Math.min(side*10,side*17), far=Math.max(side*10,side*17);
+                box(near,1,end,far,4,end,CRACKED);
+                column(side*10,end,1,6,MOSS);
+            }
+            for (int zz=z+2;zz<=z+6;zz++) put(side*16,1,zz,CRACKED);
+            for (int zz:new int[]{z+2,z+6}) {
+                put(side*12,3,zz,lamp);
+                column(side*12,zz,4,7,chain);
+                box(Math.min(side*12,side*17),8,zz,Math.max(side*12,side*17),8,zz,CRACKED);
+            }
+            put(side*17,6,z+1,WEB);
+            put(side*17,1,z+7,LairDecor.BONES.getDefaultState());
+
+            // Deep threshold frame with chain ends that stop above the clear walk-through.
+            box(Math.min(side*6,side*8),1,rear-2,Math.max(side*6,side*8),8,rear,OBSIDIAN);
+            column(side*6,rear-3,1,8,CRACKED);
+            put(side*6,3,rear-4,lamp);
+            put(side*6,4,rear-4,chain);
+            column(side*4,rear-2,5,9,chain);
+        }
+        box(-8,8,rear,8,8,rear,OBSIDIAN);
+        box(-7,9,rear-2,7,9,rear,CRACKED);
+        box(-5,10,rear-1,5,10,rear,MOSS);
+        column(-2,rear-1,7,8,chain);
+        column(2,rear-1,6,8,chain);
+
+        // An empty, split carapace: tapered arches, a hollow mouth, and fallen legs.
+        box(7,1,rear-10,17,7,rear-4,null);
+        for (int d=0;d<=6;d++) {
+            int z=rear-10+d, span=(d==0 || d==6) ? 2 : 3;
+            int crown=(d==0 || d==6) ? 3 : d==1 || d==5 ? 4 : 5;
+            box(12-span+1,crown-1,z,12+span-1,crown-1,z,husk);
+            if (d!=4) box(11,crown,z,13,crown,z,husk);
+            for (int side:new int[]{-1,1}) {
+                put(12+side*(span-1),crown-2,z,husk);
+                put(12+side*span,crown-3,z,husk);
+                if (d%2==0) {
+                    put(12+side*span,1,z,bone);
+                    put(12+side*(span+1),1,z-1,bone);
+                    put(12+side*(span+2),1,z-2,husk);
+                }
+            }
+        }
+        put(11,1,rear-3,bone);
+        put(13,1,rear-3,bone);
+        put(9,0,rear-4,light);
+        put(15,0,rear-9,light);
+        put(-12,1,rear-7,LairDecor.heap(1));
+        put(-15,1,rear-6,LairDecor.BONES.getDefaultState());
     }
 
     private void plagueOverflow(int front, PlagueOverflow room) {

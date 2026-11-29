@@ -717,6 +717,7 @@ necrocraft.ossuary.wrong=Решётка не приняла знак. Прогр
 necrocraft.ossuary.open=Костница: 3/3. Решётка открывается.
 tile.necrocraft.plague_overflow_channel.name=Решётка кислотного желоба
 tile.necrocraft.plague_overflow_latch.name=Отсечной рычаг переливной
+tile.necrocraft.plague_husk.name=Сброшенный хитин
 necrocraft.overflow.hint=ПКМ по отсечному рычагу справа от решётки остановит перелив.
 necrocraft.overflow.wait=Сначала реши загадку Костницы.
 necrocraft.overflow.open=Подача кислоты перекрыта. Проход в сухой зал открыт для всех.

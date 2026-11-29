@@ -85,6 +85,7 @@ public final class QueenDungeons extends WorldSavedData {
         site.gallery = plan.gallery;
         site.ossuary = plan.ossuary;
         site.overflow = plan.overflow;
+        site.respite = plan.respite;
         data.insert(site);
         data.markDirty();
     }
@@ -452,6 +453,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (site.gallery != null) site.gallery.apply(world);
             if (site.ossuary != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[2].nearby,p))) site.ossuary.apply(world);
             if (site.overflow != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[3].nearby,p))) site.overflow.apply(world);
+            ambienceAtRespite(world,site);
             if(site.selectionHall!=null) site.selectionHall.tick(world,site);
             if(site.mirrorHall!=null) site.mirrorHall.tick(world,site);
             if (site.echoEntry != null && site.echoCenter != null && site.rooms.length>0 && site.rooms[0].cleared
@@ -493,6 +495,27 @@ public final class QueenDungeons extends WorldSavedData {
                 }
             }
         }
+    }
+
+    private static void ambienceAtRespite(WorldServer world, Site site) {
+        BlockPos source=site.respite;
+        long now=world.getTotalWorldTime();
+        if (source==null || site.defeated || now<site.nextRespiteSound || !world.isBlockLoaded(source)
+                || site.queen!=null && world.getEntityFromUuid(site.queen)!=null) return;
+        EnumFacing facing=site.facing();
+        for (EntityPlayer player:world.playerEntities) {
+            if (canFight(player) && contains(site.bounds,player) && !contains(site.arena,player)
+                    && player.getDistanceSqToCenter(source)<196
+                    && respiteDepth(source,facing,player.posX,player.posZ)>0) {
+                world.playSound(null,source,SoundEvents.BLOCK_GRAVEL_BREAK,SoundCategory.AMBIENT,.75F,.53F);
+                site.nextRespiteSound=now+240+20*world.rand.nextInt(7);
+                return;
+            }
+        }
+    }
+
+    static double respiteDepth(BlockPos source, EnumFacing facing, double x, double z) {
+        return (source.getX()+.5-x)*facing.getFrontOffsetX()+(source.getZ()+.5-z)*facing.getFrontOffsetZ();
     }
 
     private boolean spawn(WorldServer world, Site site) {
@@ -620,6 +643,8 @@ public final class QueenDungeons extends WorldSavedData {
             Site site = new Site(variant, BlockPos.fromLong(row.getLong("Entry")), BlockPos.fromLong(row.getLong("Home")),
                     BlockPos.fromLong(row.getLong("Rematch")), bounds, arena, readRooms(row));
             site.defeated = row.getBoolean("Defeated");
+            if (variant==QueenVariant.PLAGUE && row.hasKey("Respite",Constants.NBT.TAG_LONG))
+                site.respite=BlockPos.fromLong(row.getLong("Respite"));
             if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[3].pads.length == 0
                     && row.hasKey("Overflow",Constants.NBT.TAG_COMPOUND)) {
                 site.overflow=PlagueOverflow.read(row.getCompoundTag("Overflow"));
@@ -678,6 +703,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (site.gallery != null) row.setTag("Gallery", site.gallery.write());
             if (site.ossuary != null) row.setTag("Ossuary", site.ossuary.write());
             if (site.overflow != null) row.setTag("Overflow",site.overflow.write());
+            if (site.respite != null) row.setLong("Respite",site.respite.toLong());
             row.setBoolean("MirrorDone", site.mirrorDone);
             if(site.mirrorHall!=null) row.setLong("MirrorHall",site.mirrorHall.origin.toLong());
             if(site.selectionHall!=null) row.setLong("SelectionHall",site.selectionHall.origin.toLong());
@@ -986,6 +1012,8 @@ public final class QueenDungeons extends WorldSavedData {
         PlagueGallery gallery;
         PlagueOssuary ossuary;
         PlagueOverflow overflow;
+        BlockPos respite;
+        long nextRespiteSound;
 
         private Site(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch, AxisAlignedBB bounds,
                      AxisAlignedBB arena, RoomEncounter[] rooms) {

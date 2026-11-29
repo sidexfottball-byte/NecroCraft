@@ -89,6 +89,13 @@ def lightstone(x, y, rng):
 
 
 tile('iron', metal)
+block('plague_husk', {'shell':'husk'}, [cube([0,0,0],[16,16,16],'shell',faces,faces)])
+def husk(x,y,r):
+    groove=(y+int(3*math.sin(x/7)))%13
+    ridge=0 if groove<3 else 22 if groove<5 else 9
+    n=r.randrange(14)+ridge
+    return 52+n,62+n,32+int(.65*n)
+tile('husk',husk)
 tile('lightstone', lightstone)
 tile('silk', lambda x, y, r: tuple(c + r.randrange(14) + (34 if (y+x//3)%8 < 2 else 0)
                                        for c in (100, 105, 77)))

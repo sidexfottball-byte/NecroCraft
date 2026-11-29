@@ -69,6 +69,7 @@ public final class PlagueVaultCheck {
             checkGallery(plan, cells);
             checkOssuary(plan,cells);
             checkOverflow(plan,cells);
+            checkRespite(plan,cells,direction);
             System.out.printf("%s: %d acid cells, %d lamps, %d cocoons sections, %d mossy cobblestone blocks%n",direction,acid,lamps,sacs,moss);
             if (direction == EnumFacing.SOUTH && mirror == 0) {
                 try (PrintWriter out = new PrintWriter("build/plague-puzzle-geometry.txt")) {
@@ -84,7 +85,8 @@ public final class PlagueVaultCheck {
                 }
                 Block[] palette = {null, LairDecor.PLAGUE_BRICK, LairDecor.PLAGUE_MOSS, Blocks.OBSIDIAN, LairDecor.PLAGUE_LIGHT,
                         LairDecor.PLAGUE_LAMP, LairDecor.CHAIN, LairDecor.PLAGUE_ACID, LairDecor.PLAGUE_SAC, Blocks.WEB,
-                        LairDecor.BONE_HEAP, LairDecor.CHAINED_SKELETON, LairDecor.BONES};
+                        LairDecor.BONE_HEAP, LairDecor.CHAINED_SKELETON, LairDecor.BONES, LairDecor.PLAGUE_HUSK,
+                        Blocks.BONE_BLOCK, Blocks.STONE};
                 try (OutputStream out = new BufferedOutputStream(new FileOutputStream("build/plague-layout.bin"))) {
                     for (IBlockState state : cells) {
                         int index = java.util.Arrays.asList(palette).indexOf(state == null ? null : state.getBlock());
@@ -99,6 +101,34 @@ public final class PlagueVaultCheck {
         return s==null?null:s.getBlock();
     }
     static IBlockState state(IBlockState[] cells,int x,int y,int z) { return cells[((z+152)*23+y)*61+x+30]; }
+
+    private static void checkRespite(QueenDungeonBuilder.Plan plan,IBlockState[] cells,EnumFacing forward) {
+        BlockPos source=plan.respite;
+        BlockPos inside=source.offset(forward.getOpposite(),8).down(), arena=source.offset(forward).down();
+        require(!plan.arena.contains(new net.minecraft.util.math.Vec3d(inside).addVector(.5,.1,.5)));
+        require(plan.arena.contains(new net.minecraft.util.math.Vec3d(arena).addVector(.5,.1,.5)));
+        require(QueenDungeons.respiteDepth(source,forward,inside.getX()+.5,inside.getZ()+.5)==8);
+        require(QueenDungeons.respiteDepth(source,forward,arena.getX()+.5,arena.getZ()+.5)==-1);
+        for (int z=-24;z<=0;z++) for (int x=-3;x<=3;x++) {
+            require(get(cells,x,0,z)!=null && get(cells,x,1,z)==null && get(cells,x,2,z)==null);
+        }
+        for (int side:new int[]{-1,1}) {
+            require(get(cells,side*12,3,-19)==LairDecor.PLAGUE_LAMP);
+            require(get(cells,side*16,1,-17)==LairDecor.PLAGUE_CRACKED);
+            for (int n=7;n<=15;n++) require(get(cells,side*n,1,-17)==null && get(cells,side*n,2,-17)==null);
+            require(get(cells,side*4,5,-3)==LairDecor.CHAIN && get(cells,side*4,4,-3)==null);
+        }
+        require(get(cells,12,4,-8)==LairDecor.PLAGUE_HUSK && get(cells,12,2,-8)==null);
+        require(get(cells,15,1,-9)==Blocks.BONE_BLOCK);
+        int husk=0;
+        for (int z=-24;z<0;z++) for (int x=-17;x<=17;x++) for (int y=1;y<15;y++) {
+            Block b=get(cells,x,y,z);
+            require(b!=LairDecor.PLAGUE_ACID && b!=LairDecor.OVERFLOW_CHANNEL);
+            if (b==LairDecor.PLAGUE_HUSK) husk++;
+        }
+        require(husk>=50);
+        System.out.println("Respite: walkable center and niches, hollow husk, dry volume and arena boundary verified.");
+    }
 
     private static void checkOverflow(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {
         PlagueOverflow room=PlagueOverflow.read(plan.overflow.write());

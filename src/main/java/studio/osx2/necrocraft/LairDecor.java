@@ -79,6 +79,7 @@ public final class LairDecor {
     static final Block PLAGUE_MOSS = new Fixture("plague_moss", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_BRICK = new Fixture("plague_brick", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_CRACKED = new Fixture("plague_cracked", 0, Block.FULL_BLOCK_AABB);
+    static final Block PLAGUE_HUSK = new Fixture("plague_husk", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_PIPE = new PlaguePipe();
     public static final Block PLAGUE_VALVE = new ValveFixture();
     static final PropertyBool PUMP_ACTIVE = PropertyBool.create("active");
@@ -92,7 +93,7 @@ public final class LairDecor {
             new AxisAlignedBB(.05, 0, .05, .95, 1.95, .95));
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
-            PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_PIPE,
+            PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_HUSK, PLAGUE_PIPE,
             PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, GALLERY_COCOON, GALLERY_THREAD,
             GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5], OVERFLOW_CHANNEL, OVERFLOW_LATCH};
 

@@ -717,6 +717,7 @@ necrocraft.ossuary.wrong=The gate rejected that mark. Progress kept: %s/3.
 necrocraft.ossuary.open=Ossuary: 3/3. The gate is opening.
 tile.necrocraft.plague_overflow_channel.name=Acid Channel Grate
 tile.necrocraft.plague_overflow_latch.name=Overflow Cutoff Lever
+tile.necrocraft.plague_husk.name=Shed Chitin
 necrocraft.overflow.hint=Right-click the cutoff lever beside the gate to stop the overflow.
 necrocraft.overflow.wait=Solve the Ossuary riddle first.
 necrocraft.overflow.open=Acid supply cut. The dry antechamber is open to everyone.

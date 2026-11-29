@@ -131,7 +131,7 @@ public final class QueenDungeons extends WorldSavedData {
         Site site = get(world).byGate.get(gateRoot);
         if (site == null) return true;
         if (site.pump != null && !site.rooms[0].cleared) {
-            player.sendStatusMessage(new TextComponentTranslation("necrocraft.pump.locked"), true);
+            player.sendStatusMessage(new TextComponentTranslation(site.pump.branched ? "necrocraft.pump.trace" : "necrocraft.pump.locked"), true);
             return false;
         }
         if (world.getDifficulty() == EnumDifficulty.PEACEFUL) return true;
@@ -158,10 +158,11 @@ public final class QueenDungeons extends WorldSavedData {
             int index = pump.valveAt(pos);
             if (index < 0) continue;
             if (pump.begin(index, world.getTotalWorldTime())) {
-                tile.startOpening(pump.finish);
+                tile.startTurn(pump.pendingPose(), pump.finish);
                 data.markDirty();
             } else {
-                String key = pump.finish >= 0 ? "turning" : index > pump.stage ? "first" : "done";
+                String key = pump.pending >= 0 ? "turning" : pump.bank(index) > pump.stage
+                        ? (pump.branched ? "trace" : "first") : "done";
                 player.sendStatusMessage(new TextComponentTranslation("necrocraft.pump." + key), true);
             }
             return true;
@@ -178,14 +179,16 @@ public final class QueenDungeons extends WorldSavedData {
 
     private void updatePump(WorldServer world, Site site) {
         PlaguePumpRoom pump = site.pump;
+        int previous = pump.stage, turned = pump.pending;
         if (pump.advance(world.getTotalWorldTime())) {
             markDirty();
-            BlockPos valve = pump.valve(pump.stage - 1);
+            BlockPos valve = pump.valve(turned);
             if (world.isBlockLoaded(valve)) world.playSound(null, valve, SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.BLOCKS, .7F, .53F);
+            String key = pump.stage == previous ? (pump.isClosed(pump.target(previous) ^ 1) ? "relief" : "trace")
+                    : pump.stage == PlaguePumpRoom.COMPLETE ? "open" : pump.branched ? "drained_branch" : "drained";
             for (EntityPlayer player : world.playerEntities) {
                 if (!player.isSpectator() && contains(site.rooms[0].bounds, player)) {
-                    player.sendStatusMessage(new TextComponentTranslation("necrocraft.pump."
-                            + (pump.stage == PlaguePumpRoom.COMPLETE ? "open" : "drained")), true);
+                    player.sendStatusMessage(new TextComponentTranslation("necrocraft.pump." + key), true);
                 }
             }
         }

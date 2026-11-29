@@ -27,8 +27,8 @@ public final class PumpValveTile extends TileEntity implements ITickable {
         world.notifyBlockUpdate(pos, state, state, 2);
     }
 
-    void startOpening(long finish) {
-        restore(true, finish);
+    void startTurn(boolean pose, long finish) {
+        restore(pose, finish);
         playTurn();
     }
 

@@ -10,7 +10,7 @@ buildscript {
 
 apply plugin: 'net.minecraftforge.gradle'
 
-version = '0.3.31'
+version = '0.3.32'
 group = 'studio.osx2.necrocraft'
 archivesBaseName = 'necrocraft'
 sourceCompatibility = targetCompatibility = '1.8'

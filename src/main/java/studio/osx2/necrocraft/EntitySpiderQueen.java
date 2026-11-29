@@ -62,6 +62,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     private static final DataParameter<Boolean> SUMMONED = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.BOOLEAN);
     private static final DataParameter<Integer> VARIANT = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.VARINT);
     private static final DataParameter<Boolean> DECOY = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.BOOLEAN);
+    private static final DataParameter<Boolean> AMBUSH_HIDDEN = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.BOOLEAN);
     private static final QueenPose[] POSES = QueenPose.values();
     private final BossInfoServer bar = new BossInfoServer(new TextComponentTranslation("entity.necrocraft.spider_queen.name"),
             BossInfo.Color.PURPLE, BossInfo.Overlay.PROGRESS);
@@ -73,6 +74,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     private boolean arenaBoss;
     private boolean dungeonBoss;
     private long decoyUntil;
+    @Nullable private QueenVariantCombat decoyOwner;
     @Nullable private QueenVariantCombat variantCombat;
     private boolean shadowLeap;
     private boolean qaScreamCocoon;
@@ -151,6 +153,7 @@ public final class EntitySpiderQueen extends EntitySpider {
         dataManager.register(SUMMONED, false);
         dataManager.register(VARIANT, QueenVariant.CRIMSON.ordinal());
         dataManager.register(DECOY, false);
+        dataManager.register(AMBUSH_HIDDEN, false);
     }
 
     public QueenVariant variant() { return QueenVariant.fromOrdinal(dataManager.get(VARIANT)); }
@@ -181,23 +184,34 @@ public final class EntitySpiderQueen extends EntitySpider {
     private int baseBossHealth() { return dungeonBoss ? CONFIG.health : CONFIG.bossHealth(); }
 
     public boolean isDecoy() { return dataManager.get(DECOY); }
+    public boolean ambushHidden() { return dataManager.get(AMBUSH_HIDDEN); }
+    void hideForAmbush(boolean hidden) { dataManager.set(AMBUSH_HIDDEN,hidden); }
+    @Override public boolean isInvisible() { return ambushHidden() || super.isInvisible(); }
 
-    void prepareDecoy(Vec3d position, float yaw, QueenPose mimic, long until) {
+    void prepareDecoy(QueenVariantCombat owner, Vec3d position, float yaw, long until) {
         setVariant(QueenVariant.VOID);
         dataManager.set(DECOY, true);
         setNoAI(true);
         setNoGravity(true);
+        decoyOwner = owner;
         setPosition(position.x, position.y, position.z);
-        rotationYaw = rotationYawHead = renderYawOffset = yaw;
+        prevRotationYaw = prevRotationYawHead = prevRenderYawOffset = rotationYaw = rotationYawHead = renderYawOffset = yaw;
         decoyUntil = until;
-        setPose(mimic);
+        setPose(QueenPose.IDLE);
     }
 
     @Override public boolean writeToNBTOptional(NBTTagCompound nbt) {
         return !isDecoy() && super.writeToNBTOptional(nbt);
     }
 
-    @Override public boolean canBePushed() { return !isDecoy() && super.canBePushed(); }
+    @Override public boolean canBePushed() { return !isDecoy() && !ambushHidden() && super.canBePushed(); }
+    @Override public boolean canBeCollidedWith() { return !ambushHidden() && super.canBeCollidedWith(); }
+    @Override public void applyEntityCollision(Entity other) {
+        if (!ambushHidden() && !isDecoy()) super.applyEntityCollision(other);
+    }
+    @Override public void travel(float strafe, float vertical, float forward) {
+        if (!isDecoy() && !ambushHidden()) super.travel(strafe,vertical,forward);
+    }
 
     void setArenaHome(BlockPos home) {
         this.home = home;
@@ -451,7 +465,8 @@ public final class EntitySpiderQueen extends EntitySpider {
         super.onLivingUpdate();
         if (!world.isRemote && isEntityAlive()) {
             if (isDecoy()) {
-                if (world.getTotalWorldTime() >= decoyUntil) QueenVariantCombat.dispel(this);
+                if (decoyOwner == null || !decoyOwner.baitAlive(this) || world.getTotalWorldTime() >= decoyUntil)
+                    QueenVariantCombat.dispel(this);
             } else if (isSummonedQueen()) {
                 if (ticksExisted % 20 == 0) {
                     QueenArmyData.get((WorldServer) world).update(Servants.ownerOf(this), this);
@@ -506,7 +521,7 @@ public final class EntitySpiderQueen extends EntitySpider {
         }
         if (variantCombat != null) variantCombat.tickEffects(server, now);
         if (variant() == QueenVariant.CRIMSON || qaBoss && !automatic) tickPools(server, alive, now);
-        if (variant() != QueenVariant.ABYSS && isInvisible() && now % 8 == 0 && onGround
+        if (variant() != QueenVariant.ABYSS && !ambushHidden() && isInvisible() && now % 8 == 0 && onGround
                 && (posX - prevPosX) * (posX - prevPosX) + (posZ - prevPosZ) * (posZ - prevPosZ) > .004) {
             hiddenFootstep(server);
         }
@@ -1433,6 +1448,8 @@ public final class EntitySpiderQueen extends EntitySpider {
         return !player.isSpectator() && !player.isCreative();
     }
 
+    boolean partyContains(EntityPlayerMP player) {return party.contains(player.getUniqueID());}
+
     private void pushWave(WorldServer world, double radius) {
         circle(world, getPositionVector(), radius, EnumParticleTypes.SPELL_WITCH);
         for (EntityPlayerMP player : nearbyPlayers()) {
@@ -1786,10 +1803,14 @@ public final class EntitySpiderQueen extends EntitySpider {
     @Override
     public boolean attackEntityFrom(DamageSource source, float amount) {
         if (isDecoy()) {
-            if (!world.isRemote && amount > 0 && (source == DamageSource.OUT_OF_WORLD
-                    || source.getTrueSource() instanceof EntityPlayerMP)) QueenVariantCombat.dispel(this);
+            if (!world.isRemote && amount > 0) {
+                if (source == DamageSource.OUT_OF_WORLD) QueenVariantCombat.dispel(this);
+                else if (decoyOwner != null && source.getTrueSource() instanceof EntityPlayerMP)
+                    decoyOwner.springBait(this,(EntityPlayerMP)source.getTrueSource());
+            }
             return false;
         }
+        if (ambushHidden() && source != DamageSource.OUT_OF_WORLD) return false;
         if (!isSummonedQueen() && !world.isRemote && source != DamageSource.OUT_OF_WORLD) {
             if (pose() == QueenPose.COCOON) {
                 return healingCocoon != null && healingCocoon.attackEntityFrom(source, amount);

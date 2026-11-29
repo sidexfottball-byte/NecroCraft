@@ -55,10 +55,9 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
                 QueenVariant variant = queen.variant();
                 Skin skin = SKINS[variant.ordinal()];
                 boolean eyesOnly = queen.isInvisible();
-                boolean decoy = queen.isDecoy();
-                if (!eyesOnly && !decoy) drawWounds(queen, model, scale, skin);
-                drawGlow(queen, model, variant, skin, scale, age, eyesOnly, decoy);
-                if (!eyesOnly && !decoy && queen.pose() == QueenPose.ACID_CHARGE && queen.poseDuration() > 0) {
+                if (!eyesOnly) drawWounds(queen, model, scale, skin);
+                drawGlow(queen, model, variant, skin, scale, age, eyesOnly);
+                if (!eyesOnly && queen.pose() == QueenPose.ACID_CHARGE && queen.poseDuration() > 0) {
                     model.chargingAcid(scale, queen.poseAge(partial) / queen.poseDuration(), age);
                 }
             }
@@ -68,7 +67,7 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
     }
 
     private void drawGlow(EntitySpiderQueen queen, SpiderQueenModel model, QueenVariant variant,
-                          Skin skin, float scale, float age, boolean eyesOnly, boolean decoy) {
+                          Skin skin, float scale, float age, boolean eyesOnly) {
         bindTexture(skin.emissive);
         float x = OpenGlHelper.lastBrightnessX, y = OpenGlHelper.lastBrightnessY;
         GlStateManager.enableBlend();
@@ -78,7 +77,7 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
         if (eyesOnly) GlStateManager.enableCull();
         OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
         try {
-            float fade = (1F - (float) queen.deathTime / SpiderQueenModel.COLLAPSE_TICKS) * (decoy ? .58F : 1F);
+            float fade = 1F - (float) queen.deathTime / SpiderQueenModel.COLLAPSE_TICKS;
             float pulse = 1F;
             if (variant != QueenVariant.ABYSS) {
                 pulse = queen.getHealth() <= queen.getMaxHealth() * .25F
@@ -131,7 +130,6 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
     public void doRender(EntitySpiderQueen queen, double x, double y, double z, float yaw, float partial) {
         if (queen.pose() == QueenPose.COCOON || queen.deathTime >= SpiderQueenModel.COLLAPSE_TICKS) return;
         if (queen.isInvisible() && (queen.variant() != QueenVariant.ABYSS || renderOutlines)) return;
-        if (queen.isDecoy() && renderOutlines) return;
         super.doRender(queen, x, y, z, yaw, partial);
     }
 
@@ -140,31 +138,16 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
                                float yaw, float pitch, float scale) {
         // Vanilla can reveal a translucent body to teammates. Shadowed Abyss Queens only get the eye layer.
         if (queen.isInvisible()) return;
-        boolean decoy = queen.isDecoy();
-        if (decoy) {
-            GlStateManager.enableCull();
-            GlStateManager.enableBlend();
-            GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            GlStateManager.color(.88F, .74F, 1F, .43F);
-        }
-        try {
-            super.renderModel(queen, stride, speed, age, yaw, pitch, scale);
-            QueenVariant variant = queen.variant();
-            bindTexture(SKINS[variant.ordinal()].shell);
-            ((SpiderQueenModel) getMainModel()).renderSilhouette(variant, scale, false);
-        } finally {
-            if (decoy) {
-                GlStateManager.color(1, 1, 1, 1);
-                GlStateManager.disableBlend();
-                GlStateManager.disableCull();
-            }
-        }
+        super.renderModel(queen, stride, speed, age, yaw, pitch, scale);
+        QueenVariant variant = queen.variant();
+        bindTexture(SKINS[variant.ordinal()].shell);
+        ((SpiderQueenModel) getMainModel()).renderSilhouette(variant, scale, false);
     }
 
     @Override
     public void doRenderShadowAndFire(Entity entity, double x, double y, double z, float yaw, float partial) {
         EntitySpiderQueen queen = (EntitySpiderQueen) entity;
-        if (!queen.isInvisible() && !queen.isDecoy() && queen.pose() != QueenPose.COCOON
+        if (!queen.isInvisible() && queen.pose() != QueenPose.COCOON
                 && queen.deathTime < SpiderQueenModel.COLLAPSE_TICKS) {
             super.doRenderShadowAndFire(queen, x, y, z, yaw, partial);
         }

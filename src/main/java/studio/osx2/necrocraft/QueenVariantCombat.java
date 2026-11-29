@@ -34,7 +34,7 @@ final class QueenVariantCombat {
         JUMP_BEHIND(QueenPose.BLINK_WINDUP, 23), WEB_SHOT(QueenPose.WEB_SHOT, 21),
         RIFT(QueenPose.WEB, 25), ILLUSIONS(QueenPose.BLINK_WINDUP, 22), SWAP(QueenPose.BLINK_WINDUP, 28),
         COLLAPSE(QueenPose.WEB, 25), SHADOW(QueenPose.AIM_LEAP, 27), DARKNESS(QueenPose.VENOM, 28),
-        BROOD(QueenPose.BROOD, 21);
+        BROOD(QueenPose.BROOD, 21), AMBUSH_BITE(QueenPose.BITE, VoidAmbush.WARN);
 
         final QueenPose pose;
         final int ticks;
@@ -104,6 +104,8 @@ final class QueenVariantCombat {
     private final List<EntitySpiderQueen> decoys = new ArrayList<>(2);
     private final List<EntityLivingBase> infected = new ArrayList<>();
     @Nullable private Cast cast;
+    @Nullable private VoidAmbush ambush;
+    @Nullable private EntityPlayerMP baitTarget;
     private long epidemicUntil;
     private int pattern, lastPhase, shadowsLeft;
     private double shadowAngle;
@@ -111,7 +113,7 @@ final class QueenVariantCombat {
 
     QueenVariantCombat(EntitySpiderQueen queen) { this.queen = queen; }
 
-    boolean isCasting() { return cast != null; }
+    boolean isCasting() { return cast != null || ambush != null; }
 
     static boolean isQaAttack(String action) {
         return qaMove(action) != null;
@@ -293,6 +295,13 @@ final class QueenVariantCombat {
     }
 
     boolean tickWindup(WorldServer world, long now) {
+        if (ambush != null) {
+            if (!ambush.waiting(now) || decoys.isEmpty() || baitTarget == null || !queen.combatant(baitTarget)) {
+                clearAmbush(true);
+                queen.setPose(QueenPose.RECOVER);
+            }
+            return true;
+        }
         Cast active = cast;
         if (active == null) return false;
         queen.getNavigator().clearPath();
@@ -316,6 +325,9 @@ final class QueenVariantCombat {
     private void warn(WorldServer world, Cast active, int age) {
         Vec3d mark = active.mark;
         switch (active.move) {
+            case AMBUSH_BITE:
+                ring(world,mark,2.25,14);
+                return;
             case RAIN:
             case COLLAPSE:
                 for (Vec3d spot : active.spots) {
@@ -363,6 +375,11 @@ final class QueenVariantCombat {
         EntityPlayerMP target = active.target;
         boolean valid = queen.combatant(target);
         switch (active.move) {
+            case AMBUSH_BITE:
+                if (valid && VoidAmbush.withinMark(target.posX-active.mark.x,target.posY-active.mark.y,target.posZ-active.mark.z)
+                        && queen.getDistanceSq(target)<=25 && queen.canEntityBeSeen(target)) bite(world,target);
+                queen.setPose(QueenPose.BITE_STRIKE);
+                return;
             case BITE:
                 if (valid && queen.getDistanceSq(target) <= 25 && queen.canEntityBeSeen(target)) bite(world, target);
                 queen.setPose(QueenPose.BITE_STRIKE);
@@ -412,7 +429,7 @@ final class QueenVariantCombat {
                 queen.setPose(QueenPose.SPIT_RECOIL);
                 return;
             case ILLUSIONS:
-                if (valid) illusions(world, target, now);
+                if (valid && illusions(world, target, now)) return;
                 break;
             case SWAP:
                 if (valid) shiftPlayers(world, active);
@@ -643,20 +660,82 @@ final class QueenVariantCombat {
         spots.add(point);
     }
 
-    private void illusions(WorldServer world, EntityPlayerMP target, long now) {
+    private boolean illusions(WorldServer world, EntityPlayerMP target, long now) {
         Vec3d feet = target.getPositionVector();
         double a = queen.getRNG().nextDouble() * Math.PI * 2;
+        Vec3d hide = flank(world,queen,feet,a+Math.PI/2,10);
+        if (hide == null) return false;
+        VoidAmbush prepared = new VoidAmbush(now);
         for (int i = 0; i < 2; i++) {
-            Vec3d spot = flank(world, queen, feet, a + i * Math.PI, 7.25);
-            if (spot == null) continue;
+            Vec3d spot = flank(world, queen, feet, a + i * Math.PI, 6.5);
+            if (spot == null || spot.squareDistanceTo(hide)<49) continue;
+            if (!decoys.isEmpty() && decoys.get(0).getDistanceSq(spot.x,spot.y,spot.z)<49) continue;
             EntitySpiderQueen copy = new EntitySpiderQueen(world);
             float yaw = (float) (Math.toDegrees(Math.atan2(target.posZ - spot.z, target.posX - spot.x)) - 90);
-            copy.prepareDecoy(spot, yaw, i == 0 ? QueenPose.WEB_SHOT : QueenPose.BITE, now + 55 + 9 * i);
+            copy.prepareDecoy(this,spot,yaw,prepared.expires);
+            copy.setHealth(copy.getMaxHealth() * (queen.getHealth()/queen.getMaxHealth()));
             if (queen.spawnAttackEntity(copy)) {
                 decoys.add(copy);
                 portal(world, spot, 22);
             }
         }
+        if (decoys.isEmpty()) return false;
+        ambush=prepared;
+        baitTarget=target;
+        portal(world,queen.getPositionVector(),25);
+        queen.hideForAmbush(true);
+        relocate(queen,hide);
+        queen.setPose(QueenPose.BLINK_WINDUP,VoidAmbush.WAIT);
+        return true;
+    }
+
+    boolean baitAlive(EntitySpiderQueen copy) {
+        return ambush != null && decoys.contains(copy) && queen.isEntityAlive() && queen.world == copy.world
+                && queen.world.getEntityByID(queen.getEntityId()) == queen;
+    }
+
+    void springBait(EntitySpiderQueen copy, EntityPlayerMP attacker) {
+        if (!baitAlive(copy) || !queen.combatant(attacker) || !queen.partyContains(attacker)
+                || attacker.getDistanceSq(copy)>32*32) return;
+        WorldServer world=(WorldServer)queen.world;
+        long now=world.getTotalWorldTime();
+        if (!ambush.spring(now)) return;
+        Vec3d mark=attacker.getPositionVector();
+        Vec3d rear=Vec3d.fromPitchYaw(0,attacker.rotationYaw+180);
+        Vec3d at=null;
+        double direction=Math.atan2(rear.z,rear.x);
+        for(int i=0;i<7 && at==null;i++) {
+            double angle=direction+(i%2==0?-1:1)*((i+1)/2)*.16;
+            Vec3d feet=floor(world,mark.addVector(Math.cos(angle)*4.25,0,Math.sin(angle)*4.25));
+            if(feet!=null && VoidAmbush.behind(feet.x-mark.x,feet.z-mark.z,rear.x,rear.z)
+                    && Math.abs(feet.y-mark.y)<=1.6 && safeBody(world,queen,feet,true)
+                    && world.rayTraceBlocks(feet.addVector(0,queen.getEyeHeight(),0),attacker.getPositionEyes(1),false,true,false)==null) at=feet;
+        }
+        clearAmbush(false);
+        if (at==null) {
+            portal(world,queen.getPositionVector(),24);
+            queen.setPose(QueenPose.RECOVER);
+            return;
+        }
+        relocate(queen,at);
+        portal(world,at,31);
+        world.playSound(null,at.x,at.y,at.z,SoundEvents.ENTITY_ENDERMEN_TELEPORT,SoundCategory.HOSTILE,1.15F,.73F);
+        Cast strike=new Cast(Move.AMBUSH_BITE,attacker,now);
+        strike.mark=mark;
+        begin(strike);
+        ring(world,mark,2.25,14);
+    }
+
+    private void clearAmbush(boolean warn) {
+        if (ambush == null) return;
+        ambush=null;
+        baitTarget=null;
+        queen.hideForAmbush(false);
+        for(EntitySpiderQueen copy:decoys) if(!copy.isDead) {
+            if(warn || queen.isEntityAlive()) dispel(copy); else copy.setDead();
+        }
+        decoys.clear();
+        if(warn) portal((WorldServer)queen.world,queen.getPositionVector(),24);
     }
 
     static void dispel(EntitySpiderQueen decoy) {
@@ -714,6 +793,7 @@ final class QueenVariantCombat {
     boolean personalWindow() { return cast != null; }
 
     void cancelWindup() {
+        clearAmbush(false);
         cast = null;
         shadowsLeft = 0;
         reveal();

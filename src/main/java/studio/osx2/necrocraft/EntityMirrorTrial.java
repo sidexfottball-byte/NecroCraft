@@ -28,6 +28,8 @@ public final class EntityMirrorTrial extends Entity {
     private static DataParameter<Integer> integer() { return EntityDataManager.createKey(EntityMirrorTrial.class,DataSerializers.VARINT); }
     private static final double BAIT = 2.25, SIDE = 1.9;
     private QueenDungeons.Site site;
+    private TrialHall hall;
+    private TrialHall.Lane lane;
     private EntityPlayerMP owner;
     private long changed, timeout;
 
@@ -62,6 +64,16 @@ public final class EntityMirrorTrial extends Entity {
         return null;
     }
 
+    static EntityMirrorTrial roomFixture(WorldServer w,QueenDungeons.Site site,TrialHall hall,TrialHall.Lane lane,BlockPos center) {
+        if(!w.isBlockLoaded(center,false)) return null;
+        EntityMirrorTrial e=new EntityMirrorTrial(w);
+        e.site=site;e.hall=hall;e.lane=lane;
+        e.setPosition(center.getX()+.5,center.getY(),center.getZ()+.5);
+        e.dataManager.set(FACING,site.facing().getOpposite().getHorizontalIndex());
+        e.phase(IDLE);
+        return w.spawnEntity(e)?e:null;
+    }
+
     public int stage() { return dataManager.get(PHASE); }
     public int facets() { return dataManager.get(COUNT); }
     public int activePad() { return pad(stage()==IMPACT && facets()>0 && successVisual() ? facets()-1 : facets()); }
@@ -93,21 +105,30 @@ public final class EntityMirrorTrial extends Entity {
     @Override protected void writeEntityToNBT(NBTTagCompound ignored) {}
 
     @Override public boolean processInitialInteract(EntityPlayer p, EnumHand hand) {
-        if (!world.isRemote && p instanceof EntityPlayerMP && hand==EnumHand.MAIN_HAND && p.getDistanceSq(this)<=25) {
+        if (!world.isRemote && site!=null && p instanceof EntityPlayerMP && hand==EnumHand.MAIN_HAND && p.getDistanceSq(this)<=25 && p.canEntityBeSeen(this)) {
             EntityPlayerMP player=(EntityPlayerMP)p;
-            if (stage()!=IDLE) { if (owner!=player) tell(player,"busy"); return true; }
-            if (player.isCreative() || player.isSpectator()) return true;
-            owner=player;
-            timeout=world.getTotalWorldTime()+20*65;
-            dataManager.set(AWAKE,(int)world.getTotalWorldTime());
-            dataManager.set(OWNER,p.getEntityId()); dataManager.set(COUNT,0);
-            phase(READY); tell(owner,"hit"); tone(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE,.72F);
+            if (!TrialHall.eligible(player)) return true;
+            if(hall==null) QueenDungeons.enterTrial((WorldServer)world,site,player,true);
+            else if(stage()==IDLE && hall.laneAt(player)==lane.index && (lane.visitor==null || lane.visitor==player)) {
+                lane.visitor=player;start(player);
+            }
         }
         return true;
     }
+    void start(EntityPlayerMP p) {
+        owner=p; timeout=world.getTotalWorldTime()+20*65;
+        dataManager.set(AWAKE,(int)world.getTotalWorldTime());
+        dataManager.set(OWNER,p.getEntityId());dataManager.set(COUNT,0);
+        phase(READY);tell(owner,"hit");tone(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE,.72F);
+    }
+    void reset() {
+        if(stage()==IDLE && owner==null) return;
+        owner=null;dataManager.set(OWNER,-1);dataManager.set(COUNT,0);phase(IDLE);
+    }
     @Override public boolean attackEntityFrom(DamageSource source,float amount) {
         if (world.isRemote || owner==null || stage()!=READY || source.getTrueSource()!=owner
-                || source.getImmediateSource()!=owner || amount<=0 || owner.getDistanceSq(this)>25) return false;
+                || source.getImmediateSource()!=owner || amount<=0 || owner.getDistanceSq(this)>25
+                || !TrialHall.eligible(owner) || owner.world!=world || hall==null || hall.laneAt(owner)!=lane.index) return false;
         if (world.getTotalWorldTime()-changed<INTRO || !nearMark(owner,0)) { tell(owner,"hit"); return false; }
         phase(WARN); tell(owner,"dodge"); tone(SoundEvents.BLOCK_NOTE_BASS,.70F);
         return true;
@@ -115,18 +136,18 @@ public final class EntityMirrorTrial extends Entity {
     @Override public void onUpdate() {
         super.onUpdate();
         if (world.isRemote) return;
-        if (site==null || !site.defeated || site.mirrorDone && stage()!=FINISH) { setDead(); return; }
+        if (site==null || !site.defeated) { setDead(); return; }
         long now=world.getTotalWorldTime(), age=now-changed;
-        if (stage()==FINISH) { if (age>=OUTRO) setDead(); return; }
+        if (stage()==FINISH) { if (age>=OUTRO) reset(); return; }
         if (owner==null) {
             if (ticksExisted%30==0) for(EntityPlayer p:world.playerEntities)
-                if (p instanceof EntityPlayerMP && !p.isSpectator() && p.getDistanceSq(this)<13) tell((EntityPlayerMP)p,"start");
+                if (p instanceof EntityPlayerMP && !p.isSpectator() && p.getDistanceSq(this)<13)
+                    tell((EntityPlayerMP)p,hall==null?"enter_hall":"start");
             return;
         }
-        if (!owner.isEntityAlive() || owner.isSpectator() || owner.isCreative() || owner.world!=world || owner.getDistanceSq(this)>81
-                || ((WorldServer)world).getMinecraftServer().getPlayerList().getPlayerByUUID(owner.getUniqueID())!=owner || now>=timeout) {
+        if (!TrialHall.eligible(owner) || owner.world!=world || hall==null || hall.laneAt(owner)!=lane.index || now>=timeout) {
             if (owner.world==world && owner.isEntityAlive()) tell(owner,"reset");
-            owner=null; dataManager.set(OWNER,-1); dataManager.set(COUNT,0); phase(IDLE); return;
+            reset(); return;
         }
         if (stage()==READY && age%45==0) tell(owner,"hit");
         if (stage()==WARN && age==WINDUP-8) tone(SoundEvents.BLOCK_NOTE_HAT,1.10F);
@@ -145,8 +166,9 @@ public final class EntityMirrorTrial extends Entity {
             if (facets()>=FACETS) {
                 if (QueenDungeons.completeMirror((WorldServer)world,site)) {
                     SpiderQueenLoot.rewardEssence(owner,QueenVariant.VOID);
-                    tell(owner,"won"); tone(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE,1.14F);
-                }
+                    tell(owner,"won");
+                } else tell(owner,"won_replay");
+                tone(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE,1.14F);
                 phase(FINISH);
             } else {
                 phase(READY); tell(owner,"hit");
@@ -154,5 +176,7 @@ public final class EntityMirrorTrial extends Entity {
         }
     }
     private void tell(EntityPlayerMP p,String key,Object... args) { p.sendStatusMessage(new TextComponentTranslation("necrocraft.mirror."+key,args),true); }
-    private void tone(net.minecraft.util.SoundEvent sound,float pitch) { world.playSound(null,posX,posY,posZ,sound,SoundCategory.BLOCKS,.72F,pitch); }
+    private void tone(net.minecraft.util.SoundEvent sound,float pitch) {
+        if(owner!=null) owner.connection.sendPacket(new net.minecraft.network.play.server.SPacketSoundEffect(sound,SoundCategory.BLOCKS,posX,posY,posZ,.72F,pitch));
+    }
 }

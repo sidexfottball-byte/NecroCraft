@@ -23,9 +23,10 @@ final class EchoVaultRenderer extends Render<EntityEchoVault> {
     @Override public void doRender(EntityEchoVault e,double x,double y,double z,float yaw,float partial) {
         int role=e.role(); double age=e.ticksExisted+partial, fade=ease(age/22), pulse=e.pulse(partial);
         boolean altar=role==EquivalentExchange.ALTAR;
-        boolean trial=role>=FinalSelection.START, portal=role==ENTRY || role==EXIT, lit=portal || lit(e.step(),role);
+        boolean trial=role>=FinalSelection.START && role!=EntityEchoVault.TRIAL_EXIT,
+                portal=role==ENTRY || role==EXIT || role==EntityEchoVault.TRIAL_EXIT, lit=portal || lit(e.step(),role);
         double emphasis=trial?e.emphasis(partial):0;
-        int color=role==SUN?GOLD:role==MOON?SILVER:role==STAR?VIOLET:role==EXIT?TEAL:VIOLET;
+        int color=role==SUN?GOLD:role==MOON?SILVER:role==STAR?VIOLET:role==EXIT || role==EntityEchoVault.TRIAL_EXIT?TEAL:VIOLET;
         if (trial) color=GOLD;
         double strength=portal?1:.49+.51*e.illumination(partial);
         GlStateManager.pushMatrix();
@@ -116,7 +117,7 @@ final class EchoVaultRenderer extends Render<EntityEchoVault> {
         EnumFacing f=EnumFacing.getHorizontal(e.facing()), r=f.rotateY();
         int red=0xff766e;
         for(int i=0;i<FinalSelection.HAZARDS;i++) {
-            double side=FinalSelection.shadowSide(i,age), d=FinalSelection.shadowDepth(i)-FinalSelection.depth(FinalSelection.START);
+            double side=FinalSelection.hallShadowSide(i,age), d=FinalSelection.hallShadowDepth(i)-FinalSelection.hallDepth(FinalSelection.START);
             GlStateManager.pushMatrix();
             GlStateManager.translate(side*r.getFrontOffsetX()+d*f.getFrontOffsetX(),.036,side*r.getFrontOffsetZ()+d*f.getFrontOffsetZ());
             GlStateManager.rotate(90,1,0,0);

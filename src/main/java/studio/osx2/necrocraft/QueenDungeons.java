@@ -144,7 +144,9 @@ public final class QueenDungeons extends WorldSavedData {
     }
 
     static boolean intersectsThemed(WorldServer world, AxisAlignedBB bounds) {
-        for (Site site : sites(world)) if (site.bounds.intersects(bounds)) return true;
+        for (Site site : sites(world)) if (site.bounds.intersects(bounds)
+                || site.selectionHall!=null && site.selectionHall.bounds().intersects(bounds)
+                || site.mirrorHall!=null && site.mirrorHall.bounds().intersects(bounds)) return true;
         return false;
     }
 
@@ -154,6 +156,7 @@ public final class QueenDungeons extends WorldSavedData {
 
     private boolean contains(BlockPos pos) {
         for (Site site : byHome.values()) {
+            if (inTrialHall(site,pos)) return true;
             AxisAlignedBB box = site.bounds;
             if (pos.getX() >= box.minX && pos.getX() < box.maxX && pos.getY() >= box.minY && pos.getY() < box.maxY
                     && pos.getZ() >= box.minZ && pos.getZ() < box.maxZ) return true;
@@ -167,8 +170,13 @@ public final class QueenDungeons extends WorldSavedData {
     }
 
     static boolean reservedEchoAir(WorldServer world, BlockPos pos) {
-        for (Site site : sites(world)) if (site.echoCenter!=null && site.echoEntry!=null && EntityEchoVault.reserved(site,pos)) return true;
+        for (Site site : sites(world)) if (inTrialHall(site,pos)
+                || site.echoCenter!=null && site.echoEntry!=null && EntityEchoVault.reserved(site,pos)) return true;
         return false;
+    }
+
+    private static boolean inTrialHall(Site site,BlockPos pos) {
+        return site.selectionHall!=null && site.selectionHall.contains(pos) || site.mirrorHall!=null && site.mirrorHall.contains(pos);
     }
 
     static void trackPlacement(WorldServer world, BlockPos pos) {
@@ -219,8 +227,21 @@ public final class QueenDungeons extends WorldSavedData {
     }
 
     static void completeSelection(WorldServer world, Site site) {
+        if(site.selectionDone) return;
         site.selectionDone=true;
         get(world).markDirty();
+    }
+
+    static void enterTrial(WorldServer w,Site site,EntityPlayerMP player,boolean mirror) {
+        if(!TrialHall.eligible(player) || (mirror?!site.defeated:site.echoCenter==null || site.echoStep!=EchoVaultSequence.COMPLETE)) return;
+        TrialHall hall=mirror?site.mirrorHall:site.selectionHall;
+        if(hall==null) {
+            hall=TrialHall.build(w,mirror?site.home:site.echoCenter,mirror);
+            if(hall==null) {EntityEchoVault.tell(player,"trial_hall_blocked");return;}
+            if(mirror) site.mirrorHall=hall; else site.selectionHall=hall;
+            get(w).markDirty();
+        }
+        hall.enter(w,site,player);
     }
 
     static void completeExchange(WorldServer world,Site site) {
@@ -230,17 +251,32 @@ public final class QueenDungeons extends WorldSavedData {
     }
 
     @SubscribeEvent
+    public static void restoreTrialExit(net.minecraftforge.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
+        if(!(event.player instanceof EntityPlayerMP) || !(event.player.world instanceof WorldServer)) return;
+        EntityPlayerMP p=(EntityPlayerMP)event.player;
+        WorldServer w=p.getServerWorld();
+        for(Site s:sites(w)) for(TrialHall hall:new TrialHall[]{s.selectionHall,s.mirrorHall}) {
+            if(hall==null) continue;
+            int lane=hall.laneAt(p);
+            if(lane>=0) {hall.exit(w,s,p,hall.lanes[lane]);return;}
+        }
+    }
+
+    @SubscribeEvent
     public static void tick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)
                 || event.world.playerEntities.isEmpty() || event.world.getTotalWorldTime() % 20 != 0) return;
         WorldServer world = (WorldServer) event.world;
         QueenDungeons data = get(world);
         for (Site site : data.byHome.values()) {
+            if(site.selectionHall!=null) site.selectionHall.tick(world,site);
+            if(site.mirrorHall!=null) site.mirrorHall.tick(world,site);
             if (site.echoEntry != null && site.echoCenter != null && site.rooms.length>0 && site.rooms[0].cleared
-                    && world.playerEntities.stream().anyMatch(p -> !p.isSpectator() && p.getDistanceSqToCenter(site.echoEntry)<625)) {
+                    && world.playerEntities.stream().anyMatch(p -> !p.isSpectator() && (p.getDistanceSqToCenter(site.echoEntry)<625
+                            || p.getDistanceSqToCenter(site.echoCenter)<625))) {
                 EntityEchoVault.ensure(world,site);
             }
-            if (site.variant == QueenVariant.VOID && site.defeated && !site.mirrorDone
+            if (site.variant == QueenVariant.VOID && site.defeated
                     && (site.mirror == null || site.mirror.isDead || world.getEntityByID(site.mirror.getEntityId()) != site.mirror)
                     && world.playerEntities.stream().anyMatch(p -> canFight(p) && contains(site.arena,p))) {
                 site.mirror = EntityMirrorTrial.place(world, site);
@@ -411,6 +447,10 @@ public final class QueenDungeons extends WorldSavedData {
                 }
             }
             site.cocoons = row.getInteger("CocoonsPlaced") & 3;
+            if(variant==QueenVariant.VOID && site.defeated && row.hasKey("MirrorHall",Constants.NBT.TAG_LONG))
+                site.mirrorHall=new TrialHall(BlockPos.fromLong(row.getLong("MirrorHall")),true);
+            if(site.echoCenter!=null && site.echoStep==EchoVaultSequence.COMPLETE && row.hasKey("SelectionHall",Constants.NBT.TAG_LONG))
+                site.selectionHall=new TrialHall(BlockPos.fromLong(row.getLong("SelectionHall")),false);
             if (!site.defeated && row.hasUniqueId("Queen")) site.queen = row.getUniqueId("Queen");
             insert(site);
         }
@@ -429,6 +469,8 @@ public final class QueenDungeons extends WorldSavedData {
             row.setTag("Arena", box(site.arena));
             row.setBoolean("Defeated", site.defeated);
             row.setBoolean("MirrorDone", site.mirrorDone);
+            if(site.mirrorHall!=null) row.setLong("MirrorHall",site.mirrorHall.origin.toLong());
+            if(site.selectionHall!=null) row.setLong("SelectionHall",site.selectionHall.origin.toLong());
             if (site.echoEntry!=null && site.echoCenter!=null) {
                 row.setLong("EchoEntry",site.echoEntry.toLong());
                 row.setLong("EchoCenter",site.echoCenter.toLong());
@@ -724,7 +766,7 @@ public final class QueenDungeons extends WorldSavedData {
         EntityMirrorTrial mirror;
         BlockPos echoEntry, echoCenter;
         final EntityEchoVault[] echoFixtures=new EntityEchoVault[EquivalentExchange.ALTAR+1];
-        final FinalSelectionRun selection=new FinalSelectionRun();
+        TrialHall selectionHall,mirrorHall;
         boolean selectionDone, exchangeDone;
         long exchangePulse;
         int echoStep, echoPrevious;

@@ -13,6 +13,14 @@ public final class FinalSelection {
     }
     public static double shadowSide(int lane,double age) { return .5+2.7*Math.sin(age*.054+lane*2.65); }
     public static double shadowDepth(int lane) { return lane==0?-1:3; }
+    public static int hallSide(int role) { return 2*side(role); }
+    public static int hallDepth(int role) { return 2*depth(role); }
+    public static double hallShadowSide(int lane,double age) { return 2*shadowSide(lane,age); }
+    public static double hallShadowDepth(int lane) { return 2*shadowDepth(lane); }
+    public static boolean inHallShadow(double side,double depth,double age) {
+        for(int i=0;i<HAZARDS;i++) if(Math.hypot(side-hallShadowSide(i,age),depth-hallShadowDepth(i))<SHADOW_RADIUS) return true;
+        return false;
+    }
     public static boolean inShadow(double side,double depth,double age) {
         for (int i=0;i<HAZARDS;i++) if (Math.hypot(side-shadowSide(i,age),depth-shadowDepth(i))<SHADOW_RADIUS) return true;
         return false;

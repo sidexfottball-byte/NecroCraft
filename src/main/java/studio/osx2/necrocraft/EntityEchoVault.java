@@ -24,16 +24,19 @@ import static studio.osx2.necrocraft.EchoVaultSequence.*;
 
 public final class EntityEchoVault extends Entity {
     private static final DataParameter<Integer> ROLE=key(), STEP=key(), PREVIOUS=key(), PULSE=key(), FACING=key();
-    private static final DataParameter<Integer> TRIAL=key(), TRIAL_START=key();
+    public static final int TRIAL_EXIT=10;
+    private static final DataParameter<Integer> TRIAL=key();
     private static final DataParameter<Integer> EXCHANGED=key();
     private static DataParameter<Integer> key() { return EntityDataManager.createKey(EntityEchoVault.class,DataSerializers.VARINT); }
     private QueenDungeons.Site site;
+    private TrialHall hall;
+    private TrialHall.Lane lane;
     private double emphasis, prevEmphasis, shadow, prevShadow;
 
     public EntityEchoVault(World w) { super(w); setSize(.90F,2.4F); setNoGravity(true); noClip=true; }
     @Override protected void entityInit() {
         dataManager.register(ROLE,ENTRY); dataManager.register(STEP,0); dataManager.register(PREVIOUS,0); dataManager.register(PULSE,0); dataManager.register(FACING,0);
-        dataManager.register(TRIAL,0); dataManager.register(TRIAL_START,0);
+        dataManager.register(TRIAL,0);
         dataManager.register(EXCHANGED,0);
     }
     public int role() { return dataManager.get(ROLE); }
@@ -47,7 +50,7 @@ public final class EntityEchoVault extends Entity {
     public int trialState() { return dataManager.get(TRIAL); } // 0 idle, 1..4 active, 5 complete
     public double emphasis(float partial) { return prevEmphasis+(emphasis-prevEmphasis)*partial; }
     public double shadow(float partial) { return prevShadow+(shadow-prevShadow)*partial; }
-    public double trialAge(float partial) { return (int)world.getTotalWorldTime()-dataManager.get(TRIAL_START)+partial; }
+    public double trialAge(float partial) { return world.getTotalWorldTime()+partial; }
     public double pulse(float partial) { return 1-ease(((int)world.getTotalWorldTime()-dataManager.get(PULSE)+partial)/26.0); }
     private static BlockPos point(QueenDungeons.Site s,int role) {
         EnumFacing forward=s.facing();
@@ -66,6 +69,7 @@ public final class EntityEchoVault extends Entity {
     }
     static void ensure(WorldServer world,QueenDungeons.Site s) {
         for (int i=0;i<s.echoFixtures.length;i++) {
+            if(i>=FinalSelection.FIRST && i<=FinalSelection.LAST) continue;
             if (i>=FinalSelection.START && s.echoStep<COMPLETE) break;
             if (i==EquivalentExchange.ALTAR && !s.selectionDone) break;
             EntityEchoVault old=s.echoFixtures[i];
@@ -80,6 +84,14 @@ public final class EntityEchoVault extends Entity {
             e.setPosition(pos.getX()+.5,pos.getY(),pos.getZ()+.5);
             if (world.spawnEntity(e)) s.echoFixtures[i]=e;
         }
+    }
+    static EntityEchoVault roomFixture(WorldServer w,QueenDungeons.Site s,TrialHall hall,TrialHall.Lane lane,int role,BlockPos pos) {
+        if(!w.isBlockLoaded(pos,false)) return null;
+        EntityEchoVault e=new EntityEchoVault(w);
+        e.site=s;e.hall=hall;e.lane=lane;
+        e.dataManager.set(ROLE,role);e.dataManager.set(FACING,s.facing().getHorizontalIndex());
+        e.setPosition(pos.getX()+.5,pos.getY(),pos.getZ()+.5);
+        return w.spawnEntity(e)?e:null;
     }
     @Override public void onUpdate() {
         super.onUpdate();
@@ -106,10 +118,9 @@ public final class EntityEchoVault extends Entity {
             return;
         }
         if (site.echoPulse!=0) dataManager.set(PULSE,(int)site.echoPulse);
-        if (role()>=FinalSelection.START) {
-            if (role()==FinalSelection.START) site.selection.tick((WorldServer)world,site);
-            dataManager.set(TRIAL,site.selectionDone?5:site.selection.owner==null?0:site.selection.step+1);
-            dataManager.set(TRIAL_START,(int)site.selection.started);
+        if (lane!=null && role()>=FinalSelection.START && role()!=TRIAL_EXIT) {
+            if (role()==FinalSelection.START) lane.selection.tick((WorldServer)world,site,lane);
+            dataManager.set(TRIAL,lane.selection.visual());
         }
         if (role()==ENTRY && ticksExisted%35==0) for (EntityPlayer p:world.playerEntities)
             if (p instanceof EntityPlayerMP && !p.isSpectator() && p.getDistanceSq(this)<13 && p.canEntityBeSeen(this)) tell((EntityPlayerMP)p,"entry");
@@ -121,9 +132,11 @@ public final class EntityEchoVault extends Entity {
         WorldServer w=(WorldServer)world;
         int role=role();
         if(role==EquivalentExchange.ALTAR) { EquivalentExchange.open(p,this); return true; }
+        if(role==TRIAL_EXIT && hall!=null) {hall.exit(w,site,p,lane);return true;}
         if (role>=FinalSelection.START) {
             if (p.getDistanceSq(this)>5.0) tell(p,"selection.closer");
-            else site.selection.interact(w,site,p,this);
+            else if(lane!=null) lane.selection.interact(w,site,lane,p,this);
+            else if(role==FinalSelection.START) QueenDungeons.enterTrial(w,site,p,false);
             return true;
         }
         if (role==ENTRY || role==EXIT) {
@@ -131,7 +144,7 @@ public final class EntityEchoVault extends Entity {
             BlockPos target=role==ENTRY ? site.echoCenter : site.echoEntry.offset(forward,-2);
             Vec3d destination=landing(w,p,target,forward);
             if (destination==null) { tell(p,"blocked"); return true; }
-            if (role==EXIT) site.selection.leave(p);
+
             blink(w,p.getPositionVector());
             p.connection.setPlayerLocation(destination.x,destination.y,destination.z,p.rotationYaw,p.rotationPitch);
             p.fallDistance=0;
@@ -166,10 +179,11 @@ public final class EntityEchoVault extends Entity {
     static void tell(EntityPlayerMP p,String key,Object... args) { p.sendStatusMessage(new TextComponentTranslation("necrocraft.echo."+key,args),true); }
     @Override public boolean canBeCollidedWith() { return !isDead; }
     @Override public AxisAlignedBB getRenderBoundingBox() {
-        return role()==FinalSelection.START?super.getRenderBoundingBox().grow(10,1,10):super.getRenderBoundingBox();
+        return role()==FinalSelection.START?super.getRenderBoundingBox().grow(19,1,19):super.getRenderBoundingBox();
     }
     @Override public boolean isInRangeToRenderDist(double d) { return d<4096; }
     @Override public String getName() {
+        if(role()==TRIAL_EXIT) return new TextComponentTranslation("necrocraft.echo.trial_exit").getFormattedText();
         if(role()==EquivalentExchange.ALTAR) return new TextComponentTranslation("necrocraft.echo.exchange.title").getFormattedText();
         if (role()>=FinalSelection.START) return role()==FinalSelection.START
                 ? new TextComponentTranslation("necrocraft.echo.selection.title").getFormattedText()

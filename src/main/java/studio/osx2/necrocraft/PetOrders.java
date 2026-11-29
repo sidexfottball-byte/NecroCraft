@@ -31,7 +31,8 @@ public final class PetOrders {
         boolean special=type==ServantType.SPIDER || type==ServantType.CAVE_SPIDER || type==ServantType.PIG
                 || type==ServantType.HORSE || type==ServantType.DONKEY || type==ServantType.MULE
                 || type==ServantType.ZOMBIE_HORSE || type==ServantType.SKELETON_HORSE || type==ServantType.LLAMA;
-        if(!event.getEntityPlayer().isSneaking() && (special || !event.getItemStack().isEmpty())) return;
+        boolean offering=PetGear.supports(type) && PetGear.canOffer(event.getItemStack());
+        if(!event.getEntityPlayer().isSneaking() && (special || !event.getItemStack().isEmpty() && !offering)) return;
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
         if(event.getEntityPlayer() instanceof EntityPlayerMP) {
@@ -45,6 +46,7 @@ public final class PetOrders {
         BestiaryProgress progress=BestiaryProgress.get(owner);
         if(progress==null) return;
         ServantType type=ServantType.of(pet);
+        if(type==null) return;
         int mask=0;
         for(int i=0;i<PetGear.SLOTS.length;i++) if(PetGear.issued(pet,i)) mask|=1<<i;
         if(PetGear.supports(type)) mask|=32;

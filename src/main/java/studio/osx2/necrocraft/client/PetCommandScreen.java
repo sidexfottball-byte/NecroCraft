@@ -10,6 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.INetHandler;
 import studio.osx2.necrocraft.BestiaryProgressNetwork;
 import studio.osx2.necrocraft.PetOrders;
+import studio.osx2.necrocraft.PetGear;
 import studio.osx2.necrocraft.ServantType;
 
 import java.util.UUID;
@@ -76,6 +77,7 @@ public final class PetCommandScreen extends PetPanel {
                 int left=214+i*61;
                 button(10+i,"",left,150,51,34,true,(mask&(1<<i))!=0);
                 ItemStack stack=pet.getItemStackFromSlot(SLOTS[i]);
+                ItemStack offer=mc.player==null?ItemStack.EMPTY:PetGear.source(mc.player,i);
                 if(!ItemStack.areItemStacksEqual(stack,gearSnapshot[i])) {
                     if(gearSeen) gearChanged[i]=now;
                     gearSnapshot[i]=stack.copy();
@@ -89,6 +91,18 @@ public final class PetCommandScreen extends PetPanel {
                     GlStateManager.scale(1+.12*flash,1+.12*flash,1);
                     net.minecraft.client.renderer.RenderHelper.enableGUIStandardItemLighting();
                     itemRender.renderItemAndEffectIntoGUI(stack,-8,-8);
+                    net.minecraft.client.renderer.RenderHelper.disableStandardItemLighting();
+                    GlStateManager.disableDepth();
+                    GlStateManager.popMatrix();
+                }
+                if(!offer.isEmpty()) {
+                    drawRect(left+32,166,left+46,180,0xff493449);
+                    drawRect(left+33,167,left+45,179,0xff231a2c);
+                    GlStateManager.pushMatrix();
+                    GlStateManager.translate(left+39,173,0);
+                    GlStateManager.scale(.65F,.65F,1);
+                    net.minecraft.client.renderer.RenderHelper.enableGUIStandardItemLighting();
+                    itemRender.renderItemAndEffectIntoGUI(offer,-8,-8);
                     net.minecraft.client.renderer.RenderHelper.disableStandardItemLighting();
                     GlStateManager.disableDepth();
                     GlStateManager.popMatrix();

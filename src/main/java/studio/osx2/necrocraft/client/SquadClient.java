@@ -3,6 +3,7 @@ package studio.osx2.necrocraft.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.EntityLiving;
@@ -14,6 +15,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.GL11;
 import studio.osx2.necrocraft.NecroCraft;
 import studio.osx2.necrocraft.ServantType;
 import studio.osx2.necrocraft.SquadRules;
@@ -149,8 +151,9 @@ public final class SquadClient extends Gui {
                 || mc.currentScreen!=null || mc.gameSettings.hideGUI || mc.gameSettings.showDebugInfo || ParrotScoutCamera.isViewing()) return;
         List<Row> list=rows();
         if(list.isEmpty()) return;
-        // Leave the portraits and individual orders in F8; the HUD only tracks count and health.
-        final int x=7,w=42,h=20;
+        final int x=7, cellW=21, cellH=23;
+        int cols=Math.min(3,list.size());
+        int w=cols*cellW,h=((list.size()+cols-1)/cols)*cellH;
         int width=event.getResolution().getScaledWidth(),height=event.getResolution().getScaledHeight();
         int vanillaHeight=Math.max(GuiIngameForge.left_height,GuiIngameForge.right_height);
         int y=height-Math.max(56,vanillaHeight+10)-h-13;
@@ -159,16 +162,37 @@ public final class SquadClient extends Gui {
         GlStateManager.pushMatrix();
         GlStateManager.disableDepth();
         try {
-            RitualGilding.button(mc,x,y,w,h,0,true);
-            mc.fontRenderer.drawStringWithShadow(Integer.toString(list.size()),x+6,y+6,0xfff0d7b7);
-            int top=y+(h-(list.size()*3-1))/2;
-            for(Row row:list) {
-                health(row,x+16,top,20,2);
-                top+=3;
+            for(int i=0;i<list.size();i++) {
+                Row row=list.get(i);
+                int left=x+i%cols*cellW,top=y+i/cols*cellH;
+                float missing=row.data.loaded()?1-Math.max(0,Math.min(1,row.fraction())):0;
+                health(row,left+3,top+19,14,2);
+                float alert=Math.min(1,missing*.82F+(float)row.hp.impact(now())*.65F);
+                drawRect(left,top,left+20,top+19,RitualGilding.mix(0xff49354f,0xffde764f,alert));
+                drawRect(left+1,top+1,left+19,top+18,RitualGilding.mix(0xff282034,0xff773d50,alert));
+                miniPortrait(mc,row,left,top,event.getResolution().getScaleFactor());
+                if(missing>=.55F) mc.fontRenderer.drawStringWithShadow("!",left+15,top+1,0xffffd994);
             }
         } finally {
             GlStateManager.color(1,1,1,1);
             GlStateManager.popMatrix();
+        }
+    }
+
+    private static void miniPortrait(Minecraft mc,Row row,int x,int y,int scale) {
+        if(row.type()==null) {mc.fontRenderer.drawStringWithShadow("?",x+7,y+5,0xffffdda7);return;}
+        if(row.portrait==null) row.portrait=row.type().create(mc.world);
+        float lightX=OpenGlHelper.lastBrightnessX,lightY=OpenGlHelper.lastBrightnessY;
+        GL11.glPushAttrib(GL11.GL_SCISSOR_BIT);
+        try {
+            GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            GL11.glScissor((x+1)*scale,mc.displayHeight-(y+18)*scale,18*scale,17*scale);
+            GlStateManager.color(1,1,1,1);
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,240,240);
+            PetPanel.model(row.portrait,x+10,y+16,14,10);
+        } finally {
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,lightX,lightY);
+            GL11.glPopAttrib();
         }
     }
 }

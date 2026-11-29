@@ -171,15 +171,33 @@ public final class PersonalSkills {
     }
 
     private static boolean exchange(EntityPlayerMP p) {
-        Entity found = ServantSkills.aim(p,16,e -> e instanceof EntityLiving && e.isEntityAlive() && Servants.servantsOf(p).contains(e));
-        if (!(found instanceof EntityLiving) || p.isRiding() || found.isRiding() || found.isBeingRidden()
-                || !QueenGrapple.available(p) || QueenVariantCombat.teleportLocked(p)) return false;
-        EntityLiving s=(EntityLiving) found;
+        if (p.isRiding() || !QueenGrapple.available(p) || QueenVariantCombat.teleportLocked(p)) return false;
         WorldServer w=p.getServerWorld();
-        Vec3d a=p.getPositionVector(), b=s.getPositionVector();
-        if (w.rayTraceBlocks(p.getPositionEyes(1),s.getPositionEyes(1),false,true,false)!=null
-                || w.rayTraceBlocks(a.addVector(0,.35,0),b.addVector(0,.35,0),false,true,false)!=null
-                || !safe(w,p,s,b) || !safe(w,s,p,a)) return false;
+        Vec3d a=p.getPositionVector();
+        Vec3d eyes=p.getPositionEyes(1),look=p.getLookVec();
+        java.util.function.Predicate<EntityLiving> eligible=s -> s.world==w && s.isEntityAlive() && !s.isRiding()
+                && !s.isBeingRidden() && w.getEntityByID(s.getEntityId())==s
+                && safe(w,p,s,s.getPositionVector()) && safe(w,s,p,a);
+        EntityLiving s=null,aimed=null;
+        double nearest=Double.POSITIVE_INFINITY,nearestHit=Double.POSITIVE_INFINITY;
+        for(EntityLiving candidate:Servants.servantsOf(p)) {
+            if(!eligible.test(candidate)) continue;
+            double distance=candidate.getDistanceSq(p);
+            if(s==null || distance<nearest || distance==nearest && candidate.getUniqueID().compareTo(s.getUniqueID())<0) {
+                s=candidate; nearest=distance;
+            }
+            // Intersect the servant's box, not the blocks between us. No long world ray trace.
+            Vec3d end=eyes.add(look.scale(Math.sqrt(distance)+candidate.width+candidate.height+2));
+            net.minecraft.util.math.RayTraceResult hit=candidate.getEntityBoundingBox().grow(.25).calculateIntercept(eyes,end);
+            if(hit==null) continue;
+            double hitDistance=hit.hitVec.squareDistanceTo(eyes);
+            if(aimed==null || hitDistance<nearestHit || hitDistance==nearestHit && candidate.getUniqueID().compareTo(aimed.getUniqueID())<0) {
+                aimed=candidate; nearestHit=hitDistance;
+            }
+        }
+        if(aimed!=null) s=aimed;
+        if(s==null) return false;
+        Vec3d b=s.getPositionVector();
         p.connection.setPlayerLocation(b.x,b.y,b.z,p.rotationYaw,p.rotationPitch);
         s.setPositionAndUpdate(a.x,a.y,a.z);
         ServantAi.holdAfterExchange(s);

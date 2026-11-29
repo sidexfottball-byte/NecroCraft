@@ -3,6 +3,9 @@ package studio.osx2.necrocraft.client;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraftforge.client.settings.KeyModifier;
+import org.lwjgl.input.Keyboard;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import studio.osx2.necrocraft.BestiaryProgressNetwork;
@@ -21,6 +24,8 @@ final class PetTreeScreen extends PetPanel {
     private SoulProgress soul;
     private int node=5,pending=-1,lastRank,rankedNode=-1;
     private boolean abilities,confirm;
+    private KeyBinding editing;
+    private String bindingError;
     private long previewAt,clickedAt,requestedAt;
     private EntityLivingBase model;
 
@@ -111,7 +116,10 @@ final class PetTreeScreen extends PetPanel {
             RitualGilding.gem(444,220,r,0xffffe8ad);
         }
         button(14,text("back"),26,234,132,23,true,false);
-        if(back instanceof BestiaryScreen && type.hasSkills()) button(15,text("bindings"),174,234,152,23,true,false);
+        KeyBinding binding=abilities?BestiaryClient.skillBinding(type,node):null;
+        if(binding!=null) button(16,editing!=null?text("press_key"):text("bind_key",binding.getDisplayName()),174,234,215,23,true,editing!=null);
+        else if(back instanceof BestiaryScreen && type.hasSkills()) button(15,text("bindings"),174,234,152,23,true,false);
+        if(bindingError!=null) label(bindingError,466,241,138,0xffffa58e);
         end();
     }
     private void preview(double p,int color) {
@@ -156,6 +164,11 @@ final class PetTreeScreen extends PetPanel {
         return I18n.format(I18n.hasKey(key)?key:"necrocraft.bestiary.skill.description_missing");
     }
     @Override void choose(int index,int button) {
+        if(button!=0) return;
+        if(index==16 && abilities) {
+            editing=BestiaryClient.skillBinding(type,node);bindingError=null;KeyBinding.unPressAllKeys();return;
+        }
+        editing=null;bindingError=null;
         if(index<5 || index==10 || index==11) {
             if(index>=10) {abilities=index==11;node=abilities?0:5;}
             else node=index+(abilities?0:5);
@@ -171,7 +184,18 @@ final class PetTreeScreen extends PetPanel {
         }
     }
     @Override protected void keyTyped(char ch,int code) throws java.io.IOException {
-        if(code==org.lwjgl.input.Keyboard.KEY_ESCAPE) {if(confirm) confirm=false;else mc.displayGuiScreen(back);}
+        if(editing!=null) {
+            if(code==Keyboard.KEY_ESCAPE) {editing=null;bindingError=null;KeyBinding.unPressAllKeys();}
+            else if(code!=Keyboard.KEY_NONE && !KeyModifier.isKeyCodeModifier(code)) {
+                KeyModifier modifier=KeyModifier.getActiveModifier();
+                bindingError=BestiaryKeyConflicts.problem(mc.gameSettings,editing,code,modifier);
+                if(bindingError==null) {
+                    editing.setKeyModifierAndCode(modifier,code);
+                    KeyBinding.resetKeyBindingArrayAndHash();mc.gameSettings.saveOptions();
+                    KeyBinding.unPressAllKeys();editing=null;
+                }
+            }
+        } else if(code==Keyboard.KEY_ESCAPE) {if(confirm) confirm=false;else mc.displayGuiScreen(back);}
         else super.keyTyped(ch,code);
     }
 }

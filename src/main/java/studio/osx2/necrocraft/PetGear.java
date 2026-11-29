@@ -9,7 +9,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
 import net.minecraft.nbt.NBTTagCompound;
 
-final class PetGear {
+public final class PetGear {
     static final EntityEquipmentSlot[] SLOTS={EntityEquipmentSlot.MAINHAND,EntityEquipmentSlot.HEAD,
             EntityEquipmentSlot.CHEST,EntityEquipmentSlot.LEGS,EntityEquipmentSlot.FEET};
     private static final String TAG="NecroIssuedGear";
@@ -23,15 +23,31 @@ final class PetGear {
 
     static boolean issued(EntityLiving pet,int index) { return pet.getEntityData().getCompoundTag(TAG).hasKey("S"+index); }
 
+    private static boolean matches(ItemStack stack,int index) {
+        return !stack.isEmpty() && (index==0 ? stack.getItem() instanceof ItemSword
+                : stack.getItem() instanceof ItemArmor && ((ItemArmor)stack.getItem()).armorType==SLOTS[index]);
+    }
+
+    static boolean canOffer(ItemStack stack) {
+        for(int i=0;i<SLOTS.length;i++) if(matches(stack,i)) return true;
+        return false;
+    }
+
+    public static ItemStack source(net.minecraft.entity.player.EntityPlayer owner,int index) {
+        if(index<0 || index>=SLOTS.length) return ItemStack.EMPTY;
+        if(matches(owner.getHeldItemMainhand(),index)) return owner.getHeldItemMainhand();
+        for(ItemStack stack:owner.inventory.mainInventory) if(matches(stack,index)) return stack;
+        return ItemStack.EMPTY;
+    }
+
     static boolean change(EntityPlayerMP owner,EntityLiving pet,int index,boolean remove) {
         if(index<0 || index>=SLOTS.length || !supports(ServantType.of(pet))) return false;
         EntityEquipmentSlot slot=SLOTS[index];
         NBTTagCompound data=pet.getEntityData().getCompoundTag(TAG);
         String key="S"+index;
         if(remove && !data.hasKey(key)) return false;
-        ItemStack source=owner.getHeldItemMainhand();
-        if(!remove && (source.isEmpty() || !(index==0 ? source.getItem() instanceof ItemSword
-                : source.getItem() instanceof ItemArmor && ((ItemArmor)source.getItem()).armorType==slot))) return false;
+        ItemStack source=remove ? ItemStack.EMPTY : source(owner,index);
+        if(!remove && source.isEmpty()) return false;
         if(index==0 && pet instanceof net.minecraft.entity.monster.EntityZombie)
             MarauderSkill.restoreOnJoin((net.minecraft.entity.monster.EntityZombie)pet);
         ItemStack old=data.hasKey(key)?pet.getItemStackFromSlot(slot):ItemStack.EMPTY;
@@ -48,6 +64,7 @@ final class PetGear {
         pet.setDropChance(slot,0);
         if(index==0) ServantAi.install(pet);
         give(owner,pet,old);
+        owner.inventory.markDirty();
         owner.inventoryContainer.detectAndSendChanges();
         return true;
     }

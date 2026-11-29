@@ -47,7 +47,7 @@ import java.util.UUID;
 public final class Servants {
     public static final int ARMY_LIMIT = SquadRules.LIMIT;
     private static final int SPAWN_RANGE = 8;
-    private static final int DEATH_COOLDOWN = 60 * 20;
+    private static final int DEATH_COOLDOWN = 45 * 20;
     private static final Map<UUID, Map<UUID, EntityLiving>> ARMY = new HashMap<>();
 
     private Servants() {}

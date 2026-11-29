@@ -69,6 +69,7 @@ public final class SpiderQueenLoot {
         public static final Item EGG = identify(new Item(), "queen_egg", null);
         public static final Item ESSENCE = identify(new Item(), "queen_essence", CreativeTabs.MATERIALS);
         public static final Item WOVEN_SILK = identify(new Item(), "queen_woven_silk", CreativeTabs.MATERIALS);
+        public static final Item HARPOON = identify(new PlagueHarpoon(), "plague_harpoon", CreativeTabs.TOOLS);
         private static final EnumMap<QueenVariant, Gear> VARIANT_GEAR = new EnumMap<>(QueenVariant.class);
         private static final Item[] ALL;
 
@@ -76,6 +77,7 @@ public final class SpiderQueenLoot {
             List<Item> items = new ArrayList<>();
             Item[] crimson = {BLADE, CHEST, SILK, FANG, HEART, EGG, ESSENCE, WOVEN_SILK};
             for (Item item : crimson) items.add(item);
+            items.add(HARPOON);
             VARIANT_GEAR.put(QueenVariant.CRIMSON, new Gear(BLADE, CHEST, SILK, ESSENCE));
             for (QueenVariant variant : QueenVariant.values()) {
                 if (variant == QueenVariant.CRIMSON) continue;

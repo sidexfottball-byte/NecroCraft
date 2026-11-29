@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "necrocraft:plague_story_wall",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "necrocraft:plague_story_wall",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "necrocraft:plague_story_wall",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "necrocraft:plague_story_wall",
+      "y": 270
+    }
+  }
+}

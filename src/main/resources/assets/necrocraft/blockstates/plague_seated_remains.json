@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "necrocraft:lair_chained_skeleton",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "necrocraft:lair_chained_skeleton",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "necrocraft:lair_chained_skeleton",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "necrocraft:lair_chained_skeleton",
+      "y": 270
+    }
+  }
+}

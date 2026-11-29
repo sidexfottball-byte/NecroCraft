@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "necrocraft:plague_story_expedition",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "necrocraft:plague_story_expedition",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "necrocraft:plague_story_expedition",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "necrocraft:plague_story_expedition",
+      "y": 270
+    }
+  }
+}

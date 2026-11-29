@@ -215,6 +215,7 @@ final class QueenDungeonBuilder {
         doorway(-14, 14, start, 12, -3, 3, 1, 6, CRACKED);
         doorway(-14, 14, foyerEnd, 12, -2, 1, 1, SpiderGate.HEIGHT, MOSS);
         sigil(4, 0, start + 9, MOSS, LairDecor.PLAGUE_LIGHT.getDefaultState());
+        story(13,3,start+11,right.getOpposite(),0);
 
         Room[] rooms = new Room[rears.length];
         PlaguePumpRoom pump = PlaguePumpRoom.create(at(0, 0, foyerEnd + 1), forward);
@@ -243,6 +244,8 @@ final class QueenDungeonBuilder {
                 }
             }
             if (i==3) plagueOverflow(front,overflow);
+            story(1-edge,3,front+11,this.right,i+1);
+            story(edge-1,3,front+13,this.right.getOpposite(),i+1);
             BlockPos[] spawns = new BlockPos[0];
             rooms[i] = new Room(volume(2 - edge, 1, front + 1, edge - 2, roof - 3, rear - 1),
                     at(left, 1, rear), spawns);
@@ -254,11 +257,22 @@ final class QueenDungeonBuilder {
         doorway(-18, 18, front, 15, -4, 3, 1, SpiderGate.BOSS_HEIGHT, MOSS);
         doorway(-18, 18, arenaFront - 1, 15, -5, 5, 1, 7, CRACKED);
         plagueRespite(front, arenaFront - 1);
+        story(-13,3,-2,forward.getOpposite(),0);
+        story(-11,3,-2,forward.getOpposite(),3);
+        story(-9,3,-2,forward.getOpposite(),4);
+        story(9,3,-2,forward.getOpposite(),6);
+        story(11,3,-2,forward.getOpposite(),5);
+        story(13,3,-2,forward.getOpposite(),7);
+        put(-6,1,-5,LairDecor.onWall(LairDecor.SEATED_REMAINS,forward.getOpposite()));
 
         plagueVault(halfWidth, arenaFront, back, height, halfWidth);
         doorway(-halfWidth, halfWidth, arenaFront, height, -4, 4, 1, 7, CRACKED);
         box(-halfWidth, 1, back, halfWidth, height - 1, back, MOSS);
         plagueRing();
+        story(-10,5,1,forward,8);
+        story(10,5,1,forward,5);
+        dripstone(-14,19,26,2);
+        dripstone(13,20,42,1);
         IBlockState mossRock = Blocks.MOSSY_COBBLESTONE.getDefaultState();
         for (int i = 0; i < cells.length; i++) {
             if (cells[i] == mossRock) cells[i] = LairDecor.PLAGUE_MOSS.getDefaultState();
@@ -276,6 +290,15 @@ final class QueenDungeonBuilder {
         return plan;
     }
 
+    private void story(int x,int y,int z,EnumFacing face,int chapter) {
+        put(x,y,z,LairDecor.onWall(LairDecor.STORY[chapter],face));
+    }
+
+    private void dripstone(int x,int y,int z,int stem) {
+        put(x,y,z,LairDecor.DRIPSTONE.getDefaultState());
+        column(x,z,y+1,y+stem,LairDecor.DRIPSTONE_ROOT.getDefaultState());
+    }
+
     private void plagueRing() {
         IBlockState light=LairDecor.PLAGUE_LIGHT.getDefaultState();
         IBlockState stair=Blocks.STONE_BRICK_STAIRS.getDefaultState().withProperty(net.minecraft.block.BlockStairs.FACING,forward);
@@ -287,10 +310,11 @@ final class QueenDungeonBuilder {
                 put(x,1,z,LairDecor.PLAGUE_PIT.getDefaultState());
                 continue;
             }
-            boolean rim=!PlagueArena.deck(x-1,d)||!PlagueArena.deck(x+1,d)||!PlagueArena.deck(x,d-1)||!PlagueArena.deck(x,d+1);
+            boolean rim=PlagueArena.rim(x,d);
             int floor=Math.min(z,PlagueArena.FLOOR);
             for (int y=1;y<=floor;y++) put(x,y,z,y==floor && z<=3 ? stair
-                    : rim && y==floor ? ((x+z&3)==0 ? light : OBSIDIAN) : ((x^z)&7)==0 ? CRACKED : MOSS);
+                    : rim && y==floor ? ((x+z&3)==0 ? light : PlagueArena.anchor(x,d) ? LairDecor.HARPOON_ANCHOR.getDefaultState() : OBSIDIAN)
+                    : ((x^z)&7)==0 ? CRACKED : MOSS);
         }
         sigil(0,PlagueArena.FLOOR,PlagueArena.CENTER,CRACKED,light);
         for (int side:new int[]{-1,1}) box(side*5,1,1,side*5,5,3,OBSIDIAN);
@@ -499,7 +523,8 @@ final class QueenDungeonBuilder {
                 column(x, z, 1, roof - 1, OBSIDIAN);
                 put(x, 4, z, light);
                 put(x - side, 1, z + 2, LairDecor.heap(rib == 1 ? 3 : 2));
-                put(x - side, 2, z, LairDecor.onWall(LairDecor.CHAINED_SKELETON, side == 1 ? right.getOpposite() : right));
+                net.minecraft.block.Block captive=(side==1) == (rib==1) ? LairDecor.CAPTIVE_SLUMP : LairDecor.CAPTIVE_HANG;
+                put(x-side,2,z,LairDecor.onWall(captive,side==1 ? right.getOpposite() : right));
                 for (int i = 1; i <= edge - 3; i++) {
                     int wx = x - side * i, wy = roof - 2 - Math.min(i, edge - i) / 3, wz = z + i / 3;
                     if (cells[index(wx, wy, wz)] == null) put(wx, wy, wz, WEB);
@@ -512,6 +537,8 @@ final class QueenDungeonBuilder {
                 put(sacX + side, roof - 4, sacZ, WEB);
                 put(x - side, 1, z - 2, LairDecor.BONES.getDefaultState());
             }
+            dripstone(-5,roof-3,z,1);
+            dripstone(5,roof-4,z,2);
         }
     }
 

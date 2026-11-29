@@ -71,6 +71,15 @@ public final class LairDecor {
             new Mural("plague_glyph_eye"),new Mural("plague_glyph_crown"),new Mural("plague_glyph_moth")};
 
     static Block glyph(int index) { return GLYPHS[index]; }
+    static final String[] STORY_NAMES = {"expedition", "valve", "thread", "burial", "flood", "wall", "bow", "sword", "rescue"};
+    static final Block[] STORY = new Block[STORY_NAMES.length];
+    static { for (int i=0;i<STORY.length;i++) STORY[i]=new StoryFixture("plague_story_"+STORY_NAMES[i]); }
+    static final Block CAPTIVE_SLUMP = new WallFixture("plague_captive_slump",0,new AxisAlignedBB(.04,0,.04,.96,1.95,.96));
+    static final Block CAPTIVE_HANG = new WallFixture("plague_captive_hang",0,new AxisAlignedBB(.04,0,.04,.96,1.95,.96));
+    static final Block SEATED_REMAINS = new WallFixture("plague_seated_remains",0,new AxisAlignedBB(.08,0,.08,.92,1.45,.92));
+    static final Block DRIPSTONE = new Fixture("plague_dripstone",0,new AxisAlignedBB(.13,.05,.13,.87,1,.87));
+    static final Block DRIPSTONE_ROOT = new Fixture("plague_dripstone_root",0,new AxisAlignedBB(.12,0,.12,.88,1,.88));
+    static final Block HARPOON_ANCHOR = new Fixture("plague_harpoon_anchor",0,Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_ACID = new AcidFixture();
     static final Block PLAGUE_MOAT = new AcidFixture("plague_moat");
     static final Block PLAGUE_PIT = new AcidFixture("plague_pit");
@@ -96,7 +105,8 @@ public final class LairDecor {
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_HUSK, PLAGUE_PIPE,
             PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, PLAGUE_PIT, GALLERY_COCOON, GALLERY_THREAD,
-            GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5], OVERFLOW_CHANNEL, OVERFLOW_LATCH};
+            GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5], OVERFLOW_CHANNEL, OVERFLOW_LATCH,
+            CAPTIVE_SLUMP, CAPTIVE_HANG, SEATED_REMAINS, DRIPSTONE, DRIPSTONE_ROOT, HARPOON_ANCHOR};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 
@@ -109,6 +119,10 @@ public final class LairDecor {
 
     public static final class Remains extends TileEntity {
         public boolean heap() { return getBlockType() == BONE_HEAP; }
+        public int pose() {
+            Block block=getBlockType();
+            return block==CAPTIVE_SLUMP ? 1 : block==CAPTIVE_HANG ? 2 : block==SEATED_REMAINS ? 3 : 0;
+        }
 
         public int heapSize() { return world.getBlockState(pos).getValue(HEAP_SIZE); }
 
@@ -121,11 +135,13 @@ public final class LairDecor {
     @SubscribeEvent
     public static void registerBlocks(RegistryEvent.Register<Block> event) {
         event.getRegistry().registerAll(BLOCKS);
+        event.getRegistry().registerAll(STORY);
     }
 
     @SubscribeEvent
     public static void registerItems(RegistryEvent.Register<Item> event) {
         for (Block block : BLOCKS) event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
+        for (Block block : STORY) event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
     }
 
     @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
@@ -152,6 +168,8 @@ public final class LairDecor {
                 ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(block), 0,
                         new ModelResourceLocation(block.getRegistryName(), "inventory"));
             }
+            for (Block block : STORY) ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(block),0,
+                    new ModelResourceLocation(block.getRegistryName(),"inventory"));
         }
     }
 
@@ -214,7 +232,9 @@ public final class LairDecor {
         @Override public boolean isOpaqueCube(IBlockState state) { return isFullCube(state); }
         @Override public boolean isFullCube(IBlockState state) { return bounds == FULL_BLOCK_AABB; }
         @Override public boolean isFullBlock(IBlockState state) { return isFullCube(state); }
-        @Override public boolean hasTileEntity(IBlockState state) { return this == BONE_HEAP || this == CHAINED_SKELETON; }
+        @Override public boolean hasTileEntity(IBlockState state) {
+            return this==BONE_HEAP || this==CHAINED_SKELETON || this==CAPTIVE_SLUMP || this==CAPTIVE_HANG || this==SEATED_REMAINS;
+        }
 
         @Nullable @Override public TileEntity createTileEntity(World world, IBlockState state) {
             return hasTileEntity(state) ? new Remains() : null;
@@ -449,6 +469,11 @@ public final class LairDecor {
         @Override public int getMetaFromState(IBlockState state) {
             return super.getMetaFromState(state) | (state.getValue(PUMP_ACTIVE) ? 0 : 4);
         }
+    }
+
+    private static final class StoryFixture extends WallFixture {
+        StoryFixture(String id) { super(id,0,new AxisAlignedBB(0,0,0,1,1,1)); }
+        @SideOnly(Side.CLIENT) @Override public BlockRenderLayer getBlockLayer() { return BlockRenderLayer.CUTOUT; }
     }
 
     private static class WallFixture extends Fixture {

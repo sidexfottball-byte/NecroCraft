@@ -3,11 +3,13 @@ package studio.osx2.necrocraft;
 import java.lang.reflect.*;
 import java.io.*;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockHorizontal;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.IBlockAccess;
 
 /** Offline plan test: runs the actual builder without changing a save. */
@@ -74,6 +76,8 @@ public final class PlagueVaultCheck {
             checkOverflow(plan,cells);
             checkRespite(plan,cells,direction);
             checkRing(plan,cells);
+            checkStory(cells,direction);
+            checkHarpoon(plan,cells);
             System.out.printf("%s: %d acid cells, %d lamps, %d cocoons sections, %d mossy cobblestone blocks%n",direction,acid,lamps,sacs,moss);
             if (direction == EnumFacing.SOUTH && mirror == 0) {
                 try (PrintWriter out = new PrintWriter("build/plague-puzzle-geometry.txt")) {
@@ -90,11 +94,14 @@ public final class PlagueVaultCheck {
                 Block[] palette = {null, LairDecor.PLAGUE_BRICK, LairDecor.PLAGUE_MOSS, Blocks.OBSIDIAN, LairDecor.PLAGUE_LIGHT,
                         LairDecor.PLAGUE_LAMP, LairDecor.CHAIN, LairDecor.PLAGUE_ACID, LairDecor.PLAGUE_SAC, Blocks.WEB,
                         LairDecor.BONE_HEAP, LairDecor.CHAINED_SKELETON, LairDecor.BONES, LairDecor.PLAGUE_HUSK,
-                        Blocks.BONE_BLOCK, Blocks.STONE, LairDecor.PLAGUE_PIT, Blocks.STONE_BRICK_STAIRS};
+                        Blocks.BONE_BLOCK, Blocks.STONE, LairDecor.PLAGUE_PIT, Blocks.STONE_BRICK_STAIRS,
+                        LairDecor.CAPTIVE_SLUMP, LairDecor.CAPTIVE_HANG, LairDecor.SEATED_REMAINS, LairDecor.DRIPSTONE,
+                        LairDecor.DRIPSTONE_ROOT,LairDecor.HARPOON_ANCHOR};
                 try (OutputStream out = new BufferedOutputStream(new FileOutputStream("build/plague-layout.bin"))) {
                     for (IBlockState state : cells) {
                         int index = java.util.Arrays.asList(palette).indexOf(state == null ? null : state.getBlock());
-                        out.write(index < 0 ? 1 : index);
+                        int story=java.util.Arrays.asList(LairDecor.STORY).indexOf(state == null ? null : state.getBlock());
+                        out.write(index>=0 ? index : story>=0 ? 24+story : 1);
                     }
                 }
             }
@@ -135,6 +142,50 @@ public final class PlagueVaultCheck {
         require(PlagueWallFight.wave(1)==2 && PlagueWallFight.wave(10)==5);
         require(PlagueWallFight.arrows(1)==3 && PlagueWallFight.arrows(10)==6);
         System.out.println("Ring: round deck, acid exclusions, stair approach, wall stations and sampled motion verified.");
+    }
+
+    private static void checkStory(IBlockState[] cells,EnumFacing forward) {
+        int[] fronts={-128,-102,-76,-50}, edges={15,17,19,21};
+        for (int i=0;i<fronts.length;i++) {
+            IBlockState chapter=state(cells,1-edges[i],3,fronts[i]+11);
+            require(chapter.getBlock()==LairDecor.STORY[i+1] && chapter.getValue(BlockHorizontal.FACING)==forward.rotateY());
+            require(!chapter.getPropertyKeys().contains(LairDecor.MURAL_STATE));
+        }
+        require(get(cells,13,3,-141)==LairDecor.STORY[0] && get(cells,-10,5,1)==LairDecor.STORY[8]);
+        require(get(cells,9,3,-2)==LairDecor.STORY[6] && get(cells,13,3,-2)==LairDecor.STORY[7]);
+        IBlockState seated=state(cells,-6,1,-5);
+        require(seated.getBlock()==LairDecor.SEATED_REMAINS && seated.getValue(BlockHorizontal.FACING)==forward.getOpposite());
+        require(seated.getBlock().hasTileEntity(seated) && seated.getCollisionBoundingBox(null,BlockPos.ORIGIN)==null);
+        require(get(cells,-11,2,-146)==LairDecor.CAPTIVE_HANG && get(cells,11,2,-146)==LairDecor.CAPTIVE_SLUMP);
+        require(get(cells,-14,19,26)==LairDecor.DRIPSTONE && get(cells,-14,21,26)==LairDecor.DRIPSTONE_ROOT);
+        System.out.println("Story: seven areas, separate murals, seated remains, captive variants and hanging spikes verified.");
+    }
+
+    private static void checkHarpoon(QueenDungeonBuilder.Plan plan,IBlockState[] cells) {
+        PlagueArena ring=plan.plagueArena;
+        int anchors=0;
+        for (int z=1;z<66;z++) for(int x=-29;x<=29;x++) {
+            int dz=z-PlagueArena.CENTER;
+            boolean anchor=get(cells,x,3,z)==LairDecor.HARPOON_ANCHOR;
+            require(anchor==ring.anchor(ring.at(x,3,dz)));
+            if (!anchor) continue;
+            anchors++;
+            require(get(cells,x,4,z)==null && get(cells,x,5,z)==null);
+            for (int[] n:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}) {
+                int nx=x+n[0], nz=z+n[1];
+                if (get(cells,nx,1,nz)!=LairDecor.PLAGUE_PIT) continue;
+                Vec3d start=new Vec3d(nx+.5,1,nz+.5), goal=new Vec3d(x+.5,4.02,z+.5), last=start;
+                for (int tick=1;tick<=PlagueHarpoon.TICKS;tick++) {
+                    Vec3d next=PlagueHarpoon.point(start,goal,tick);
+                    require(next.squareDistanceTo(last)<.7 && next.y>=1 && next.y<5);
+                    if (next.squareDistanceTo(new Vec3d(start.x,next.y,start.z))>=.19*.19) require(next.y>=4);
+                    last=next;
+                }
+                require(last.squareDistanceTo(goal)<1e-9);
+            }
+        }
+        require(anchors>=25);
+        System.out.printf("Harpoon: %d same-ring sockets with clear landings and sampled pull curves.%n",anchors);
     }
 
     private static void checkRespite(QueenDungeonBuilder.Plan plan,IBlockState[] cells,EnumFacing forward) {

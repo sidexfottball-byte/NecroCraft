@@ -2,6 +2,7 @@ package studio.osx2.necrocraft.client;
 
 import net.minecraft.block.BlockHorizontal;
 import net.minecraft.client.model.ModelBase;
+import net.minecraft.client.model.ModelPlayer;
 import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.client.model.ModelSkeleton;
 import net.minecraft.client.renderer.GlStateManager;
@@ -16,12 +17,16 @@ import java.util.Random;
 final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.Remains> {
     static final ResourceLocation SKELETON = new ResourceLocation("textures/entity/skeleton/skeleton.png");
     private static final ResourceLocation FIXTURES = new ResourceLocation(NecroCraft.ID, "textures/blocks/lair_fixtures.png");
+    private static final ResourceLocation STEVE = new ResourceLocation("textures/entity/steve.png");
     private static final float UNIT = .0625F;
     private static final float[] RADIUS = {1.07F, 1.00F, .90F, .80F, .72F, .63F, .51F, .41F, .27F};
     private static final int[] SKULLS = {8, 8, 7, 7, 6, 6, 5, 4, 3};
     private final ModelSkeleton fragments = new ModelSkeleton();
     private final ModelSkeleton captive = new ModelSkeleton();
+    private final ModelSkeleton slumped = new ModelSkeleton(), hanging = new ModelSkeleton(), seated = new ModelSkeleton();
+    private final ModelPlayer trousers = new ModelPlayer(0,false);
     private final ModelRenderer shackles;
+    private final ModelRenderer lowCuffs, raisedCuffs;
 
     SkeletonRemainsRenderer() {
         fragments.bipedRightLeg.setRotationPoint(0, 0, 0);
@@ -34,16 +39,48 @@ final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.
         captive.bipedRightLeg.rotateAngleZ = .13F;
         captive.bipedLeftLeg.rotateAngleZ = -.20F;
         captive.bipedRightLeg.rotateAngleX = -.22F;
+        slumped.bipedHead.rotateAngleX=.53F;
+        slumped.bipedHead.rotateAngleZ=.26F;
+        slumped.bipedRightArm.rotateAngleZ=.58F;
+        slumped.bipedLeftArm.rotateAngleZ=-.43F;
+        slumped.bipedLeftLeg.rotateAngleX=-.55F;
+        slumped.bipedRightLeg.rotateAngleZ=.17F;
+        hanging.bipedHead.rotateAngleX=.34F;
+        hanging.bipedHead.rotateAngleZ=-.19F;
+        hanging.bipedRightArm.rotateAngleZ=2.81F;
+        hanging.bipedLeftArm.rotateAngleZ=-2.69F;
+        hanging.bipedLeftLeg.rotateAngleX=-.27F;
+        hanging.bipedRightLeg.rotateAngleZ=.24F;
+        seated.bipedHead.rotateAngleX=.62F;
+        seated.bipedHead.rotateAngleZ=-.28F;
+        seated.bipedRightArm.rotateAngleX=-.77F;
+        seated.bipedRightArm.rotateAngleZ=.17F;
+        seated.bipedLeftArm.rotateAngleX=-.47F;
+        seated.bipedLeftArm.rotateAngleZ=-.22F;
+        trousers.bipedRightLeg.rotateAngleX=-1.44F;
+        trousers.bipedLeftLeg.rotateAngleX=-1.40F;
+        trousers.bipedRightLeg.rotateAngleY=.12F;
+        trousers.bipedLeftLeg.rotateAngleY=-.18F;
 
         ModelBase metal = new ModelBase() {};
         metal.textureWidth = metal.textureHeight = 64;
         shackles = new ModelRenderer(metal, 32, 0);
+        lowCuffs = new ModelRenderer(metal,32,0);
+        raisedCuffs = new ModelRenderer(metal,32,0);
         for (int side : new int[]{-1, 1}) {
             float cuff = side * 9.7F;
             shackles.addBox(cuff - 1.4F, -7.45F, .02F, 3, 2, 3);
             shackles.addBox(cuff - .43F, -11.05F, .95F, 1, 4, 1);
             shackles.addBox(cuff - 1.0F, -12.3F, 1.9F, 2, 2, 2);
             shackles.addBox(cuff - .4F, -10.74F, 2.18F, 1, 3, 1);
+            float low=side*(side<0 ? 9.4F : 10.2F);
+            lowCuffs.addBox(low-1.5F,11,-1.4F,3,2,3);
+            lowCuffs.addBox(low-.5F,11,1.4F,1,1,6);
+            lowCuffs.addBox(low-1F,10.5F,7,2,2,1);
+            float high=side*(side<0 ? 8.3F : 9.4F);
+            raisedCuffs.addBox(high-1.5F,-8.4F,-1.4F,3,2,3);
+            raisedCuffs.addBox(high-.5F,-13.2F,.2F,1,5,1);
+            raisedCuffs.addBox(high-1F,-14.2F,.7F,2,2,5);
         }
     }
 
@@ -57,7 +94,7 @@ final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.
             if (tile.heap()) heap(tile.getPos().toLong(), tile.heapSize());
             else {
                 EnumFacing face = tile.getWorld().getBlockState(tile.getPos()).getValue(BlockHorizontal.FACING);
-                captive(face);
+                captive(face,tile.pose());
             }
         } finally {
             GlStateManager.popMatrix();
@@ -102,17 +139,33 @@ final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.
         }
     }
 
-    private void captive(EnumFacing face) {
+    private static void torso(ModelSkeleton model) {
+        model.bipedHead.render(UNIT);
+        model.bipedBody.render(UNIT);
+        model.bipedRightArm.render(UNIT);
+        model.bipedLeftArm.render(UNIT);
+    }
+
+    private void captive(EnumFacing face,int pose) {
         GlStateManager.rotate(180F - face.getHorizontalAngle(), 0, 1, 0);
-        GlStateManager.translate(0, 1.48, .27);
+        if (pose==3) {
+            GlStateManager.translate(0,.90,.29);
+            GlStateManager.scale(-.94F,-.94F,.94F);
+            GlStateManager.color(.72F,.79F,.57F,1);
+            torso(seated);
+            GlStateManager.color(1,1,1,1);
+            bindTexture(STEVE);
+            trousers.bipedRightLeg.render(UNIT);
+            trousers.bipedLeftLeg.render(UNIT);
+            return;
+        }
+        GlStateManager.translate(0,pose==1 ? 1.23 : 1.48,pose==0 ? .27 : .19);
         GlStateManager.scale(-.91F, -.91F, .91F);
-        captive.bipedHead.render(UNIT);
-        captive.bipedBody.render(UNIT);
-        captive.bipedRightArm.render(UNIT);
-        captive.bipedLeftArm.render(UNIT);
-        captive.bipedRightLeg.render(UNIT);
-        captive.bipedLeftLeg.render(UNIT);
+        ModelSkeleton model=pose==1 ? slumped : pose==2 ? hanging : captive;
+        torso(model);
+        model.bipedRightLeg.render(UNIT);
+        model.bipedLeftLeg.render(UNIT);
         bindTexture(FIXTURES);
-        shackles.render(UNIT);
+        (pose==1 ? lowCuffs : pose==2 ? raisedCuffs : shackles).render(UNIT);
     }
 }

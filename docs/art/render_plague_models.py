@@ -69,11 +69,21 @@ def panel(d,x,w,tag):
     d.text((x+18,469),tag,fill='#e7cf9c',font=font(size=22))
 
 its=[item(i) for i in range(7)]
-img,d=bg('Спасательный гарпун','Офлайн-рендер · модель в ванильном стиле · NecroCraft 0.3.42')
+img,d=bg('Спасательный гарпун','Офлайн-рендер · обновлённые текстуры · NecroCraft 0.3.43')
 for x,yaw,tag in ((35,-21,'Дерево и катушка с нитью'),(557,155,'Железный крюк')):
     panel(d,x,485,tag); d.ellipse((x+155,425,x+325,453),fill='#1b2520')
     project(img,its[0],(x+244,281),28,yaw,23,(8,7.1,8))
-img.save(build/'plague-harpoon-3d-0.3.42.png')
+img.save(build/'plague-harpoon-3d-0.3.43.png')
+
+prev=build/'plague-harpoon-3d-0.3.42.png'
+if prev.is_file():
+    compare,d=bg('Гарпун · до и после','Офлайн-рендер · один ракурс, та же модель')
+    with Image.open(prev) as before:
+        compare.paste(before.crop((35,111,521,460)), (35,111))
+    compare.paste(img.crop((35,111,521,460)), (557,111))
+    d.text((53,472),'Было · 0.3.42',fill='#a6b7aa',font=font(size=22))
+    d.text((575,472),'Стало · 0.3.43',fill='#e7cf9c',font=font(size=22))
+    compare.save(build/'plague-harpoon-texture-comparison-0.3.43.png')
 
 if len(sys.argv)>1:
     with ZipFile(sys.argv[1]) as jar:
@@ -108,4 +118,4 @@ for i in range(29):
     tag='Готов' if wait else 'Выстрел / отдача' if age<4 else 'Зацеп / натяжение' if age<9 else 'Подъём / вращение катушки' if age<22 else 'Возврат в исходное положение'
     d.text((486,134),tag,fill='#e9d4a7',font=font(size=23))
     seq.append(im.resize((864,440),Image.Resampling.LANCZOS))
-seq[0].save(build/'plague-harpoon-animation-0.3.42.gif',save_all=True,append_images=seq[1:],duration=[70]*28+[800],loop=0,optimize=True)
+seq[0].save(build/'plague-harpoon-animation-0.3.43.gif',save_all=True,append_images=seq[1:],duration=[70]*28+[800],loop=0,optimize=True)

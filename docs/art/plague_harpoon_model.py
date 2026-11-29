@@ -3,14 +3,14 @@ import base64
 import json
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
-from PIL import Image
+from PIL import Image, ImageDraw
 
 project=Path(__file__).resolve().parents[2]
 root=project/'src/main/resources/assets/necrocraft'
-colors={'wood':((66,43,24),(104,70,38),(146,105,55),(178,136,75)),
-        'dark':((50,51,52),(77,78,80),(107,109,111),(132,133,135)),
-        'steel':((99,101,104),(156,159,161),(199,200,200),(230,230,228)),
-        'rope':((117,108,90),(167,158,134),(202,194,170),(228,223,201))}
+colors={'wood':('#74462d','#8d5835','#a76d41','#bd8852','#d39d61'),
+        'dark':('#454849','#565b5d','#636a6b','#727a7a','#899292'),
+        'steel':('#787e80','#9ea5a4','#b2b9b6','#c2c8c3','#d8dbd1'),
+        'rope':('#8b7859','#a5916e','#bda984','#cfbe99','#e1d1ac')}
 faces=('north','south','east','west','up','down')
 
 def part(a,b,mat,angle=0,pivot=None):
@@ -67,22 +67,47 @@ def blockbench():
             'resolution':{'width':16,'height':16},'elements':elems,'outliner':[e['uuid'] for e in elems],
             'textures':textures,'display':m['display']}
 
-if __name__=='__main__':
-    for k,palette in colors.items():
-        im=Image.new('RGB',(16,16))
-        for y in range(16):
+def surface(kind):
+    low,shadow,base,light,high=colors[kind]
+    image=Image.new('RGB',(16,16),base)
+    d=ImageDraw.Draw(image)
+    if kind=='wood':
+        # Broken grain, not the old evenly spaced bars across the whole stock.
+        for points in (
+            [(0,4),(4,4),(6,5),(10,5)], [(9,8),(12,8),(15,7)],
+            [(0,10),(3,10),(5,11),(9,11),(11,12),(15,12)],
+            [(6,2),(10,2),(12,1),(15,1)], [(2,14),(7,14)]):
+            d.line(points,fill=shadow)
+        d.line([(2,7),(5,7),(7,8),(8,8)],fill=light)
+        d.line([(8,10),(10,10),(12,11),(14,11)],fill=light)
+        d.line([(0,0),(7,0)],fill=high)
+        d.point([(2,2),(11,4),(12,14)],fill=light)
+        d.line([(0,15),(8,15)],fill=shadow)
+        d.point([(6,5),(8,11)],fill=low)
+    elif kind=='rope':
+        # A pair of soft diagonals makes the winding legible without zebra bands.
+        for y in (-5,1,7,13):
             for x in range(16):
-                if k=='wood':
-                    shade=0 if y==15 else 3 if y<2 else 1 if (y+(x//5)%2)%6 in (3,4) else 2
-                elif k=='rope':
-                    shade=(0,2,3,1)[(y+x//4)%4]
-                else:
-                    shade=0 if y>=14 else 3 if y<2 or y==5 and x<8 else 1 if y>=10 else 2
-                im.putpixel((x,y),palette[shade])
-        im.save(root/'textures/items'/f'harpoon_{k}.png')
+                seam=y+(x+1)//3
+                if 0<=seam<16: d.point((x,seam),fill=shadow if x%6!=5 else base)
+                if 0<=seam-1<16: d.point((x,seam-1),fill=light if x%5!=2 else high)
+        d.point([(2,14),(8,9),(14,10),(11,1)],fill=low)
+    else:
+        d.polygon([(0,10),(7,12),(15,11),(15,15),(0,15)],fill=shadow)
+        d.line([(0,0),(10,0)],fill=high if kind=='steel' else light)
+        d.line([(1,2),(6,2),(8,3),(12,3)],fill=light)
+        d.line([(5,8),(8,8),(9,7)],fill=light)
+        d.line([(13,15),(15,15),(15,12)],fill=low)
+        d.point([(3,10),(11,12)],fill=low)
+        if kind=='steel': d.point([(2,1),(10,3)],fill=high)
+    return image
+
+if __name__=='__main__':
+    for k in colors:
+        surface(k).save(root/'textures/items'/f'harpoon_{k}.png')
     for n in range(7):
         data=model(n)
         if n==0: data['overrides']=[{'predicate':{'necrocraft:harpoon_pose':i},'model':f'necrocraft:item/plague_harpoon_{i}'} for i in range(1,7)]
         (root/'models/item'/('plague_harpoon'+(f'_{n}' if n else '')+'.json')).write_text(json.dumps(data,separators=(',',':'))+'\n')
     build=project/'build'; build.mkdir(exist_ok=True)
-    (build/'necrocraft-harpoon-0.3.42.bbmodel').write_text(json.dumps(blockbench(),ensure_ascii=False)+'\n',encoding='utf-8')
+    (build/'necrocraft-harpoon-0.3.43.bbmodel').write_text(json.dumps(blockbench(),ensure_ascii=False)+'\n',encoding='utf-8')

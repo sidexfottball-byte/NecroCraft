@@ -38,6 +38,7 @@ public final class PlagueVaultCheck {
                 require(get(cells, 0, 0, z) != null);
                 for (int y=1; y<=2 && z<66; y++) require(get(cells, 0, y, z) == null || get(cells,0,y,z) == SpiderGate.BLOCK
                         || get(cells,0,y,z) == LairDecor.PLAGUE_MOAT && y == 1 && z >= -117 && z <= -114
+                        || get(cells,0,y,z) == LairDecor.OVERFLOW_CHANNEL && y == 1 && PlagueOverflow.channel(z+50)>=0
                         || get(cells,0,y,z) == LairDecor.GALLERY_COCOON && y == 2 && (z == -96 || z == -90 || z == -84));
             }
             for (int i=0; i<plan.rooms.length; i++) {
@@ -67,6 +68,7 @@ public final class PlagueVaultCheck {
             checkPump(plan, cells);
             checkGallery(plan, cells);
             checkOssuary(plan,cells);
+            checkOverflow(plan,cells);
             System.out.printf("%s: %d acid cells, %d lamps, %d cocoons sections, %d mossy cobblestone blocks%n",direction,acid,lamps,sacs,moss);
             if (direction == EnumFacing.SOUTH && mirror == 0) {
                 try (PrintWriter out = new PrintWriter("build/plague-puzzle-geometry.txt")) {
@@ -97,6 +99,48 @@ public final class PlagueVaultCheck {
         return s==null?null:s.getBlock();
     }
     static IBlockState state(IBlockState[] cells,int x,int y,int z) { return cells[((z+152)*23+y)*61+x+30]; }
+
+    private static void checkOverflow(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {
+        PlagueOverflow room=PlagueOverflow.read(plan.overflow.write());
+        require(room.origin.equals(plan.overflow.origin) && room.forward==plan.overflow.forward && !room.complete());
+        require(room.at(-4,1,PlagueOverflow.END).equals(plan.rooms[3].gate));
+        require(plan.rooms[3].spawns.length==0 && !plan.arena.intersects(plan.rooms[3].bounds));
+        for (int z=1;z<PlagueOverflow.END;z++) for (int x=-PlagueOverflow.EDGE;x<=PlagueOverflow.EDGE;x++) {
+            require(get(cells,x,0,z-50)!=null);
+            require(get(cells,x,1,z-50)==(PlagueOverflow.channel(z)<0 ? null : LairDecor.OVERFLOW_CHANNEL));
+            require(get(cells,x,2,z-50)==(x==PlagueOverflow.LATCH_X && z==PlagueOverflow.END-1 ? LairDecor.OVERFLOW_LATCH : null));
+        }
+        IBlockState latch=state(cells,PlagueOverflow.LATCH_X,2,-26);
+        require(latch==room.latchState() && latch.getBlock().getStateFromMeta(latch.getBlock().getMetaFromState(latch))==latch);
+        require(get(cells,PlagueOverflow.LATCH_X,2,-25)==LairDecor.PLAGUE_BRICK);
+        for (int phase=0;phase<3;phase++) {
+            IBlockState s=PlagueOverflow.state(phase);
+            require(s.getBlock().getStateFromMeta(phase)==s && s.getCollisionBoundingBox(null,BlockPos.ORIGIN)==null);
+        }
+        for (int z=-24;z<0;z++) for (int x=-17;x<=17;x++)
+            require(get(cells,x,1,z)!=LairDecor.PLAGUE_ACID && get(cells,x,1,z)!=LairDecor.OVERFLOW_CHANNEL);
+        for (int i=0;i<PlagueOverflow.COUNT;i++) {
+            int[] ticks=new int[3];
+            for (int t=0;t<PlagueOverflow.CYCLE;t++) {
+                int phase=room.phase(t,i);
+                ticks[phase]++;
+                require(room.phase(t+PlagueOverflow.CYCLE,i)==phase);
+                if (phase==2 && room.phase(t-1,i)!=2) require(room.phase(t-40,i)==1 && room.phase(t-41,i)==0);
+            }
+            require(java.util.Arrays.equals(ticks,new int[]{60,40,60}));
+        }
+        if (room.forward==EnumFacing.SOUTH) try (PrintWriter out=new PrintWriter("build/plague-overflow-layout.txt")) {
+            out.printf("%d %d %d%n",PlagueOverflow.EDGE,PlagueOverflow.END,PlagueOverflow.LATCH_X);
+            for (int t=0;t<PlagueOverflow.CYCLE;t+=20)
+                out.printf("%d %d %d %d%n",t,room.phase(t,0),room.phase(t,1),room.phase(t,2));
+            for (int z=0;z<=PlagueOverflow.END;z++) out.println(PlagueOverflow.channel(z));
+        }
+        require(room.stop() && !room.stop());
+        room=PlagueOverflow.read(room.write());
+        require(room.complete() && room.latchState().getValue(LairDecor.LIT));
+        for (int t=0;t<PlagueOverflow.CYCLE;t++) for (int i=0;i<3;i++) require(room.phase(t,i)==0);
+        System.out.println("Overflow: three lanes, dry refuges, phase timing, cutoff NBT and dry antechamber verified.");
+    }
 
     private static void checkOssuary(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {
         PlagueOssuary room=plan.ossuary;

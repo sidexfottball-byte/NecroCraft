@@ -65,6 +65,7 @@ final class QueenDungeonBuilder {
         PlaguePumpRoom pump;
         PlagueGallery gallery;
         PlagueOssuary ossuary;
+        PlagueOverflow overflow;
 
         private Plan(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch,
                      AxisAlignedBB bounds, AxisAlignedBB arena, Room[] rooms) {
@@ -217,6 +218,7 @@ final class QueenDungeonBuilder {
         PlaguePumpRoom pump = PlaguePumpRoom.create(at(0, 0, foyerEnd + 1), forward);
         PlagueGallery gallery = PlagueGallery.create(at(0, 0, rears[0] + 1), forward);
         PlagueOssuary ossuary = new PlagueOssuary(at(0,0,rears[1]+1),forward);
+        PlagueOverflow overflow = new PlagueOverflow(at(0,0,rears[2]+1),forward);
         int front = foyerEnd + 1;
         for (int i = 0; i < rooms.length; i++) {
             int rear = rears[i], edge = edges[i], roof = 13 + i;
@@ -238,15 +240,15 @@ final class QueenDungeonBuilder {
                     put(x,0,z,LairDecor.PLAGUE_LIGHT.getDefaultState());
                 }
             }
-            BlockPos[] spawns = i <= 2 ? new BlockPos[0] : new BlockPos[]{at(-5, 1, front + 5), at(-5, 1, rear - 5),
-                    at(5, 1, front + 5), at(5, 1, rear - 5)};
+            if (i==3) plagueOverflow(front,overflow);
+            BlockPos[] spawns = new BlockPos[0];
             rooms[i] = new Room(volume(2 - edge, 1, front + 1, edge - 2, roof - 3, rear - 1),
                     at(left, 1, rear), spawns);
             front = rear + 1;
         }
 
         int arenaFront = 0;
-        plagueVault(18, front, arenaFront - 1, 15, 7);
+        plagueVault(18, front, arenaFront - 1, 15, 18);
         doorway(-18, 18, front, 15, -4, 3, 1, SpiderGate.BOSS_HEIGHT, MOSS);
         doorway(-18, 18, arenaFront - 1, 15, -5, 5, 1, 7, CRACKED);
 
@@ -275,7 +277,24 @@ final class QueenDungeonBuilder {
         plan.pump = pump;
         plan.gallery = gallery;
         plan.ossuary = ossuary;
+        plan.overflow = overflow;
         return plan;
+    }
+
+    private void plagueOverflow(int front, PlagueOverflow room) {
+        int edge=PlagueOverflow.EDGE;
+        for (int z=1;z<PlagueOverflow.END;z++) for (int x=-edge;x<=edge;x++) {
+            int row=PlagueOverflow.channel(z);
+            for (int y=1;y<=2;y++) put(x,y,front+z,null);
+            if (row>=0) {
+                put(x,0,front+z,CRACKED);
+                put(x,1,front+z,PlagueOverflow.state(PlagueOverflow.DRY));
+            } else if (PlagueOverflow.channel(z+1)>=0 || PlagueOverflow.channel(z-1)>=0) {
+                put(x,0,front+z,x%5==0 ? LairDecor.PLAGUE_LIGHT.getDefaultState() : OBSIDIAN);
+            }
+        }
+        put(PlagueOverflow.LATCH_X,2,front+PlagueOverflow.END-1,room.latchState());
+        put(PlagueOverflow.LATCH_X,0,front+PlagueOverflow.END-1,LairDecor.PLAGUE_LIGHT.getDefaultState());
     }
 
     private void plagueGallery(int front, PlagueGallery gallery) {

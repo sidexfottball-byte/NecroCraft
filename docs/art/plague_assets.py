@@ -118,6 +118,41 @@ def flame(x, y, t):
 animated('acid', 16, 2, acid)
 animated('core', 12, 2, flame)
 
+def grate(x,y,t=None):
+    slot = 4 < x < 27 and 2 <= y % 8 <= 5
+    n = (x*13 + y*7) & 7
+    if t is None:
+        return (14+n,19+n,15+n,255) if slot else (49+n,56+n,48+n,255)
+    pulse = (.5+.5*math.sin(y*math.pi/8-t))**2
+    if slot:
+        return 54+197*pulse,30+158*pulse,13+50*pulse,255
+    return 75+n,59+n,37+n,255
+
+tile('overflow_grate', lambda x,y,r: grate(x,y)[:3])
+animated('overflow_warning', 16, 2, grate)
+channel='plague_overflow_channel'
+for suffix,material in (('dry','overflow_grate'),('warning','overflow_warning')):
+    name=channel+'_'+suffix
+    write(f'models/block/{name}.json', {'parent':'block/block','ambientocclusion':False,
+        'textures':{'metal':f'necrocraft:blocks/plague_{material}','particle':'#metal'},
+        'elements':[cube([0,0,0],[16,1,16],'metal',faces[1:])]})
+write(f'blockstates/{channel}.json',{'variants':{f'phase={i}':{'model':'necrocraft:'+model}
+    for i,model in enumerate((channel+'_dry',channel+'_warning','plague_acid'))}})
+write(f'models/item/{channel}.json',{'parent':f'necrocraft:block/{channel}_dry'})
+
+latch='plague_overflow_latch'
+for cut,suffix in ((False,'armed'),(True,'cut')):
+    height=5 if cut else 11
+    write(f'models/block/{latch}_{suffix}.json', {'parent':'block/block','textures':{
+        'body':'necrocraft:blocks/plague_iron','handle':'necrocraft:blocks/plague_lightstone' if cut else 'minecraft:blocks/hardened_clay_stained_orange',
+        'particle':'#body'},'elements':[
+            cube([3,2,14],[13,14,16],'body'), cube([6,4,12],[10,12,14],'body'),
+            cube([7,height,9],[9,height+2,13],'body'), cube([5,height-1,8],[11,height+3,10],'handle')]})
+write(f'blockstates/{latch}.json',{'variants':{
+    f'facing={face},lit={lit}':{'model':f'necrocraft:{latch}_{suffix}','y':i*90}
+    for i,face in enumerate(('north','east','south','west')) for lit,suffix in (('false','armed'),('true','cut'))}})
+write(f'models/item/{latch}.json',{'parent':f'necrocraft:block/{latch}_armed'})
+
 def tether_glint(x,y,t):
     wave = (.5 + .5*math.sin((x+y)*math.pi/12 - t))**3
     n = ((x*19 + y*7) & 7)

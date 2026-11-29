@@ -1,0 +1,36 @@
+{
+  "variants": {
+    "facing=north,lit=false": {
+      "model": "necrocraft:plague_overflow_latch_armed",
+      "y": 0
+    },
+    "facing=north,lit=true": {
+      "model": "necrocraft:plague_overflow_latch_cut",
+      "y": 0
+    },
+    "facing=east,lit=false": {
+      "model": "necrocraft:plague_overflow_latch_armed",
+      "y": 90
+    },
+    "facing=east,lit=true": {
+      "model": "necrocraft:plague_overflow_latch_cut",
+      "y": 90
+    },
+    "facing=south,lit=false": {
+      "model": "necrocraft:plague_overflow_latch_armed",
+      "y": 180
+    },
+    "facing=south,lit=true": {
+      "model": "necrocraft:plague_overflow_latch_cut",
+      "y": 180
+    },
+    "facing=west,lit=false": {
+      "model": "necrocraft:plague_overflow_latch_armed",
+      "y": 270
+    },
+    "facing=west,lit=true": {
+      "model": "necrocraft:plague_overflow_latch_cut",
+      "y": 270
+    }
+  }
+}

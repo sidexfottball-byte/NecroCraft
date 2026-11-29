@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "phase=0": {
+      "model": "necrocraft:plague_overflow_channel_dry"
+    },
+    "phase=1": {
+      "model": "necrocraft:plague_overflow_channel_warning"
+    },
+    "phase=2": {
+      "model": "necrocraft:plague_acid"
+    }
+  }
+}

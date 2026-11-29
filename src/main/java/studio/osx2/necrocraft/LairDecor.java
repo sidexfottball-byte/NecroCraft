@@ -73,6 +73,9 @@ public final class LairDecor {
     static Block glyph(int index) { return GLYPHS[index]; }
     static final Block PLAGUE_ACID = new AcidFixture();
     static final Block PLAGUE_MOAT = new AcidFixture("plague_moat");
+    static final PropertyInteger OVERFLOW_PHASE = PropertyInteger.create("phase",0,2);
+    static final Block OVERFLOW_CHANNEL = new OverflowChannel();
+    static final Block OVERFLOW_LATCH = new OverflowLatch();
     static final Block PLAGUE_MOSS = new Fixture("plague_moss", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_BRICK = new Fixture("plague_brick", 0, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_CRACKED = new Fixture("plague_cracked", 0, Block.FULL_BLOCK_AABB);
@@ -91,7 +94,7 @@ public final class LairDecor {
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_PIPE,
             PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, GALLERY_COCOON, GALLERY_THREAD,
-            GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5]};
+            GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5], OVERFLOW_CHANNEL, OVERFLOW_LATCH};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 
@@ -282,7 +285,7 @@ public final class LairDecor {
         }
     }
 
-    private static final class AcidFixture extends Fixture {
+    private static class AcidFixture extends Fixture {
         AcidFixture() { this("plague_acid"); }
         AcidFixture(String id) { super(id, .54F, new AxisAlignedBB(0, 0, 0, 1, .875, 1)); }
 
@@ -306,6 +309,39 @@ public final class LairDecor {
         @SideOnly(Side.CLIENT) @Override public void randomDisplayTick(IBlockState state, World world, BlockPos pos, Random random) {
             if (random.nextInt(5) == 0) world.spawnParticle(EnumParticleTypes.SPELL_MOB,
                     pos.getX() + random.nextDouble(), pos.getY() + .89, pos.getZ() + random.nextDouble(), .12, .79, .20);
+        }
+    }
+
+    private static final class OverflowChannel extends AcidFixture {
+        private static final AxisAlignedBB GRATE = new AxisAlignedBB(0,0,0,1,.125,1);
+        OverflowChannel() { super("plague_overflow_channel"); setLightLevel(0); }
+        @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this,OVERFLOW_PHASE); }
+        @Override public int getMetaFromState(IBlockState s) { return s.getValue(OVERFLOW_PHASE); }
+        @Override public IBlockState getStateFromMeta(int meta) { return getDefaultState().withProperty(OVERFLOW_PHASE,Math.min(2,meta)); }
+        @Override public AxisAlignedBB getBoundingBox(IBlockState s,IBlockAccess w,BlockPos p) {
+            return s.getValue(OVERFLOW_PHASE)==PlagueOverflow.FLOODED ? super.getBoundingBox(s,w,p) : GRATE;
+        }
+        @Override public void onEntityCollidedWithBlock(World w,BlockPos p,IBlockState s,Entity e) {
+            if (s.getValue(OVERFLOW_PHASE)==PlagueOverflow.FLOODED) super.onEntityCollidedWithBlock(w,p,s,e);
+        }
+        @SideOnly(Side.CLIENT) @Override public void randomDisplayTick(IBlockState s,World w,BlockPos p,Random random) {
+            int phase=s.getValue(OVERFLOW_PHASE);
+            if (phase==PlagueOverflow.FLOODED) super.randomDisplayTick(s,w,p,random);
+            if (phase==PlagueOverflow.WARNING && random.nextInt(6)==0) w.spawnParticle(EnumParticleTypes.SMOKE_NORMAL,
+                    p.getX()+.5,p.getY()+.1,p.getZ()+.5,0,.045,0);
+        }
+    }
+
+    private static final class OverflowLatch extends WallFixture {
+        OverflowLatch() { super("plague_overflow_latch",0); }
+        @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this,BlockHorizontal.FACING,LIT); }
+        @Override public int getMetaFromState(IBlockState s) { return super.getMetaFromState(s) | (s.getValue(LIT) ? 4 : 0); }
+        @Override public IBlockState getStateFromMeta(int meta) { return super.getStateFromMeta(meta).withProperty(LIT,(meta&4)!=0); }
+        @Override public boolean onBlockActivated(World w,BlockPos p,IBlockState s,EntityPlayer player,
+                                                  EnumHand hand,EnumFacing side,float x,float y,float z) {
+            if (hand!=EnumHand.MAIN_HAND || player.isSpectator()) return false;
+            if (w instanceof net.minecraft.world.WorldServer) QueenDungeons.useOverflow((net.minecraft.world.WorldServer)w,p,player);
+            return true;
         }
     }
 

@@ -84,6 +84,7 @@ public final class QueenDungeons extends WorldSavedData {
         site.pump = plan.pump;
         site.gallery = plan.gallery;
         site.ossuary = plan.ossuary;
+        site.overflow = plan.overflow;
         data.insert(site);
         data.markDirty();
     }
@@ -137,6 +138,10 @@ public final class QueenDungeons extends WorldSavedData {
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.progress",site.ossuary.progress()),true);
             return false;
         }
+        if (site.overflow != null && site.rooms[3].gate.equals(gateRoot) && !site.overflow.complete()) {
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.overflow.hint"),true);
+            return false;
+        }
         if (player.isCreative()) return true;
         if (site.pump != null && !site.rooms[0].cleared) {
             player.sendStatusMessage(new TextComponentTranslation(site.pump.branched ? "necrocraft.pump.trace" : "necrocraft.pump.locked"), true);
@@ -161,7 +166,29 @@ public final class QueenDungeons extends WorldSavedData {
         Site site = get(world).byGate.get(pos);
         return site != null && (site.pump != null && site.rooms[0].gate.equals(pos) && site.rooms[0].cleared
                 || site.gallery != null && site.rooms[1].gate.equals(pos) && site.rooms[1].cleared
-                || site.ossuary != null && site.rooms[2].gate.equals(pos) && site.rooms[2].cleared);
+                || site.ossuary != null && site.rooms[2].gate.equals(pos) && site.rooms[2].cleared
+                || site.overflow != null && site.rooms[3].gate.equals(pos) && site.rooms[3].cleared);
+    }
+
+    static void useOverflow(WorldServer world, BlockPos pos, EntityPlayer player) {
+        QueenDungeons data=get(world);
+        for (Site site:data.byHome.values()) {
+            PlagueOverflow room=site.overflow;
+            if (room==null || !room.latch().equals(pos)) continue;
+            if (!site.rooms[2].cleared) {
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.overflow.wait"),true);
+                return;
+            }
+            if (room.stop()) {
+                site.rooms[3].cleared=true;
+                data.markDirty();
+                room.apply(world);
+                world.playSound(null,pos,SoundEvents.BLOCK_IRON_DOOR_CLOSE,SoundCategory.BLOCKS,1,.8F);
+                for (EntityPlayer nearby:world.playerEntities) if (contains(site.rooms[3].nearby,nearby))
+                    nearby.sendStatusMessage(new TextComponentTranslation("necrocraft.overflow.open"),true);
+            }
+            return;
+        }
     }
 
     static boolean useOssuary(WorldServer world, BlockPos pos, EntityPlayer player) {
@@ -424,6 +451,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (site.pump != null) data.updatePump(world, site);
             if (site.gallery != null) site.gallery.apply(world);
             if (site.ossuary != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[2].nearby,p))) site.ossuary.apply(world);
+            if (site.overflow != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[3].nearby,p))) site.overflow.apply(world);
             if(site.selectionHall!=null) site.selectionHall.tick(world,site);
             if(site.mirrorHall!=null) site.mirrorHall.tick(world,site);
             if (site.echoEntry != null && site.echoCenter != null && site.rooms.length>0 && site.rooms[0].cleared
@@ -453,7 +481,8 @@ public final class QueenDungeons extends WorldSavedData {
             RoomEncounter room = site.nextRoom();
             if (room != null) {
                 if ((site.pump == null || room != site.rooms[0]) && (site.gallery == null || room != site.rooms[1])
-                        && (site.ossuary == null || room != site.rooms[2])) room.tick(world, data, site.variant);
+                        && (site.ossuary == null || room != site.rooms[2])
+                        && (site.overflow == null || room != site.rooms[3])) room.tick(world, data, site.variant);
                 continue;
             }
             if (site.defeated || site.queen != null && world.getEntityFromUuid(site.queen) != null) continue;
@@ -591,6 +620,11 @@ public final class QueenDungeons extends WorldSavedData {
             Site site = new Site(variant, BlockPos.fromLong(row.getLong("Entry")), BlockPos.fromLong(row.getLong("Home")),
                     BlockPos.fromLong(row.getLong("Rematch")), bounds, arena, readRooms(row));
             site.defeated = row.getBoolean("Defeated");
+            if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[3].pads.length == 0
+                    && row.hasKey("Overflow",Constants.NBT.TAG_COMPOUND)) {
+                site.overflow=PlagueOverflow.read(row.getCompoundTag("Overflow"));
+                site.rooms[3].cleared=site.overflow.complete();
+            }
             if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[2].pads.length == 0
                     && row.hasKey("Ossuary", Constants.NBT.TAG_COMPOUND)) {
                 site.ossuary = PlagueOssuary.read(row.getCompoundTag("Ossuary"));
@@ -643,6 +677,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (site.pump != null) row.setTag("Pump", site.pump.write());
             if (site.gallery != null) row.setTag("Gallery", site.gallery.write());
             if (site.ossuary != null) row.setTag("Ossuary", site.ossuary.write());
+            if (site.overflow != null) row.setTag("Overflow",site.overflow.write());
             row.setBoolean("MirrorDone", site.mirrorDone);
             if(site.mirrorHall!=null) row.setLong("MirrorHall",site.mirrorHall.origin.toLong());
             if(site.selectionHall!=null) row.setLong("SelectionHall",site.selectionHall.origin.toLong());
@@ -693,7 +728,7 @@ public final class QueenDungeons extends WorldSavedData {
         RoomEncounter[] rooms = new RoomEncounter[ROOM_COUNT];
         for (int i = 0; i < rooms.length; i++) {
             RoomEncounter room = RoomEncounter.read(i + 1, list.getCompoundTagAt(i));
-            if (room == null) return NO_ROOMS;
+            if (room == null || i == 3 && room.pads.length == 0 && !site.hasKey("Overflow",Constants.NBT.TAG_COMPOUND)) return NO_ROOMS;
             rooms[i] = room;
         }
         return rooms;
@@ -895,7 +930,7 @@ public final class QueenDungeons extends WorldSavedData {
         static RoomEncounter read(int number, NBTTagCompound row) {
             AxisAlignedBB bounds = box(row.getCompoundTag("Bounds"));
             NBTTagList spawns = row.getTagList("Pads", Constants.NBT.TAG_LONG);
-            if (bounds == null || !row.hasKey("Gate", Constants.NBT.TAG_LONG) || spawns.tagCount() == 0 && number > 3) return null;
+            if (bounds == null || !row.hasKey("Gate", Constants.NBT.TAG_LONG)) return null;
             BlockPos[] pads = new BlockPos[spawns.tagCount()];
             for (int i = 0; i < pads.length; i++) pads[i] = BlockPos.fromLong(((NBTTagLong) spawns.get(i)).getLong());
             RoomEncounter room = new RoomEncounter(number, bounds, BlockPos.fromLong(row.getLong("Gate")), pads);
@@ -950,6 +985,7 @@ public final class QueenDungeons extends WorldSavedData {
         PlaguePumpRoom pump;
         PlagueGallery gallery;
         PlagueOssuary ossuary;
+        PlagueOverflow overflow;
 
         private Site(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch, AxisAlignedBB bounds,
                      AxisAlignedBB arena, RoomEncounter[] rooms) {

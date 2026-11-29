@@ -12,6 +12,7 @@ import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraftforge.client.settings.KeyModifier;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
@@ -105,6 +106,8 @@ final class RitualWheel extends GuiScreen {
 
     static boolean keyDown(KeyBinding binding) {
         int code = binding.getKeyCode();
+        KeyModifier modifier=binding.getKeyModifier();
+        if (modifier!=KeyModifier.NONE && !modifier.isActive(binding.getKeyConflictContext())) return false;
         return code < 0 ? code >= -100 && code + 100 < Mouse.getButtonCount() && Mouse.isButtonDown(code + 100)
                 : code > 0 && code < Keyboard.KEYBOARD_SIZE && Keyboard.isKeyDown(code);
     }

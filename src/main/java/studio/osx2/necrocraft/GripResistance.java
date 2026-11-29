@@ -2,8 +2,8 @@ package studio.osx2.necrocraft;
 
 /** The server clock is authoritative. Holding a mouse button never generates extra points. */
 final class GripResistance {
-    private static final int MIN_GAP=2, BEAT=4, GRACE=5;
-    private static final double LOOSE_GAIN=.25, IDLE_DRAIN=.7;
+    private static final int MIN_GAP=2, BEAT=3, GRACE=4;
+    private static final double LOOSE_GAIN=.20, IDLE_DRAIN=.9;
     final long deadline;
     private final double gain,decay;
     private long updated,lastPress;
@@ -14,14 +14,14 @@ final class GripResistance {
     GripResistance(long started,int duration,double gain,double decayPerSecond) {
         deadline=started+duration;
         updated=lastPress=started;
-        this.gain=gain;
+        this.gain=gain*.78;
         decay=decayPerSecond/20;
     }
     boolean click(long now) {
         long gap=now-lastPress;
         if(now<updated || now>=deadline || complete() || pressed && gap<MIN_GAP) return false;
         advance(now);
-        // Tolerate an uneven 3+5 interval without rewarding a steady stream of 5s.
+        // Tolerate an uneven 2+4 interval without rewarding a steady stream of 4s.
         onBeat=pressed && (gap<=BEAT || gap==GRACE && previousGap>=MIN_GAP && previousGap+gap<=2*BEAT);
         previousGap=pressed?(int)gap:0;
         pressed=true;

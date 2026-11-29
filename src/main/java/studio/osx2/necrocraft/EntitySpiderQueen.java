@@ -103,6 +103,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     private long nextDodge;
     private long nextGrab, nextBlink;
     @Nullable private EntityPlayerMP grabTarget;
+    private UUID lastGrabVictim;
     private long nextHeal;
     private int lastImpact = Integer.MIN_VALUE;
     private boolean doubleLeap;
@@ -906,11 +907,15 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     private boolean specialAttack(EntityPlayerMP target, long now) {
         if (target == null) return false;
-        if (now >= nextGrab && onGround && !squeezed() && !isInvisible()
-                && getDistanceSq(target) <= CONFIG.grabRange * CONFIG.grabRange
-                && QueenGrapple.available(target) && canEntityBeSeen(target)) {
-            beginGrab(target, now);
-            return true;
+        if (now >= nextGrab && onGround && !squeezed() && !isInvisible()) {
+            EntityPlayerMP victim = nearbyPlayers().stream().filter(this::canGrab)
+                    .min(java.util.Comparator.<EntityPlayerMP,Boolean>comparing(p -> lastGrabVictim!=null
+                                    && p.getUniqueID().compareTo(lastGrabVictim)<=0)
+                            .thenComparing(EntityPlayerMP::getUniqueID)).orElse(null);
+            if (victim != null) {
+                beginGrab(victim, now);
+                return true;
+            }
         }
         if (!variantAutopilot() && phase == 3 && now >= nextBlink && getDistanceSq(target) <= 24 * 24 && !isInvisible() && onGround) {
             beginBlink(now);
@@ -919,8 +924,14 @@ public final class EntitySpiderQueen extends EntitySpider {
         return false;
     }
 
+    private boolean canGrab(EntityPlayerMP player) {
+        return withinEncounter(player) && QueenGrapple.grabbable(this,player) && canEntityBeSeen(player)
+                && getDistanceSq(player)<=CONFIG.grabRange*CONFIG.grabRange;
+    }
+
     private void beginGrab(EntityPlayerMP target, long now) {
         grabTarget = target;
+        lastGrabVictim = target.getUniqueID();
         getNavigator().clearPath();
         turnToward(target);
         nextPursuitAt = now;
@@ -938,7 +949,7 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     private void approachGrab(long now, int elapsed) {
         EntityPlayerMP victim = grabTarget;
-        if (QueenGrapple.valid(this, victim) && withinEncounter(victim) && QueenGrapple.available(victim)) {
+        if (QueenGrapple.grabbable(this, victim) && withinEncounter(victim)) {
             turnToward(victim);
             boolean inReach = onGround && QueenGrapple.inReach(this, victim) && canEntityBeSeen(victim);
             if (inReach) {

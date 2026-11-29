@@ -46,7 +46,7 @@ public final class BestiaryKeyConflicts {
         for (KeyBinding other : settings.keyBindings) {
             int otherCode = other.getKeyCode();
             if (other == binding || otherCode == Keyboard.KEY_NONE || !necroCraft && !isNecroCraft(other)
-                    || repair && other == RitualWheel.KEY) continue;
+                    || repair && binding == RitualWheel.KEY && isNecroCraft(other)) continue;
             KeyModifier otherModifier = other.getKeyModifier();
             // NecroCraft uses Forge's universal context. In-game an unmodified binding reserves its base key.
             if (modifier.matches(otherCode) || otherModifier.matches(code) || code == otherCode
@@ -76,7 +76,13 @@ public final class BestiaryKeyConflicts {
 
     private static void repairConflicts(GameSettings settings) {
         boolean changed = false;
-        for (KeyBinding binding : settings.keyBindings) {
+        // Resolve the wheel first: older options could contain a pet binding on its base key.
+        KeyBinding[] ordered = new KeyBinding[settings.keyBindings.length+1];
+        ordered[0]=RitualWheel.KEY;
+        System.arraycopy(settings.keyBindings,0,ordered,1,settings.keyBindings.length);
+        for (int i=0;i<ordered.length;i++) {
+            KeyBinding binding=ordered[i];
+            if(i!=0 && binding==RitualWheel.KEY) continue;
             int code = binding.getKeyCode();
             if (code == Keyboard.KEY_NONE || !isNecroCraft(binding)) continue;
             KeyModifier modifier = binding.getKeyModifier();
@@ -110,6 +116,7 @@ public final class BestiaryKeyConflicts {
             return;
         }
         if (code == Keyboard.KEY_ESCAPE) return; // The vanilla controls screen uses Esc to clear a binding.
+        if (KeyModifier.isKeyCodeModifier(code)) return; // Let Forge capture the modifier before the base key.
         if (code == Keyboard.KEY_NONE && character > 0) code = character + 256;
         rejectIfOccupied(event, code);
     }
@@ -139,7 +146,8 @@ public final class BestiaryKeyConflicts {
     @SubscribeEvent
     public static void afterControlsClick(GuiScreenEvent.MouseInputEvent.Post event) {
         // Reset and Reset All restore defaults without entering the key capture mode.
-        if (event.getGui() instanceof GuiControls && Mouse.getEventButton() == 0 && Mouse.getEventButtonState()) {
+        if (event.getGui() instanceof GuiControls && ((GuiControls)event.getGui()).buttonId==null
+                && Mouse.getEventButton() == 0 && Mouse.getEventButtonState()) {
             repairConflicts(Minecraft.getMinecraft().gameSettings);
         }
     }

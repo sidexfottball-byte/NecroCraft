@@ -9,11 +9,12 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
 
-/** First player ritual. All placement, cost and mana gains are decided on the server. */
+/** First player ritual. Placement, mana cost and healing are decided on the server. */
 public final class RestorationCircle {
     public static final ResourceLocation CHALLENGE_MOB = new ResourceLocation("minecraft", "zombie");
     public static final int REQUIRED_KILLS = 5, COST = 12, SECONDS = 8, COOLDOWN_SECONDS = 30;
     static final int DURATION = SECONDS * 20, PULSE = 20;
+    private static final float HEAL_PER_PULSE = 1F;
     static final double RADIUS = 2.5;
     private final WorldServer world;
     private final Vec3d center;
@@ -52,22 +53,27 @@ public final class RestorationCircle {
         BestiaryProgressNetwork.sendProgress(player);
     }
 
-    static boolean tick(EntityPlayerMP player, BestiaryProgress progress) {
+    static void tick(EntityPlayerMP player, BestiaryProgress progress) {
         RestorationCircle circle = progress.circle;
-        if (circle == null) return false;
+        if (circle == null) return;
         if (player.world != circle.world || !player.isEntityAlive() || player.isSpectator()) {
             progress.circle = null;
-            return false;
+            return;
         }
         ++circle.age;
         boolean inside = inside(player.posX - circle.center.x, player.posY - circle.center.y, player.posZ - circle.center.z);
         if (circle.age % 10 == 0 && player.getDistanceSq(circle.center.x, circle.center.y, circle.center.z) < 36 * 36) {
             if (circle.age < DURATION) circle.draw(inside);
         }
-        boolean restore = circle.age % PULSE == 0 && inside && progress.mana() < progress.maxMana();
-        if (restore) progress.changeMana(1);
+        if (circle.age % PULSE == 0 && inside && player.getHealth() < player.getMaxHealth()) {
+            float previous = player.getHealth();
+            player.heal(HEAL_PER_PULSE);
+            if (player.getHealth() > previous) {
+                circle.world.spawnParticle(EnumParticleTypes.HEART, player.posX, player.posY + 1.3, player.posZ,
+                        3, .28, .2, .28, 0);
+            }
+        }
         if (circle.age >= DURATION) progress.circle = null;
-        return restore;
     }
 
     static boolean inside(double x, double y, double z) {

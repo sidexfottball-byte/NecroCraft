@@ -286,11 +286,11 @@ public final class Servants {
         if (regenerate) {
             progress.changeMana(1);
         }
-        boolean ritualRegenerated = progress != null && RestorationCircle.tick(player, progress);
+        if (progress != null) RestorationCircle.tick(player, progress);
         if (progress != null && player.ticksExisted % 10 == 0) PersonalSkills.tick(player, progress);
         if (progress != null && player.ticksExisted % 10 == 0)
             for(EntityLiving pet:servantsOf(player)) PetTraining.tick(player,pet,progress);
-        if (regenerate || ritualRegenerated || armyChanged) {
+        if (regenerate || armyChanged) {
             BestiaryProgressNetwork.sendProgress(player);
         }
     }

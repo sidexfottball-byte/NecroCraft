@@ -118,6 +118,40 @@ def flame(x, y, t):
 animated('acid', 16, 2, acid)
 animated('core', 12, 2, flame)
 
+def tether_glint(x,y,t):
+    wave = (.5 + .5*math.sin((x+y)*math.pi/12 - t))**3
+    n = ((x*19 + y*7) & 7)
+    return 129 + 82*wave+n, 150 + 88*wave+n, 125 + 90*wave+n, 255
+
+animated('tether_glint', 16, 2, tether_glint)
+tile('tether_slack', lambda x,y,r: (111+r.randrange(16), 115+r.randrange(13), 87+r.randrange(13)))
+variants = {}
+for loose in (False, True):
+    for axis in range(3):
+        model_name = f'plague_tether_{axis}' + ('_loose' if loose else '')
+        if axis == 2:
+            a,b = ([7,7,7],[9,21,9]) if loose else ([7.25,0,7.25],[8.75,24,8.75])
+            pieces = [cube(a,b,'silk')]
+        else:
+            pieces = []
+            for lo,hi,y in ([(0,4,7),(4,12,4),(12,16,7)] if loose else [(0,16,7)]):
+                a,b = ([7,y,lo],[9,y+2,hi]) if axis==0 else ([lo,y,7],[hi,y+2,9])
+                pieces.append(cube(a,b,'silk'))
+        write(f'models/block/{model_name}.json', {'parent':'block/block','ambientocclusion':False,'textures':{
+            'silk':'necrocraft:blocks/plague_tether_'+('slack' if loose else 'glint'),'particle':'#silk'},'elements':pieces})
+        variants[f'axis={axis},loose={str(loose).lower()}'] = {'model':'necrocraft:'+model_name}
+write('blockstates/plague_tether.json',{'variants':variants})
+write('models/item/plague_tether.json',{'parent':'necrocraft:block/plague_tether_0'})
+write('models/block/plague_gallery_cocoon_loose.json',{'parent':'block/block','textures':{
+    'silk':'necrocraft:blocks/plague_silk','particle':'#silk'},'elements':[
+    cube([6,13,6],[10,16,10],'silk'),cube([4,10,4],[12,13,12],'silk'),
+    cube([3,5,4],[5,11,12],'silk'),cube([11,3,4],[13,11,12],'silk'),
+    cube([5,8,10],[11,11,13],'silk')]})
+write('blockstates/plague_gallery_cocoon.json',{'variants':{
+    f'axis={axis},loose={str(loose).lower()}':{'model':'necrocraft:'+('plague_gallery_cocoon_loose' if loose else 'plague_cocoon')}
+    for axis in range(3) for loose in (False,True)}})
+write('models/item/plague_gallery_cocoon.json',{'parent':'necrocraft:block/plague_cocoon'})
+
 def pipe_metal(x, y, rng):
     n = rng.randrange(13)
     return 38+n, 43+n, 41+n

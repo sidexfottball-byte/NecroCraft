@@ -82,6 +82,7 @@ public final class QueenDungeons extends WorldSavedData {
         site.echoEntry=plan.echoEntry;
         site.echoCenter=plan.echoCenter;
         site.pump = plan.pump;
+        site.gallery = plan.gallery;
         data.insert(site);
         data.markDirty();
     }
@@ -134,6 +135,10 @@ public final class QueenDungeons extends WorldSavedData {
             player.sendStatusMessage(new TextComponentTranslation(site.pump.branched ? "necrocraft.pump.trace" : "necrocraft.pump.locked"), true);
             return false;
         }
+        if (site.gallery != null && site.rooms[1].gate.equals(gateRoot) && !site.gallery.complete()) {
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.progress",site.gallery.progress()),true);
+            return false;
+        }
         if (world.getDifficulty() == EnumDifficulty.PEACEFUL) return true;
         for (RoomEncounter room : site.rooms) {
             if (!room.cleared) {
@@ -145,9 +150,43 @@ public final class QueenDungeons extends WorldSavedData {
         return true;
     }
 
-    static boolean pumpGateOpen(WorldServer world, BlockPos pos) {
+    static boolean puzzleGateOpen(WorldServer world, BlockPos pos) {
         Site site = get(world).byGate.get(pos);
-        return site != null && site.pump != null && site.rooms[0].gate.equals(pos) && site.rooms[0].cleared;
+        return site != null && (site.pump != null && site.rooms[0].gate.equals(pos) && site.rooms[0].cleared
+                || site.gallery != null && site.rooms[1].gate.equals(pos) && site.rooms[1].cleared);
+    }
+
+    static void useGallery(WorldServer world, BlockPos pos, EntityPlayer player) {
+        QueenDungeons data = get(world);
+        for (Site site : data.byHome.values()) {
+            PlagueGallery gallery = site.gallery;
+            if (gallery == null) continue;
+            int index = gallery.index(pos);
+            if (index < 0) continue;
+            if (!site.rooms[0].cleared || gallery.complete() || !gallery.touch(index)) {
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.progress",gallery.progress()),true);
+                return;
+            }
+            data.markDirty();
+            if (gallery.trap(index) && world.getDifficulty() != EnumDifficulty.PEACEFUL) {
+                BlockPos feet = pos.down().offset(gallery.forward);
+                EntityCaveSpider spider = new EntityCaveSpider(world);
+                spider.setPosition(feet.getX()+.5,feet.getY(),feet.getZ()+.5);
+                if (ServantAi.safeGround(world,feet) && Servants.hasRoom(spider,world,spider.getEntityBoundingBox()) && world.spawnEntity(spider)) {
+                    if (canFight(player)) spider.setAttackTarget(player);
+                }
+            }
+            world.playSound(null,pos,gallery.active(index) ? SoundEvents.BLOCK_TRIPWIRE_DETACH : SoundEvents.BLOCK_CLOTH_BREAK,
+                    SoundCategory.BLOCKS,.8F,1.05F);
+            if (gallery.active(index)) {
+                for (EntityPlayer nearby : world.playerEntities) if (contains(site.rooms[1].bounds,nearby)) {
+                    nearby.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.progress",gallery.progress()),true);
+                }
+            } else player.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.decoy"),true);
+            gallery.apply(world);
+            if (gallery.complete()) site.rooms[1].cleared = true;
+            return;
+        }
     }
 
     static boolean usePumpValve(WorldServer world, BlockPos pos, EntityPlayer player, PumpValveTile tile) {
@@ -332,6 +371,7 @@ public final class QueenDungeons extends WorldSavedData {
         QueenDungeons data = get(world);
         for (Site site : data.byHome.values()) {
             if (site.pump != null) data.updatePump(world, site);
+            if (site.gallery != null) site.gallery.apply(world);
             if(site.selectionHall!=null) site.selectionHall.tick(world,site);
             if(site.mirrorHall!=null) site.mirrorHall.tick(world,site);
             if (site.echoEntry != null && site.echoCenter != null && site.rooms.length>0 && site.rooms[0].cleared
@@ -360,7 +400,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (world.getDifficulty() == EnumDifficulty.PEACEFUL) continue;
             RoomEncounter room = site.nextRoom();
             if (room != null) {
-                if (site.pump == null || room != site.rooms[0]) room.tick(world, data, site.variant);
+                if ((site.pump == null || room != site.rooms[0]) && (site.gallery == null || room != site.rooms[1])) room.tick(world, data, site.variant);
                 continue;
             }
             if (site.defeated || site.queen != null && world.getEntityFromUuid(site.queen) != null) continue;
@@ -498,6 +538,11 @@ public final class QueenDungeons extends WorldSavedData {
             Site site = new Site(variant, BlockPos.fromLong(row.getLong("Entry")), BlockPos.fromLong(row.getLong("Home")),
                     BlockPos.fromLong(row.getLong("Rematch")), bounds, arena, readRooms(row));
             site.defeated = row.getBoolean("Defeated");
+            if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[1].pads.length == 0
+                    && row.hasKey("Gallery", Constants.NBT.TAG_COMPOUND)) {
+                site.gallery = PlagueGallery.read(row.getCompoundTag("Gallery"));
+                site.rooms[1].cleared = site.gallery.complete();
+            }
             if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[0].pads.length == 0
                     && row.hasKey("Pump", Constants.NBT.TAG_COMPOUND)) {
                 site.pump = PlaguePumpRoom.read(row.getCompoundTag("Pump"));
@@ -538,6 +583,7 @@ public final class QueenDungeons extends WorldSavedData {
             row.setTag("Arena", box(site.arena));
             row.setBoolean("Defeated", site.defeated);
             if (site.pump != null) row.setTag("Pump", site.pump.write());
+            if (site.gallery != null) row.setTag("Gallery", site.gallery.write());
             row.setBoolean("MirrorDone", site.mirrorDone);
             if(site.mirrorHall!=null) row.setLong("MirrorHall",site.mirrorHall.origin.toLong());
             if(site.selectionHall!=null) row.setLong("SelectionHall",site.selectionHall.origin.toLong());
@@ -790,7 +836,7 @@ public final class QueenDungeons extends WorldSavedData {
         static RoomEncounter read(int number, NBTTagCompound row) {
             AxisAlignedBB bounds = box(row.getCompoundTag("Bounds"));
             NBTTagList spawns = row.getTagList("Pads", Constants.NBT.TAG_LONG);
-            if (bounds == null || !row.hasKey("Gate", Constants.NBT.TAG_LONG) || spawns.tagCount() == 0 && number != 1) return null;
+            if (bounds == null || !row.hasKey("Gate", Constants.NBT.TAG_LONG) || spawns.tagCount() == 0 && number > 2) return null;
             BlockPos[] pads = new BlockPos[spawns.tagCount()];
             for (int i = 0; i < pads.length; i++) pads[i] = BlockPos.fromLong(((NBTTagLong) spawns.get(i)).getLong());
             RoomEncounter room = new RoomEncounter(number, bounds, BlockPos.fromLong(row.getLong("Gate")), pads);
@@ -843,6 +889,7 @@ public final class QueenDungeons extends WorldSavedData {
         long echoPulse;
         int cocoons;
         PlaguePumpRoom pump;
+        PlagueGallery gallery;
 
         private Site(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch, AxisAlignedBB bounds,
                      AxisAlignedBB arena, RoomEncounter[] rooms) {

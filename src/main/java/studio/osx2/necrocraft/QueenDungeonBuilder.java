@@ -63,6 +63,7 @@ final class QueenDungeonBuilder {
         final Room[] rooms;
         BlockPos echoEntry, echoCenter;
         PlaguePumpRoom pump;
+        PlagueGallery gallery;
 
         private Plan(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch,
                      AxisAlignedBB bounds, AxisAlignedBB arena, Room[] rooms) {
@@ -213,6 +214,7 @@ final class QueenDungeonBuilder {
 
         Room[] rooms = new Room[rears.length];
         PlaguePumpRoom pump = PlaguePumpRoom.create(at(0, 0, foyerEnd + 1), forward);
+        PlagueGallery gallery = PlagueGallery.create(at(0, 0, rears[0] + 1), forward);
         int front = foyerEnd + 1;
         for (int i = 0; i < rooms.length; i++) {
             int rear = rears[i], edge = edges[i], roof = 13 + i;
@@ -222,10 +224,11 @@ final class QueenDungeonBuilder {
             int gateHeight = grand ? SpiderGate.BOSS_HEIGHT : SpiderGate.HEIGHT;
             plagueVault(edge, front, rear, roof, 7);
             if (i == 0) plaguePipework(front, pump);
+            if (i == 1) plagueGallery(front,gallery);
             doorway(-edge, edge, front, roof, -2, 1, 1, SpiderGate.HEIGHT, MOSS);
             doorway(-edge, edge, rear, roof, left, right, 1, gateHeight, MOSS);
             box(left, 1, rear, right, gateHeight, rear, SpiderGate.BLOCK.getDefaultState());
-            BlockPos[] spawns = i == 0 ? new BlockPos[0] : new BlockPos[]{at(-5, 1, front + 5), at(-5, 1, rear - 5),
+            BlockPos[] spawns = i <= 1 ? new BlockPos[0] : new BlockPos[]{at(-5, 1, front + 5), at(-5, 1, rear - 5),
                     at(5, 1, front + 5), at(5, 1, rear - 5)};
             rooms[i] = new Room(volume(2 - edge, 1, front + 1, edge - 2, roof - 3, rear - 1),
                     at(left, 1, rear), spawns);
@@ -260,7 +263,27 @@ final class QueenDungeonBuilder {
         Plan plan = new Plan(QueenVariant.PLAGUE, at(0, 1, start + 2), at(0, 1, 34), at(4, 0, start + 9),
                 bounds, volume(arenaFront), rooms);
         plan.pump = pump;
+        plan.gallery = gallery;
         return plan;
+    }
+
+    private void plagueGallery(int front, PlagueGallery gallery) {
+        IBlockState thread = LairDecor.GALLERY_THREAD.getDefaultState();
+        IBlockState line = thread.withProperty(LairDecor.THREAD_AXIS,forward.getAxis()==EnumFacing.Axis.X ? 1 : 0);
+        IBlockState drop = thread.withProperty(LairDecor.THREAD_AXIS,2);
+        box(-8,5,front+PlagueGallery.END,8,5,front+PlagueGallery.END,CRACKED);
+        box(0,5,front+PlagueGallery.END,0,5,front+25,CRACKED);
+        for (int i=0;i<PlagueGallery.COUNT;i++) {
+            int x=PlagueGallery.x(i), z=front+PlagueGallery.z(i);
+            put(x,2,z,LairDecor.GALLERY_COCOON.getDefaultState());
+            put(x,3,z,gallery.active(i) ? drop : LairDecor.CHAIN.getDefaultState());
+            if (gallery.active(i)) {
+                box(x,4,z,x,4,front+PlagueGallery.END,line);
+                put(x,4,front+PlagueGallery.END+1,CRACKED);
+            } else if (cells[index(x,4,z)] != line) {
+                put(x,4,z,LairDecor.CHAIN.getDefaultState());
+            }
+        }
     }
 
     private void plaguePipework(int front, PlaguePumpRoom pump) {

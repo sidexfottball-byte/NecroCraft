@@ -59,6 +59,10 @@ public final class LairDecor {
     static final Block PLAGUE_LAMP = new Fixture("plague_lantern", 1F, new AxisAlignedBB(.20, .08, .20, .80, 1, .80));
     static final Block PLAGUE_LIGHT = new Fixture("plague_lightstone", 1F, Block.FULL_BLOCK_AABB);
     static final Block PLAGUE_SAC = new Fixture("plague_cocoon", 0F, new AxisAlignedBB(.18, 0, .18, .82, 1, .82));
+    static final PropertyBool GALLERY_LOOSE = PropertyBool.create("loose");
+    static final PropertyInteger THREAD_AXIS = PropertyInteger.create("axis", 0, 2);
+    static final Block GALLERY_COCOON = new GalleryFixture(false);
+    static final Block GALLERY_THREAD = new GalleryFixture(true);
     static final Block PLAGUE_ACID = new AcidFixture();
     static final Block PLAGUE_MOAT = new AcidFixture("plague_moat");
     static final Block PLAGUE_MOSS = new Fixture("plague_moss", 0, Block.FULL_BLOCK_AABB);
@@ -78,7 +82,7 @@ public final class LairDecor {
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_PIPE,
-            PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT};
+            PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, GALLERY_COCOON, GALLERY_THREAD};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 
@@ -235,6 +239,36 @@ public final class LairDecor {
             if (random.nextBoolean()) {
                 world.spawnParticle(EnumParticleTypes.FLAME, x + (random.nextDouble() - .5) * .13, y - .08, z,
                         0, .012, 0);
+            }
+        }
+    }
+
+    private static final class GalleryFixture extends Fixture {
+        GalleryFixture(boolean thread) {
+            super(thread ? "plague_tether" : "plague_gallery_cocoon", 0,
+                    thread ? new AxisAlignedBB(.25,0,.25,.75,1,.75) : new AxisAlignedBB(.16,0,.16,.84,1,.84));
+            setDefaultState(getStateFromMeta(0));
+        }
+
+        @Override protected BlockStateContainer createBlockState() {
+            // Both blocks share one metadata format, including the axis of the tether.
+            return new BlockStateContainer(this,GALLERY_LOOSE,THREAD_AXIS);
+        }
+        @Override public IBlockState getStateFromMeta(int meta) {
+            return blockState.getBaseState().withProperty(GALLERY_LOOSE,(meta & 4) != 0).withProperty(THREAD_AXIS,Math.min(2,meta & 3));
+        }
+        @Override public int getMetaFromState(IBlockState state) { return state.getValue(THREAD_AXIS) | (state.getValue(GALLERY_LOOSE) ? 4 : 0); }
+        @Override public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player,
+                                                  EnumHand hand, EnumFacing side, float x, float y, float z) {
+            if (this != GALLERY_COCOON || hand != EnumHand.MAIN_HAND || player.isSpectator()) return false;
+            if (world instanceof net.minecraft.world.WorldServer) {
+                QueenDungeons.useGallery((net.minecraft.world.WorldServer)world,pos,player);
+            }
+            return true;
+        }
+        @SideOnly(Side.CLIENT) @Override public void randomDisplayTick(IBlockState state, World world, BlockPos pos, Random rng) {
+            if (this == GALLERY_THREAD && !state.getValue(GALLERY_LOOSE) && rng.nextInt(4) == 0) {
+                world.spawnParticle(EnumParticleTypes.REDSTONE,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,.74,.9,.74);
             }
         }
     }

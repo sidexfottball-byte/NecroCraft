@@ -1,0 +1,42 @@
+{
+  "parent": "block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "silk": "necrocraft:blocks/plague_tether_glint",
+    "particle": "#silk"
+  },
+  "elements": [
+    {
+      "from": [
+        7.25,
+        0,
+        7.25
+      ],
+      "to": [
+        8.75,
+        24,
+        8.75
+      ],
+      "faces": {
+        "down": {
+          "texture": "#silk"
+        },
+        "up": {
+          "texture": "#silk"
+        },
+        "north": {
+          "texture": "#silk"
+        },
+        "south": {
+          "texture": "#silk"
+        },
+        "west": {
+          "texture": "#silk"
+        },
+        "east": {
+          "texture": "#silk"
+        }
+      }
+    }
+  ]
+}

@@ -28,7 +28,7 @@ public final class PlagueVaultCheck {
         ctor.setAccessible(true);
         Method layout = type.getDeclaredMethod("plague"); layout.setAccessible(true);
         Field cellField = type.getDeclaredField("cells"); cellField.setAccessible(true);
-        for (EnumFacing direction : EnumFacing.HORIZONTALS) for (int mirror=0; mirror<2; mirror++) {
+        for (EnumFacing direction : EnumFacing.HORIZONTALS) for (int mirror=0; mirror<3; mirror++) {
             Object builder = ctor.newInstance(new BlockPos(20+16*mirror, 144, 20), direction, 30, 22, 66, -152);
             QueenDungeonBuilder.Plan plan = (QueenDungeonBuilder.Plan) layout.invoke(builder);
             IBlockState[] cells = (IBlockState[]) cellField.get(builder);
@@ -37,7 +37,8 @@ public final class PlagueVaultCheck {
             for (int z = -152; z <= 66; z++) {
                 require(get(cells, 0, 0, z) != null);
                 for (int y=1; y<=2 && z<66; y++) require(get(cells, 0, y, z) == null || get(cells,0,y,z) == SpiderGate.BLOCK
-                        || get(cells,0,y,z) == LairDecor.PLAGUE_MOAT && y == 1 && z >= -117 && z <= -114);
+                        || get(cells,0,y,z) == LairDecor.PLAGUE_MOAT && y == 1 && z >= -117 && z <= -114
+                        || get(cells,0,y,z) == LairDecor.GALLERY_COCOON && y == 2 && (z == -96 || z == -90 || z == -84));
             }
             for (int i=0; i<plan.rooms.length; i++) {
                 for (BlockPos spawn : plan.rooms[i].spawns) {
@@ -64,6 +65,7 @@ public final class PlagueVaultCheck {
             require(acid>500 && lamps>100 && sacs>30 && moss>1000);
             checkPipeLayout(cells);
             checkPump(plan, cells);
+            checkGallery(plan, cells);
             System.out.printf("%s: %d acid cells, %d lamps, %d cocoons sections, %d mossy cobblestone blocks%n",direction,acid,lamps,sacs,moss);
             if (direction == EnumFacing.SOUTH && mirror == 0) {
                 try (PrintWriter out = new PrintWriter("build/plague-puzzle-geometry.txt")) {
@@ -94,6 +96,54 @@ public final class PlagueVaultCheck {
         return s==null?null:s.getBlock();
     }
     static IBlockState state(IBlockState[] cells,int x,int y,int z) { return cells[((z+152)*23+y)*61+x+30]; }
+
+    private static void checkGallery(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {
+        PlagueGallery g = plan.gallery;
+        require(g!=null && plan.rooms[1].spawns.length==0 && Integer.bitCount(g.active)==3);
+        final int front=-102;
+        int count=0, traps=0;
+        for (int i=0;i<PlagueGallery.COUNT;i++) {
+            int x=PlagueGallery.x(i), z=front+PlagueGallery.z(i);
+            require(g.index(g.socket(i))==i && get(cells,x,2,z)==LairDecor.GALLERY_COCOON);
+            require(get(cells,x,1,z)==null && get(cells,x,0,z)!=null);
+            require(get(cells,x,3,z)==(g.active(i) ? LairDecor.GALLERY_THREAD : LairDecor.CHAIN));
+            if (g.active(i)) {
+                require(state(cells,x,3,z).getValue(LairDecor.THREAD_AXIS)==2);
+                for (int n=z;n<=front+PlagueGallery.END;n++) {
+                    IBlockState s=state(cells,x,4,n);
+                    require(s.getBlock()==LairDecor.GALLERY_THREAD && s.getValue(LairDecor.THREAD_AXIS)==(g.forward.getAxis()==EnumFacing.Axis.X ? 1 : 0));
+                }
+            }
+            if (g.trap(i)) {
+                require(!g.active(i) && get(cells,x,1,z+1)==null && get(cells,x,2,z+1)==null && get(cells,x,0,z+1)!=null);
+                traps++;
+            }
+        }
+        require(traps==2);
+        for (int seed=0;seed<30;seed++) {
+            java.util.List<Integer> order = new java.util.ArrayList<>();
+            for (int i=0;i<9;i++) order.add(i);
+            java.util.Collections.shuffle(order,new java.util.Random(seed));
+            PlagueGallery round=PlagueGallery.read(g.write());
+            count=0;
+            for (int i:order) {
+                require(round.touch(i));
+                round=PlagueGallery.read(round.write());
+                require(!round.touch(i) && round.progress()==(count+=g.active(i) ? 1 : 0) && round.complete()==(count==3));
+            }
+        }
+        if (g.forward==EnumFacing.SOUTH) try (PrintWriter out=new PrintWriter("build/plague-gallery-geometry.txt")) {
+            for (int z=1;z<=25;z++) {
+                for (int x=-16;x<=16;x++) {
+                    Block b=get(cells,x,2,front+z);
+                    out.print(b==LairDecor.GALLERY_COCOON ? (get(cells,x,3,front+z)==LairDecor.GALLERY_THREAD ? 'T' : 'o')
+                            : b==SpiderGate.BLOCK ? 'G' : get(cells,x,4,front+z)==LairDecor.GALLERY_THREAD ? '|' : '.');
+                }
+                out.println();
+            }
+        }
+        System.out.println("Gallery: nine cocoons, three continuous tethers, two traps and saved progress in shuffled orders verified.");
+    }
 
     private static void checkPump(QueenDungeonBuilder.Plan plan, IBlockState[] cells) {
         final int front = -128;

@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "axis=0,loose=false": {
+      "model": "necrocraft:plague_cocoon"
+    },
+    "axis=0,loose=true": {
+      "model": "necrocraft:plague_gallery_cocoon_loose"
+    },
+    "axis=1,loose=false": {
+      "model": "necrocraft:plague_cocoon"
+    },
+    "axis=1,loose=true": {
+      "model": "necrocraft:plague_gallery_cocoon_loose"
+    },
+    "axis=2,loose=false": {
+      "model": "necrocraft:plague_cocoon"
+    },
+    "axis=2,loose=true": {
+      "model": "necrocraft:plague_gallery_cocoon_loose"
+    }
+  }
+}

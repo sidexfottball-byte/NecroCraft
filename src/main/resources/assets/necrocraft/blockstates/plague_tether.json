@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "axis=0,loose=false": {
+      "model": "necrocraft:plague_tether_0"
+    },
+    "axis=1,loose=false": {
+      "model": "necrocraft:plague_tether_1"
+    },
+    "axis=2,loose=false": {
+      "model": "necrocraft:plague_tether_2"
+    },
+    "axis=0,loose=true": {
+      "model": "necrocraft:plague_tether_0_loose"
+    },
+    "axis=1,loose=true": {
+      "model": "necrocraft:plague_tether_1_loose"
+    },
+    "axis=2,loose=true": {
+      "model": "necrocraft:plague_tether_2_loose"
+    }
+  }
+}

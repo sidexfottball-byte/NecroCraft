@@ -5,7 +5,7 @@ import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.entity.RenderSnowball;
 import net.minecraft.client.settings.KeyBinding;
-import net.minecraft.entity.Entity;
+
 import net.minecraft.init.SoundEvents;
 import net.minecraft.init.Items;
 import net.minecraft.network.INetHandler;
@@ -48,7 +48,7 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class BestiaryClient {
     private static final KeyBinding OPEN = generalKey("bestiary", Keyboard.KEY_B);
-    private static final KeyBinding RECALL = generalKey("recall", Keyboard.KEY_R);
+
     private static final KeyBinding DECOY_EGG = mobKey(ServantType.CHICKEN, "decoy_egg", Keyboard.KEY_G);
     private static final KeyBinding EAT_GOLDEN_EGG = mobKey(ServantType.CHICKEN, "golden_egg", Keyboard.KEY_NONE);
     private static final KeyBinding ROPE_ARROW = mobKey(ServantType.SKELETON, "rope_arrow", Keyboard.KEY_H);
@@ -107,7 +107,7 @@ public final class BestiaryClient {
     private static EntityPlayerSP syncedPlayer;
     private static INetHandler ritualUnlockConnection;
     private static final RitualUnlocks RITUAL_UNLOCKS = new RitualUnlocks();
-    private static int nextArmyRequest;
+
     private static int mana = -1;
     static final ManaGauge MANA_GAUGE = new ManaGauge();
     private static int maxMana = BestiaryProgress.maxManaAtLevel(1);
@@ -152,7 +152,7 @@ public final class BestiaryClient {
     public static void registerKey() {
         ClientRegistry.registerKeyBinding(RitualWheel.KEY);
         ClientRegistry.registerKeyBinding(OPEN);
-        ClientRegistry.registerKeyBinding(RECALL);
+        ClientRegistry.registerKeyBinding(SummonWheel.KEY);
         ClientRegistry.registerKeyBinding(DECOY_EGG);
         ClientRegistry.registerKeyBinding(EAT_GOLDEN_EGG);
         ClientRegistry.registerKeyBinding(ROPE_ARROW);
@@ -202,19 +202,11 @@ public final class BestiaryClient {
             return;
         }
         RitualWheel.input();
+        SummonWheel.input();
         for (int i = 0; i < PARROT_COMMANDS.length; i++) {
             if (PARROT_COMMANDS[i].isPressed()) BestiaryProgressNetwork.requestParrotSkill(i);
         }
-        if (RECALL.isPressed()) {
-            if (client.player.isEntityAlive() && !client.player.isSpectator()) {
-                Entity target = client.objectMouseOver == null ? null : client.objectMouseOver.entityHit;
-                int request = ++nextArmyRequest;
-                client.displayGuiScreen(new BestiaryScreen(request, target != null));
-                if (target == null) BestiaryProgressNetwork.requestProgress();
-                else BestiaryProgressNetwork.requestArmyMenu(request, target.getEntityId());
-            }
-            return;
-        }
+
         if (DECOY_EGG.isPressed()) {
             BestiaryProgressNetwork.requestDecoyEgg();
         }
@@ -278,6 +270,7 @@ public final class BestiaryClient {
         if (syncedPlayer != player) {
             syncedPlayer = player;
             RitualWheel.reset();
+            SummonWheel.reset();
             mana = -1;
             MANA_GAUGE.reset();
             if (player != null) {
@@ -285,6 +278,7 @@ public final class BestiaryClient {
             }
         }
         RitualWheel.tick(client);
+        SummonWheel.tick(client);
     }
 
     public static void receiveGoldenEggState(INetHandler connection, boolean ready) {
@@ -332,7 +326,7 @@ public final class BestiaryClient {
                                        int currentMana, int active, int playerExperience,
                                        Map<ResourceLocation, SoulProgress> souls, int[] queenTameChances, int[] upgrades,
                                        int ritualMask, int ritualLayout, int trialFlags, int[] ritualCooldowns,
-                                       @Nullable ResourceLocation unlockedSoul) {
+                                       int[] summonSlots,long availableSouls,@Nullable ResourceLocation unlockedSoul) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
             if (client.world == null || client.getConnection() != connection) {
@@ -354,6 +348,7 @@ public final class BestiaryClient {
             RitualWheel.layout = ritualLayout;
             RitualWheel.trialFlags = trialFlags;
             RitualWheel.COOLDOWNS.sync(ritualCooldowns);
+            SummonWheel.sync(summonSlots,availableSouls);
             maxMana = BestiaryProgress.maxManaAtLevel(SoulProgress.levelAt(playerExperience))
                     + PlayerUpgrade.RESERVE.manaBonus(upgrades[PlayerUpgrade.RESERVE.ordinal()]);
             MANA_GAUGE.update(mana, maxMana);
@@ -374,6 +369,9 @@ public final class BestiaryClient {
         client.addScheduledTask(() -> {
             if (client.world != null && client.getConnection() == connection && client.currentScreen instanceof BestiaryScreen) {
                 ((BestiaryScreen) client.currentScreen).resolveArmyMenu(request, type, servant);
+            }
+            if (client.getConnection() == connection && client.currentScreen instanceof SummonWheel) {
+                ((SummonWheel)client.currentScreen).resolve(request,type,servant);
             }
         });
     }
@@ -399,7 +397,7 @@ public final class BestiaryClient {
     }
 
     static boolean isArmyKey(int keyCode) {
-        return !BestiaryKeyConflicts.isNarratorChord(keyCode) && RECALL.isActiveAndMatches(keyCode);
+        return !BestiaryKeyConflicts.isNarratorChord(keyCode) && SummonWheel.KEY.isActiveAndMatches(keyCode);
     }
 
     @Nullable

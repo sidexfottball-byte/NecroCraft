@@ -211,6 +211,11 @@ public enum ServantType {
         return BY_ID.get(id);
     }
 
+    private static final ServantType[] SHORTCUT_TYPES=values();
+    @Nullable public static ServantType forShortcut(int code) {
+        return code>0 && code<=SHORTCUT_TYPES.length ? SHORTCUT_TYPES[code-1] : null;
+    }
+
     @Nullable
     static ServantType of(Entity entity) {
         return entity instanceof EntitySpiderQueen ? forQueen(((EntitySpiderQueen) entity).variant())

@@ -46,6 +46,7 @@ public final class BestiaryProgress {
     PersonalTrials.Aim aimTrial;
     long resolveUntil, resolveReady;
     int personalLayout = PersonalSkill.DEFAULT_LAYOUT;
+    final int[] summonSlots = new int[SummonLayout.SLOTS];
     final long[] personalReady = new long[PersonalSkill.values().length];
     long domainUntil;
     net.minecraft.world.World domainWorld;
@@ -96,6 +97,7 @@ public final class BestiaryProgress {
             replacement.personalTrials = original.personalTrials;
             replacement.resolveReady = original.resolveReady;
             replacement.personalLayout = original.personalLayout;
+            System.arraycopy(original.summonSlots,0,replacement.summonSlots,0,SummonLayout.SLOTS);
             System.arraycopy(original.personalReady, 0, replacement.personalReady, 0, original.personalReady.length);
             replacement.summonReadyAt.clear();
             replacement.summonReadyAt.putAll(original.summonReadyAt);
@@ -324,6 +326,12 @@ public final class BestiaryProgress {
             data.setInteger("PersonalTrials", progress.personalTrials);
             data.setLong("ResolveReady", progress.resolveReady);
             data.setInteger("PersonalLayoutV2", progress.personalLayout);
+            NBTTagCompound shortcuts = new NBTTagCompound();
+            for (int i=0;i<SummonLayout.SLOTS;i++) {
+                ServantType servant = ServantType.forShortcut(progress.summonSlots[i]);
+                if (servant!=null) shortcuts.setString(Integer.toString(i),servant.id.toString());
+            }
+            data.setTag("SummonShortcuts",shortcuts);
             for (PersonalSkill skill : PersonalSkill.values()) data.setLong("PersonalReady_" + skill.id, progress.personalReady[skill.ordinal()]);
             NBTTagCompound cooldowns = new NBTTagCompound();
             progress.summonReadyAt.forEach((servant, readyAt) -> cooldowns.setLong(servant.id.toString(), readyAt));
@@ -382,6 +390,14 @@ public final class BestiaryProgress {
             int layout = data.hasKey("PersonalLayoutV2") ? data.getInteger("PersonalLayoutV2")
                     : data.hasKey("PersonalLayout") ? PersonalSkill.migrateLayout(data.getInteger("PersonalLayout")) : PersonalSkill.DEFAULT_LAYOUT;
             progress.personalLayout = PersonalSkill.validLayout(layout) ? layout : PersonalSkill.DEFAULT_LAYOUT;
+            java.util.Arrays.fill(progress.summonSlots,0);
+            NBTTagCompound shortcuts = data.getCompoundTag("SummonShortcuts");
+            for (int i=0;i<SummonLayout.SLOTS;i++) for (ServantType servant:ServantType.values()) {
+                if (servant.id.toString().equals(shortcuts.getString(Integer.toString(i)))) {
+                    SummonLayout.assign(progress.summonSlots,i,servant.ordinal()+1);
+                    break;
+                }
+            }
             for (PersonalSkill skill : PersonalSkill.values()) progress.personalReady[skill.ordinal()] = Math.max(0, data.getLong("PersonalReady_" + skill.id));
             if (data.hasKey("QueenTaming", NBT.TAG_COMPOUND)) {
                 NBTTagCompound taming = data.getCompoundTag("QueenTaming");

@@ -1,6 +1,7 @@
 package studio.osx2.necrocraft;
 
 import io.netty.buffer.ByteBuf;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.ResourceLocation;
@@ -65,6 +66,7 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(RuneHandler.class, RuneEffect.class, 29, Side.CLIENT);
         CHANNEL.registerMessage(ExchangeStateHandler.class, ExchangeMessage.class, 30, Side.CLIENT);
         CHANNEL.registerMessage(ExchangeActionHandler.class, ExchangeAction.class, 31, Side.SERVER);
+        CHANNEL.registerMessage(SummonShortcutHandler.class, SummonShortcut.class, 32, Side.SERVER);
     }
 
     static void exchangeState(EntityPlayerMP p,long token,int state) { CHANNEL.sendTo(new ExchangeMessage(token,state),p); }
@@ -164,14 +166,66 @@ public final class BestiaryProgressNetwork {
                 long ready = skill == PersonalSkill.CIRCLE ? data.circleReadyAt : data.personalReady[skill.ordinal()];
                 cooldowns[skill.ordinal()] = (int) Math.max(0, Math.min(65535L, ready - now));
             }
+            long availableSouls=0;
+            for (ServantType type:ServantType.values()) if (canAssign(data,type)) availableSouls|=1L<<type.ordinal();
             CHANNEL.sendTo(new Progress(data.snapshot(), data.mana(), Servants.activeCount(player),
                     data.playerExperience(), data.soulSnapshot(), tameChances, data.upgradeSnapshot(),
-                    PersonalSkills.unlocked(data), data.personalLayout, data.personalTrials, cooldowns, unlockedSoul), player);
+                    PersonalSkills.unlocked(data), data.personalLayout, data.personalTrials, cooldowns,
+                    data.summonSlots.clone(),availableSouls,unlockedSoul), player);
         }
     }
 
     public static void requestSummon(ServantType type) {
         CHANNEL.sendToServer(new ArmyAction(false, type));
+    }
+
+    private static boolean canAssign(BestiaryProgress p,ServantType type) {
+        return type.isEnabled() && p.hasUnlocked(type.id) && (!type.isQueen() || p.hasTamedQueen(type.queenVariant));
+    }
+
+    public static void assignSummonSlot(int slot,@Nullable ServantType type) {
+        CHANNEL.sendToServer(new SummonShortcut(0,slot,type==null?0:type.ordinal()+1));
+    }
+    public static void castSummonSlot(int slot,ServantType type) {
+        CHANNEL.sendToServer(new SummonShortcut(1,slot,type.ordinal()+1));
+    }
+    public static void commandAimedServant(int entity,boolean recall) {
+        CHANNEL.sendToServer(new SummonShortcut(recall?2:3,entity,0));
+    }
+
+    public static final class SummonShortcut implements IMessage {
+        private int action, slotOrEntity, code;
+        public SummonShortcut() {}
+        private SummonShortcut(int action,int slotOrEntity,int code) {
+            this.action=action; this.slotOrEntity=slotOrEntity; this.code=code;
+        }
+        @Override public void fromBytes(ByteBuf buf) { action=buf.readUnsignedByte(); slotOrEntity=buf.readInt(); code=buf.readUnsignedByte(); }
+        @Override public void toBytes(ByteBuf buf) { buf.writeByte(action); buf.writeInt(slotOrEntity); buf.writeByte(code); }
+    }
+
+    public static final class SummonShortcutHandler implements IMessageHandler<SummonShortcut,IMessage> {
+        @Override public IMessage onMessage(SummonShortcut msg,MessageContext context) {
+            onServer(context,player -> {
+                if (!player.isEntityAlive() || player.isSpectator()) return;
+                if (msg.action==2 || msg.action==3) {
+                    EntityLiving servant=Servants.recallTarget(player,msg.slotOrEntity);
+                    if (servant==null) return;
+                    if (msg.action==2) Servants.recallOne(player,servant.getUniqueID());
+                    else player.sendStatusMessage(new TextComponentTranslation(ServantAi.toggleStay(servant)
+                            ?"necrocraft.summon.staying":"necrocraft.summon.following"),true);
+                    return;
+                }
+                if (!SummonLayout.validSlot(msg.slotOrEntity)) return;
+                BestiaryProgress p=BestiaryProgress.get(player);
+                ServantType type=ServantType.forShortcut(msg.code);
+                if (p==null) return;
+                if (msg.action==0 && (msg.code==0 || type!=null && canAssign(p,type))) {
+                    SummonLayout.assign(p.summonSlots,msg.slotOrEntity,msg.code);
+                    sendProgress(player);
+                } else if (msg.action==1 && type!=null && p.summonSlots[msg.slotOrEntity]==msg.code) Servants.summon(player,type);
+            });
+            return null;
+        }
     }
 
     public static void requestQueenTaming(QueenVariant variant) { CHANNEL.sendToServer(new TameQueen(variant)); }
@@ -913,6 +967,8 @@ public final class BestiaryProgressNetwork {
         private int[] upgrades;
         private int ritualMask, ritualLayout, trialFlags;
         private int[] ritualCooldowns;
+        private int[] summonSlots;
+        private long availableSouls;
         private Map<ResourceLocation, SoulProgress> souls;
         @Nullable
         private ResourceLocation unlockedSoul;
@@ -922,7 +978,7 @@ public final class BestiaryProgressNetwork {
         private Progress(Map<ResourceLocation, Integer> counts, int mana, int active,
                          int playerExperience, Map<ResourceLocation, SoulProgress> souls,
                          int[] queenTameChances, int[] upgrades, int ritualMask, int ritualLayout, int trialFlags, int[] ritualCooldowns,
-                         @Nullable ResourceLocation unlockedSoul) {
+                         int[] summonSlots,long availableSouls,@Nullable ResourceLocation unlockedSoul) {
             this.counts = counts;
             this.mana = mana;
             this.active = active;
@@ -934,6 +990,8 @@ public final class BestiaryProgressNetwork {
             this.ritualLayout = ritualLayout;
             this.trialFlags = trialFlags;
             this.ritualCooldowns = ritualCooldowns;
+            this.summonSlots=summonSlots;
+            this.availableSouls=availableSouls;
             this.unlockedSoul = unlockedSoul;
         }
 
@@ -969,6 +1027,9 @@ public final class BestiaryProgressNetwork {
             trialFlags = buffer.readUnsignedByte();
             ritualCooldowns = new int[PersonalSkill.values().length];
             for (int i = 0; i < ritualCooldowns.length; i++) ritualCooldowns[i] = buffer.readUnsignedShort();
+            summonSlots=new int[SummonLayout.SLOTS];
+            for (int i=0;i<summonSlots.length;i++) summonSlots[i]=buffer.readUnsignedByte();
+            availableSouls=buffer.readLong();
             unlockedSoul = buffer.isReadable() ? new ResourceLocation(ByteBufUtils.readUTF8String(buffer)) : null;
         }
 
@@ -997,6 +1058,8 @@ public final class BestiaryProgressNetwork {
             buffer.writeInt(ritualLayout);
             buffer.writeByte(trialFlags);
             for (int cooldown : ritualCooldowns) buffer.writeShort(cooldown);
+            for (int code:summonSlots) buffer.writeByte(code);
+            buffer.writeLong(availableSouls);
             if (unlockedSoul != null) {
                 ByteBufUtils.writeUTF8String(buffer, unlockedSoul.toString());
             }
@@ -1008,7 +1071,8 @@ public final class BestiaryProgressNetwork {
         public IMessage onMessage(Progress message, MessageContext context) {
             BestiaryClient.receiveProgress(context.netHandler, message.counts, message.mana, message.active,
                     message.playerExperience, message.souls, message.queenTameChances, message.upgrades,
-                    message.ritualMask, message.ritualLayout, message.trialFlags, message.ritualCooldowns, message.unlockedSoul);
+                    message.ritualMask, message.ritualLayout, message.trialFlags, message.ritualCooldowns,
+                    message.summonSlots,message.availableSouls,message.unlockedSoul);
             return null;
         }
     }

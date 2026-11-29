@@ -56,6 +56,7 @@ final class RitualWheel extends GuiScreen {
     private boolean stepped;
     private double scale;
     private final long openedAt = System.nanoTime();
+    private final WheelMotion motion = new WheelMotion(openedAt);
     private long frameAt = openedAt;
     private final float[] glow = new float[SLOTS];
 
@@ -92,14 +93,18 @@ final class RitualWheel extends GuiScreen {
         }
     }
 
-    private static boolean available(Minecraft mc) {
+    static boolean available(Minecraft mc) {
         return Display.isActive() && mc.world != null && mc.player != null && mc.player.isEntityAlive() && !mc.player.isSpectator();
     }
 
 
 
     private static boolean keyDown() {
-        int code = KEY.getKeyCode();
+        return keyDown(KEY);
+    }
+
+    static boolean keyDown(KeyBinding binding) {
+        int code = binding.getKeyCode();
         return code < 0 ? code >= -100 && code + 100 < Mouse.getButtonCount() && Mouse.isButtonDown(code + 100)
                 : code > 0 && code < Keyboard.KEYBOARD_SIZE && Keyboard.isKeyDown(code);
     }
@@ -114,20 +119,22 @@ final class RitualWheel extends GuiScreen {
     }
 
     @Override public void updateScreen() {
-        if (!available(mc)) mc.displayGuiScreen(null);
+        if (!available(mc) || motion.done(System.nanoTime())) mc.displayGuiScreen(null);
         else if (!keyDown()) finish();
     }
 
     private void finish() {
+        if (motion.closing()) return;
         PersonalSkill skill = PersonalSkill.at(layout,hovered);
         if (available(mc) && known(skill) && selected != skill) {
             selected = skill;
             mc.getSoundHandler().playSound(PositionedSoundRecord.getMasterRecord(SoundEvents.UI_BUTTON_CLICK,1.12F));
         }
-        mc.displayGuiScreen(null);
+        motion.close(System.nanoTime());
     }
 
     @Override public void handleMouseInput() {
+        if(motion.closing()) return;
         int x = Mouse.getEventX() * width / mc.displayWidth;
         int y = height - Mouse.getEventY() * height / mc.displayHeight - 1;
         if (Math.abs(x - pointerX) + Math.abs(y - pointerY) > 1) point(x, y);
@@ -156,26 +163,33 @@ final class RitualWheel extends GuiScreen {
     }
 
     @Override protected void keyTyped(char typedChar, int keyCode) {
-        if (keyCode == Keyboard.KEY_ESCAPE) mc.displayGuiScreen(null);
+        if (keyCode == Keyboard.KEY_ESCAPE) motion.close(System.nanoTime());
+        else if (motion.closing()) return;
         else if (keyCode == Keyboard.KEY_RIGHT || keyCode == Keyboard.KEY_DOWN) step(1);
         else if (keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_UP) step(-1);
     }
 
     @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        if (mouseX != pointerX || mouseY != pointerY) {
+        if (!motion.closing() && (mouseX != pointerX || mouseY != pointerY)) {
             if (!stepped || Math.abs(mouseX - pointerX) + Math.abs(mouseY - pointerY) > 1) point(mouseX, mouseY);
         }
         long now=System.nanoTime();
+        if (available(mc) && !keyDown()) { finish(); now=System.nanoTime(); }
         float delta=Math.min(.05F,(now-frameAt)*1e-9F); frameAt=now;
         float age=(now-openedAt)*1e-9F;
-        float open=1F-(float)Math.pow(1F-Math.min(1F,age/.22F),3);
+        float open=(float)motion.amount(now);
         drawRect(0, 0, width, height, Math.round(148*open)<<24 | 0x100c12);
         GlStateManager.pushMatrix();
         GlStateManager.translate(width / 2F, height / 2F, 0);
-        double shown=scale*(.82+.18*open);
+        if(open<=.001F) { GlStateManager.popMatrix(); return; }
+        double shown=scale*(.16+.84*open);
         GlStateManager.scale(shown, shown, 1);
         arc(0, 19, 21, 0, 0xff906642);
         arc(0, 16, 17, 0, 0xff593b2b);
+        int indicator=hovered>=0?hovered:slotOf(selected);
+        motion.select(indicator,SLOTS);
+        double needle=motion.angle(delta);
+        if(indicator>=0) arc(needle,83,86,548,0xffffd084,0xff765137,0,0);
         RitualGilding.gem(0,0,4,hovered<0 ? 0xffebc68a : 0xff99704a);
         int mana = BestiaryClient.hudMana(mc.player);
         for (int i = 0; i < SLOTS; i++) {
@@ -202,12 +216,15 @@ final class RitualWheel extends GuiScreen {
             }
             RitualGilding.gem((int)Math.round(Math.sin(angle)*78),(int)Math.round(-Math.cos(angle)*78),3,border);
             double radial=51+3*shine;
-            int x = (int) Math.round(Math.sin(angle) * radial);
-            int y = (int) Math.round(-Math.cos(angle) * radial);
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(Math.sin(angle)*radial,-Math.cos(angle)*radial,0);
+            double iconScale=1+.125*shine;
+            GlStateManager.scale(iconScale,iconScale,1);
             if (skill != null) {
-                if (known) RitualStatus.draw(mc,skill,x,y,32+Math.round(4*shine),mana,partialTicks,true);
-                else icon(mc, skill, x, y, 32+Math.round(4*shine), false);
-            } else drawCenteredString(fontRenderer, "—", x, y - 4, BestiaryStyle.MUTED);
+                if (known) RitualStatus.draw(mc,skill,0,0,32,mana,partialTicks,true);
+                else icon(mc, skill, 0, 0, 32, false);
+            } else drawCenteredString(fontRenderer, "—", 0, -4, BestiaryStyle.MUTED);
+            GlStateManager.popMatrix();
         }
         RitualGilding.button(mc,-88,-107,176,20,.33F,true);
         drawCenteredString(fontRenderer, I18n.format("necrocraft.ritual.wheel"), 0, -101, BestiaryStyle.PAPER);
@@ -227,7 +244,7 @@ final class RitualWheel extends GuiScreen {
         GlStateManager.popMatrix();
     }
 
-    private static void arc(double angle, int inner, int outer, int inset, int color) {
+    static void arc(double angle, int inner, int outer, int inset, int color) {
         arc(angle, inner, outer, inset, color, 0, 0);
     }
 
@@ -235,7 +252,7 @@ final class RitualWheel extends GuiScreen {
         arc(angle,inner,outer,inset,color,color,x,y);
     }
 
-    private static void arc(double angle, int inner, int outer, int inset, int color, int inside, int x, int y) {
+    static void arc(double angle, int inner, int outer, int inset, int color, int inside, int x, int y) {
         double half = inset == 0 ? Math.PI : STEP / 2 - inset / 1000.0;
         int segments = inset == 0 ? 32 : 18;
         GlStateManager.disableTexture2D();

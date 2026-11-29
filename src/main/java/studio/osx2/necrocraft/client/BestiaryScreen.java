@@ -149,7 +149,8 @@ final class BestiaryScreen extends GuiScreen {
     private long selectedAt;
     private long progressChangedAt;
     private float progressFrom;
-    private enum Page { SOUL, SKILLS, LEVELING, SUMMON_CARDS, ARMY_PENDING, RECALL_MENU, STATUS, PLAYER_TREE, BOSS_INFO }
+    private enum Page { SOUL, SKILLS, LEVELING, SUMMON_TREE, SUMMON_CARDS, ARMY_PENDING, RECALL_MENU, STATUS, PLAYER_TREE, BOSS_INFO }
+    private final SummonTree summonTree = new SummonTree();
 
     private Page page = Page.SOUL;
     private Page beforeSummonCards = Page.SOUL;
@@ -290,6 +291,10 @@ final class BestiaryScreen extends GuiScreen {
         drawModalRectWithCustomSizedTexture(0, 0, 0, 0, BOOK_WIDTH, BOOK_HEIGHT, BOOK_WIDTH, BOOK_HEIGHT);
         GlStateManager.disableBlend();
 
+        if (page == Page.SUMMON_TREE) {
+            summonTree.draw(mc,x,y,counts);
+            return;
+        }
         if (page == Page.SUMMON_CARDS) {
             drawSummonCards(x, y);
             return;
@@ -311,7 +316,7 @@ final class BestiaryScreen extends GuiScreen {
         centered(I18n.format("necrocraft.bestiary.title"), 320, 32, 2.2F, PAPER, true);
         drawTabs(x, y);
         drawList(x, y);
-        drawChooserButton(cardsText("open"), LIST_X, CHOOSER_ENTRY_Y, LIST_WIDTH, CHOOSER_ENTRY_HEIGHT,
+        drawChooserButton(SummonWheel.text("tree"), LIST_X, CHOOSER_ENTRY_Y, LIST_WIDTH, CHOOSER_ENTRY_HEIGHT,
                 editedBinding == null, x, y);
         drawChooserButton(referenceText("status"), 76, 49, 100, 16, editedBinding == null, x, y);
         drawChooserButton(referenceText("tree"), 182, 49, 122, 16, editedBinding == null, x, y);
@@ -1258,6 +1263,10 @@ final class BestiaryScreen extends GuiScreen {
             return;
         }
         super.mouseClicked(mouseX, mouseY, mouseButton);
+        if (page == Page.SUMMON_TREE) {
+            if (!pageTurn.isTurning() && summonTree.click(x,y,mouseButton)) { page=Page.SOUL; playClick(); }
+            return;
+        }
         if (!pageTurn.isTurning() && page == Page.PLAYER_TREE && (mouseButton==0 || mouseButton==1)) {
             int id=ritualHit(x,y,mouseButton);
             if (id>=0) { ritualHeld=id; ritualMouse=mouseButton; playerTree.cancelPress(); return; }
@@ -1292,7 +1301,9 @@ final class BestiaryScreen extends GuiScreen {
         if (inside(x, y, 182, 49, 122, 16)) { openPlayerTree(); return; }
         if (inside(x, y, 349, 49, 225, 16)) { page = Page.BOSS_INFO; return; }
         if (inside(x, y, LIST_X, CHOOSER_ENTRY_Y, LIST_WIDTH, CHOOSER_ENTRY_HEIGHT)) {
-            openSummonCards();
+            summonTree.open();
+            page=Page.SUMMON_TREE;
+            playClick();
             return;
         }
         for (int i = 0; i < TAB_KEYS.length; i++) {
@@ -1413,6 +1424,7 @@ final class BestiaryScreen extends GuiScreen {
         if (pageTurn.isTurning()) return;
         if (editedBinding != null) return;
         int wheel = Mouse.getEventDWheel();
+        if (wheel!=0 && page==Page.SUMMON_TREE) { summonTree.scroll(-Integer.signum(wheel)); return; }
         if (wheel != 0 && page == Page.SUMMON_CARDS) {
             changeSummonCardPage(-Integer.signum(wheel), cardPageCount(summonCards().size()));
             return;
@@ -1438,6 +1450,8 @@ final class BestiaryScreen extends GuiScreen {
             }
         } else if (quickArmy && (keyCode == Keyboard.KEY_ESCAPE || BestiaryClient.isArmyKey(keyCode))) {
             close();
+        } else if (page == Page.SUMMON_TREE && keyCode == Keyboard.KEY_ESCAPE) {
+            page=Page.SOUL;
         } else if (page == Page.SUMMON_CARDS && keyCode == Keyboard.KEY_ESCAPE) {
             leaveSummonCards();
         } else if ((page == Page.STATUS || page == Page.PLAYER_TREE || page == Page.BOSS_INFO)

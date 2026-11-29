@@ -17,7 +17,7 @@ import studio.osx2.necrocraft.client.BestiaryClient;
 public final class NecroCraft {
     public static final String ID = "necrocraft";
     public static final String NAME = "2OSXStudio's NecroCraft";
-    public static final String VERSION = "0.3.41";
+    public static final String VERSION = "0.3.42";
 
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {

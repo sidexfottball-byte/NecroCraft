@@ -69,11 +69,11 @@ def panel(d,x,w,tag):
     d.text((x+18,469),tag,fill='#e7cf9c',font=font(size=22))
 
 its=[item(i) for i in range(7)]
-img,d=bg('Спасательный гарпун · новая модель','Офлайн-рендер игровой модели · NecroCraft 0.3.41')
-for x,yaw,tag in ((35,-21,'Катушка и рукоять'),(557,155,'Вилка и наконечник')):
+img,d=bg('Спасательный гарпун','Офлайн-рендер · модель в ванильном стиле · NecroCraft 0.3.42')
+for x,yaw,tag in ((35,-21,'Дерево и катушка с нитью'),(557,155,'Железный крюк')):
     panel(d,x,485,tag); d.ellipse((x+155,425,x+325,453),fill='#1b2520')
     project(img,its[0],(x+244,281),28,yaw,23,(8,7.1,8))
-img.save(build/'plague-harpoon-3d-0.3.41.png')
+img.save(build/'plague-harpoon-3d-0.3.42.png')
 
 if len(sys.argv)>1:
     with ZipFile(sys.argv[1]) as jar:
@@ -108,4 +108,4 @@ for i in range(29):
     tag='Готов' if wait else 'Выстрел / отдача' if age<4 else 'Зацеп / натяжение' if age<9 else 'Подъём / вращение катушки' if age<22 else 'Возврат в исходное положение'
     d.text((486,134),tag,fill='#e9d4a7',font=font(size=23))
     seq.append(im.resize((864,440),Image.Resampling.LANCZOS))
-seq[0].save(build/'plague-harpoon-animation-0.3.41.gif',save_all=True,append_images=seq[1:],duration=[70]*28+[800],loop=0,optimize=True)
+seq[0].save(build/'plague-harpoon-animation-0.3.42.gif',save_all=True,append_images=seq[1:],duration=[70]*28+[800],loop=0,optimize=True)

@@ -1,14 +1,16 @@
 """Bake the NecroCraft rescue-line launcher and export its editable Blockbench model."""
 import base64
 import json
-import random
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 from PIL import Image
 
 project=Path(__file__).resolve().parents[2]
 root=project/'src/main/resources/assets/necrocraft'
-colors={'wood':(104,63,38),'dark':(43,56,54),'steel':(160,183,176),'bronze':(172,116,59),'rope':(193,157,100),'green':(88,143,73)}
+colors={'wood':((66,43,24),(104,70,38),(146,105,55),(178,136,75)),
+        'dark':((50,51,52),(77,78,80),(107,109,111),(132,133,135)),
+        'steel':((99,101,104),(156,159,161),(199,200,200),(230,230,228)),
+        'rope':((117,108,90),(167,158,134),(202,194,170),(228,223,201))}
 faces=('north','south','east','west','up','down')
 
 def part(a,b,mat,angle=0,pivot=None):
@@ -17,44 +19,29 @@ def part(a,b,mat,angle=0,pivot=None):
     return p
 
 def pose(n):
-    # Long X axis = launch direction. Low stock, visible handle gap and an open front fork.
+    # Stick, iron hook, and a square string spool: distinct silhouettes at inventory size.
     p=part
-    e=[p([.9,6.4,6.65],[4.6,8.55,9.35],'wood'),p([.65,6.22,6.45],[1.4,8.72,9.55],'dark'),
-       p([3.5,7.35,6.45],[9.35,9.4,9.55],'wood'),p([3.1,8.8,6.25],[9.85,9.75,9.75],'dark'),
-       p([4.17,4.0,6.8],[5.63,7.75,9.2],'wood',-22.5,[4.9,7.43,8]),
-       p([3.15,3.5,6.63],[4.8,4.35,9.37],'bronze'),
-       p([5.6,5.45,7.27],[7.35,5.95,8.73],'dark'),p([6.96,5.75,7.27],[7.52,7.55,8.73],'dark'),
-       p([6.83,5.9,7.65],[7.24,7.34,8.35],'bronze',22.5,[7.03,7.3,8]),
-       p([8.86,7.23,6.05],[10.13,9.85,9.95],'bronze'),
-       p([9.88,8.38,6.21],[13.08,9.48,6.94],'dark'),p([9.88,8.38,9.06],[13.08,9.48,9.79],'dark'),
-       p([10.02,9.35,6.24],[12.78,9.59,6.88],'steel'),p([10.02,9.35,9.12],[12.78,9.59,9.76],'steel'),
-       p([12.68,8.15,5.96],[13.29,9.52,7.17],'bronze'),p([12.68,8.15,8.83],[13.29,9.52,10.04],'bronze'),
-       p([5.38,9.65,7.14],[7.22,9.94,8.86],'green'),p([2.4,8.61,7.28],[3.26,9.31,8.72],'bronze')]
-    # Octagonal drum on the left flank. Two rims, a recessed rope core and a rotating crank.
-    cx,cy=8.32,7.24
-    for a,b,mat,r in ((4.28,4.78,'bronze',1.96),(4.77,5.9,'rope',1.66),(5.89,6.45,'dark',1.93)):
-        for lo,hi,w in ((-1,-.72,.54),(-.72,-.45,.81),(-.45,.45,1),(.45,.72,.81),(.72,1,.54)):
-            e.append(p([round(cx-w*r,4),round(cy+lo*r,4),a],[round(cx+w*r,4),round(cy+hi*r,4),b],mat))
-    e += [p([7.73,6.65,4.11],[8.91,7.83,4.29],'dark'),p([8.04,6.96,3.85],[8.6,7.52,4.12],'steel'),
-          p([9.55,7.68,5.0],[10.96,8.09,5.4],'rope',22.5,[10.05,7.9,5.2])]
-    x,y=[(7.27,8.29),(7.27,8.29),(7.27,8.29),(9.37,8.29),(9.37,6.19),(7.27,6.19),(7.27,6.19)][n]
-    lx,rx=(cx-1.54,cx+.16) if x<cx else (cx-.16,cx+1.54)
-    angle=45 if (x-cx)*(y-cy)>0 else -45
-    e += [p([lx,cy-.2,3.52],[rx,cy+.2,3.8],'bronze',angle,[cx,cy,3.66]),
-          p([x-.36,y-.36,3.13],[x+.36,y+.36,3.64],'wood')]
+    e=[p([1,7,7],[12,9,9],'wood'),p([1,6,7],[3,7,9],'wood'),
+       p([4,5,7],[6,7,9],'wood'),p([4,4,7],[6,5,9],'dark'),
+       p([5,7,6.5],[6,9.5,9.5],'dark'),p([11,6.5,6.5],[12.5,9.5,9.5],'dark'),
+       p([9.5,8.5,7.5],[12.5,9.5,8.5],'steel'),
+       p([6.5,5.5,6.5],[9.5,8.5,7],'wood'),p([7,6,5],[9,8,6.5],'rope'),
+       p([6.5,5.5,4.5],[9.5,8.5,5],'wood'),p([7.5,6.5,4],[8.5,7.5,4.5],'dark')]
+    x,y=[(8,8),(8,8),(8,8),(9,7),(8,6),(7,7),(8,8)][n]
+    e += [p([min(8,x)-.25,min(7,y)-.25,3.75],[max(8,x)+.25,max(7,y)+.25,4.25],'steel'),
+          p([x-.375,y-.375,3.5],[x+.375,y+.375,4],'wood')]
     if n in (0,6):
-        k=.72 if n==6 else 0
-        e += [p([10.33-k,8.81,7.67],[15.15-k,9.34,8.33],'steel'),
-              p([13.85-k,8.52,7.37],[15.37-k,9.68,8.63],'steel'),
-              p([15.01-k,8.8,7.67],[15.85-k,9.39,8.33],'steel'),
-              p([13.1-k,8.54,7.49],[15.05-k,9.02,8.51],'steel',-45,[14.93-k,8.78,8]),
-              p([13.13-k,9.16,7.49],[15.05-k,9.64,8.51],'steel',45,[14.93-k,9.40,8])]
+        k=.5 if n==6 else 0
+        e += [p([8.5,9.25,7.75],[14.5-k,9.75,8.25],'wood'),
+              p([13-k,9,7.5],[15-k,10,8.5],'steel'),p([15-k,9.25,7.75],[16-k,9.75,8.25],'steel'),
+              p([13.25-k,9,7.5],[14.75-k,9.75,8.5],'steel',45,[14.75-k,9.25,8]),
+              p([13.25-k,9.5,7.5],[14.75-k,10.25,8.5],'steel',-45,[14.75-k,9.75,8])]
     return e
 
 def model(n):
     kick=13 if n==1 else 4 if n==6 else 0
     model={'textures':{**{k:f'necrocraft:items/harpoon_{k}' for k in colors},'particle':'#wood'},'elements':pose(n),'display':{
-        'gui':{'rotation':[22,-29,-18],'translation':[0,0,0],'scale':[1.1]*3},
+        'gui':{'rotation':[15,-22,34],'translation':[0,0,0],'scale':[1.12]*3},
         'ground':{'rotation':[0,0,0],'translation':[0,3,0],'scale':[.48]*3},
         'fixed':{'rotation':[0,180,0],'translation':[0,0,0],'scale':[.9]*3}}}
     for hand,sign in (('right',1),('left',-1)):
@@ -81,19 +68,21 @@ def blockbench():
             'textures':textures,'display':m['display']}
 
 if __name__=='__main__':
-    for k,c in colors.items():
-        im=Image.new('RGB',(16,16)); rng=random.Random(k)
+    for k,palette in colors.items():
+        im=Image.new('RGB',(16,16))
         for y in range(16):
             for x in range(16):
-                d=rng.randrange(-7,8)+(12 if y<2 else -8 if y>13 else 0)
-                if k=='wood': d+=((x+int(2.2*y))%7-3)*4
-                if k=='rope': d+=14 if (y+x//3)%4==0 else -5
-                if k=='bronze' and (x in (2,13) and y in (2,13)): d-=42
-                im.putpixel((x,y),tuple(max(0,min(255,n+d)) for n in c))
+                if k=='wood':
+                    shade=0 if y==15 else 3 if y<2 else 1 if (y+(x//5)%2)%6 in (3,4) else 2
+                elif k=='rope':
+                    shade=(0,2,3,1)[(y+x//4)%4]
+                else:
+                    shade=0 if y>=14 else 3 if y<2 or y==5 and x<8 else 1 if y>=10 else 2
+                im.putpixel((x,y),palette[shade])
         im.save(root/'textures/items'/f'harpoon_{k}.png')
     for n in range(7):
         data=model(n)
         if n==0: data['overrides']=[{'predicate':{'necrocraft:harpoon_pose':i},'model':f'necrocraft:item/plague_harpoon_{i}'} for i in range(1,7)]
         (root/'models/item'/('plague_harpoon'+(f'_{n}' if n else '')+'.json')).write_text(json.dumps(data,separators=(',',':'))+'\n')
     build=project/'build'; build.mkdir(exist_ok=True)
-    (build/'necrocraft-harpoon-0.3.41.bbmodel').write_text(json.dumps(blockbench(),ensure_ascii=False)+'\n',encoding='utf-8')
+    (build/'necrocraft-harpoon-0.3.42.bbmodel').write_text(json.dumps(blockbench(),ensure_ascii=False)+'\n',encoding='utf-8')

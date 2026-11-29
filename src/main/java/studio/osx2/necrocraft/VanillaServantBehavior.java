@@ -123,7 +123,7 @@ public final class VanillaServantBehavior {
 
         if (!canAttack(servant)) return;
         EntityAIBase attack;
-        if (servant instanceof EntityStray) {
+        if (servant instanceof EntityStray && !(servant.getHeldItemMainhand().getItem() instanceof net.minecraft.item.ItemSword)) {
             attack = new EntityAIAttackRangedBow<>((EntityStray) servant, 1, 20, 15);
         } else if (servant instanceof EntityIllusionIllager) {
             attack = new EntityAIAttackRangedBow<>((EntityIllusionIllager) servant, 1, 20, 15);

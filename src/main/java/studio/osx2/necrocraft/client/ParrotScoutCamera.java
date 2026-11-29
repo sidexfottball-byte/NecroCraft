@@ -4,6 +4,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.passive.EntityParrot;
 import net.minecraftforge.client.event.InputUpdateEvent;
+import net.minecraftforge.client.event.EntityViewRenderEvent;
+import org.lwjgl.input.Keyboard;
+import studio.osx2.necrocraft.BestiaryProgressNetwork;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -17,6 +20,8 @@ public final class ParrotScoutCamera {
     private static int pending = -1;
     private static int ticks;
     private static int previousPerspective;
+    private static boolean aerial;
+    private static float tilt;
 
     private ParrotScoutCamera() {}
 
@@ -25,7 +30,8 @@ public final class ParrotScoutCamera {
         client.addScheduledTask(() -> {
             restore(client);
             pending = entityId;
-            ticks = duration;
+            ticks = Math.abs(duration);
+            aerial=duration<0;
         });
     }
 
@@ -35,6 +41,12 @@ public final class ParrotScoutCamera {
     public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !isViewing()) return;
         Minecraft client = Minecraft.getMinecraft();
+        if(aerial && (Keyboard.isKeyDown(Keyboard.KEY_ESCAPE) || client.gameSettings.keyBindSneak.isKeyDown())) {
+            BestiaryProgressNetwork.requestParrotSkill(1);
+            restore(client);
+            return;
+        }
+        tilt+=(72-tilt)*.18F;
         if (client.world == null || client.player == null || !client.player.isEntityAlive() || --ticks <= 0) {
             restore(client);
             return;
@@ -55,6 +67,11 @@ public final class ParrotScoutCamera {
     }
 
     @SubscribeEvent
+    public static void view(EntityViewRenderEvent.CameraSetup event) {
+        if(aerial && camera!=null && event.getEntity()==camera) event.setPitch(tilt);
+    }
+
+    @SubscribeEvent
     public static void movement(InputUpdateEvent event) {
         Minecraft client = Minecraft.getMinecraft();
         if (camera == null || event.getEntityPlayer() != client.player) return;
@@ -72,5 +89,7 @@ public final class ParrotScoutCamera {
         camera = null;
         pending = -1;
         ticks = 0;
+        aerial=false;
+        tilt=0;
     }
 }

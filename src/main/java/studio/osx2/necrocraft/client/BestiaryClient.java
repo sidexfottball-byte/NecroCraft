@@ -322,6 +322,12 @@ public final class BestiaryClient {
         ParachuteSkill.slowFall(glidingPlayer, glideSpeed);
     }
 
+    private static Map<ResourceLocation,SoulProgress> petSouls=java.util.Collections.emptyMap();
+    private static INetHandler petConnection;
+    static SoulProgress petSoul(ResourceLocation id) {
+        return petConnection==Minecraft.getMinecraft().getConnection()?petSouls.getOrDefault(id,SoulProgress.EMPTY):SoulProgress.EMPTY;
+    }
+
     public static void receiveProgress(INetHandler connection, Map<ResourceLocation, Integer> counts,
                                        int currentMana, int active, int playerExperience,
                                        Map<ResourceLocation, SoulProgress> souls, int[] queenTameChances, int[] upgrades,
@@ -332,6 +338,8 @@ public final class BestiaryClient {
             if (client.world == null || client.getConnection() != connection) {
                 return;
             }
+            petSouls=souls;
+            petConnection=connection;
             mana = currentMana;
             RitualWheel.kills = counts.getOrDefault(studio.osx2.necrocraft.RestorationCircle.CHALLENGE_MOB, 0);
             if (ritualUnlockConnection != connection) {

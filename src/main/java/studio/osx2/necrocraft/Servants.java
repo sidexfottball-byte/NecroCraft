@@ -45,7 +45,7 @@ import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class Servants {
-    public static final int ARMY_LIMIT = 4;
+    public static final int ARMY_LIMIT = 5;
     private static final int SPAWN_RANGE = 8;
     private static final int DEATH_COOLDOWN = 60 * 20;
     private static final Map<UUID, Map<UUID, EntityLiving>> ARMY = new HashMap<>();
@@ -79,6 +79,8 @@ public final class Servants {
         servant.getEntityData().setUniqueId(BestiaryKills.SERVANT_OWNER_TAG, owner);
         servant.setCanPickUpLoot(false);
         servant.enablePersistence();
+        PetTraining.attributes(servant,progress.soul(type.id));
+        servant.setHealth(servant.getMaxHealth());
         if (servant instanceof EntityZombie) {
             servant.getAttributeMap().getAttributeInstanceByName("zombie.spawnReinforcements").setBaseValue(0);
         }
@@ -117,7 +119,7 @@ public final class Servants {
         if (SoulProgress.levelAt(progress.playerExperience()) < type.requiredPlayerLevel) {
             return "low_level";
         }
-        if (activeCount(player) + type.armySlots > ARMY_LIMIT) {
+        if (activeCount(player) >= ARMY_LIMIT) {
             return "army_full";
         }
         return progress.mana() < type.manaCost ? "low_mana" : null;
@@ -204,6 +206,7 @@ public final class Servants {
         }
         int refund = refundFor(servant);
         if (servant instanceof EntitySpiderQueen) QueenArmyData.get(player).recall(player.getUniqueID());
+        PetGear.release(servant,player);
         servant.setDead();
         finishRecall(player, refund, "recalled_one");
     }
@@ -230,6 +233,7 @@ public final class Servants {
             iterator.remove();
             if (servant.isEntityAlive()) {
                 refund += refundFor(servant);
+                PetGear.release(servant,servant.getServer().getPlayerList().getPlayerByUUID(owner));
                 servant.setDead();
             }
         }
@@ -243,10 +247,10 @@ public final class Servants {
     }
 
     static int activeCount(EntityPlayerMP player) {
-        int occupied = QueenArmyData.get(player).active(player.getUniqueID()) ? ServantType.SPIDER_QUEEN.armySlots : 0;
+        int occupied = QueenArmyData.get(player).active(player.getUniqueID()) ? 1 : 0;
         for (EntityLiving servant : servantsOf(player)) {
             ServantType type = ServantType.of(servant);
-            if (type != null && !type.isQueen()) occupied += type.armySlots;
+            if (type != null && !type.isQueen() && servant.isEntityAlive()) occupied++;
         }
         return occupied;
     }
@@ -267,7 +271,11 @@ public final class Servants {
         }
         UUID owner = player.getUniqueID();
         Map<UUID, EntityLiving> servants = ARMY.get(owner);
-        boolean armyChanged = player.ticksExisted % 20 == 0 && servants != null && servants.values().removeIf(servant -> servant.isDead);
+        boolean armyChanged = player.ticksExisted % 20 == 0 && servants != null && servants.values().removeIf(servant -> {
+            if(!servant.isDead) return false;
+            PetGear.release(servant,player);
+            return true;
+        });
         if (armyChanged && servants.isEmpty()) {
             ARMY.remove(owner);
         }
@@ -279,6 +287,8 @@ public final class Servants {
         }
         boolean ritualRegenerated = progress != null && RestorationCircle.tick(player, progress);
         if (progress != null && player.ticksExisted % 10 == 0) PersonalSkills.tick(player, progress);
+        if (progress != null && player.ticksExisted % 10 == 0)
+            for(EntityLiving pet:servantsOf(player)) PetTraining.tick(player,pet,progress);
         if (regenerate || ritualRegenerated || armyChanged) {
             BestiaryProgressNetwork.sendProgress(player);
         }
@@ -305,6 +315,7 @@ public final class Servants {
             return;
         }
         EntityPlayerMP player = entity.getServer().getPlayerList().getPlayerByUUID(owner);
+        PetGear.release((EntityLiving)entity,player);
         if (player != null) {
             BestiaryProgress progress = BestiaryProgress.get(player);
             ServantType type = ServantType.of(entity);
@@ -421,6 +432,11 @@ public final class Servants {
 
     private static void status(EntityPlayerMP player, String key, Object... args) {
         player.sendStatusMessage(new TextComponentTranslation("necrocraft.summoning." + key, args), true);
+    }
+
+    static void returnIssuedEquipment(net.minecraft.server.MinecraftServer server) {
+        for(EntityPlayerMP player:server.getPlayerList().getPlayers())
+            for(EntityLiving pet:servantsOf(player)) PetGear.release(pet,player);
     }
 
     static void clearSession() {

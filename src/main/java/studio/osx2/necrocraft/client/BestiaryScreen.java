@@ -795,7 +795,7 @@ final class BestiaryScreen extends GuiScreen {
                 : I18n.format("necrocraft.bestiary.summon");
         drawAction(label, SUMMON_X, SUMMON_WIDTH, available, insideAction(mouseX, mouseY, SUMMON_X, SUMMON_WIDTH));
         drawAction(I18n.format(page == Page.SKILLS ? "necrocraft.bestiary.model" : "necrocraft.bestiary.skills"),
-                SKILLS_X, SKILLS_WIDTH, entry.showsSkills() && isUnlocked(entry),
+                SKILLS_X, SKILLS_WIDTH, isUnlocked(entry),
                 insideAction(mouseX, mouseY, SKILLS_X, SKILLS_WIDTH));
         drawAction(page == Page.LEVELING ? I18n.format("necrocraft.bestiary.model") : levelingText("button"),
                 LEVELING_X, LEVELING_WIDTH, true, insideAction(mouseX, mouseY, LEVELING_X, LEVELING_WIDTH));
@@ -806,7 +806,7 @@ final class BestiaryScreen extends GuiScreen {
                     I18n.format(SpiderQueenLoot.essence(type.queenVariant).getUnlocalizedName() + ".name"))
                     : summonHintText(hint, type);
             drawFittedLabel(detail, 461, page == Page.SKILLS ? 342 : 317, 225, INK);
-        } else if (!entry.showsSkills() && insideAction(mouseX, mouseY, SKILLS_X, SKILLS_WIDTH)) {
+        } else if (!isUnlocked(entry) && insideAction(mouseX, mouseY, SKILLS_X, SKILLS_WIDTH)) {
             drawFittedLabel(I18n.format("necrocraft.bestiary.skills_unavailable"), 461, 317, 225, INK);
         }
     }
@@ -1345,7 +1345,11 @@ final class BestiaryScreen extends GuiScreen {
             close();
         } else if (insideAction(x, y, CLOSE_X, CLOSE_WIDTH)) {
             close();
-        } else if (insideAction(x, y, SKILLS_X, SKILLS_WIDTH) && entry.showsSkills() && isUnlocked(entry)) {
+        } else if (insideAction(x, y, SKILLS_X, SKILLS_WIDTH) && isUnlocked(entry)) {
+            if(page!=Page.SKILLS && entry.type!=null) {
+                mc.displayGuiScreen(new PetTreeScreen(this,entry.type,entry,null));
+                return;
+            }
             page = page == Page.SKILLS ? Page.SOUL : Page.SKILLS;
             revealingSoul = false;
         } else if (insideAction(x, y, LEVELING_X, LEVELING_WIDTH)) {
@@ -1367,6 +1371,8 @@ final class BestiaryScreen extends GuiScreen {
             }
         }
     }
+
+    void openLegacyPetSkills(int slot) { page=Page.SKILLS;selectedSkill=slot;editedBinding=null;revealingSoul=false; }
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int mouseButton, long timeSinceLastClick) {

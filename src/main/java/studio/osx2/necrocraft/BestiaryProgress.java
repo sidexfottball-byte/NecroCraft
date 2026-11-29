@@ -140,7 +140,8 @@ public final class BestiaryProgress {
 
     boolean raiseRank(ResourceLocation mob, int skill) {
         ServantType type = ServantType.byId(mob);
-        return (type == null || type.hasSkills()) && hasUnlocked(mob) && updateSoul(mob, soul(mob).raise(skill));
+        return type != null && (skill >= SoulProgress.SKILL_COUNT || type.hasSkills())
+                && hasUnlocked(mob) && updateSoul(mob, soul(mob).raise(skill));
     }
 
     void captureVariant(ServantType type, EntityLivingBase victim) {
@@ -242,7 +243,7 @@ public final class BestiaryProgress {
     }
 
     void setSkillReadyAt(ServantType type, int slot, long readyAt) {
-        skillReadyAt.computeIfAbsent(type, ignored -> new long[SoulProgress.SKILL_COUNT])[slot] = readyAt;
+        skillReadyAt.computeIfAbsent(type, ignored -> new long[SoulProgress.NODE_COUNT])[slot] = readyAt;
     }
 
     boolean goldenEggReady() {
@@ -440,7 +441,7 @@ public final class BestiaryProgress {
             NBTTagCompound skills = data.getCompoundTag("SkillReadyAt");
             for (ServantType servant : ServantType.values()) {
                 NBTTagCompound timers = skills.getCompoundTag(servant.id.toString());
-                for (int slot = 0; slot < SoulProgress.SKILL_COUNT; slot++) {
+                for (int slot = 0; slot < SoulProgress.NODE_COUNT; slot++) {
                     long readyAt = timers.getLong(Integer.toString(slot));
                     if (readyAt > 0) {
                         progress.setSkillReadyAt(servant, slot, readyAt);

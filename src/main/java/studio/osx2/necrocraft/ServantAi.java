@@ -81,7 +81,9 @@ public final class ServantAi {
         if (servant instanceof EntityZombie) {
             servant.tasks.addTask(1, new EntityAIZombieAttack((EntityZombie) servant, SPEED, true));
         } else if (servant instanceof EntitySkeleton) {
-            servant.tasks.addTask(1, new EntityAIAttackRangedBow<>((EntitySkeleton) servant, 1.0, 20, 15.0F));
+            if(servant.getHeldItemMainhand().getItem() instanceof net.minecraft.item.ItemSword)
+                servant.tasks.addTask(1,new EntityAIAttackMelee((EntityCreature)servant,SPEED,true));
+            else servant.tasks.addTask(1, new EntityAIAttackRangedBow<>((EntitySkeleton) servant, 1.0, 20, 15.0F));
         } else if (servant instanceof net.minecraft.entity.monster.EntitySpider) {
             servant.tasks.addTask(1, new EntityAIAttackMelee((EntityCreature) servant, SPEED, true) {
                 @Override
@@ -136,7 +138,7 @@ public final class ServantAi {
     }
 
     private static boolean canOrder(WorldServer world, EntityLiving servant, @Nullable ServantType type) {
-        if (type == null || !servant.isEntityAlive() || servant.world != world || stays(servant) || holdingAfterExchange(servant)
+        if (type == null || !servant.isEntityAlive() || servant.world != world || !PetOrders.takesCombatOrders(servant) || holdingAfterExchange(servant)
                 || world.getEntityFromUuid(servant.getUniqueID()) != servant) {
             return false;
         }
@@ -158,6 +160,7 @@ public final class ServantAi {
         }
         EntityLiving servant = (EntityLiving) entity;
         ServantType type = ServantType.of(servant);
+        if(ParrotSkills.scouting(servant)) return;
         boolean legacyAi = type.legacyAi;
         WorldServer world = (WorldServer) servant.world;
         EntityPlayer owner = liveOwner(servant, ownerId);
@@ -181,11 +184,12 @@ public final class ServantAi {
         int allowedRange = target == null ? FOLLOW_DISTANCE : ParrotSkills.orderRange(servant, FOLLOW_DISTANCE);
         boolean tooFar = owner != null && servant.getDistanceSq(owner) > (double) allowedRange * allowedRange;
         if (target == null) ParrotSkills.setOrderRange(servant, 0);
-        if (target != null && (owner == null || tooFar || !isAttackable(target) || target.world != world
+        if (target != null && (owner == null || tooFar && PetOrders.order(servant)!=PetOrders.GUARD || !isAttackable(target) || target.world != world
                 || world.getEntityFromUuid(target.getUniqueID()) != target)) {
             clearAttack(servant);
         }
         if (!legacyAi) VanillaServantBehavior.tick(servant, owner);
+        if(owner!=null && !holdingAfterExchange(servant)) PetOrders.guard(servant);
         if (tooFar && (!legacyAi || !CaveSpiderSkills.fetching((EntityCreature) servant))
                 && canFollow(servant) && servant.ticksExisted % 10 == 0) {
             teleportNearOwner(world, servant, owner, legacyAi);
@@ -247,9 +251,13 @@ public final class ServantAi {
 
     static boolean toggleStay(EntityLiving servant) {
         boolean stay=!stays(servant);
-        if (stay) { servant.getEntityData().setBoolean(STAY,true); stopMoving(servant); }
-        else servant.getEntityData().removeTag(STAY);
+        PetOrders.setOrder(servant,stay?PetOrders.STAY:PetOrders.FOLLOW);
         return stay;
+    }
+
+    static void setStay(EntityLiving servant,boolean stay) {
+        servant.getEntityData().setBoolean(STAY,stay);
+        stopMoving(servant);
     }
 
     private static void stopMoving(EntityLiving servant) {
@@ -276,7 +284,7 @@ public final class ServantAi {
     }
 
     private static boolean canFollow(EntityLiving servant) {
-        return !stays(servant) && !holdingAfterExchange(servant) && !servant.getLeashed() && !servant.isRiding() && !servant.isBeingRidden();
+        return !PetOrders.anchored(servant) && !ParrotSkills.scouting(servant) && !holdingAfterExchange(servant) && !servant.getLeashed() && !servant.isRiding() && !servant.isBeingRidden();
     }
 
     private static void teleportNearOwner(WorldServer world, EntityLiving servant, EntityPlayer owner, boolean legacyAi) {

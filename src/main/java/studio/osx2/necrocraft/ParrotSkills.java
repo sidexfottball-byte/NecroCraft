@@ -50,6 +50,10 @@ public final class ParrotSkills {
     private ParrotSkills() {}
 
     static void command(EntityPlayerMP owner, int slot) {
+        command(owner,slot,null,false);
+    }
+
+    static void command(EntityPlayerMP owner,int slot,EntityParrot chosen,boolean aerial) {
         if (slot < 0 || slot >= SKILLS.length || !owner.isEntityAlive() || owner.isSpectator()) return;
         if (slot == 1 && VIEWS.containsKey(owner.getUniqueID())) {
             endScout(owner);
@@ -69,12 +73,13 @@ public final class ParrotSkills {
             return;
         }
         int range = slot == 1 ? CONFIG.scoutRange : CONFIG.commandRange;
-        EntityParrot parrot = (EntityParrot) ServantSkills.nearest(owner, ServantType.PARROT, range);
+        EntityParrot parrot = chosen==null?(EntityParrot) ServantSkills.nearest(owner, ServantType.PARROT, range)
+                : active(owner,chosen,range)?chosen:null;
         if (parrot == null) {
             status(owner, "no_parrot");
             return;
         }
-        if (skill.cast(owner, parrot, rank)) {
+        if (slot==1 && aerial ? Scout.start(owner,parrot,rank,true) : skill.cast(owner, parrot, rank)) {
             progress.setSkillReadyAt(ServantType.PARROT, slot, now + 20L * skill.cooldown());
         }
     }
@@ -128,8 +133,9 @@ public final class ParrotSkills {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof EntityPlayerMP)) return;
         EntityPlayerMP owner = (EntityPlayerMP) event.player;
         ScoutView view = VIEWS.get(owner.getUniqueID());
-        if (view != null && (!active(owner, view.parrot, CONFIG.scoutRange)
-                || Servants.worldTime(owner) >= view.until)) endScout(owner);
+        if(view==null) return;
+        if(!active(owner,view.parrot,CONFIG.scoutRange) || Servants.worldTime(owner)>=view.until) endScout(owner);
+        else if(view.aerial && owner.ticksExisted%20==0) view.survey(owner.getServerWorld());
     }
 
     @SubscribeEvent
@@ -149,8 +155,15 @@ public final class ParrotSkills {
     }
 
     private static void endScout(EntityPlayerMP player) {
-        VIEWS.remove(player.getUniqueID());
+        ScoutView view=VIEWS.remove(player.getUniqueID());
+        if(view!=null && view.aerial) view.parrot.getNavigator().clearPath();
         BestiaryProgressNetwork.sendParrotScout(player, -1, 0);
+    }
+
+    static boolean scouting(EntityLiving pet) {
+        if(!(pet instanceof EntityParrot)) return false;
+        ScoutView view=VIEWS.get(Servants.ownerOf(pet));
+        return view!=null && view.parrot==pet && view.aerial;
     }
 
     @SubscribeEvent
@@ -252,9 +265,28 @@ public final class ParrotSkills {
         @Override int cooldown() { return CONFIG.scoutCooldown; }
 
         @Override boolean cast(EntityPlayerMP owner, EntityParrot parrot, int rank) {
-            int duration = (int) ServantSkills.durationTicks(CONFIG.scoutFirstSeconds, CONFIG.scoutLastSeconds, rank);
-            VIEWS.put(owner.getUniqueID(), new ScoutView(parrot, Servants.worldTime(owner) + duration));
-            BestiaryProgressNetwork.sendParrotScout(owner, parrot.getEntityId(), duration);
+            return start(owner,parrot,rank,false);
+        }
+        static boolean start(EntityPlayerMP owner,EntityParrot parrot,int rank,boolean aerial) {
+            double altitude=parrot.posY;
+            if(aerial) {
+                if(parrot.getLeashed() || parrot.isRiding() || parrot.isBeingRidden()) return false;
+                int height=0;
+                WorldServer world=owner.getServerWorld();
+                for(int i=1;i<=Math.min(10,CONFIG.scoutRange/2);i++) {
+                    net.minecraft.util.math.AxisAlignedBB box=parrot.getEntityBoundingBox().offset(0,i,0);
+                    if(!Servants.hasRoom(parrot,world,box)) break;
+                    height=i;
+                }
+                altitude+=height;
+                if(height<3 || !parrot.getNavigator().tryMoveToXYZ(parrot.posX,altitude,parrot.posZ,1.15)) {
+                    owner.sendStatusMessage(new TextComponentTranslation("necrocraft.pet.scout_blocked"),true);
+                    return false;
+                }
+            }
+            int duration = (int)Math.min(Short.MAX_VALUE,ServantSkills.durationTicks(CONFIG.scoutFirstSeconds, CONFIG.scoutLastSeconds, rank));
+            VIEWS.put(owner.getUniqueID(), new ScoutView(parrot, Servants.worldTime(owner) + duration,aerial,altitude));
+            BestiaryProgressNetwork.sendParrotScout(owner, parrot.getEntityId(), aerial?-duration:duration);
             status(owner, "scout");
             return true;
         }
@@ -263,7 +295,23 @@ public final class ParrotSkills {
     private static final class ScoutView {
         final EntityParrot parrot;
         final long until;
-        ScoutView(EntityParrot parrot, long until) { this.parrot = parrot; this.until = until; }
+        final boolean aerial;
+        final double x,z,altitude;
+        int leg;
+        ScoutView(EntityParrot parrot,long until,boolean aerial,double altitude) {
+            this.parrot=parrot; this.until=until; this.aerial=aerial; this.altitude=altitude;x=parrot.posX;z=parrot.posZ;
+        }
+        void survey(WorldServer world) {
+            if(parrot.posY<altitude-1 || !parrot.getNavigator().noPath()) return;
+            double a=(leg++%6)*Math.PI/3;
+            double tx=x+3*Math.cos(a), tz=z+3*Math.sin(a);
+            net.minecraft.util.math.AxisAlignedBB box=parrot.getEntityBoundingBox();
+            for(int i=1;i<=6;i++) {
+                double p=i/6D;
+                if(!Servants.hasRoom(parrot,world,box.offset((tx-parrot.posX)*p,(altitude-parrot.posY)*p,(tz-parrot.posZ)*p))) return;
+            }
+            parrot.getNavigator().tryMoveToXYZ(tx,altitude,tz,1.05);
+        }
     }
 
     private static final class Thief extends Skill {

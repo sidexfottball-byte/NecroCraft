@@ -67,6 +67,32 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(ExchangeStateHandler.class, ExchangeMessage.class, 30, Side.CLIENT);
         CHANNEL.registerMessage(ExchangeActionHandler.class, ExchangeAction.class, 31, Side.SERVER);
         CHANNEL.registerMessage(SummonShortcutHandler.class, SummonShortcut.class, 32, Side.SERVER);
+        CHANNEL.registerMessage(PetActionHandler.class,PetMessage.class,33,Side.SERVER);
+        CHANNEL.registerMessage(PetStateHandler.class,PetState.class,34,Side.CLIENT);
+    }
+
+    public static void petAction(int id,UUID uuid,int command,int slot) { CHANNEL.sendToServer(new PetMessage(id,uuid,command,slot)); }
+    static void petState(EntityPlayerMP owner,EntityLiving pet,boolean open,int order,boolean auto,int mask) {
+        CHANNEL.sendTo(new PetState(pet.getEntityId(),pet.getUniqueID(),order,mask|(open?512:0)|(auto?1024:0)),owner);
+    }
+    public static class PetMessage implements IMessage {
+        int id,action,data; UUID uuid;
+        public PetMessage() {}
+        PetMessage(int id,UUID uuid,int action,int data) {this.id=id;this.uuid=uuid;this.action=action;this.data=data;}
+        @Override public void toBytes(ByteBuf b) {b.writeInt(id);b.writeLong(uuid.getMostSignificantBits());b.writeLong(uuid.getLeastSignificantBits());b.writeByte(action);b.writeShort(data);}
+        @Override public void fromBytes(ByteBuf b) {id=b.readInt();uuid=new UUID(b.readLong(),b.readLong());action=b.readUnsignedByte();data=b.readUnsignedShort();}
+    }
+    public static final class PetState extends PetMessage {
+        public PetState() {}
+        PetState(int id,UUID uuid,int action,int data) {super(id,uuid,action,data);}
+    }
+    public static final class PetActionHandler implements IMessageHandler<PetMessage,IMessage> {
+        @Override public IMessage onMessage(PetMessage m,MessageContext ctx) {onServer(ctx,p->PetOrders.act(p,m.id,m.uuid,m.action,m.data));return null;}
+    }
+    public static final class PetStateHandler implements IMessageHandler<PetState,IMessage> {
+        @Override public IMessage onMessage(PetState m,MessageContext ctx) {
+            studio.osx2.necrocraft.client.PetCommandScreen.receive(ctx.netHandler,m.id,m.uuid,m.action,m.data);return null;
+        }
     }
 
     static void exchangeState(EntityPlayerMP p,long token,int state) { CHANNEL.sendTo(new ExchangeMessage(token,state),p); }
@@ -742,7 +768,7 @@ public final class BestiaryProgressNetwork {
 
         @Override public void fromBytes(ByteBuf buffer) {
             entityId = buffer.readInt();
-            ticks = buffer.readUnsignedShort();
+            ticks = buffer.readShort();
         }
 
         @Override public void toBytes(ByteBuf buffer) {
@@ -1012,7 +1038,7 @@ public final class BestiaryProgressNetwork {
             for (int i = 0; i < soulCount; i++) {
                 ResourceLocation mob = new ResourceLocation(ByteBufUtils.readUTF8String(buffer));
                 int experience = buffer.readUnsignedShort();
-                int[] ranks = new int[SoulProgress.SKILL_COUNT];
+                int[] ranks = new int[SoulProgress.NODE_COUNT];
                 for (int slot = 0; slot < ranks.length; slot++) {
                     ranks[slot] = buffer.readUnsignedByte();
                 }
@@ -1048,7 +1074,7 @@ public final class BestiaryProgressNetwork {
                 ByteBufUtils.writeUTF8String(buffer, entry.getKey().toString());
                 SoulProgress soul = entry.getValue();
                 buffer.writeShort(soul.experience());
-                for (int i = 0; i < SoulProgress.SKILL_COUNT; i++) {
+                for (int i = 0; i < SoulProgress.NODE_COUNT; i++) {
                     buffer.writeByte(soul.rank(i));
                 }
             }

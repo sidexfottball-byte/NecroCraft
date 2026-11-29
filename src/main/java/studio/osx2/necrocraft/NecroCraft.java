@@ -17,11 +17,13 @@ import studio.osx2.necrocraft.client.BestiaryClient;
 public final class NecroCraft {
     public static final String ID = "necrocraft";
     public static final String NAME = "2OSXStudio's NecroCraft";
-    public static final String VERSION = "0.3.13";
+    public static final String VERSION = "0.3.14";
 
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
         AutomaticLairPortals.cancelBuild();
+        net.minecraft.server.MinecraftServer server=net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance();
+        if(server!=null) Servants.returnIssuedEquipment(server);
     }
 
     @Mod.EventHandler

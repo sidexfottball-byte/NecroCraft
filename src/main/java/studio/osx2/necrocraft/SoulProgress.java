@@ -4,6 +4,7 @@ public final class SoulProgress {
     public static final int MAX_LEVEL = 30;
     public static final int SKILL_COUNT = 5;
     public static final int MAX_RANK = 6;
+    public static final int VITALITY=5, POWER=6, WARD=7, AGILITY=8, BREATH=9, NODE_COUNT=10;
     private static final int[] SKILL_LEVELS = {1, 5, 10, 15, 20};
     private static final int[] LEVEL_EXPERIENCE = new int[MAX_LEVEL + 1];
 
@@ -13,7 +14,7 @@ public final class SoulProgress {
         }
     }
 
-    public static final SoulProgress EMPTY = new SoulProgress(0, new int[SKILL_COUNT]);
+    public static final SoulProgress EMPTY = new SoulProgress(0, new int[NODE_COUNT]);
 
     private final int experience;
     private final int[] ranks;
@@ -44,8 +45,11 @@ public final class SoulProgress {
     }
 
     public static int requiredLevel(int skill) {
-        return SKILL_LEVELS[skill];
+        return skill < SKILL_COUNT ? SKILL_LEVELS[skill] : skill == BREATH ? 5 : 1;
     }
+
+    public static int maxRank(int node) { return node < SKILL_COUNT ? MAX_RANK : node == BREATH ? 3 : 4; }
+    public static int cost(int node) { return node == BREATH ? 2 : 1; }
 
     public int experience() {
         return experience;
@@ -61,15 +65,15 @@ public final class SoulProgress {
 
     public int freePoints() {
         int points = level();
-        for (int rank : ranks) {
-            points -= rank;
+        for (int i=0;i<ranks.length;i++) {
+            points -= ranks[i]*cost(i);
         }
         return points;
     }
 
     public boolean canRaise(int skill) {
-        return skill >= 0 && skill < SKILL_COUNT && level() >= requiredLevel(skill)
-                && ranks[skill] < MAX_RANK && freePoints() > 0;
+        return skill >= 0 && skill < NODE_COUNT && level() >= requiredLevel(skill)
+                && ranks[skill] < maxRank(skill) && freePoints() >= cost(skill);
     }
 
     SoulProgress raise(int skill) {
@@ -94,11 +98,11 @@ public final class SoulProgress {
         int xp = cappedExperience(experience);
         int level = levelAt(xp);
         int remaining = level;
-        int[] ranks = new int[SKILL_COUNT];
-        for (int skill = 0; skill < Math.min(savedRanks.length, SKILL_COUNT); skill++) {
+        int[] ranks = new int[NODE_COUNT];
+        for (int skill = 0; skill < Math.min(savedRanks.length, NODE_COUNT); skill++) {
             if (level >= requiredLevel(skill)) {
-                ranks[skill] = Math.max(0, Math.min(remaining, Math.min(MAX_RANK, savedRanks[skill])));
-                remaining -= ranks[skill];
+                ranks[skill] = Math.max(0, Math.min(remaining/cost(skill), Math.min(maxRank(skill), savedRanks[skill])));
+                remaining -= ranks[skill]*cost(skill);
             }
         }
         return new SoulProgress(xp, ranks);

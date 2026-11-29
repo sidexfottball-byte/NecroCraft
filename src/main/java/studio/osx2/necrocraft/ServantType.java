@@ -177,7 +177,7 @@ public enum ServantType {
         this.queenVariant = queenVariant;
         this.category = category;
         this.manaCost = manaCost;
-        this.armySlots = armySlots;
+        this.armySlots = 1;
         this.requiredPlayerLevel = requiredPlayerLevel;
         this.hostile = category.hostile;
         this.legacyAi = legacyAi;
@@ -217,7 +217,7 @@ public enum ServantType {
     }
 
     @Nullable
-    static ServantType of(Entity entity) {
+    public static ServantType of(Entity entity) {
         return entity instanceof EntitySpiderQueen ? forQueen(((EntitySpiderQueen) entity).variant())
                 : byId(EntityList.getKey(entity));
     }

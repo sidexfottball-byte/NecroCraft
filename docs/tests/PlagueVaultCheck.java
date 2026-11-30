@@ -25,6 +25,49 @@ import net.minecraft.world.IBlockAccess;
 
 /** Offline plan test: runs the actual builder without changing a save. */
 public final class PlagueVaultCheck {
+    private static void checkGreyDecor() throws IOException {
+        BlockPos origin=new BlockPos(0,0,0);
+        SpiderLairLayout plan=SpiderLairLayout.VAULT;
+        for (EnumFacing facing : EnumFacing.HORIZONTALS) {
+            SpiderLairCommand.Layout base=new SpiderLairCommand.Layout(origin,facing);
+            SpiderLairCommand.Layout next=new SpiderLairCommand.Layout(origin,facing);
+            base.build(false); next.build();
+            for (java.util.Map.Entry<BlockPos,IBlockState> e:base.blocks.entrySet())
+                require(next.blocks.get(e.getKey())==e.getValue());
+            BlockPos center=next.at(0,plan.arena.roof-4,plan.bossDepth);
+            for (int i=0;i<9;i++) {
+                IBlockState tile=next.blocks.get(center.add((i%3-1)*3,0,(i/3-1)*3));
+                require(tile!=null && tile.getBlock()==LairDecor.GREY_CROWN && tile.getValue(LairDecor.CROWN_TILE)==i);
+                require(tile.getBlock().getStateFromMeta(i)==tile && tile.getCollisionBoundingBox(null,center)==null);
+            }
+            int husk=0,large=0,sail=0,tether=0;
+            for (java.util.Map.Entry<BlockPos,IBlockState> e:next.blocks.entrySet()) {
+                if (base.blocks.containsKey(e.getKey())) continue;
+                Block block=e.getValue().getBlock();
+                require(e.getValue().getCollisionBoundingBox(null,e.getKey())==null);
+                if (block==LairDecor.GREY_HUSK) husk++;
+                else if (block==LairDecor.GREY_LARGE_HUSK) large++;
+                else if (block==LairDecor.GREY_SAIL) sail++;
+                else if (block==LairDecor.GREY_TETHER) tether++;
+                else require(block==LairDecor.GREY_CROWN);
+            }
+            require(husk==1 && large==1 && sail==1 && tether>=12);
+            if (facing!=EnumFacing.SOUTH) continue;
+            try(PrintWriter out=new PrintWriter("build/grey-lair-layout.csv","UTF-8")) {
+                for (java.util.Map.Entry<BlockPos,IBlockState> e:next.blocks.entrySet()) {
+                    BlockPos p=e.getKey(); IBlockState s=e.getValue();
+                    String name=s.getBlock().getRegistryName().getResourcePath();
+                    if (!name.startsWith("grey_") && !(Math.abs(p.getZ()-38)<=8 || Math.abs(p.getZ()-118)<=8
+                            || Math.abs(p.getZ()-plan.bossDepth)<=11)) continue;
+                    String variant=s.getPropertyKeys().contains(BlockHorizontal.FACING)?s.getValue(BlockHorizontal.FACING).getName():
+                            s.getBlock()==LairDecor.GREY_CROWN?Integer.toString(s.getValue(LairDecor.CROWN_TILE)):"normal";
+                    out.printf("%d,%d,%d,%s,%s,%d%n",p.getX(),p.getY(),p.getZ(),name,variant,s.getBlock().getMetaFromState(s));
+                }
+            }
+        }
+        System.out.println("Grey fixtures: four rotations verified, existing geometry unchanged, render plan exported");
+    }
+
     private static void checkSquadControl() {
         ByteBuf buffer=Unpooled.buffer();
         try {
@@ -92,6 +135,7 @@ public final class PlagueVaultCheck {
         }
         Bootstrap.register();
         LairDecor.registerTile();
+        checkGreyDecor();
         checkSquadControl();
         checkHarpoonRecipes();
         checkValveMotion();

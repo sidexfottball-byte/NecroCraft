@@ -101,12 +101,19 @@ public final class LairDecor {
     static final Block CHAIN = new Fixture("lair_chain", 0, new AxisAlignedBB(.31, 0, .31, .69, 1, .69));
     static final Block CHAINED_SKELETON = new WallFixture("lair_chained_skeleton", 0,
             new AxisAlignedBB(.05, 0, .05, .95, 1.95, .95));
+    static final Block GREY_HUSK = new WallFixture("grey_husk",0,new AxisAlignedBB(.05,0,.05,.95,.50,.95));
+    static final Block GREY_LARGE_HUSK = new WallFixture("grey_large_husk",0,new AxisAlignedBB(.02,0,.02,.98,.70,.98));
+    static final Block GREY_SAIL = new StoryFixture("grey_web_sail");
+    static final PropertyInteger CROWN_TILE = PropertyInteger.create("tile",0,8);
+    static final Block GREY_CROWN = new CrownFixture();
+    static final Block GREY_TETHER = new Fixture("grey_web_tether",0,new AxisAlignedBB(.38,0,.38,.62,1,.62));
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_HUSK, PLAGUE_PIPE,
             PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, PLAGUE_PIT, GALLERY_COCOON, GALLERY_THREAD,
             GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5], OVERFLOW_CHANNEL, OVERFLOW_LATCH,
-            CAPTIVE_SLUMP, CAPTIVE_HANG, SEATED_REMAINS, DRIPSTONE, DRIPSTONE_ROOT, HARPOON_ANCHOR};
+            CAPTIVE_SLUMP, CAPTIVE_HANG, SEATED_REMAINS, DRIPSTONE, DRIPSTONE_ROOT, HARPOON_ANCHOR,
+            GREY_HUSK, GREY_LARGE_HUSK, GREY_SAIL, GREY_CROWN, GREY_TETHER};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 
@@ -469,6 +476,17 @@ public final class LairDecor {
         @Override public int getMetaFromState(IBlockState state) {
             return super.getMetaFromState(state) | (state.getValue(PUMP_ACTIVE) ? 0 : 4);
         }
+    }
+
+    private static final class CrownFixture extends Fixture {
+        CrownFixture() {
+            super("grey_web_crown",0,new AxisAlignedBB(0,.45,0,1,.55,1));
+            setDefaultState(blockState.getBaseState().withProperty(CROWN_TILE,4));
+        }
+        @Override protected BlockStateContainer createBlockState() {return new BlockStateContainer(this,CROWN_TILE);}
+        @Override public int getMetaFromState(IBlockState state) {return state.getValue(CROWN_TILE);}
+        @Override public IBlockState getStateFromMeta(int meta) {return getDefaultState().withProperty(CROWN_TILE,meta>=0&&meta<9?meta:4);}
+        @SideOnly(Side.CLIENT) @Override public BlockRenderLayer getBlockLayer() {return BlockRenderLayer.CUTOUT;}
     }
 
     private static final class StoryFixture extends WallFixture {

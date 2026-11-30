@@ -158,7 +158,7 @@ final class SpiderLairCommand extends CommandBase {
         }
     }
 
-    private static final class Layout {
+    static final class Layout {
         final BlockPos origin;
         final EnumFacing forward;
         final Map<BlockPos, IBlockState> blocks = new LinkedHashMap<>();
@@ -187,7 +187,9 @@ final class SpiderLairCommand extends CommandBase {
 
         BlockPos gateRoot(int z, boolean grand) { return at(SpiderLairLayout.gateX(grand), 1, z); }
 
-        void build() {
+        void build() { build(true); }
+
+        void build(boolean adorn) {
             int lastPassage = PLAN.passages.length - 1;
             for (int stage = 0; stage < PLAN.rooms.length; stage++) {
                 room(PLAN.rooms[stage], stage);
@@ -208,6 +210,27 @@ final class SpiderLairCommand extends CommandBase {
             arenaApproach(approach, queen);
             for (LairTorchSequence.Fixture torch : LairTorchSequence.fixtures(PLAN)) {
                 put(torch.x, torch.height + 1, torch.depth, LairDecor.onWall(LairDecor.RED_TORCH, torch.face(forward)));
+            }
+            if (adorn) greyDecor();
+        }
+
+        private void greyDecor() {
+            Section first=PLAN.rooms[0], second=PLAN.rooms[1], fourth=PLAN.rooms[3];
+            EnumFacing right=forward.rotateY();
+            blocks.putIfAbsent(at(first.right-3,1,first.start+8),LairDecor.onWall(LairDecor.GREY_HUSK,right.getOpposite()));
+            blocks.putIfAbsent(at(second.left+2,second.roof-4,second.start+7),LairDecor.onWall(LairDecor.GREY_SAIL,right));
+            for (int dz : new int[]{-1,1}) for (int y=second.roof-2;y<second.roof;y++)
+                blocks.putIfAbsent(at(second.left+2,y,second.start+7+dz),LairDecor.GREY_TETHER.getDefaultState());
+            blocks.putIfAbsent(at(fourth.left+3,1,fourth.start+8),LairDecor.onWall(LairDecor.GREY_LARGE_HUSK,right));
+
+            // Nine adjoining non-solid panels form one web. Use the world axes so the UVs join in every orientation.
+            BlockPos center=at(0,PLAN.arena.roof-4,PLAN.bossDepth);
+            for (int z=-1;z<=1;z++) for (int x=-1;x<=1;x++) {
+                blocks.putIfAbsent(center.add(x*3,0,z*3),LairDecor.GREY_CROWN.getDefaultState()
+                        .withProperty(LairDecor.CROWN_TILE,(z+1)*3+x+1));
+            }
+            for (int x : new int[]{-3,3}) for (int z : new int[]{-3,3}) {
+                for (int y=1;y<=3;y++) blocks.putIfAbsent(center.add(x,y,z),LairDecor.GREY_TETHER.getDefaultState());
             }
         }
 

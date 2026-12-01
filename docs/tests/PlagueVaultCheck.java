@@ -199,6 +199,7 @@ public final class PlagueVaultCheck {
             checkOssuary(plan,cells);
             checkOverflow(plan,cells);
             checkAcidTrajectory();
+            checkScorpionAttacks();
             checkRespite(plan,cells,direction);
             checkRing(plan,cells);
             checkStory(cells,direction);
@@ -359,6 +360,18 @@ public final class PlagueVaultCheck {
             require(EntityAcidSpider.trajectory(mouth,launch,ticks/2).y>Math.max(mouth.y,target.y));
         }
         require(EntityAcidSpider.critical(7F,32F) && !EntityAcidSpider.critical(7.1F,32F));
+    }
+
+    private static void checkScorpionAttacks() {
+        for(int yaw=0;yaw<360;yaw+=15) {
+            net.minecraft.util.math.Vec3d forward=EntityScorpionSpider.course(yaw);
+            require(EntityScorpionSpider.inArc(forward,forward.x*2,forward.z*2,2.50));
+            require(!EntityScorpionSpider.inArc(forward,-forward.x,-forward.z,2.50));
+            require(!EntityScorpionSpider.inArc(forward,forward.z,-forward.x,2.50));
+            require(!EntityScorpionSpider.inArc(forward,forward.x*3,forward.z*3,2.50));
+        }
+        require(EntityScorpionSpider.inSting(0,0) && EntityScorpionSpider.inSting(0,1.05));
+        require(!EntityScorpionSpider.inSting(0,1.08));
     }
 
     private static void checkOverflow(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {

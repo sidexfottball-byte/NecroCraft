@@ -136,6 +136,7 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityIncubatorCocoon.class,IncubatorRenderers.Cocoon::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityIncubatorSpider.class,IncubatorRenderers.Brood::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityCrystalSpider.class,CrystalSpiderRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityAcidSpider.class,AcidSpiderRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(QueenMarker.class, QueenMarkerRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.QueenAcidShot.class, QueenAcidRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.QueenWebShot.class,

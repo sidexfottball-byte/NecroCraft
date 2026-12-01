@@ -768,6 +768,7 @@ entity.necrocraft.incubator.name=Incubator Spider
 entity.necrocraft.incubator_cocoon.name=Incubator Cocoon
 entity.necrocraft.incubator_spider.name=Small Spider
 entity.necrocraft.crystal_spider.name=Crystalline Spider
+entity.necrocraft.acid_spider.name=Acid Spider
 tile.necrocraft.plague_gauge.name=Pump Gauge
 tile.necrocraft.plague_sight.name=Sight Glass
 tile.necrocraft.plague_outlet.name=Drain Spout

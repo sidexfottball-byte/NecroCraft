@@ -198,6 +198,7 @@ public final class PlagueVaultCheck {
             checkGallery(plan, cells);
             checkOssuary(plan,cells);
             checkOverflow(plan,cells);
+            checkAcidTrajectory();
             checkRespite(plan,cells,direction);
             checkRing(plan,cells);
             checkStory(cells,direction);
@@ -338,6 +339,18 @@ public final class PlagueVaultCheck {
         }
         require(husk>=50);
         System.out.println("Respite: walkable center and niches, hollow husk, dry volume and arena boundary verified.");
+    }
+
+    private static void checkAcidTrajectory() {
+        net.minecraft.util.math.Vec3d mouth=new net.minecraft.util.math.Vec3d(1.7,1.43,-2.0);
+        for(int ticks=9;ticks<=20;ticks++) for(int angle=0;angle<360;angle+=15) {
+            double rad=Math.toRadians(angle);
+            net.minecraft.util.math.Vec3d target=new net.minecraft.util.math.Vec3d(Math.cos(rad)*9,1.14,Math.sin(rad)*9);
+            net.minecraft.util.math.Vec3d launch=EntityAcidSpider.launchVelocity(mouth,target,ticks);
+            require(EntityAcidSpider.trajectory(mouth,launch,ticks).squareDistanceTo(target)<1.e-12);
+            require(EntityAcidSpider.trajectory(mouth,launch,ticks/2).y>Math.max(mouth.y,target.y));
+        }
+        require(EntityAcidSpider.critical(7F,32F) && !EntityAcidSpider.critical(7.1F,32F));
     }
 
     private static void checkOverflow(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {

@@ -88,10 +88,13 @@ final class IncubatorRenderers {
         drawMesh(a,b,t,scale,base,a.length);
     }
     static void drawMesh(float[] a,float[] b,float t,float scale,float base,int limit) {
-        if(limit<=0) return;
+        drawMesh(a,b,t,scale,base,0,limit);
+    }
+    static void drawMesh(float[] a,float[] b,float t,float scale,float base,int start,int limit) {
+        if(limit<=start) return;
         Tessellator tess=Tessellator.getInstance(); BufferBuilder buf=tess.getBuffer();
         buf.begin(org.lwjgl.opengl.GL11.GL_QUADS,DefaultVertexFormats.POSITION_TEX_NORMAL);
-        for(int p=0;p<limit;p+=16) {
+        for(int p=start;p<limit;p+=16) {
             float x0=lerp(a[p],b[p],t),y0=-lerp(a[p+1],b[p+1],t),z0=lerp(a[p+2],b[p+2],t);
             float x1=lerp(a[p+9],b[p+9],t)-x0,y1=-lerp(a[p+10],b[p+10],t)-y0,z1=lerp(a[p+11],b[p+11],t)-z0;
             float x2=lerp(a[p+3],b[p+3],t)-x0,y2=-lerp(a[p+4],b[p+4],t)-y0,z2=lerp(a[p+5],b[p+5],t)-z0;

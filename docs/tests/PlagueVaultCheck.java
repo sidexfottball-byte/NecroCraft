@@ -342,6 +342,14 @@ public final class PlagueVaultCheck {
     }
 
     private static void checkAcidTrajectory() {
+        require(EntityParasiteSpider.strongHit(5F) && !EntityParasiteSpider.strongHit(4.99F));
+        int pulses=0;
+        for(int tick=0;tick<=EntityParasiteSpider.LATCH_TICKS;tick++) if(EntityParasiteSpider.drainTick(tick)) pulses++;
+        require(pulses==4 && !EntityParasiteSpider.drainTick(EntityParasiteSpider.LATCH_TICKS));
+        require(EntityParasiteSpider.wallImpact(.19,.01,true,true,1));
+        require(EntityParasiteSpider.wallImpact(.16,.02,false,true,0));
+        require(!EntityParasiteSpider.wallImpact(.19,.01,true,false,2));
+        require(!EntityParasiteSpider.wallImpact(.02,.01,false,true,0));
         net.minecraft.util.math.Vec3d mouth=new net.minecraft.util.math.Vec3d(1.7,1.43,-2.0);
         for(int ticks=9;ticks<=20;ticks++) for(int angle=0;angle<360;angle+=15) {
             double rad=Math.toRadians(angle);

@@ -24,7 +24,8 @@ public final class SpiderGrapples {
 
     @SubscribeEvent
     public static void tick(LivingUpdateEvent event) {
-        if (!(event.getEntityLiving() instanceof EntitySpider) || event.getEntityLiving() instanceof EntitySpiderQueen) return;
+        if (!(event.getEntityLiving() instanceof EntitySpider) || event.getEntityLiving() instanceof EntitySpiderQueen
+                || event.getEntityLiving() instanceof EntityIncubatorSpider) return;
         EntitySpider spider=(EntitySpider)event.getEntityLiving();
         if (spider.world.isRemote || !spider.isEntityAlive() || Servants.ownerOf(spider)!=null
                 || spider.getEntityData().getBoolean(PlagueArena.WALL_BROOD)) return;

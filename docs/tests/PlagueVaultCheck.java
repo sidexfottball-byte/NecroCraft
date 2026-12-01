@@ -438,6 +438,16 @@ public final class PlagueVaultCheck {
             }
         }
         require(traps==2);
+        for(int[] spawn:PlagueGallery.STARTS) {
+            int x=spawn[0],z=spawn[1];
+            require(g.fightArea().contains(new net.minecraft.util.math.Vec3d(g.at(x,1,z)).addVector(.5,.2,.5)));
+            require(state(cells,x,0,front+z).isFullCube());
+            for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) for(int dy=1;dy<=2;dy++) {
+                IBlockState block=state(cells,x+dx,dy,front+z+dz);
+                if(block!=null && !"minecraft:air".equals(block.getBlock().getRegistryName().toString()))
+                    throw new AssertionError("Incubator pad "+x+","+z+" blocked at "+dx+","+dy+","+dz+": "+block);
+            }
+        }
         for (int seed=0;seed<30;seed++) {
             java.util.List<Integer> order = new java.util.ArrayList<>();
             for (int i=0;i<9;i++) order.add(i);
@@ -448,7 +458,15 @@ public final class PlagueVaultCheck {
                 require(round.touch(i));
                 round=PlagueGallery.read(round.write());
                 require(!round.touch(i) && round.progress()==(count+=g.active(i) ? 1 : 0) && round.complete()==(count==3));
+                require(!round.cleared());
             }
+            java.util.UUID actual=new java.util.UUID(10,seed),wrong=new java.util.UUID(11,seed);
+            net.minecraft.nbt.NBTTagCompound gallery=round.write();gallery.setUniqueId("Incubator",actual);
+            round=PlagueGallery.read(gallery);
+            require(round.owns(actual) && !round.defeat(wrong) && !round.cleared());
+            require(round.defeat(actual) && !round.defeat(actual) && PlagueGallery.read(round.write()).cleared());
+            gallery.removeTag("IncubatorFight");gallery.removeTag("Incubator");
+            require(PlagueGallery.read(gallery).cleared());
         }
         if (g.forward==EnumFacing.SOUTH) try (PrintWriter out=new PrintWriter("build/plague-gallery-geometry.txt")) {
             for (int z=1;z<=25;z++) {

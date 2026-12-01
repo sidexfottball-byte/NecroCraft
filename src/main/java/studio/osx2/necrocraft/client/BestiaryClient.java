@@ -132,6 +132,9 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(net.minecraft.entity.monster.EntityCaveSpider.class, FluidSpiderRenderers.Cave::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityLairPortal.class, LairPortalRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(EntitySpiderQueen.class, SpiderQueenRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityIncubator.class,IncubatorRenderers.Adult::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityIncubatorCocoon.class,IncubatorRenderers.Cocoon::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityIncubatorSpider.class,IncubatorRenderers.Brood::new);
         RenderingRegistry.registerEntityRenderingHandler(QueenMarker.class, QueenMarkerRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.QueenAcidShot.class, QueenAcidRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.QueenWebShot.class,

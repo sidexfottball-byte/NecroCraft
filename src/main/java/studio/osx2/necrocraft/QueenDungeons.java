@@ -149,8 +149,14 @@ public final class QueenDungeons extends WorldSavedData {
             player.sendStatusMessage(new TextComponentTranslation(site.pump.branched ? "necrocraft.pump.trace" : "necrocraft.pump.locked"), true);
             return false;
         }
-        if (site.gallery != null && site.rooms[1].gate.equals(gateRoot) && !site.gallery.complete()) {
-            player.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.progress",site.gallery.progress()),true);
+        if (site.gallery != null && site.rooms[1].gate.equals(gateRoot) && !site.gallery.cleared()) {
+            if(site.gallery.complete() && world.getDifficulty()==EnumDifficulty.PEACEFUL) {
+                if(site.gallery.tickFight(world)) get(world).markDirty();
+                site.rooms[1].cleared=site.gallery.cleared();
+                return site.rooms[1].cleared;
+            }
+            player.sendStatusMessage(site.gallery.complete()?new TextComponentTranslation("necrocraft.gallery.incubator")
+                    :new TextComponentTranslation("necrocraft.gallery.progress",site.gallery.progress()),true);
             return false;
         }
         if (world.getDifficulty() == EnumDifficulty.PEACEFUL) return true;
@@ -264,7 +270,10 @@ public final class QueenDungeons extends WorldSavedData {
                 }
             } else player.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.decoy"),true);
             gallery.apply(world);
-            if (gallery.complete()) site.rooms[1].cleared = true;
+            if (gallery.tickFight(world)) data.markDirty();
+            site.rooms[1].cleared=gallery.cleared();
+            if(gallery.complete() && !gallery.cleared()) for(EntityPlayer nearby:world.playerEntities)
+                if(gallery.inside(nearby)) nearby.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.incubator"),true);
             return;
         }
     }
@@ -461,7 +470,11 @@ public final class QueenDungeons extends WorldSavedData {
         QueenDungeons data = get(world);
         for (Site site : data.byHome.values()) {
             if (site.pump != null) data.updatePump(world, site);
-            if (site.gallery != null) site.gallery.apply(world);
+            if (site.gallery != null) {
+                site.gallery.apply(world);
+                if(site.rooms[0].cleared && site.gallery.tickFight(world)) data.markDirty();
+                site.rooms[1].cleared=site.gallery.cleared();
+            }
             if (site.ossuary != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[2].nearby,p))) site.ossuary.apply(world);
             if (site.overflow != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[3].nearby,p))) site.overflow.apply(world);
             ambienceAtRespite(world,site);
@@ -622,6 +635,18 @@ public final class QueenDungeons extends WorldSavedData {
         }
     }
 
+    static PlagueGallery gallery(WorldServer world,BlockPos origin) {
+        for(Site site:get(world).byHome.values()) if(site.gallery!=null && origin.equals(site.gallery.origin)) return site.gallery;
+        return null;
+    }
+
+    static void incubatorDefeated(WorldServer world,BlockPos origin,UUID mob) {
+        QueenDungeons data=get(world);
+        for(Site site:data.byHome.values()) if(site.gallery!=null && origin.equals(site.gallery.origin) && site.gallery.defeat(mob)) {
+            site.rooms[1].cleared=site.gallery.cleared();data.markDirty();return;
+        }
+    }
+
     private static boolean canFight(EntityPlayer player) {
         return player.isEntityAlive() && !player.isCreative() && !player.isSpectator();
     }
@@ -670,7 +695,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[1].pads.length == 0
                     && row.hasKey("Gallery", Constants.NBT.TAG_COMPOUND)) {
                 site.gallery = PlagueGallery.read(row.getCompoundTag("Gallery"));
-                site.rooms[1].cleared = site.gallery.complete();
+                site.rooms[1].cleared = site.gallery.cleared();
             }
             if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[0].pads.length == 0
                     && row.hasKey("Pump", Constants.NBT.TAG_COMPOUND)) {

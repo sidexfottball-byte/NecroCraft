@@ -149,6 +149,13 @@ public final class QueenDungeons extends WorldSavedData {
             player.sendStatusMessage(new TextComponentTranslation(site.pump.branched ? "necrocraft.pump.trace" : "necrocraft.pump.locked"), true);
             return false;
         }
+        if (site.ossuary != null && site.rooms[2].gate.equals(gateRoot) && !site.ossuary.cleared()) {
+            if(site.rooms[1].cleared && world.getDifficulty()==EnumDifficulty.PEACEFUL && site.ossuary.tickFight(world)) {
+                site.rooms[2].cleared=site.ossuary.cleared(); get(world).markDirty(); return site.rooms[2].cleared;
+            }
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.guardian"),true);
+            return false;
+        }
         if (site.gallery != null && site.rooms[1].gate.equals(gateRoot) && !site.gallery.cleared()) {
             if(site.gallery.complete() && world.getDifficulty()==EnumDifficulty.PEACEFUL) {
                 if(site.gallery.tickFight(world)) get(world).markDirty();
@@ -222,12 +229,13 @@ public final class QueenDungeons extends WorldSavedData {
                     player.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.reveal",room.progress()),true);
                     break;
                 case MATCH:
-                    if (room.complete()) site.rooms[2].cleared=true;
+                    site.rooms[2].cleared=room.cleared();
                     data.markDirty();
                     room.apply(world);
                     world.playSound(null,pos,SoundEvents.BLOCK_NOTE_CHIME,SoundCategory.BLOCKS,1,1);
                     for (EntityPlayer nearby:world.playerEntities) if (contains(site.rooms[2].bounds,nearby)) {
-                        nearby.sendStatusMessage(new TextComponentTranslation(room.complete() ? "necrocraft.ossuary.open" : "necrocraft.ossuary.progress",room.progress()),true);
+                        nearby.sendStatusMessage(new TextComponentTranslation(room.cleared() ? "necrocraft.ossuary.open" :
+                                room.complete() ? "necrocraft.ossuary.guardian" : "necrocraft.ossuary.progress",room.progress()),true);
                     }
                     break;
                 case WRONG:
@@ -475,7 +483,11 @@ public final class QueenDungeons extends WorldSavedData {
                 if(site.rooms[0].cleared && site.gallery.tickFight(world)) data.markDirty();
                 site.rooms[1].cleared=site.gallery.cleared();
             }
-            if (site.ossuary != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[2].nearby,p))) site.ossuary.apply(world);
+            if (site.ossuary != null) {
+                if(world.playerEntities.stream().anyMatch(p -> contains(site.rooms[2].nearby,p))) site.ossuary.apply(world);
+                if(site.rooms[1].cleared && site.ossuary.tickFight(world)) data.markDirty();
+                site.rooms[2].cleared=site.ossuary.cleared();
+            }
             if (site.overflow != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[3].nearby,p))) site.overflow.apply(world);
             ambienceAtRespite(world,site);
             if(site.selectionHall!=null) site.selectionHall.tick(world,site);
@@ -647,6 +659,21 @@ public final class QueenDungeons extends WorldSavedData {
         }
     }
 
+    static PlagueOssuary ossuary(WorldServer world,BlockPos origin) {
+        for(Site site:get(world).byHome.values()) if(site.ossuary!=null && origin.equals(site.ossuary.origin)) return site.ossuary;
+        return null;
+    }
+
+    static void crystalDefeated(WorldServer world,BlockPos origin,UUID mob) {
+        QueenDungeons data=get(world);
+        for(Site site:data.byHome.values()) if(site.ossuary!=null && origin.equals(site.ossuary.origin) && site.ossuary.defeat(mob)) {
+            site.rooms[2].cleared=site.ossuary.cleared(); data.markDirty();
+            for(EntityPlayer p:world.playerEntities) if(site.ossuary.inside(p))
+                p.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.open"),true);
+            return;
+        }
+    }
+
     private static boolean canFight(EntityPlayer player) {
         return player.isEntityAlive() && !player.isCreative() && !player.isSpectator();
     }
@@ -690,7 +717,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[2].pads.length == 0
                     && row.hasKey("Ossuary", Constants.NBT.TAG_COMPOUND)) {
                 site.ossuary = PlagueOssuary.read(row.getCompoundTag("Ossuary"));
-                site.rooms[2].cleared = site.ossuary.complete();
+                site.rooms[2].cleared = site.ossuary.cleared();
             }
             if (variant == QueenVariant.PLAGUE && site.hasRooms() && site.rooms[1].pads.length == 0
                     && row.hasKey("Gallery", Constants.NBT.TAG_COMPOUND)) {

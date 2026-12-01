@@ -408,11 +408,31 @@ public final class PlagueVaultCheck {
             require(room.progress()==p && room.touch(target[p])==PlagueOssuary.Result.MATCH);
             require(room.state(target[p]).getValue(LairDecor.MURAL_STATE)==2);
         }
-        require(PlagueOssuary.read(room.write()).complete());
+        require(PlagueOssuary.read(room.write()).complete() && !PlagueOssuary.read(room.write()).cleared());
+        java.util.UUID actual=new java.util.UUID(1,2), wrong=new java.util.UUID(2,1);
+        net.minecraft.nbt.NBTTagCompound record=room.write();record.setUniqueId("CrystalGuardian",actual);
+        PlagueOssuary fight=PlagueOssuary.read(record);
+        require(fight.owns(actual) && !fight.defeat(wrong) && !fight.cleared());
+        require(fight.defeat(actual) && !fight.defeat(actual) && PlagueOssuary.read(fight.write()).cleared());
+        record.removeTag("CrystalFight");record.removeTag("CrystalGuardian");
+        require(PlagueOssuary.read(record).cleared());
+        record.setInteger("Step",2);fight=PlagueOssuary.read(record);
+        require(fight.touch(target[2])==PlagueOssuary.Result.MATCH && !fight.cleared());
+        for(int[] pad:PlagueOssuary.STARTS) {
+            int x=pad[0],z=front+pad[1];
+            require(state(cells,x,0,z).isFullCube());
+            require(room.fightArea().contains(new net.minecraft.util.math.Vec3d(room.at(x,1,pad[1])).addVector(.5,.2,.5)));
+            for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) for(int dy=1;dy<=2;dy++) {
+                IBlockState block=state(cells,x+dx,dy,z+dz);
+                require(block==null || "minecraft:air".equals(block.getBlock().getRegistryName().toString()));
+            }
+        }
+        require(EntityCrystalSpider.bearing(0,0,3)>.99 && EntityCrystalSpider.bearing(0,0,-3)<-.99);
+        require(EntityCrystalSpider.bearing(90,-3,0)>.99 && Math.abs(EntityCrystalSpider.bearing(90,0,3))<.001);
         if (room.forward==EnumFacing.SOUTH) try (PrintWriter out=new PrintWriter("build/plague-ossuary-layout.txt")) {
             for (int i=0;i<PlagueOssuary.COUNT;i++) out.printf("%d %d %d%n",PlagueOssuary.x(i),PlagueOssuary.z(i),room.glyph(i));
         }
-        System.out.println("Ossuary: 12 covered panels, wall backing, decoy rejection, sequence and NBT verified.");
+        System.out.println("Ossuary: covered panels, sequence, guardian pads, directional armor and progress migration verified.");
     }
 
     private static void checkGallery(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {

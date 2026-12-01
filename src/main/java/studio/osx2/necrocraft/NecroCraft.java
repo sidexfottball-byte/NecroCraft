@@ -17,7 +17,7 @@ import studio.osx2.necrocraft.client.BestiaryClient;
 public final class NecroCraft {
     public static final String ID = "necrocraft";
     public static final String NAME = "2OSXStudio's NecroCraft";
-    public static final String VERSION = "0.3.49";
+    public static final String VERSION = "0.3.50";
 
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
@@ -63,6 +63,7 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"incubator"),EntityIncubator.class,"incubator",14,this,64,1,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"incubator_cocoon"),EntityIncubatorCocoon.class,"incubator_cocoon",15,this,48,3,false);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"incubator_spider"),EntityIncubatorSpider.class,"incubator_spider",16,this,48,2,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"crystal_spider"),EntityCrystalSpider.class,"crystal_spider",17,this,64,1,true);
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerEntityRenderers();
         }

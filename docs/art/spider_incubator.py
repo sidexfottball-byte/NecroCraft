@@ -228,7 +228,8 @@ def game_mesh(texture):
     path=ASSETS/'textures/entity/incubator.png';path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(texture)
 
 
-def render(size,view,zoom,focus,t=None,shadow=True):
+def render(size,view,zoom,focus,t=None,shadow=True,*,surface=None):
+    quads_source,texture,emission=surface if surface is not None else (face_list(t),atlas,eye_tiles)
     w,h=size; im=Image.new('RGBA',size); d=ImageDraw.Draw(im)
     for y in range(h):
         f=y/h; d.line((0,y,w,y),fill=(37+int(f*10),36+int(f*10),40+int(f*9),255))
@@ -242,7 +243,7 @@ def render(size,view,zoom,focus,t=None,shadow=True):
             sd.polygon([project((3.2*math.cos(i*math.tau/36),0,-15+2.7*math.sin(i*math.tau/36))) for i in range(36)],fill=(30,35,8,155))
         im.alpha_composite(plate.filter(ImageFilter.GaussianBlur(zoom*.82)))
     quads=[]
-    for p,uv in face_list(t):
+    for p,uv in quads_source:
         n=unit(cross(sub(p[1],p[0]),sub(p[3],p[0])))
         if dot(n,cam)<=1e-5:continue
         depth=sum(dot(v,cam) for v in p)/4; quads.append((depth,p,n,uv))
@@ -252,7 +253,7 @@ def render(size,view,zoom,focus,t=None,shadow=True):
         if X<=px or Y<=py:continue
         a,b,_,c=[(x-px,y-py) for x,y in pts]; ax,ay=a; dx,dy=sub(b,a); ex,ey=sub(c,a); det=dx*ey-dy*ex
         if abs(det)<.01:continue
-        u,v,U,V=uv; tc=atlas.crop(uv)
+        u,v,U,V=uv; tc=texture.crop(uv)
         def coeff(m,k):
             A=(m*ey-k*dy)/det;B=(k*dx-m*ex)/det
             return A,B,-A*ax-B*ay
@@ -260,7 +261,7 @@ def render(size,view,zoom,focus,t=None,shadow=True):
         tc=tc.transform((X-px,Y-py),Image.Transform.AFFINE,affine,Image.Resampling.NEAREST)
         shade=.61+.37*max(0,dot(n,sun))+.10*max(0,n[1]);
         lit=tc.point([max(0,min(255,round(i*shade))) for i in range(256)]*3+list(range(256)))
-        eye_mask=eye_tiles.get(tuple(uv))
+        eye_mask=emission.get(tuple(uv))
         if eye_mask is not None:
             lit.paste(tc,mask=eye_mask.transform(lit.size,Image.Transform.AFFINE,affine,Image.Resampling.NEAREST))
         tc=lit

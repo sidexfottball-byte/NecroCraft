@@ -215,13 +215,23 @@ final class SpiderLairCommand extends CommandBase {
         }
 
         private void greyDecor() {
-            Section first=PLAN.rooms[0], second=PLAN.rooms[1], fourth=PLAN.rooms[3];
+            Section first=PLAN.rooms[0], second=PLAN.rooms[1], third=PLAN.rooms[2], fourth=PLAN.rooms[3];
             EnumFacing right=forward.rotateY();
             blocks.putIfAbsent(at(first.right-3,1,first.start+8),LairDecor.onWall(LairDecor.GREY_HUSK,right.getOpposite()));
             blocks.putIfAbsent(at(second.left+2,second.roof-4,second.start+7),LairDecor.onWall(LairDecor.GREY_SAIL,right));
             for (int dz : new int[]{-1,1}) for (int y=second.roof-2;y<second.roof;y++)
                 blocks.putIfAbsent(at(second.left+2,y,second.start+7+dz),LairDecor.GREY_TETHER.getDefaultState());
             blocks.putIfAbsent(at(fourth.left+3,1,fourth.start+8),LairDecor.onWall(LairDecor.GREY_LARGE_HUSK,right));
+
+            int niche=third.left+2;
+            for (int dz : new int[]{8,11}) {
+                blocks.putIfAbsent(at(niche,third.roof-2,third.start+dz),LairDecor.GREY_COCOON.getDefaultState());
+                blocks.putIfAbsent(at(niche,third.roof-1,third.start+dz),LairDecor.GREY_TETHER.getDefaultState());
+            }
+            blocks.putIfAbsent(at(niche,third.roof-1,third.start+9),LairDecor.GREY_CAGE.getDefaultState());
+            blocks.putIfAbsent(at(niche,third.roof-1,third.start+7),LairDecor.GREY_DRIPSTONE.getDefaultState());
+            blocks.putIfAbsent(at(fourth.right-2,fourth.roof-1,fourth.start+14),LairDecor.GREY_DRIPSTONE.getDefaultState());
+            blocks.putIfAbsent(at(fourth.right-2,1,fourth.start+13),LairDecor.GREY_COCOON.getDefaultState());
 
             // Nine adjoining non-solid panels form one web. Use the world axes so the UVs join in every orientation.
             BlockPos center=at(0,PLAN.arena.roof-4,PLAN.bossDepth);

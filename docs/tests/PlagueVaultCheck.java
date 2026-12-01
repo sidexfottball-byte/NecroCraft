@@ -40,7 +40,7 @@ public final class PlagueVaultCheck {
                 require(tile!=null && tile.getBlock()==LairDecor.GREY_CROWN && tile.getValue(LairDecor.CROWN_TILE)==i);
                 require(tile.getBlock().getStateFromMeta(i)==tile && tile.getCollisionBoundingBox(null,center)==null);
             }
-            int husk=0,large=0,sail=0,tether=0;
+            int husk=0,large=0,sail=0,tether=0,cocoons=0,spikes=0,cages=0;
             for (java.util.Map.Entry<BlockPos,IBlockState> e:next.blocks.entrySet()) {
                 if (base.blocks.containsKey(e.getKey())) continue;
                 Block block=e.getValue().getBlock();
@@ -49,15 +49,24 @@ public final class PlagueVaultCheck {
                 else if (block==LairDecor.GREY_LARGE_HUSK) large++;
                 else if (block==LairDecor.GREY_SAIL) sail++;
                 else if (block==LairDecor.GREY_TETHER) tether++;
+                else if (block==LairDecor.GREY_COCOON || block==LairDecor.GREY_DRIPSTONE || block==LairDecor.GREY_CAGE) {
+                    int dx=(e.getKey().getX()-origin.getX())*facing.rotateY().getFrontOffsetX()
+                            +(e.getKey().getZ()-origin.getZ())*facing.rotateY().getFrontOffsetZ();
+                    require(Math.abs(dx)>=13);
+                    if (block==LairDecor.GREY_COCOON) cocoons++;
+                    if (block==LairDecor.GREY_DRIPSTONE) spikes++;
+                    if (block==LairDecor.GREY_CAGE) cages++;
+                }
                 else require(block==LairDecor.GREY_CROWN);
             }
             require(husk==1 && large==1 && sail==1 && tether>=12);
+            require(cocoons==3 && spikes==2 && cages==1);
             if (facing!=EnumFacing.SOUTH) continue;
             try(PrintWriter out=new PrintWriter("build/grey-lair-layout.csv","UTF-8")) {
                 for (java.util.Map.Entry<BlockPos,IBlockState> e:next.blocks.entrySet()) {
                     BlockPos p=e.getKey(); IBlockState s=e.getValue();
                     String name=s.getBlock().getRegistryName().getResourcePath();
-                    if (!name.startsWith("grey_") && !(Math.abs(p.getZ()-38)<=8 || Math.abs(p.getZ()-118)<=8
+                    if (!name.startsWith("grey_") && !(Math.abs(p.getZ()-38)<=8 || Math.abs(p.getZ()-118)<=8 || Math.abs(p.getZ()-(plan.rooms[2].start+9))<=8
                             || Math.abs(p.getZ()-plan.bossDepth)<=11)) continue;
                     String variant=s.getPropertyKeys().contains(BlockHorizontal.FACING)?s.getValue(BlockHorizontal.FACING).getName():
                             s.getBlock()==LairDecor.GREY_CROWN?Integer.toString(s.getValue(LairDecor.CROWN_TILE)):"normal";

@@ -107,13 +107,16 @@ public final class LairDecor {
     static final PropertyInteger CROWN_TILE = PropertyInteger.create("tile",0,8);
     static final Block GREY_CROWN = new CrownFixture();
     static final Block GREY_TETHER = new Fixture("grey_web_tether",0,new AxisAlignedBB(.38,0,.38,.62,1,.62));
+    static final Block GREY_COCOON = new Fixture("grey_cocoon",0,new AxisAlignedBB(.18,0,.18,.82,1,.82));
+    static final Block GREY_DRIPSTONE = new Fixture("grey_dripstone",0,new AxisAlignedBB(.13,.05,.13,.87,1,.87));
+    static final Block GREY_CAGE = new Fixture("grey_cage_lamp",.75F,new AxisAlignedBB(.20,.08,.20,.80,1,.80));
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_HUSK, PLAGUE_PIPE,
             PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, PLAGUE_PIT, GALLERY_COCOON, GALLERY_THREAD,
             GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5], OVERFLOW_CHANNEL, OVERFLOW_LATCH,
             CAPTIVE_SLUMP, CAPTIVE_HANG, SEATED_REMAINS, DRIPSTONE, DRIPSTONE_ROOT, HARPOON_ANCHOR,
-            GREY_HUSK, GREY_LARGE_HUSK, GREY_SAIL, GREY_CROWN, GREY_TETHER};
+            GREY_HUSK, GREY_LARGE_HUSK, GREY_SAIL, GREY_CROWN, GREY_TETHER,GREY_COCOON,GREY_DRIPSTONE,GREY_CAGE};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 

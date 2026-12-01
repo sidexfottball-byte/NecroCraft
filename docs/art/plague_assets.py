@@ -4,6 +4,7 @@ import math
 import random
 from pathlib import Path
 from PIL import Image, ImageDraw
+from model_faces import clean_faces
 
 root = Path(__file__).resolve().parents[2] / 'src/main/resources/assets/necrocraft'
 textures = root / 'textures/blocks'
@@ -11,6 +12,8 @@ faces = ('down', 'up', 'north', 'south', 'west', 'east')
 
 
 def write(path, data):
+    if path.startswith('models/block/'):
+        data = clean_faces(data)
     (root / path).write_text(json.dumps(data, indent=2) + '\n')
 
 

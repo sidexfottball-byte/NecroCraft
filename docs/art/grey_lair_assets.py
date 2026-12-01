@@ -2,6 +2,7 @@
 from pathlib import Path
 import json, math, random
 from PIL import Image, ImageDraw
+from model_faces import clean_faces
 
 root=Path(__file__).resolve().parents[2]/'src/main/resources/assets/necrocraft'
 faces=('north','south','east','west','up','down')
@@ -16,8 +17,8 @@ def cube(a,b,mat,sides=faces,uv=None):
     return {'from':a,'to':b,'faces':{f:{'texture':'#'+mat,**({'uv':uv[f]} if uv and f in uv else {})} for f in sides}}
 
 def model(name,mats,parts):
-    save(f'models/block/{name}.json',{'parent':'block/block','ambientocclusion':False,
-         'textures':{**{k:'necrocraft:blocks/'+v for k,v in mats.items()},'particle':'#'+next(iter(mats))},'elements':parts})
+    save(f'models/block/{name}.json',clean_faces({'parent':'block/block','ambientocclusion':False,
+         'textures':{**{k:'necrocraft:blocks/'+v for k,v in mats.items()},'particle':'#'+next(iter(mats))},'elements':parts}))
 
 def fixture(name,orient=False):
     variants=({f'facing={face}':{'model':'necrocraft:'+name,'y':i*90}
@@ -57,7 +58,24 @@ def thread(d,p,width=2):
     d.line([(x,y+1) for x,y in p],fill=(116,121,119,255),width=width+1,joint='curve')
     d.line(p,fill=(215,211,189,255),width=width,joint='curve')
 
+def borrowed_fixtures():
+    # The Green lair meshes stay the same; these copies have no puzzle logic and use a neutral palette.
+    for source,name,material,tex in [('plague_cocoon','grey_cocoon','silk','grey_cocoon'),
+                                     ('plague_dripstone','grey_dripstone','rock','grey_rock')]:
+        data=json.loads((root/'models/block'/f'{source}.json').read_text())
+        model(name,{material:tex},data['elements']); fixture(name)
+    film=Image.new('RGB',(16,16)); d=ImageDraw.Draw(film); rng=random.Random(44)
+    for y in range(16):
+        for x in range(16):
+            v=rng.randint(-8,8)+(21 if (y+x//7)%6<2 else 0)
+            d.point((x,y),fill=(132+v,124+v,105+v))
+    image('grey_cocoon',film)
+    palette('grey_rock',(92,86,83),16)
+    save('blockstates/grey_cage_lamp.json',{'variants':{'normal':{'model':'necrocraft:lair_cage_lamp'}}})
+    save('models/item/grey_cage_lamp.json',{'parent':'necrocraft:block/lair_cage_lamp'})
+
 def generate():
+    borrowed_fixtures()
     for n,rgb,noise in [('grey_carapace',(100,101,103),13),('grey_carapace_rim',(143,137,123),10),
                          ('grey_carapace_inner',(57,54,52),8),('grey_silk',(183,178,154),7),
                          ('grey_seized_iron',(122,103,84),12),('grey_seized_wood',(105,72,48),10)]:
@@ -102,7 +120,7 @@ def generate():
         name=f'grey_web_crown_{i}'; x,z=i%3*64,i//3*64
         image(name,crown.crop((x,z,x+64,z+64)))
         elements=[cube([-16,8,-16],[32,8,32],'web',('up','down'),{'up':[0,0,16,16],'down':[0,16,16,0]})]
-        if i in (0,2,6,8): elements.append(cube([7.15,8,7.15],[8.85,16,8.85],'silk'))
+        if i in (0,2,6,8): elements.append(cube([7.15,8,7.15],[8.85,16,8.85],'silk',tuple(f for f in faces if f!='down')))
         if i==4:
             elements.extend(cube(a,b,'silk') for a,b in [([5,6.6,5],[11,8.65,11]),([6.7,4.3,6.7],[9.3,6.6,9.3]),([7.4,1.7,7.4],[8.6,4.3,8.6])])
         model(name,{'web':name,'silk':'grey_silk'},elements); variants[f'tile={i}']={'model':'necrocraft:'+name}

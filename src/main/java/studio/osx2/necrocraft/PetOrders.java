@@ -20,6 +20,7 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class PetOrders {
     public static final int FOLLOW=0, STAY=1, GUARD=2, PASSIVE=3, RECALL=4, MODE=5, BREATH=6, SCOUT=7, EQUIP=8, REMOVE=9;
+    public static final int INSPECT=10;
     private static final String ORDER="NecroPetOrder", HOME="NecroGuardPost", AUTO="NecroPetAuto";
     private PetOrders() {}
 
@@ -59,7 +60,11 @@ public final class PetOrders {
     static void act(EntityPlayerMP owner,int id,UUID uuid,int action,int slot) {
         if(!owner.isEntityAlive() || owner.isSpectator()) return;
         EntityLiving pet=Servants.recallTarget(owner,id);
-        if(pet==null || !uuid.equals(pet.getUniqueID())) return;
+        if(pet==null || !uuid.equals(pet.getUniqueID()) || !owner.getUniqueID().equals(Servants.ownerOf(pet))) return;
+        if(action==INSPECT) {
+            if(slot==0) send(owner,pet,false);
+            return;
+        }
         BestiaryProgress progress=BestiaryProgress.get(owner);
         if(progress==null) return;
         switch(action) {

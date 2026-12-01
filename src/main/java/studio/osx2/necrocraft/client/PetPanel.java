@@ -26,6 +26,7 @@ abstract class PetPanel extends GuiScreen {
     }
     void end() {GlStateManager.popMatrix();}
     int hoveredButton() {return hot;}
+    void clearClick() {hot=held=heldButton=-1;}
     float highlight(int id) {return glow[id];}
     void label(String value,int x,int y,int width,int color) {
         float s=Math.min(1,(float)width/Math.max(1,fontRenderer.getStringWidth(value)));

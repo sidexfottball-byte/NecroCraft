@@ -8,8 +8,16 @@ public final class SquadRules {
     private SquadRules() {}
 
     public static boolean within(double squaredDistance) {return squaredDistance>=0 && squaredDistance<=RANGE*RANGE;}
+    public static boolean reachable(int flags) {
+        return (flags&(LOADED|IN_RANGE|OTHER_WORLD))==(LOADED|IN_RANGE);
+    }
     public static boolean permitted(int action,int flags) {
-        return action>=0 && action<=4 && (flags&(LOADED|IN_RANGE|OTHER_WORLD))==(LOADED|IN_RANGE)
+        return action>=0 && action<=4 && reachable(flags)
                 && (action!=2 || (flags&CAN_GUARD)!=0);
+    }
+    public static int adjacent(int current,int size,int direction) {
+        if(size<1 || size>LIMIT || (direction!=1 && direction!=-1)) return -1;
+        if(current<0 || current>=size) return direction==1?0:size-1;
+        return Math.floorMod(current+direction,size);
     }
 }

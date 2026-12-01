@@ -5,14 +5,20 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.INetHandler;
+import net.minecraft.world.World;
+import org.lwjgl.input.Keyboard;
 import studio.osx2.necrocraft.BestiaryProgressNetwork;
 import studio.osx2.necrocraft.PetOrders;
 import studio.osx2.necrocraft.PetGear;
 import studio.osx2.necrocraft.ServantType;
+import studio.osx2.necrocraft.SquadRules;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 public final class PetCommandScreen extends PetPanel {
@@ -20,46 +26,112 @@ public final class PetCommandScreen extends PetPanel {
     private static final EntityEquipmentSlot[] SLOTS={EntityEquipmentSlot.MAINHAND,EntityEquipmentSlot.HEAD,
             EntityEquipmentSlot.CHEST,EntityEquipmentSlot.LEGS,EntityEquipmentSlot.FEET};
     private static final String[] GEAR={"sword","helmet","chest","legs","boots"};
-    private final int id;
-    private final UUID uuid;
+    private static final int PREVIOUS=15,NEXT=16;
+    private final World world;
+    private final EntityPlayer player;
+    private int id;
+    private UUID uuid;
     private int order,mask;
-    private boolean recall;
-    private long cooldown;
+    private boolean recall,ready;
+    private long cooldown,nextInspect;
     private final ItemStack[] gearSnapshot={ItemStack.EMPTY,ItemStack.EMPTY,ItemStack.EMPTY,ItemStack.EMPTY,ItemStack.EMPTY};
     private final long[] gearChanged=new long[SLOTS.length];
     private boolean gearSeen;
-    private PetCommandScreen(int id,UUID uuid,int order,int mask) { this.id=id;this.uuid=uuid;this.order=order;this.mask=mask; }
+    private PetCommandScreen(Minecraft mc,int id,UUID uuid,int order,int mask) {
+        world=mc.world;player=mc.player;this.id=id;this.uuid=uuid;this.order=order;this.mask=mask;ready=true;
+    }
 
     public static void receive(INetHandler connection,int id,UUID uuid,int order,int mask) {
         Minecraft mc=Minecraft.getMinecraft();
         mc.addScheduledTask(()->{
-            if(mc.world==null || mc.getConnection()!=connection) return;
+            if(mc.world==null || mc.player==null || mc.getConnection()!=connection) return;
             Entity e=mc.world.getEntityByID(id);
             if(!(e instanceof EntityLiving) || !uuid.equals(e.getUniqueID())) return;
-            if((mask&512)!=0 && mc.currentScreen==null) mc.displayGuiScreen(new PetCommandScreen(id,uuid,order,mask));
-            else if(mc.currentScreen instanceof PetCommandScreen) {
+            if((mask&512)!=0 && mc.currentScreen==null) mc.displayGuiScreen(new PetCommandScreen(mc,id,uuid,order,mask));
+            else if((mask&512)==0 && mc.currentScreen instanceof PetCommandScreen) {
                 PetCommandScreen gui=(PetCommandScreen)mc.currentScreen;
-                if(gui.id==id && gui.uuid.equals(uuid)) {gui.mask=mask;gui.order=order;gui.pulsed=System.nanoTime();}
+                if(gui.world==mc.world && gui.player==mc.player && gui.id==id && gui.uuid.equals(uuid) && gui.canInspect(gui.pet())) {
+                    gui.mask=mask;gui.order=order;gui.pulsed=System.nanoTime();gui.ready=true;
+                }
             }
         });
     }
 
     private EntityLiving pet() {
-        Entity e=mc.world==null?null:mc.world.getEntityByID(id);
+        Entity e=id<0?null:world.getEntityByID(id);
         return e instanceof EntityLiving && e.isEntityAlive() && uuid.equals(e.getUniqueID())? (EntityLiving)e:null;
     }
+    private boolean canInspect(EntityLiving pet) {
+        SquadClient.Row row=SquadClient.find(uuid);
+        return pet!=null && SquadRules.within(player.getDistanceSq(pet)) && player.canEntityBeSeen(pet)
+                && (row==null || SquadRules.reachable(row.data.flags));
+    }
+    private int selected(List<SquadClient.Row> rows) {
+        for(int i=0;i<rows.size();i++) if(uuid.equals(rows.get(i).data.id)) return i;
+        return -1;
+    }
+    private void cycle(int direction) {
+        List<SquadClient.Row> rows=SquadClient.rows();
+        int next=SquadRules.adjacent(selected(rows),rows.size(),direction);
+        if(next<0 || rows.get(next).data.id.equals(uuid)) return;
+        uuid=rows.get(next).data.id;
+        id=-1;order=mask=0;ready=recall=false;nextInspect=pulsed=0;
+        gearSeen=false;
+        Arrays.fill(gearSnapshot,ItemStack.EMPTY);
+        Arrays.fill(gearChanged,0);
+        clearClick();
+        updateScreen();
+    }
     @Override public void updateScreen() {
+        if(mc.world!=world || mc.player!=player || !player.isEntityAlive() || player.isSpectator()) {
+            mc.displayGuiScreen(null);return;
+        }
         EntityLiving pet=pet();
-        if(pet==null || mc.player==null || !mc.player.isEntityAlive() || mc.player.getDistanceSq(pet)>36) mc.displayGuiScreen(null);
+        if(!canInspect(pet) && ready) {ready=recall=false;clearClick();}
+        long now=System.nanoTime();
+        if(ready || now<nextInspect) return;
+        nextInspect=now+750_000_000L;
+        SquadClient.Row row=SquadClient.find(uuid);
+        if(row!=null && !SquadRules.reachable(row.data.flags)) return;
+        if(pet==null && row!=null) {
+            for(EntityLiving candidate : world.getEntitiesWithinAABB(EntityLiving.class,
+                    player.getEntityBoundingBox().grow(SquadRules.RANGE),e->uuid.equals(e.getUniqueID()) && e.isEntityAlive())) {
+                pet=candidate;id=pet.getEntityId();break;
+            }
+        }
+        if(canInspect(pet)) BestiaryProgressNetwork.petAction(id,uuid,PetOrders.INSPECT,0);
     }
     @Override public void drawScreen(int x,int y,float partial) {
-        EntityLiving pet=pet(); if(pet==null) return;
+        EntityLiving pet=pet();
+        List<SquadClient.Row> rows=SquadClient.rows();
+        int current=selected(rows);
+        SquadClient.Row row=current<0?null:rows.get(current);
         start(x,y);
         long now=System.nanoTime();
         double age=age();
-        label(text("orders")+"  •  "+pet.getDisplayName().getUnformattedText(),276,17,485,BestiaryStyle.PAPER);
+        String name=pet!=null?pet.getDisplayName().getUnformattedText():row!=null?row.name():text("unavailable");
+        label(text("orders")+"  •  "+name,276,17,485,BestiaryStyle.PAPER);
         RitualGilding.panel(mc,14,35,170,190);
         RitualGilding.panel(mc,194,35,344,190);
+        if(pet!=null && ready) drawCommands(pet,now,age);
+        else {
+            if(row!=null) {
+                SquadClient.portrait(mc,row,99,111,72,(float)(Math.sin(age*1.6)*24));
+                label(row.status(),99,164,145,BestiaryStyle.MUTED);
+                if(row.data.loaded()) SquadClient.health(row,41,182,116,5);
+                label(SquadClient.order(row),365,86,309,BestiaryStyle.PAPER);
+            }
+            label(text(row!=null && SquadRules.reachable(row.data.flags)?"loading":"unavailable"),365,122,309,BestiaryStyle.PAPER);
+            label(text("switch_range"),365,148,309,BestiaryStyle.MUTED);
+        }
+        button(9,text("close"),30,233,125,23,true,false);
+        boolean canCycle=rows.size()>1 || !rows.isEmpty() && current<0;
+        button(PREVIOUS,"<",174,233,32,23,canCycle,false);
+        button(NEXT,">",313,233,32,23,canCycle,false);
+        label(rows.isEmpty()?text("pets"):text("pet_index",current<0?"—":Integer.toString(current+1),rows.size()),260,241,99,BestiaryStyle.PAPER);
+        end();
+    }
+    private void drawCommands(EntityLiving pet,long now,double age) {
         int color=0xffdfae6e;
         label(text(ORDERS[Math.min(3,order)]),99,50,160,RitualGilding.mix(color,0xfffff0b6,
                 (float)WheelMotion.pulse(System.nanoTime(),pulsed)));
@@ -114,12 +186,15 @@ public final class PetCommandScreen extends PetPanel {
             label(text("gear_help"),363,204,320,BestiaryStyle.MUTED);
         } else label(text("no_gear"),361,156,312,BestiaryStyle.MUTED);
         button(8,text(recall?"confirm_recall":"recall"),365,233,154,23,true,recall);
-        button(9,text("close"),30,233,125,23,true,false);
-        end();
+    }
+    @Override protected void keyTyped(char character,int key) throws java.io.IOException {
+        if(key==Keyboard.KEY_LEFT || key==Keyboard.KEY_RIGHT) cycle(key==Keyboard.KEY_LEFT?-1:1);
+        else super.keyTyped(character,key);
     }
     @Override void choose(int index,int mouseButton) {
-        EntityLiving pet=pet(); if(pet==null) return;
         if(index==9) {mc.displayGuiScreen(null);return;}
+        if(index==PREVIOUS || index==NEXT) {if(mouseButton==0) cycle(index==PREVIOUS?-1:1);return;}
+        EntityLiving pet=pet(); if(!ready || !canInspect(pet)) return;
         if(index==0) {mc.displayGuiScreen(new PetTreeScreen(this,ServantType.of(pet),null,pet));return;}
         if(index==8 && !recall) {recall=true;return;}
         if(System.nanoTime()<cooldown) return;

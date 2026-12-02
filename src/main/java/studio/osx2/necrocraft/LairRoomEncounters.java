@@ -151,6 +151,11 @@ public final class LairRoomEncounters {
             removeRetiredFixtures(world, data, data.layout.rooms[room], room);
         }
         removeRetiredFixtures(world, data, data.layout.arena, SpiderLairLayout.QUEEN_STAGE);
+        if (data.layout.grand) {
+            SpiderLairLayout.Section first = data.layout.rooms[0], fourth = data.layout.rooms[3];
+            removeRetiredFixture(world, data, LairEntranceData.FIRST_HUSK, first.right - 3, first.start + 8, LairDecor.GREY_HUSK);
+            removeRetiredFixture(world, data, LairEntranceData.FOURTH_HUSK, fourth.left + 3, fourth.start + 8, LairDecor.GREY_LARGE_HUSK);
+        }
         if (data.retiredFixturesPending != pending) data.markDirty();
     }
 

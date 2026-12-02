@@ -1,6 +1,7 @@
 package studio.osx2.necrocraft;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.monster.EntityCaveSpider;
@@ -225,18 +226,30 @@ public final class SpiderQueenEvents {
         if (!(event.getEntityLiving() instanceof EntitySpiderQueen) || event.getEntity().world.isRemote
                 || event.getSource() == DamageSource.OUT_OF_WORLD) return;
         EntitySpiderQueen queen = (EntitySpiderQueen) event.getEntityLiving();
-        if (queen.phaseThreshold() > 0) {
-            event.setAmount(Math.min(event.getAmount(), Math.max(0, queen.getHealth() - queen.phaseThreshold())));
+        float threshold = queen.phaseThreshold();
+        if (event.getSource().getTrueSource() instanceof EntityPlayerMP) threshold = Math.max(threshold, queen.tamingThreshold());
+        if (threshold > 0) {
+            event.setAmount(Math.min(event.getAmount(), Math.max(0, queen.getHealth() - threshold)));
         }
     }
 
-    static void markHelper(EntityCaveSpider spider, UUID queen, long until, boolean themed) {
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void mountDizzyQueen(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (!(event.getTarget() instanceof EntitySpiderQueen)) return;
+        EntitySpiderQueen queen = (EntitySpiderQueen) event.getTarget();
+        if (!queen.tamingInteraction() || event.getEntityPlayer().isSpectator()) return;
+        event.setCancellationResult(EnumActionResult.SUCCESS);
+        event.setCanceled(true);
+        if (event.getEntityPlayer() instanceof EntityPlayerMP) queen.tryTameMount((EntityPlayerMP) event.getEntityPlayer());
+    }
+
+    static void markHelper(EntityLiving spider, UUID queen, long until, boolean themed) {
         spider.getEntityData().setUniqueId(QUEEN, queen);
         spider.getEntityData().setLong(EXPIRES, until);
         if (themed) spider.getEntityData().setBoolean(THEMED_BROOD, true);
     }
 
-    static boolean isHelper(Entity entity) { return entity instanceof EntityCaveSpider && entity.getEntityData().hasUniqueId(QUEEN); }
+    static boolean isHelper(Entity entity) { return entity instanceof EntityLiving && entity.getEntityData().hasUniqueId(QUEEN); }
 
     static boolean isHelperOf(Entity entity, EntitySpiderQueen queen) {
         return isHelper(entity) && queen.getUniqueID().equals(entity.getEntityData().getUniqueId(QUEEN));
@@ -261,8 +274,8 @@ public final class SpiderQueenEvents {
             spider.setDead();
         } else if (queen.isSummonedQueen()) {
             EntityLivingBase target = queen.getAttackTarget();
-            ((EntityCaveSpider) spider).setAttackTarget(target != null && ServantAi.isAttackable(target) ? target : null);
-        } else if (spider.getEntityData().getBoolean(THEMED_BROOD)) {
+            ((EntityLiving) spider).setAttackTarget(target != null && ServantAi.isAttackable(target) ? target : null);
+        } else if (spider instanceof EntityCaveSpider && spider.getEntityData().getBoolean(THEMED_BROOD)) {
             QueenVariantCombat.tickBrood((EntityCaveSpider) spider, queen);
         }
     }

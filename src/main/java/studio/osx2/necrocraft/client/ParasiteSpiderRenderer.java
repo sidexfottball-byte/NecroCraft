@@ -17,8 +17,14 @@ final class ParasiteSpiderRenderer extends RenderLiving<EntityParasiteSpider> {
     private static final ResourceLocation MESH=new ResourceLocation("necrocraft","models/entity/parasite_spider.mesh.gz");
     private static final int[] TICKS={1,EntityParasiteSpider.WINDUP_TICKS,EntityParasiteSpider.LEAP_TICKS,16,EntityParasiteSpider.FALL_TICKS};
     private static float[][][] cached;
-    ParasiteSpiderRenderer(RenderManager manager) {super(manager,new Pose(),.38F);}
+    ParasiteSpiderRenderer(RenderManager manager) {
+        super(manager,new Pose(1),.38F);
+        addLayer(new SpiderGlowLayer<>(mainModel,"parasite_spider",EntityParasiteSpider::pose,
+                phase->phase==EntityParasiteSpider.WINDUP || phase==EntityParasiteSpider.LATCH));
+    }
     @Override protected ResourceLocation getEntityTexture(EntityParasiteSpider mob) {return TEX;}
+
+    static void warmMesh() { clips(); }
 
     private static float[][][] clips() {
         if(cached!=null) return cached;
@@ -42,17 +48,21 @@ final class ParasiteSpiderRenderer extends RenderLiving<EntityParasiteSpider> {
         }
         return cached;
     }
-    private static final class Pose extends ModelBase {
+    static final class Pose extends ModelBase {
+        private final float size;
+        private final SpiderPoseBlend blend=new SpiderPoseBlend();
+        Pose(float size) {this.size=size;}
+
         @Override public void render(Entity e,float step,float speed,float age,float yaw,float pitch,float scale) {
-            int pose=((EntityParasiteSpider)e).pose(),phase=pose>>>8;
+            int pose=e instanceof EntityParasiteSpider?((EntityParasiteSpider)e).pose():0,phase=pose>>>8;
             if(phase>=TICKS.length) phase=0;
             int clip=phase>0?phase:speed>.045F?5:0;
             float[][] frames=clips()[clip];float cycle=step*.24F;
             float elapsed=(pose&255)+MathHelper.clamp(age-e.ticksExisted,0,1);
             float progress=phase==EntityParasiteSpider.LATCH?(elapsed%16)/16F:phase>0?MathHelper.clamp(elapsed/TICKS[phase],0,1):
                     clip==5?cycle-MathHelper.floor(cycle):0;
-            float f=progress*(frames.length-1);int lo=(int)f;
-            IncubatorRenderers.drawMesh(frames[lo],frames[Math.min(lo+1,frames.length-1)],f-lo,scale,scale,frames[lo].length);
+            SpiderPoseBlend.Sample sample=blend.pose(e,clip,frames,progress*(frames.length-1),age);
+            IncubatorRenderers.drawMesh(sample.a,sample.b,sample.mix,scale*size,scale,sample.a.length);
         }
     }
 }

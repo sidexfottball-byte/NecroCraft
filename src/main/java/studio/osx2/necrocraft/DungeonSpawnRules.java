@@ -1,6 +1,10 @@
 package studio.osx2.necrocraft;
 
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.entity.EntityList;
+import net.minecraft.entity.monster.IMob;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.entity.living.ZombieEvent;
@@ -34,6 +38,16 @@ public final class DungeonSpawnRules {
         if (blocksSpawns(event.getWorld(), new BlockPos(event.getX(), event.getY(), event.getZ()))) {
             event.setResult(Result.DENY);
         }
+    }
+
+    @SubscribeEvent
+    public static void removeVanillaMobsFromAbyss(LivingEvent.LivingUpdateEvent event) {
+        net.minecraft.entity.EntityLivingBase mob=event.getEntityLiving();
+        if (!(mob.world instanceof WorldServer) || !(mob instanceof IMob) || mob.ticksExisted%20!=0
+                || Servants.ownerOf(mob)!=null) return;
+        ResourceLocation id=EntityList.getKey(mob);
+        if (id!=null && "minecraft".equals(id.getResourceDomain())
+                && QueenDungeons.insideAbyss((WorldServer)mob.world,mob.getPosition())) mob.setDead();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

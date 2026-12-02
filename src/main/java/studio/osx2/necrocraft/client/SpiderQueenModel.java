@@ -300,6 +300,12 @@ final class SpiderQueenModel extends ModelBase {
 
     private static float blendTicks(QueenPose pose, float elapsed) {
         switch (pose) {
+            case STONE_EMERGE:
+                return 1F;
+            case STONE_WAKE:
+            case STONE_DIG:
+            case STONE_STAGGER:
+                return 4F;
             case BITE_STRIKE:
             case SWEEP_STRIKE:
             case CLAW_STRIKE:
@@ -359,6 +365,78 @@ final class SpiderQueenModel extends ModelBase {
             clawYaw = clawLift = clawCurl = forelegYaw = forelegLift = forelegCurl = 0;
             walk = 1 - smooth(progress * 3);
             switch (pose) {
+                case TAME_DIZZY:
+                    headRoll = .30F * MathHelper.sin(elapsed * .34F);
+                    dip = .36F + .15F * MathHelper.cos(elapsed * .34F);
+                    crouch = 3.2F; walk = 0;
+                    break;
+                case TAME_BUCK:
+                    twist = .60F * MathHelper.sin(elapsed * .71F);
+                    headRoll = .48F * MathHelper.sin(elapsed * .71F + .65F);
+                    rise = 2.8F * Math.max(0, MathHelper.sin(elapsed * .47F)); walk = 0;
+                    break;
+                case STONE_WAKE:
+                    float risePhase = QueenPose.stoneRise(elapsed, QueenPose.STONE_WAKE_THROW - 3);
+                    float kick = ease(elapsed, QueenPose.STONE_WAKE_THROW - 3, QueenPose.STONE_WAKE_THROW)
+                            * (1 - ease(elapsed, QueenPose.STONE_WAKE_THROW, duration));
+                    float shiver = MathHelper.sin(elapsed * 1.25F) * (1 - ease(elapsed, 2, 8));
+                    crouch = 5.2F * (1 - risePhase); fold = .86F * (1 - risePhase) + .09F * shiver;
+                    fan = .38F * risePhase; plant = -.18F * risePhase;
+                    rise = 1.3F * risePhase + 4.1F * kick; bellyLag = .75F * kick; headLift = 1.7F * kick; walk = 0;
+                    break;
+                case STONE_QUAKE:
+                    float load = ease(elapsed, 1, 7) * (1 - ease(elapsed, 7, QueenPose.STONE_QUAKE_HIT));
+                    float slam = ease(elapsed, 7, QueenPose.STONE_QUAKE_HIT)
+                            * (1 - ease(elapsed, QueenPose.STONE_QUAKE_HIT + 1, 24));
+                    rise = 7F * load; crouch = 5.3F * slam;
+                    fan = .62F * load + .38F * slam; plant = .46F * load - .59F * slam;
+                    fold = .36F * load; dip = .39F * slam; bellyLag = .35F * slam; walk = 0;
+                    break;
+                case STONE_CURL:
+                case STONE_ROLL:
+                    float tuck = pose == QueenPose.STONE_ROLL ? 1 : anticipation;
+                    crouch = 3.8F * tuck; fold = 1.65F * tuck; fan = -.54F * tuck;
+                    dip = .73F * tuck; thrust = -3.1F * tuck; reach = -.54F * tuck;
+                    plant = -.8F * tuck; walk = 0;
+                    break;
+                case STONE_CAGE_PREP:
+                    rise = 4.1F * anticipation; fan = .58F * anticipation;
+                    frontDrop = .55F * anticipation; reach = .65F * anticipation; walk = 0;
+                    break;
+                case STONE_CAGE:
+                    rise = 3.2F * impact; crouch = 4.4F * anticipation;
+                    fold = .46F + .44F * anticipation; fan = -.64F; plant = -.24F;
+                    dip = .18F + .24F * anticipation; reach = .60F; walk = 0;
+                    break;
+                case STONE_SWEEP_PREP:
+                    twist = -.95F * anticipation; bellyLag = -.22F * anticipation;
+                    plant = .58F * anticipation; fan = -.22F * anticipation; walk = 0;
+                    break;
+                case STONE_SWEEP:
+                    twist = 1.15F * ease(elapsed, 0, 3) * (1 - ease(elapsed, 6, duration));
+                    rise = 2.4F * impact; bellyLag = .5F * impact; fold = .6F * impact; walk = 0;
+                    break;
+                case STONE_SLING:
+                    twist = .39F * MathHelper.sin(elapsed * (.12F + progress * .06F));
+                    fold = .43F * anticipation; dip = -.28F;
+                    frontDrop = .26F; mandibles = .35F + .35F * anticipation; walk = 0;
+                    break;
+                case STONE_RELEASE:
+                    twist = .76F * impact; thrust = 2.4F * impact; bellyLag = .47F * impact; walk = 0;
+                    break;
+                case STONE_DIG:
+                    crouch = 5 * anticipation; fold = .66F * anticipation;
+                    scrape = .52F * MathHelper.sin(progress * (float)Math.PI * 2) * anticipation;
+                    dip = .55F * anticipation; walk = 0;
+                    break;
+                case STONE_EMERGE:
+                    rise = 5 * MathHelper.sin(progress * (float)Math.PI);
+                    fan = .68F * anticipation; fold = .8F * impact; mandibles = .68F * impact; walk = 0;
+                    break;
+                case STONE_STAGGER:
+                    crouch = 3.5F * impact; twist = -.83F * impact;
+                    fold = .72F * impact; fan = .65F * impact; headRoll = -.4F * impact; walk = 0;
+                    break;
                 case BITE:
                     rise = 3.4F * anticipation;
                     reach = anticipation;
@@ -498,6 +576,7 @@ final class SpiderQueenModel extends ModelBase {
                 case HARPOON: rise = 1.3F * anticipation; reach = .7F * anticipation; break;
                 case WEB: crouch = 1.5F; break;
                 case WEB_SHOT:
+                case STONE_GLOOM:
                 case VENOM:
                     rise = 2.2F * anticipation;
                     reach = .9F * anticipation;

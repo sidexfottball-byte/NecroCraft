@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "eyes=false,facing=north": {
+      "model": "necrocraft:abyss_boulder"
+    },
+    "eyes=true,facing=north": {
+      "model": "necrocraft:abyss_boulder"
+    },
+    "eyes=false,facing=east": {
+      "model": "necrocraft:abyss_boulder",
+      "y": 90
+    },
+    "eyes=true,facing=east": {
+      "model": "necrocraft:abyss_boulder",
+      "y": 90
+    },
+    "eyes=false,facing=south": {
+      "model": "necrocraft:abyss_boulder",
+      "y": 180
+    },
+    "eyes=true,facing=south": {
+      "model": "necrocraft:abyss_boulder",
+      "y": 180
+    },
+    "eyes=false,facing=west": {
+      "model": "necrocraft:abyss_boulder",
+      "y": 270
+    },
+    "eyes=true,facing=west": {
+      "model": "necrocraft:abyss_boulder",
+      "y": 270
+    }
+  }
+}

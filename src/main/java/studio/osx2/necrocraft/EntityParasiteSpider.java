@@ -15,15 +15,13 @@ import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
 import net.minecraft.util.DamageSource;
-import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
-import net.minecraft.world.WorldServer;
 
 public final class EntityParasiteSpider extends EntityMob {
     public static final int WINDUP=1, LEAP=2, LATCH=3, FALL=4;
-    public static final int WINDUP_TICKS=9, LEAP_TICKS=16, LATCH_TICKS=80, FALL_TICKS=14;
+    public static final int WINDUP_TICKS=6, LEAP_TICKS=13, LATCH_TICKS=80, FALL_TICKS=10;
     private static final DataParameter<Integer> POSE=EntityDataManager.createKey(EntityParasiteSpider.class,DataSerializers.VARINT);
     private static final DataParameter<Integer> HOST=EntityDataManager.createKey(EntityParasiteSpider.class,DataSerializers.VARINT);
     private int phase,elapsed,cooldown=14;
@@ -38,7 +36,7 @@ public final class EntityParasiteSpider extends EntityMob {
     @Override protected void applyEntityAttributes() {
         super.applyEntityAttributes();
         getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(12);
-        getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.33);
+        getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(SpiderMovement.BASE_SPEED);
         getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(14);
     }
     public int pose() {return dataManager.get(POSE);}
@@ -53,14 +51,20 @@ public final class EntityParasiteSpider extends EntityMob {
         return e instanceof EntityLivingBase?(EntityLivingBase)e:null;
     }
     private boolean eligible(EntityLivingBase e) {
-        if(e==null || e==this || !e.isEntityAlive() || e instanceof IMob || isOnSameTeam(e) || e.height<.37F) return false;
+        if(e==null || e==this || !e.isEntityAlive() || e.world!=world || isOnSameTeam(e) || e.height<.37F) return false;
+        if(Servants.ownerOf(this)!=null)
+            return PetOrders.takesCombatOrders(this) && e==getAttackTarget() && ServantAi.isAttackable(e);
+        if(e instanceof IMob && !SpiderCombat.targetable(e)) return false;
         if(e instanceof EntityPlayer) {
             EntityPlayer p=(EntityPlayer)e;return !p.isCreative() && !p.isSpectator() && !p.capabilities.disableDamage;
         }
         return e instanceof EntityLiving;
     }
     private boolean freeHost(EntityLivingBase e) {
-        return world.getEntitiesWithinAABB(EntityParasiteSpider.class,e.getEntityBoundingBox().grow(2),p->p!=this && p.isEntityAlive() && p.dataManager.get(HOST)==e.getEntityId()).isEmpty();
+        int limit=e instanceof EntityPlayer ? 3 : 1;
+        return world.getEntitiesWithinAABB(EntityParasiteSpider.class,e.getEntityBoundingBox().grow(8),
+                p->p!=this && p.isEntityAlive() && (p.dataManager.get(HOST)==e.getEntityId()
+                        || p.intended==e && (p.phase==WINDUP || p.phase==LEAP))).size()<limit;
     }
     private void state(int next) {phase=next;elapsed=0;dataManager.set(POSE,next<<8);getNavigator().clearPath();}
     private void face(float yaw) {rotationYaw=rotationYawHead=renderYawOffset=yaw;}
@@ -71,7 +75,8 @@ public final class EntityParasiteSpider extends EntityMob {
     }
     private void anchor(EntityLivingBase e) {
         Vec3d back=rear(e);double offset=e.width*.53+.20;
-        setPosition(e.posX+back.x*offset,e.posY+Math.max(.15,e.height*.69),e.posZ+back.z*offset);
+        double side=e instanceof EntityPlayer ? .29*(Math.floorMod(getEntityId(),3)-1) : 0;
+        setPosition(e.posX+back.x*offset+back.z*side,e.posY+Math.max(.15,e.height*.69),e.posZ+back.z*offset-back.x*side);
         face(e.renderYawOffset);motionX=motionY=motionZ=0;fallDistance=0;
     }
     private void attach(EntityLivingBase e) {
@@ -114,7 +119,7 @@ public final class EntityParasiteSpider extends EntityMob {
             anchor(carrier);dataManager.set(POSE,(phase<<8)|++elapsed);
             if(drainTick(elapsed)) {
                 if(carrier.attackEntityFrom(DamageSource.causeMobDamage(this),2F)) heal(1F);
-                ((WorldServer)world).spawnParticle(EnumParticleTypes.VILLAGER_HAPPY,posX,posY+.15,posZ,5,.25,.16,.25,.01);
+                SpiderAttackVisual.burst(world,SpiderAttackVisual.Shape.PARASITE_PULSE,getPositionVector().addVector(0,.15,0),9);
             }
             if(elapsed>=LATCH_TICKS) release(false,carrier);
             return;
@@ -124,10 +129,13 @@ public final class EntityParasiteSpider extends EntityMob {
         if(phase==FALL) {if(elapsed>=FALL_TICKS) state(0);return;}
         if(phase==WINDUP) {
             if(!eligible(intended) || getDistanceSq(intended)>49 || !canEntityBeSeen(intended)) {cooldown=12;state(0);return;}
+            SpiderAim.observe(intended);
             look(intended);motionX*=.3;motionZ*=.3;
             if(elapsed>=WINDUP_TICKS) {
-                double d=Math.sqrt(getDistanceSq(intended)); Vec3d dir=new Vec3d(intended.posX-posX,0,intended.posZ-posZ).normalize();
-                double speed=Math.min(.91,.34+d*.094);
+                double d=Math.sqrt(getDistanceSq(intended));
+                Vec3d point=SpiderAim.target(getPositionVector().addVector(0,.35,0),intended,Math.min(4,d*.78),.35);
+                Vec3d dir=new Vec3d(point.x-posX,0,point.z-posZ).normalize();
+                double speed=Math.min(1.16,.52+d*.106);
                 motionX=dir.x*speed;motionZ=dir.z*speed;motionY=Math.max(.31,Math.min(.63,.39+(intended.posY-posY)*.18));
                 velocityChanged=true;launchStart=getPositionVector();state(LEAP);
                 playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,.65F,1.45F);
@@ -137,23 +145,54 @@ public final class EntityParasiteSpider extends EntityMob {
         if(phase==LEAP) {
             if(eligible(intended) && !intended.isRiding() && canEntityBeSeen(intended) && freeHost(intended)
                     && intended.getEntityBoundingBox().grow(.32,.23,.32).intersects(getEntityBoundingBox().union(
-                            getEntityBoundingBox().offset(launchStart.x-posX,launchStart.y-posY,launchStart.z-posZ)))) {attach(intended);return;}
+                            getEntityBoundingBox().offset(launchStart.x-posX,launchStart.y-posY,launchStart.z-posZ)))) {
+                attach(intended);
+                return;
+            }
             launchStart=getPositionVector();
-            if(elapsed>=LEAP_TICKS || elapsed>2 && (onGround || collidedHorizontally)) {cooldown=33;state(FALL);}return;
+            if(elapsed>=LEAP_TICKS || elapsed>2 && (onGround || collidedHorizontally)) {
+                if(onGround && eligible(intended)) sidestep(intended);
+                cooldown=16;state(FALL);
+            } else if(elapsed<=4 && eligible(intended) && canEntityBeSeen(intended)) {
+                double speed=Math.max(.56,Math.hypot(motionX,motionZ));
+                Vec3d point=SpiderAim.target(getPositionVector().addVector(0,.34,0),intended,1.8,.34);
+                float yaw=SpiderAim.turn(SpiderAim.yaw(0,0,new Vec3d(motionX,0,motionZ)),
+                        SpiderAim.yaw(posX,posZ,point),24);
+                Vec3d forward=Vec3d.fromPitchYaw(0,yaw);
+                motionX=forward.x*speed;motionZ=forward.z*speed;face(yaw);
+            }
+            return;
         }
         if(ticksExisted%4!=0) return;
-        intended=world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(14,3,14),
-                e->eligible(e) && !e.isRiding() && (cooldown==0 || !e.getUniqueID().equals(previous)) && freeHost(e))
-                .stream().min(Comparator.<EntityLivingBase>comparingInt(e->e instanceof EntityPlayer?0:1).thenComparingDouble(this::getDistanceSq)).orElse(null);
-        if(intended==null) {getNavigator().clearPath();return;}
-        if(cooldown==0 && getDistanceSq(intended)<=30 && onGround && canEntityBeSeen(intended)) {look(intended);state(WINDUP);}
-        else getNavigator().tryMoveToEntityLiving(intended,1.07);
+        boolean servant=Servants.ownerOf(this)!=null;
+        if(servant) {
+            intended=getAttackTarget();
+            if(!eligible(intended) || intended.isRiding() || !freeHost(intended)) return;
+        } else {
+            intended=world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(14,3,14),
+                    e->eligible(e) && !e.isRiding() && (cooldown==0 || !e.getUniqueID().equals(previous)) && freeHost(e))
+                    .stream().min(Comparator.<EntityLivingBase>comparingInt(e->SpiderCombat.targetable(e)?0:1)
+                            .thenComparingDouble(e->SpiderCombat.priority(this,e))).orElse(null);
+            if(intended==null) {getNavigator().clearPath();return;}
+        }
+        if(cooldown==0 && getDistanceSq(intended)<=30 && onGround && canEntityBeSeen(intended)
+                && (servant || intended instanceof EntityPlayer || SpiderCombat.begin(this,WINDUP_TICKS+LEAP_TICKS))) {look(intended);state(WINDUP);}
+        else getNavigator().tryMoveToEntityLiving(intended,SpiderMovement.WALK);
+    }
+    private void sidestep(EntityLivingBase target) {
+        Vec3d direction=target.getPositionVector().subtract(getPositionVector());
+        Vec3d side=new Vec3d(direction.z,0,-direction.x).normalize().scale(rand.nextBoolean()?.43:-.43);
+        motionX=side.x;motionZ=side.z;motionY=.13;velocityChanged=true;
     }
     @Override public boolean attackEntityFrom(DamageSource cause,float amount) {
         if(latched() && (cause==DamageSource.IN_WALL || cause==DamageSource.FALL)) return false;
         boolean hit=super.attackEntityFrom(cause,amount);
         if(!world.isRemote && hit && latched() && strongHit(amount) && isEntityAlive()) release(false,host());
         return hit;
+    }
+    @Override public boolean canBePushed() {return !latched() && super.canBePushed();}
+    @Override public void applyEntityCollision(Entity other) {
+        if(!latched() && !(phase==LEAP && other==intended)) super.applyEntityCollision(other);
     }
     @Override public void onDeath(DamageSource cause) {
         if(!world.isRemote) {dataManager.set(HOST,-1);noClip=false;setNoGravity(false);}
@@ -165,6 +204,7 @@ public final class EntityParasiteSpider extends EntityMob {
     }
     @Override public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
+        SpiderMovement.migrateBaseSpeed(this,.33);
         if(tag.getBoolean("WasLatched")) {setNoGravity(false);cooldown=35;}
     }
 }

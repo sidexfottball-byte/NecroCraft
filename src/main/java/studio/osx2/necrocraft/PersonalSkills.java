@@ -128,7 +128,8 @@ public final class PersonalSkills {
         Entity target = null;
         Vec3d tip = end;
         for (Entity e : w.getEntitiesWithinAABBExcludingEntity(p, new AxisAlignedBB(start.x,start.y,start.z,end.x,end.y,end.z).grow(1))) {
-            if (!e.canBeCollidedWith() || !e.isEntityAlive()) continue;
+            if (!e.canBeCollidedWith() || !e.isEntityAlive() || e instanceof EntityShadowDouble
+                    || e instanceof net.minecraft.entity.player.EntityPlayer || Servants.ownerOf(e) != null) continue;
             AxisAlignedBB bounds = e.getEntityBoundingBox().grow(.08);
             RayTraceResult hit = bounds.calculateIntercept(start,end);
             Vec3d at = bounds.contains(start) ? start : hit == null ? null : hit.hitVec;

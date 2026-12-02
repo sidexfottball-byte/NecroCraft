@@ -1,1 +1,6 @@
-{"variants":{"normal":{"model":"necrocraft:lair_cage_lamp"}}}
+{
+  "variants": {
+    "lit=true": { "model": "necrocraft:lair_cage_lamp" },
+    "lit=false": { "model": "necrocraft:grey_cage_lamp_off" }
+  }
+}

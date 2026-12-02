@@ -1,0 +1,1561 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "free",
+    "box_uv": false
+  },
+  "name": "hook_spider_hook",
+  "model_identifier": "hook_spider_hook",
+  "resolution": {
+    "width": 64,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "Chitin shank",
+      "type": "cube",
+      "uuid": "684b0d6c-6653-52a1-90bb-ab30469fe766",
+      "origin": [
+        0.0,
+        0.0,
+        0.65
+      ],
+      "rotation": [
+        -90.0,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.51,
+        -2.545,
+        0.1
+      ],
+      "to": [
+        0.51,
+        2.545,
+        1.2
+      ]
+    },
+    {
+      "name": "Silk winding 1",
+      "type": "cube",
+      "uuid": "39897728-73de-51f8-bcec-84a2f65b35bb",
+      "origin": [
+        0.0,
+        0.0,
+        2.61
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -14.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.86,
+        -0.82,
+        2.405
+      ],
+      "to": [
+        0.86,
+        0.82,
+        2.815
+      ]
+    },
+    {
+      "name": "Silk winding 2",
+      "type": "cube",
+      "uuid": "58cc2bc8-b198-5d41-9489-9f4b477d0be8",
+      "origin": [
+        0.0,
+        0.0,
+        1.76
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -6.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.805,
+        -0.77,
+        1.555
+      ],
+      "to": [
+        0.805,
+        0.77,
+        1.965
+      ]
+    },
+    {
+      "name": "Silk winding 3",
+      "type": "cube",
+      "uuid": "42e3f680-d2bf-5de9-9505-b5fcbc881c9a",
+      "origin": [
+        0.0,
+        0.0,
+        0.92
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        2.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.75,
+        -0.72,
+        0.715
+      ],
+      "to": [
+        0.75,
+        0.72,
+        1.125
+      ]
+    },
+    {
+      "name": "Silk winding 4",
+      "type": "cube",
+      "uuid": "a85b9505-e1eb-5925-a485-e256b13cf2e4",
+      "origin": [
+        0.0,
+        0.0,
+        0.16
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        10.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            16.1,
+            48.1,
+            31.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.695,
+        -0.67,
+        -0.045
+      ],
+      "to": [
+        0.695,
+        0.67,
+        0.365
+      ]
+    },
+    {
+      "name": "Lower hook facet 1",
+      "type": "cube",
+      "uuid": "a379963d-8bd6-5256-9077-e2adef4657ab",
+      "origin": [
+        0.0,
+        -0.675,
+        -1.6
+      ],
+      "rotation": [
+        48.81407,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.575,
+        -1.56726,
+        -2.129
+      ],
+      "to": [
+        0.575,
+        0.21726,
+        -1.071
+      ]
+    },
+    {
+      "name": "Lower hook facet 2",
+      "type": "cube",
+      "uuid": "6e7cccf7-6471-50ca-a0db-4d0d4e1f9cc3",
+      "origin": [
+        0.0,
+        -1.785,
+        -2.4
+      ],
+      "rotation": [
+        18.87455,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.5,
+        -2.49824,
+        -2.86
+      ],
+      "to": [
+        0.5,
+        -1.07176,
+        -1.94
+      ]
+    },
+    {
+      "name": "Lower hook facet 3",
+      "type": "cube",
+      "uuid": "7bc4fad2-eb67-5b19-82a9-b244314869d2",
+      "origin": [
+        0.0,
+        -2.71,
+        -2.285
+      ],
+      "rotation": [
+        -42.8142,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.425,
+        -3.26849,
+        -2.676
+      ],
+      "to": [
+        0.425,
+        -2.15151,
+        -1.894
+      ]
+    },
+    {
+      "name": "Lower hook facet 4",
+      "type": "cube",
+      "uuid": "002e5099-1ba6-59fb-b812-df713007d2e1",
+      "origin": [
+        0.0,
+        -3.135,
+        -1.445
+      ],
+      "rotation": [
+        -80.80334,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.35,
+        -3.76184,
+        -1.767
+      ],
+      "to": [
+        0.35,
+        -2.50816,
+        -1.123
+      ]
+    },
+    {
+      "name": "Lower hook facet 5",
+      "type": "cube",
+      "uuid": "cb4276b2-cf8c-50a6-bcf5-dc31a9404cf8",
+      "origin": [
+        0.0,
+        -3.05,
+        -0.41
+      ],
+      "rotation": [
+        71.56505,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.275,
+        -3.68259,
+        -0.663
+      ],
+      "to": [
+        0.275,
+        -2.41741,
+        -0.157
+      ]
+    },
+    {
+      "name": "Lower hook facet 6",
+      "type": "cube",
+      "uuid": "d7b0a965-feea-50a2-922f-776f3292c1b2",
+      "origin": [
+        0.0,
+        -2.615,
+        0.375
+      ],
+      "rotation": [
+        46.06091,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.2,
+        -3.0919,
+        0.191
+      ],
+      "to": [
+        0.2,
+        -2.1381,
+        0.559
+      ]
+    },
+    {
+      "name": "Upper hook facet 1",
+      "type": "cube",
+      "uuid": "183db533-76af-559f-b240-70f92f7dd851",
+      "origin": [
+        0.0,
+        0.675,
+        -1.6
+      ],
+      "rotation": [
+        -48.81407,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.575,
+        -0.21726,
+        -2.129
+      ],
+      "to": [
+        0.575,
+        1.56726,
+        -1.071
+      ]
+    },
+    {
+      "name": "Upper hook facet 2",
+      "type": "cube",
+      "uuid": "566a175e-d3de-504b-ac8b-abc818effa4d",
+      "origin": [
+        0.0,
+        1.785,
+        -2.4
+      ],
+      "rotation": [
+        -18.87455,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.5,
+        1.07176,
+        -2.86
+      ],
+      "to": [
+        0.5,
+        2.49824,
+        -1.94
+      ]
+    },
+    {
+      "name": "Upper hook facet 3",
+      "type": "cube",
+      "uuid": "cbb181bc-8d90-5a82-b884-b02e759bbcfa",
+      "origin": [
+        0.0,
+        2.71,
+        -2.285
+      ],
+      "rotation": [
+        42.8142,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.425,
+        2.15151,
+        -2.676
+      ],
+      "to": [
+        0.425,
+        3.26849,
+        -1.894
+      ]
+    },
+    {
+      "name": "Upper hook facet 4",
+      "type": "cube",
+      "uuid": "a104979f-0940-5b04-b51a-436de184b7d6",
+      "origin": [
+        0.0,
+        3.135,
+        -1.445
+      ],
+      "rotation": [
+        80.80334,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.35,
+        2.50816,
+        -1.767
+      ],
+      "to": [
+        0.35,
+        3.76184,
+        -1.123
+      ]
+    },
+    {
+      "name": "Upper hook facet 5",
+      "type": "cube",
+      "uuid": "831fde23-3ac1-5c5e-a70b-b79c20d53a1b",
+      "origin": [
+        0.0,
+        3.05,
+        -0.41
+      ],
+      "rotation": [
+        -71.56505,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.275,
+        2.41741,
+        -0.663
+      ],
+      "to": [
+        0.275,
+        3.68259,
+        -0.157
+      ]
+    },
+    {
+      "name": "Upper hook facet 6",
+      "type": "cube",
+      "uuid": "11583372-7fac-5a3b-bcf8-f2d421774ede",
+      "origin": [
+        0.0,
+        2.615,
+        0.375
+      ],
+      "rotation": [
+        -46.06091,
+        0.0,
+        -0.0
+      ],
+      "box_uv": false,
+      "autouv": 0,
+      "shade": true,
+      "light_emission": 0,
+      "faces": {
+        "north": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0.1,
+            32.1,
+            15.9,
+            47.9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            48.1,
+            48.1,
+            63.9,
+            63.9
+          ],
+          "texture": 0
+        }
+      },
+      "visibility": true,
+      "export": true,
+      "from": [
+        -0.2,
+        2.1381,
+        0.191
+      ],
+      "to": [
+        0.2,
+        3.0919,
+        0.559
+      ]
+    }
+  ],
+  "outliner": [
+    {
+      "name": "hook",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "uuid": "4d37705d-d849-500e-a5b6-bf2e4ab67de4",
+      "isOpen": true,
+      "export": true,
+      "visibility": true,
+      "children": [
+        "684b0d6c-6653-52a1-90bb-ab30469fe766",
+        "39897728-73de-51f8-bcec-84a2f65b35bb",
+        "58cc2bc8-b198-5d41-9489-9f4b477d0be8",
+        "42e3f680-d2bf-5de9-9505-b5fcbc881c9a",
+        "a85b9505-e1eb-5925-a485-e256b13cf2e4",
+        "a379963d-8bd6-5256-9077-e2adef4657ab",
+        "6e7cccf7-6471-50ca-a0db-4d0d4e1f9cc3",
+        "7bc4fad2-eb67-5b19-82a9-b244314869d2",
+        "002e5099-1ba6-59fb-b812-df713007d2e1",
+        "cb4276b2-cf8c-50a6-bcf5-dc31a9404cf8",
+        "d7b0a965-feea-50a2-922f-776f3292c1b2",
+        "183db533-76af-559f-b240-70f92f7dd851",
+        "566a175e-d3de-504b-ac8b-abc818effa4d",
+        "cbb181bc-8d90-5a82-b884-b02e759bbcfa",
+        "a104979f-0940-5b04-b51a-436de184b7d6",
+        "831fde23-3ac1-5c5e-a70b-b79c20d53a1b",
+        "11583372-7fac-5a3b-bcf8-f2d421774ede"
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "name": "hook_spider.png",
+      "path": "",
+      "uuid": "7fb082ae-0dd3-5eac-8f4f-b979ffe3ffa8",
+      "id": "0",
+      "mode": "bitmap",
+      "source": "data:image/png;base64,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",
+      "visible": true,
+      "saved": true,
+      "width": 64,
+      "height": 64,
+      "uv_width": 64,
+      "uv_height": 64,
+      "render_mode": "default"
+    }
+  ],
+  "animations": [
+    {
+      "uuid": "57db048f-6fca-542c-bfce-5304d3923fe4",
+      "name": "idle",
+      "length": 0.05,
+      "loop": "loop",
+      "override": false,
+      "snapping": 20,
+      "selected": false,
+      "animators": {}
+    }
+  ]
+}

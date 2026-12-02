@@ -1,0 +1,25 @@
+{
+  "variants": {
+    "across=false,mode=0": {
+      "model": "necrocraft:abyss_cable_0"
+    },
+    "across=false,mode=1": {
+      "model": "necrocraft:abyss_cable_1"
+    },
+    "across=false,mode=2": {
+      "model": "necrocraft:abyss_cable_2"
+    },
+    "across=true,mode=0": {
+      "model": "necrocraft:abyss_cable_0",
+      "y": 90
+    },
+    "across=true,mode=1": {
+      "model": "necrocraft:abyss_cable_1",
+      "y": 90
+    },
+    "across=true,mode=2": {
+      "model": "necrocraft:abyss_cable_2",
+      "y": 90
+    }
+  }
+}

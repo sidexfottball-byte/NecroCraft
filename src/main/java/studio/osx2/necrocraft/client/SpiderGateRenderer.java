@@ -60,9 +60,10 @@ public final class SpiderGateRenderer extends TileEntitySpecialRenderer<SpiderGa
         bindTexture(MATERIALS);
         GlStateManager.pushMatrix();
         // Scoped fixed-function changes: don't change GlStateManager's cached lighting/cull state.
-        GL11.glPushAttrib(GL11.GL_CURRENT_BIT | GL11.GL_LIGHTING_BIT | GL11.GL_POLYGON_BIT);
+        GL11.glPushAttrib(GL11.GL_CURRENT_BIT | GL11.GL_LIGHTING_BIT | GL11.GL_POLYGON_BIT | GL11.GL_COLOR_BUFFER_BIT);
         try {
-            GL11.glEnable(GL11.GL_CULL_FACE);
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glDisable(GL11.GL_BLEND);
             GlStateManager.translate(x + .5, y, z + .5);
             switch (gate.forward()) {
                 case EAST: GlStateManager.rotate(-90, 0, 1, 0); break;

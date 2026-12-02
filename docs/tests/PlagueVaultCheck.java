@@ -12,6 +12,9 @@ import net.minecraft.inventory.Container;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.nbt.NBTTagLong;
 import net.minecraftforge.common.crafting.JsonContext;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import net.minecraftforge.oredict.ShapedOreRecipe;
@@ -59,7 +62,7 @@ public final class PlagueVaultCheck {
                 }
                 else require(block==LairDecor.GREY_CROWN);
             }
-            require(husk==1 && large==1 && sail==1 && tether>=12);
+            require(husk==0 && large==0 && sail==1 && tether>=12);
             require(cocoons==3 && spikes==2 && cages==1);
             if (facing!=EnumFacing.SOUTH) continue;
             try(PrintWriter out=new PrintWriter("build/grey-lair-layout.csv","UTF-8")) {
@@ -74,6 +77,17 @@ public final class PlagueVaultCheck {
                 }
             }
         }
+        NBTTagCompound old = new NBTTagCompound();
+        old.setLong("Entrance", new BlockPos(0,64,0).toLong());
+        old.setBoolean("VaultLayout", true);
+        old.setInteger("RetiredFixturesPending",0);
+        LairEntranceData lair = new LairEntranceData("test");
+        lair.readFromNBT(old);
+        require(lair.retiredFixturesPending == (LairEntranceData.FIRST_HUSK | LairEntranceData.FOURTH_HUSK)
+                && lair.checkRetiredFixtures);
+        lair.retiredFixturesPending = 0;
+        lair.readFromNBT(lair.writeToNBT(new NBTTagCompound()));
+        require(lair.retiredFixturesPending == 0 && !lair.checkRetiredFixtures);
         System.out.println("Grey fixtures: four rotations verified, existing geometry unchanged, render plan exported");
     }
 
@@ -135,6 +149,37 @@ public final class PlagueVaultCheck {
         System.out.println("Harpoon recipes: six woods, mixed planks rejected, variant survives a damaged stack round trip");
     }
 
+    private static void checkHarpoonMotion() {
+        Vec3d start=new Vec3d(0,64,0), goal=start.addVector(12,2,-4);
+        double distance=start.distanceTo(goal);
+        int duration=PlagueHarpoon.pullDuration(distance,false);
+        require(duration<PlagueHarpoon.TICKS);
+        require(PlagueHarpoon.pullDuration(1,false)==5 && PlagueHarpoon.pullDuration(50,false)>duration);
+        require(PlagueHarpoon.pullPoint(start,goal,false,0,duration).equals(start));
+        Vec3d previous=start;
+        double previousSpeed=4;
+        for (int tick=1;tick<=duration;tick++) {
+            Vec3d point=PlagueHarpoon.pullPoint(start,goal,false,tick,duration);
+            double speed=point.distanceTo(previous);
+            require(speed>0 && speed<previousSpeed);
+            previous=point;
+            previousSpeed=speed;
+        }
+        require(previous.equals(goal));
+        ByteBuf buffer=Unpooled.buffer();
+        try {
+            BestiaryProgressNetwork.HarpoonVisual launch=new BestiaryProgressNetwork.HarpoonVisual();
+            launch.hand=1; launch.contact=goal; launch.flight=1; launch.duration=duration;
+            launch.start=start; launch.goal=goal; launch.climb=true;
+            launch.toBytes(buffer);
+            BestiaryProgressNetwork.HarpoonVisual received=new BestiaryProgressNetwork.HarpoonVisual();
+            received.fromBytes(buffer);
+            require(received.contact.equals(goal) && received.start.equals(start) && received.goal.equals(goal)
+                    && received.climb && received.duration==duration && received.flight==1 && !buffer.isReadable());
+        } finally { buffer.release(); }
+        System.out.println("Harpoon motion: rapid start, continuous deceleration, exact endpoint and synchronized path packet verified");
+    }
+
     public static void main(String[] args) throws Exception {
         require(PlagueLightTint.color(15 << 20) == 0xFFFFFF);
         for (int level = 3; level <= 15; level++) {
@@ -145,10 +190,48 @@ public final class PlagueVaultCheck {
         Bootstrap.register();
         LairDecor.registerTile();
         checkGreyDecor();
+        checkTamedQueenUnlock();
+        checkStoneQueenApproach();
+        checkAbyssRosterSave();
+        checkAbyssPowerAndPads();
         checkSquadControl();
         checkHarpoonRecipes();
+        checkHarpoonMotion();
         checkValveMotion();
+        checkNests();
+        checkFieldGuide();
+        checkNecromancerModel();
+        checkTower();
+        checkSystem();
+        require(!EntityShieldbearerSpider.shieldsOpen(EntityShieldbearerSpider.GUARD,8));
+        require(!EntityShieldbearerSpider.shieldsOpen(EntityShieldbearerSpider.CLAW,5));
+        require(EntityShieldbearerSpider.shieldsOpen(EntityShieldbearerSpider.CLAW,6));
+        require(EntityShieldbearerSpider.shieldsOpen(EntityShieldbearerSpider.SHOVE,18));
+        require(!EntityShieldbearerSpider.shieldsOpen(EntityShieldbearerSpider.SHOVE,20));
+        require(EntityShieldbearerSpider.strikeCovers(1.37,2,0,1,3.1,.15,false));
+        require(!EntityShieldbearerSpider.strikeCovers(1.37,2,0,1,2.45,.15,true));
+        require(!EntityShieldbearerSpider.strikeCovers(0,4,0,1,3.1,.2,false));
+        require(EntityBoulderSpider.inStrikeLane(.5,1.8,0,1,.4,.3));
+        require(!EntityBoulderSpider.inStrikeLane(1.3,1.4,0,1,.4,.3));
+        require(EntityBoulderSpider.inSlam(1.4,2.1,0,1,.3));
+        require(!EntityBoulderSpider.inSlam(0,-1,0,1,.3));
+        require(EntityHookSpider.validShotRange(36,2) && !EntityHookSpider.validShotRange(4,0));
+        require(EntityHookSpider.validShotRange(25,0) && !EntityHookSpider.validShotRange(24.99,0));
+        require(HookSpiderShot.isEscapeInput(HookSpiderShot.ESCAPE_INPUT | 1)
+                && !HookSpiderShot.isEscapeInput(1) && !HookSpiderShot.isEscapeInput(-1));
+        require(!EntityHookSpider.validShotRange(145,0) && !EntityHookSpider.validShotRange(36,5));
+        require(EntityHookSpider.biteLane(.6,2,0,1,.2) && !EntityHookSpider.biteLane(.6,-2,0,1,.2));
+        net.minecraft.util.math.Vec3d hammer=EntityHammerSpider.hammerContact(net.minecraft.util.math.Vec3d.ZERO,new net.minecraft.util.math.Vec3d(-1,0,0));
+        require(Math.abs(hammer.x+19.0/16)<.00001 && Math.abs(hammer.z-7.65/16)<.00001);
+        require(EntityHammerSpider.insideWave(1.7,.2,0,1.75,.2));
+        require(!EntityHammerSpider.insideWave(2.0,.2,0,1.75,.2));
+        require(!EntityHammerSpider.insideWave(0,1.2,0,1.75,.2));
+        require(EntityDrillSpider.burrowRange(49,0) && !EntityDrillSpider.burrowRange(49,2));
+        require(EntityDrillSpider.insideEruption(1.7,.1,0,.2) && !EntityDrillSpider.insideEruption(0,1.2,0,.2));
+        require(EntityDrillSpider.frontal(0,3,0,1) && !EntityDrillSpider.frontal(2,0,0,1));
+        require(EntityDrillSpider.pinchLane(.6,2,0,1,.2) && !EntityDrillSpider.pinchLane(.6,-2,0,1,.2));
         checkPipeConnections();
+        require(LairDecor.PLAGUE_PIPE.getCollisionBoundingBox(LairDecor.PLAGUE_PIPE.getDefaultState(),null,BlockPos.ORIGIN)==Block.FULL_BLOCK_AABB);
         Class<QueenDungeonBuilder> type = QueenDungeonBuilder.class;
         Constructor<?> ctor = type.getDeclaredConstructor(BlockPos.class, EnumFacing.class, int.class, int.class, int.class, int.class);
         ctor.setAccessible(true);
@@ -159,6 +242,7 @@ public final class PlagueVaultCheck {
             QueenDungeonBuilder.Plan plan = (QueenDungeonBuilder.Plan) layout.invoke(builder);
             IBlockState[] cells = (IBlockState[]) cellField.get(builder);
             require(plan.rooms.length == 4 && plan.entry.getY() == 145 && plan.home.getY() == 148);
+            for (int x=-2;x<=1;x++) for (int y=1;y<=SpiderGate.HEIGHT;y++) require(get(cells,x,y,-129)==SpiderGate.BLOCK);
             require(plan.arena.maxY - plan.arena.minY == 23 && plan.arena.maxX - plan.arena.minX == (direction.getAxis() == EnumFacing.Axis.X ? 67 : 61));
             for (int z = -152; z <= 66; z++) {
                 require(get(cells, 0, 0, z) != null);
@@ -195,6 +279,7 @@ public final class PlagueVaultCheck {
                 throw new AssertionError("Old vault decor counts: acid="+acid+", lamps="+lamps+", sacs="+sacs+", moss="+moss);
             checkPipeLayout(cells);
             checkPump(plan, cells);
+            checkIntegratedWaves(plan,cells);
             checkGallery(plan, cells);
             checkOssuary(plan,cells);
             checkOverflow(plan,cells);
@@ -233,6 +318,460 @@ public final class PlagueVaultCheck {
             }
         }
     }
+
+    private static void checkTamedQueenUnlock() throws Exception {
+        Constructor<BestiaryProgress> constructor = BestiaryProgress.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Class<?> storageClass = Class.forName(BestiaryProgress.class.getName() + "$Storage");
+        Constructor<?> storageConstructor = storageClass.getDeclaredConstructor();
+        storageConstructor.setAccessible(true);
+        Object storage = storageConstructor.newInstance();
+        Class<?> capability = net.minecraftforge.common.capabilities.Capability.class;
+        Method write = storageClass.getDeclaredMethod("writeNBT", capability, BestiaryProgress.class, EnumFacing.class);
+        Method read = storageClass.getDeclaredMethod("readNBT", capability, BestiaryProgress.class, EnumFacing.class, net.minecraft.nbt.NBTBase.class);
+        write.setAccessible(true);
+        read.setAccessible(true);
+        for (ServantType type : ServantType.values()) {
+            if (!type.isQueen()) continue;
+            BestiaryProgress progress = constructor.newInstance();
+            require(!progress.hasUnlocked(type.id) && !progress.hasTamedQueen(type.queenVariant));
+            progress.queenTameAttempt(type.queenVariant, true);
+            require(progress.hasUnlocked(type.id) && progress.hasTamedQueen(type.queenVariant));
+            require(progress.queenTameChance(type.queenVariant) == 0 && !progress.snapshot().containsKey(type.id));
+            require(progress.gainSoulExperience(type.id, 30));
+            NBTTagCompound saved = (NBTTagCompound)write.invoke(storage, null, progress, null);
+            BestiaryProgress restored = constructor.newInstance();
+            read.invoke(storage, null, restored, null, saved);
+            require(restored.hasUnlocked(type.id) && restored.hasTamedQueen(type.queenVariant));
+            require(!restored.snapshot().containsKey(type.id) && restored.soul(type.id).experience() == 30);
+            for (QueenVariant other : QueenVariant.values()) {
+                if (other != type.queenVariant) require(!restored.hasUnlocked(other.soulId));
+            }
+        }
+        System.out.println("Tamed Queens: zero-kill unlock, summon eligibility and soul progress verified after save/load for all four");
+    }
+
+    private static void checkStoneQueenApproach() {
+        require(StoneQueenCombat.DORMANT_TOP < .6);
+        for (int direction : new int[]{-1, 1}) {
+            require(StoneQueenCombat.onDormantBack(direction * 2.40, 0, 0, true));
+            require(StoneQueenCombat.onDormantBack(0, 0, direction * 2.40, true));
+            require(!StoneQueenCombat.onDormantBack(direction * 2.75, 0, 0, true));
+            require(!StoneQueenCombat.onDormantBack(0, .70, direction * 2.40, false));
+        }
+        require(!StoneQueenCombat.onDormantBack(0, 7, 0, true));
+        require(!StoneQueenCombat.onDormantBack(2, 0, 2, true));
+        StoneQueenCombat.WakeHold hold = new StoneQueenCombat.WakeHold();
+        java.util.UUID rider = new java.util.UUID(1, 1);
+        java.util.Set<java.util.UUID> standing = java.util.Collections.singleton(rider);
+        for (int tick = 0; tick < 30; tick++) require(hold.update(standing, tick) == null);
+        require(hold.update(java.util.Collections.emptySet(), 30) == null);
+        for (int tick = 31; tick < 81; tick++) require(hold.update(standing, tick) == null);
+        require(rider.equals(hold.update(standing, 81)));
+        require(hold.update(standing, 140) == null);
+        System.out.println("Stone Queen: 50 continuous ticks on the back required; leaving or unloading resets the hold");
+    }
+
+    private static void checkAbyssRosterSave() {
+        NBTTagCompound bounds = new NBTTagCompound();
+        bounds.setDouble("X1", 32);
+        bounds.setDouble("Y1", 12);
+        bounds.setDouble("Z1", 32);
+        for (int arrived = 0; arrived <= 3; arrived++) {
+            NBTTagList rooms = new NBTTagList();
+            java.util.UUID active = new java.util.UUID(10, 20);
+            for (int index = 0; index < 4; index++) {
+                NBTTagCompound room = new NBTTagCompound();
+                room.setLong("Gate", new BlockPos(0, 1, index + 10).toLong());
+                room.setTag("Bounds", bounds.copy());
+                NBTTagList pads = new NBTTagList();
+                if (index < 3) pads.appendTag(new NBTTagLong(new BlockPos(2, 1, 2).toLong()));
+                room.setTag("Pads", pads);
+                if (index == 0) {
+                    room.setBoolean("Started", true);
+                    if (arrived > 0) room.setInteger("AbyssSpawned", arrived);
+                    if (arrived == 2) {
+                        NBTTagList enemies = new NBTTagList();
+                        NBTTagCompound enemy = new NBTTagCompound();
+                        enemy.setUniqueId("Id", active);
+                        enemy.setLong("LastPosition", new BlockPos(2, 1, 2).toLong());
+                        enemies.appendTag(enemy);
+                        room.setTag("Enemies", enemies);
+                    }
+                }
+                rooms.appendTag(room);
+            }
+            NBTTagCompound site = new NBTTagCompound();
+            site.setString("Variant", "abyss");
+            site.setLong("Home", new BlockPos(0, 0, 24).toLong());
+            site.setTag("Bounds", bounds.copy());
+            site.setTag("Arena", bounds.copy());
+            site.setTag("Rooms", rooms);
+            site.setInteger("AbyssLight", 0);
+            NBTTagList sites = new NBTTagList();
+            sites.appendTag(site);
+            NBTTagCompound input = new NBTTagCompound();
+            input.setTag("Sites", sites);
+            QueenDungeons dungeon = new QueenDungeons("roster-test");
+            dungeon.readFromNBT(input);
+            NBTTagCompound restored = dungeon.writeToNBT(new NBTTagCompound()).getTagList("Sites", 10).getCompoundTagAt(0);
+            NBTTagList restoredRooms = restored.getTagList("Rooms", 10);
+            require(restoredRooms.tagCount() == 4 && restored.hasKey("AbyssLight"));
+            NBTTagCompound firstRoom = restoredRooms.getCompoundTagAt(0);
+            require(firstRoom.getInteger("AbyssSpawned") == arrived && firstRoom.getBoolean("Cleared") == (arrived == 3));
+            NBTTagList enemies = firstRoom.getTagList("Enemies", 10);
+            require(enemies.tagCount() == (arrived == 2 ? 1 : 0));
+            if (arrived == 2) require(active.equals(enemies.getCompoundTagAt(0).getUniqueId("Id")));
+            if (arrived == 2) {
+                NBTTagCompound foyer = firstRoom.copy();
+                foyer.setLong("Gate", new BlockPos(-2, 1, 3).toLong());
+                NBTTagList pair = foyer.getTagList("Enemies", 10);
+                NBTTagCompound partner = pair.getCompoundTagAt(0).copy();
+                partner.setUniqueId("Id", new java.util.UUID(10,21));
+                pair.appendTag(partner);
+                foyer.setInteger("AbyssSpawned", 3);
+                site.setTag("AbyssFoyer", foyer);
+                dungeon.readFromNBT(input);
+                NBTTagCompound restoredSite = dungeon.writeToNBT(new NBTTagCompound()).getTagList("Sites", 10).getCompoundTagAt(0);
+                NBTTagCompound restoredFoyer = restoredSite.getCompoundTag("AbyssFoyer");
+                require(!restoredFoyer.getBoolean("Cleared") && restoredFoyer.getInteger("AbyssSpawned") == 3
+                        && restoredFoyer.getTagList("Enemies", 10).tagCount() == 2);
+
+                NBTTagCompound third=partner.copy();
+                third.setUniqueId("Id",new java.util.UUID(10,22));
+                pair.appendTag(third);
+                foyer.setInteger("AbyssWave",3);
+                foyer.setInteger("AbyssSpawned",6);
+                site.setInteger("BoulderProgress",0);
+                NBTTagCompound puzzleState=new NBTTagCompound();
+                puzzleState.setBoolean("BeamSolved",true);
+                puzzleState.setInteger("RunesEntered",2);
+                puzzleState.setInteger("FoundRunes",7);
+                puzzleState.setInteger("FoyerSeals",7);
+                site.setTag("AbyssPuzzles",puzzleState);
+                dungeon.readFromNBT(input);
+                restoredSite=dungeon.writeToNBT(new NBTTagCompound()).getTagList("Sites",10).getCompoundTagAt(0);
+                restoredFoyer=restoredSite.getCompoundTag("AbyssFoyer");
+                require(!restoredFoyer.getBoolean("Cleared") && restoredFoyer.getInteger("AbyssWave")==3
+                        && restoredFoyer.getInteger("AbyssSpawned")==6 && restoredFoyer.getTagList("Enemies",10).tagCount()==3);
+                require(restoredSite.getCompoundTag("AbyssPuzzles").equals(puzzleState));
+            }
+        }
+        System.out.println("Abyss roster: legacy, between guardians, active guardian, final clear and generator room survive save/load");
+    }
+    private static void checkAbyssPowerAndPads() throws Exception {
+        Class<QueenDungeonBuilder> type = QueenDungeonBuilder.class;
+        Constructor<?> constructor = type.getDeclaredConstructor(BlockPos.class, EnumFacing.class, int.class, int.class, int.class, int.class);
+        constructor.setAccessible(true);
+        Method planMethod = type.getDeclaredMethod("abyss");
+        planMethod.setAccessible(true);
+        Method locate = type.getDeclaredMethod("locate", int.class, BlockPos.MutableBlockPos.class);
+        locate.setAccessible(true);
+        Field field = type.getDeclaredField("cells");
+        field.setAccessible(true);
+        for (EnumFacing facing : EnumFacing.HORIZONTALS) {
+            Object builder = constructor.newInstance(new BlockPos(12, 90, 43), facing, QueenDungeonBuilder.ABYSS_HALF_WIDTH,
+                    QueenDungeonBuilder.ABYSS_HEIGHT, QueenDungeonBuilder.ABYSS_BACK, QueenDungeonBuilder.ABYSS_START);
+            QueenDungeonBuilder.Plan plan = (QueenDungeonBuilder.Plan)planMethod.invoke(builder);
+            IBlockState[] states = (IBlockState[])field.get(builder);
+            java.util.Map<BlockPos,IBlockState> map = new java.util.HashMap<>();
+            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+            for (int i = 0; i < states.length; i++) if (states[i] != null) {
+                locate.invoke(builder, i, pos);
+                map.put(pos.toImmutable(), states[i]);
+            }
+            require(map.get(plan.abyssFoyer.gate).getBlock() == SpiderGate.BLOCK);
+            QueenDungeonBuilder.Room[] rooms = {plan.abyssFoyer, plan.rooms[0], plan.rooms[1], plan.rooms[2], plan.rooms[3]};
+            for (QueenDungeonBuilder.Room room : rooms) {
+                int safe = 0;
+                for (BlockPos pad : room.spawns) {
+                    if (!map.containsKey(pad.down())) continue;
+                    boolean clear = true;
+                    for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) for (int y = 0; y <= 1; y++) {
+                        IBlockState block = map.get(pad.add(x,y,z));
+                        if (block != null && block.getBlock() != Blocks.AIR) clear = false;
+                    }
+                    if (clear) safe++;
+                }
+                if (safe < 2) throw new AssertionError("Only " + safe + " clear pads at " + room.gate + " facing " + facing);
+                require(Math.min(room.bounds.maxX-room.bounds.minX,room.bounds.maxZ-room.bounds.minZ)>=27);
+            }
+            AbyssLightRoom lights = new AbyssLightRoom(plan.rooms[3].gate, facing, 0, true);
+            for (int i = 0; i < lights.circuits.length; i++) {
+                BlockPos local = lights.circuits[i][0];
+                BlockPos generator = SpiderLairLayout.at(lights.center,facing,local.getX(),local.getY()-1,local.getZ());
+                require(map.get(generator).getBlock() == AbyssControls.GENERATOR);
+                require(lights.generatorAt(generator, AbyssControls.GENERATOR) == i);
+                require(lights.generatorAt(generator.up(), Blocks.LEVER) == i);
+            }
+            require(lights.start(0) == AbyssLightRoom.Start.WRONG);
+            require(lights.start(2) == AbyssLightRoom.Start.STARTED && lights.start(0) == AbyssLightRoom.Start.STARTED);
+            require(lights.start(1) == AbyssLightRoom.Start.STARTED && lights.complete());
+            AbyssLightRoom defenseLights=new AbyssLightRoom(plan.rooms[3].gate,facing,0,true);
+            AbyssGeneratorDefense defense= new AbyssGeneratorDefense(defenseLights);
+            require(map.get(defense.generator()).getBlock()==AbyssControls.GENERATOR);
+            require(map.get(defenseLights.worldPos(AbyssGeneratorDefense.SPARES)).getBlock()==Blocks.DROPPER);
+            for (AbyssWiring.Cell cell:AbyssWiring.CELLS) {
+                BlockPos wire=defenseLights.worldPos(cell.local());
+                if (cell.kind==AbyssWiring.Kind.GENERATOR) {
+                    require(wire.equals(defense.generator()));
+                    continue;
+                }
+                require(map.get(wire).equals(AbyssWiring.initialState(cell,facing.rotateY(),facing)));
+            }
+            int clearPads=0;
+            for (BlockPos pad:plan.rooms[3].spawns) {
+                boolean clear=true;
+                for (int x=-1;x<=1;x++) for (int z=-1;z<=1;z++) for (int y=0;y<=1;y++) {
+                    IBlockState block=map.get(pad.add(x,y,z));
+                    if (block!=null && block.getBlock()!=Blocks.AIR) clear=false;
+                }
+                if (clear) clearPads++;
+            }
+            require(clearPads==plan.rooms[3].spawns.length);
+            checkAbyssPuzzleLayout(plan,facing,map);
+        }
+        AbyssLightRoom lights=new AbyssLightRoom(BlockPos.ORIGIN,EnumFacing.NORTH,0,true);
+        AbyssGeneratorDefense defense=new AbyssGeneratorDefense(lights);
+        require(!defense.repaired());
+        checkAbyssWiring();
+        int[] route=AbyssWiring.solutionGaps();
+        int leak=AbyssWiring.gapForEdge("2,-1-2,0");
+        require(defense.bridge(route[0])==AbyssGeneratorDefense.Bridge.OK
+                && defense.bridge(route[0])==AbyssGeneratorDefense.Bridge.ALREADY);
+        require(defense.bridge(leak)==AbyssGeneratorDefense.Bridge.SHORT && defense.bridgedCount()==1);
+        AbyssGeneratorDefense partial=new AbyssGeneratorDefense(lights);
+        partial.load(defense.save());
+        require(partial.bridgedCount()==1 && !partial.repaired());
+        require(defense.unbridge(route[0]) && !defense.unbridge(route[0]) && defense.bridgedCount()==0);
+        for (int gap:route) require(defense.bridge(gap)==AbyssGeneratorDefense.Bridge.OK);
+        require(defense.repaired() && defense.bridgedCount()==AbyssGeneratorDefense.LIMIT);
+        AbyssGeneratorDefense legacy=new AbyssGeneratorDefense(lights);
+        net.minecraft.nbt.NBTTagCompound old=new net.minecraft.nbt.NBTTagCompound();
+        old.setInteger("RepairedMask",7);
+        legacy.load(old);
+        require(legacy.repaired());
+        old.setInteger("RepairedMask",3);
+        legacy.load(old);
+        require(!legacy.repaired() && legacy.bridgedCount()==0);
+        defense.running=true;
+        require(defense.nextWave(true) && defense.wave==1 && !defense.nextWave(true));
+        defense.spawned=1;
+        defense.pausedUntil=60;
+        defense.advance(59);
+        require(defense.charge==0);
+        for (int tick=60;tick<=210;tick+=20) defense.advance(tick);
+        require(defense.charge==32 && !defense.nextWave(false) && defense.nextWave(true) && defense.wave==2);
+        defense.spawned=2;
+        AbyssGeneratorDefense restored=new AbyssGeneratorDefense(lights);
+        restored.load(defense.save());
+        require(restored.repaired() && restored.running && restored.charge==32 && restored.wave==2 && restored.spawned==2);
+        for (int tick=220;tick<=360;tick+=20) restored.advance(tick);
+        require(restored.charge==64 && restored.nextWave(true) && restored.wave==3 && !restored.done(true));
+        restored.spawned=3;
+        for (int tick=380;tick<=560;tick+=20) restored.advance(tick);
+        require(!lights.complete() && !restored.done(false) && restored.done(true));
+        System.out.println("Abyss: expanded halls, spawn pads, optics, rune save and generator chain verified in four orientations");
+    }
+
+    private static void checkAbyssWiring() {
+        int solution=AbyssWiring.SOLUTION;
+        AbyssWiring.State none=AbyssWiring.evaluate(0);
+        require(!none.connected && !none.shorted);
+        AbyssWiring.State done=AbyssWiring.evaluate(solution);
+        require(done.connected && !done.shorted);
+        int all=(1<<AbyssWiring.GAPS)-1, valid=0, shorts=0;
+        for (int mask=0;mask<=all;mask++) {
+            AbyssWiring.State state=AbyssWiring.evaluate(mask);
+            if (state.shorted) shorts++;
+            if (state.connected && !state.shorted) {
+                valid++;
+                require((mask&solution)==solution);
+            }
+        }
+        require(valid>1 && shorts>valid);
+        require(Integer.bitCount(solution)==AbyssGeneratorDefense.LIMIT && AbyssGeneratorDefense.LIMIT>=8);
+        require(AbyssWiring.gapForEdge("0,0-1,0")==-1 && AbyssWiring.gapForEdge("1,0-2,0")==-1);
+        System.out.println("Wiring: "+AbyssWiring.GAPS+" breaks, one route of "+AbyssGeneratorDefense.LIMIT+" connectors, "
+                +shorts+" shorting layouts, every valid layout contains the route.");
+    }
+
+    private static void checkAbyssPuzzleLayout(QueenDungeonBuilder.Plan plan,EnumFacing facing,java.util.Map<BlockPos,IBlockState> map) {
+        BlockPos mirrorGate=plan.rooms[AbyssRoomPuzzles.MIRROR_HALL].gate;
+        BlockPos runeGate=plan.rooms[AbyssRoomPuzzles.RUNE_HALL].gate;
+        BlockPos origin=mirrorGate.down().offset(facing.rotateY(),-SpiderLairLayout.gateX(false));
+        BlockPos hammerGate=plan.rooms[AbyssRoomPuzzles.LAMP_HALL].gate;
+        BlockPos hammerOrigin=hammerGate.down().offset(facing.rotateY(),-SpiderLairLayout.gateX(false));
+        AbyssRoomPuzzles.Optics optics=AbyssRoomPuzzles.EXPANDED;
+        int beams=optics.sources.length;
+        BlockPos[] sources=new BlockPos[beams], sinks=new BlockPos[beams];
+        EnumFacing[] dirs=new EnumFacing[beams];
+        for (int i=0;i<beams;i++) {
+            sources[i]=atAbyss(origin,facing,optics.sources[i]);
+            sinks[i]=atAbyss(origin,facing,optics.receivers[i]);
+            dirs[i]=AbyssRoomPuzzles.direction(facing,optics.sourceFacing[i]);
+            require(map.get(sources[i]).getBlock()==AbyssPuzzleFixtures.SOURCE
+                    && map.get(sources[i]).getValue(BlockHorizontal.FACING)==dirs[i]);
+            require(map.get(sinks[i]).getBlock()==AbyssPuzzleFixtures.RECEIVER
+                    && map.get(sinks[i]).getValue(BlockHorizontal.FACING)==AbyssRoomPuzzles.direction(facing,optics.receiverFacing[i]));
+        }
+        BlockPos[] mirrors=new BlockPos[optics.mirrors.length];
+        for (int i=0;i<mirrors.length;i++) {
+            mirrors[i]=atAbyss(origin,facing,optics.mirrors[i]);
+            require(map.get(mirrors[i]).getBlock()==AbyssPuzzleFixtures.MIRROR);
+            for (int j=0;j<i;j++) require(!mirrors[i].equals(mirrors[j]));
+        }
+        require(beams==2 && mirrors.length==14);
+        require(!beamsSolved(map,optics,sources,sinks,dirs));
+        for (int i=0;i<beams;i++) require(!reaches(map,optics,sources[i],sinks[i],dirs[i],i));
+        IBlockState[] scrambled=new IBlockState[mirrors.length];
+        for (int i=0;i<mirrors.length;i++) scrambled[i]=map.get(mirrors[i]);
+        for (int i=0;i<mirrors.length;i++) if (optics.solution[i]!=null)
+            map.put(mirrors[i],AbyssPuzzleFixtures.optic(AbyssPuzzleFixtures.MIRROR,AbyssRoomPuzzles.direction(facing,optics.solution[i])));
+        require(beamsSolved(map,optics,sources,sinks,dirs));
+        BlockPos interruption=sources[0].offset(dirs[0],2);
+        require(AbyssPuzzleFixtures.trace(sources[0],dirs[0],p->p.equals(interruption)?Blocks.STONE.getDefaultState():
+                map.getOrDefault(p,Blocks.AIR.getDefaultState())).receiver==null);
+        for (int i=0;i<mirrors.length;i++) {
+            IBlockState right=map.get(mirrors[i]);
+            for (int turn=1;turn<4;turn++) {
+                IBlockState wrong=right;
+                for (int k=0;k<turn;k++) wrong=wrong.withProperty(BlockHorizontal.FACING,wrong.getValue(BlockHorizontal.FACING).rotateY());
+                map.put(mirrors[i],wrong);
+                boolean solved=beamsSolved(map,optics,sources,sinks,dirs);
+                require(optics.solution[i]==null?solved:!solved);
+            }
+            map.put(mirrors[i],right);
+        }
+        for (int i=0;i<mirrors.length;i++) map.put(mirrors[i],scrambled[i]);
+        for (int i=0;i<AbyssRoomPuzzles.LAMPS.length;i++) {
+            IBlockState lamp=map.get(atAbyss(hammerOrigin,facing,AbyssRoomPuzzles.LAMPS[i]));
+            require(lamp!=null && lamp.getBlock()==LairDecor.GREY_CAGE);
+        }
+        require(map.get(atAbyss(hammerOrigin,facing,AbyssRoomPuzzles.LAMP_TABLET)).equals(AbyssPuzzleFixtures.rune(10)));
+        int[] solved=new int[]{0};
+        checkLamps(plan.home,solved);
+        require(AbyssRoomPuzzles.LEGACY.mirrors.length==3 && AbyssRoomPuzzles.LEGACY.turns[0]==3);
+        BlockPos runeOrigin=runeGate.down().offset(facing.rotateY(),-SpiderLairLayout.gateX(false));
+        BlockPos foyerOrigin=plan.abyssFoyer.gate.down().offset(facing.rotateY(),-SpiderLairLayout.gateX(false));
+        BlockPos lever=atAbyss(runeOrigin,facing,AbyssBoulderRoom.WIDE_SWITCH);
+        require(map.get(lever.offset(facing.getOpposite())).isFullCube());
+        for (int i=0;i<3;i++) {
+            require(map.get(atAbyss(runeOrigin,facing,AbyssRoomPuzzles.CLUES[i])).equals(AbyssPuzzleFixtures.rune(0)));
+            require(map.get(atAbyss(runeOrigin,facing,AbyssRoomPuzzles.CLUES[i].add(0,0,1))).equals(AbyssPuzzleFixtures.rune(7+i)));
+            require(map.get(atAbyss(runeOrigin,facing,AbyssRoomPuzzles.KEYS[i])).equals(AbyssPuzzleFixtures.rune(i+1)));
+            require(map.get(atAbyss(foyerOrigin,facing,AbyssRoomPuzzles.SEALS[i])).equals(AbyssPuzzleFixtures.rune(i+1)));
+        }
+        int wins=0;
+        for (int a=0;a<3;a++) for (int b=0;b<3;b++) for (int c=0;c<3;c++) {
+            AbyssRoomPuzzles puzzle=new AbyssRoomPuzzles(plan.home,facing,mirrorGate,hammerGate,runeGate,plan.abyssFoyer.gate);
+            puzzle.acceptRune(a);
+            AbyssRoomPuzzles loaded=new AbyssRoomPuzzles(plan.home,facing,mirrorGate,hammerGate,runeGate,plan.abyssFoyer.gate);
+            loaded.load(puzzle.save());
+            require(loaded.runesEntered==puzzle.runesEntered);
+            loaded.acceptRune(b);
+            loaded.acceptRune(c);
+            require(!loaded.runeSolved());
+            loaded.acceptRune(c);
+            loaded.acceptRune(b);
+            loaded.acceptRune(a);
+            if (loaded.runeSolved()) wins++;
+        }
+        require(wins==1);
+        for (int n=0;n<300;n++) {
+            BlockPos at=plan.home.add(n*11,n%7,n*5);
+            int[] seq=AbyssRoomPuzzles.sealSequence(at);
+            require(seq.length==AbyssRoomPuzzles.SEQUENCE);
+            int used=0;
+            for (int i=0;i<seq.length;i++) {
+                require(seq[i]>=0 && seq[i]<AbyssRoomPuzzles.SEAL_SPOTS.length);
+                used|=1<<seq[i];
+                if (i>=2) require(!(seq[i]==seq[i-1] && seq[i]==seq[i-2]));
+            }
+            require(used==15 && java.util.Arrays.equals(seq,AbyssRoomPuzzles.sealSequence(at)));
+        }
+        AbyssRoomPuzzles fresh=new AbyssRoomPuzzles(plan.home,facing,mirrorGate,hammerGate,runeGate,plan.abyssFoyer.gate);
+        require(fresh.expanded() && !fresh.sealsReady() && fresh.runeSteps()==6 && fresh.sealSpots().length==4);
+        net.minecraft.nbt.NBTTagCompound progress=fresh.save();
+        progress.setInteger("SealProgress",AbyssRoomPuzzles.SEQUENCE);
+        AbyssRoomPuzzles done=new AbyssRoomPuzzles(plan.home,facing,mirrorGate,hammerGate,runeGate,plan.abyssFoyer.gate);
+        done.load(progress);
+        require(done.sealsReady() && done.sealProgress()==AbyssRoomPuzzles.SEQUENCE);
+        net.minecraft.nbt.NBTTagCompound legacyTag=new net.minecraft.nbt.NBTTagCompound();
+        legacyTag.setInteger("FoyerSeals",7);
+        legacyTag.setInteger("RunesEntered",3);
+        legacyTag.setInteger("FoundRunes",7);
+        AbyssRoomPuzzles legacy=new AbyssRoomPuzzles(plan.home,facing,mirrorGate,hammerGate,runeGate,plan.abyssFoyer.gate);
+        legacy.load(legacyTag);
+        require(!legacy.expanded() && legacy.sealsReady() && legacy.runeSolved() && legacy.runeSteps()==3);
+    }
+
+    private static boolean reaches(java.util.Map<BlockPos,IBlockState> map,AbyssRoomPuzzles.Optics optics,BlockPos source,BlockPos sink,EnumFacing dir,int beam) {
+        AbyssPuzzleFixtures.Trace trace=AbyssPuzzleFixtures.trace(source,dir,p->map.getOrDefault(p,Blocks.AIR.getDefaultState()));
+        return sink.equals(trace.receiver) && trace.turns==optics.turns[beam];
+    }
+
+    private static boolean beamsSolved(java.util.Map<BlockPos,IBlockState> map,AbyssRoomPuzzles.Optics optics,BlockPos[] sources,BlockPos[] sinks,EnumFacing[] dirs) {
+        for (int i=0;i<sources.length;i++) if (!reaches(map,optics,sources[i],sinks[i],dirs[i],i)) return false;
+        return true;
+    }
+
+    private static void checkLamps(BlockPos home,int[] unused) {
+        int unsolvable=0;
+        for (int n=0;n<400;n++) {
+            BlockPos at=home.add(n*7,n%5,n*13);
+            int mask=AbyssRoomPuzzles.initialLamps(at);
+            require(mask!=AbyssRoomPuzzles.LAMP_ALL && Integer.bitCount(mask)>=4 && Integer.bitCount(mask)<=12);
+            int best=99;
+            for (int moves=0;moves<65536;moves++) {
+                int state=mask;
+                for (int i=0;i<16;i++) if ((moves>>i&1)!=0) state=AbyssRoomPuzzles.flip(state,i);
+                if (state==AbyssRoomPuzzles.LAMP_ALL) best=Math.min(best,Integer.bitCount(moves));
+            }
+            if (best==99) unsolvable++;
+            else require(best>=5 && best==AbyssRoomPuzzles.minimumMoves(mask));
+            // a slam is a real move, so the board stays solvable
+            int shocked=AbyssRoomPuzzles.flip(mask,n%16);
+            boolean fine=false;
+            for (int moves=0;moves<65536 && !fine;moves++) {
+                int state=shocked;
+                for (int i=0;i<16;i++) if ((moves>>i&1)!=0) state=AbyssRoomPuzzles.flip(state,i);
+                fine=state==AbyssRoomPuzzles.LAMP_ALL;
+            }
+            require(fine);
+        }
+        require(unsolvable==0);
+        BlockPos gate=new BlockPos(0,70,0);
+        AbyssRoomPuzzles puzzle=new AbyssRoomPuzzles(home,EnumFacing.NORTH,gate,gate,gate,gate);
+        require(puzzle.hasLamps() && !puzzle.lampsDone());
+        net.minecraft.nbt.NBTTagCompound tag=puzzle.save();
+        AbyssRoomPuzzles loaded=new AbyssRoomPuzzles(home,EnumFacing.NORTH,gate,gate,gate,gate);
+        loaded.load(tag);
+        require(loaded.expanded() && loaded.lampMask()==puzzle.lampMask() && !loaded.lampsDone());
+        net.minecraft.nbt.NBTTagCompound old=new net.minecraft.nbt.NBTTagCompound();
+        loaded.load(old);
+        require(!loaded.expanded() && loaded.lampsDone() && !loaded.hasLamps() && loaded.optics()==AbyssRoomPuzzles.LEGACY);
+        // shocks: nearest lamp within range, then a cooldown
+        net.minecraft.util.math.Vec3d impact=new net.minecraft.util.math.Vec3d(
+                puzzle.lampPos(5).getX()+.5,puzzle.lampPos(5).getY(),puzzle.lampPos(5).getZ()+.5);
+        int before=puzzle.lampMask();
+        require(puzzle.shock(impact,1000)==5 && puzzle.lampMask()==AbyssRoomPuzzles.flip(before,5));
+        require(puzzle.shock(impact,1010)==-1 && puzzle.shock(impact.addVector(40,0,0),5000)==-1);
+        // walking the board to the solved state
+        int mask=puzzle.lampMask();
+        for (int moves=0;moves<65536;moves++) {
+            int state=mask;
+            for (int i=0;i<16;i++) if ((moves>>i&1)!=0) state=AbyssRoomPuzzles.flip(state,i);
+            if (state!=AbyssRoomPuzzles.LAMP_ALL) continue;
+            for (int i=0;i<16;i++) if ((moves>>i&1)!=0) puzzle.pressLamp(i);
+            break;
+        }
+        require(puzzle.lampsDone() && puzzle.lampMask()==AbyssRoomPuzzles.LAMP_ALL);
+    }
+    private static BlockPos atAbyss(BlockPos origin,EnumFacing facing,BlockPos local) {
+        return SpiderLairLayout.at(origin,facing,local.getX(),local.getY(),local.getZ());
+    }
+
     static Block get(IBlockState[] cells,int x,int y,int z) {
         IBlockState s=state(cells,x,y,z);
         return s==null?null:s.getBlock();
@@ -265,7 +804,8 @@ public final class PlagueVaultCheck {
             }
             require(last.squareDistanceTo(ring.wall(s))<.000001);
         }
-        require(PlagueWallFight.wave(1)==2 && PlagueWallFight.wave(10)==5);
+        require(PlagueWallFight.wave(1)==1 && PlagueWallFight.wave(2)==2 && PlagueWallFight.wave(3)==3);
+        require(PlagueWallFight.parasites(1)==2 && PlagueWallFight.parasites(2)==3 && PlagueWallFight.parasites(3)==4);
         require(PlagueWallFight.arrows(1)==3 && PlagueWallFight.arrows(10)==6);
         System.out.println("Ring: round deck, acid exclusions, stair approach, wall stations and sampled motion verified.");
     }
@@ -342,6 +882,26 @@ public final class PlagueVaultCheck {
         System.out.println("Respite: walkable center and niches, hollow husk, dry volume and arena boundary verified.");
     }
 
+    private static void checkIntegratedWaves(QueenDungeonBuilder.Plan plan,IBlockState[] cells) {
+        int[] origins={-150,-128,-102,-76,-50};
+        PlagueSpiderWave.Kind[] kinds=PlagueSpiderWave.Kind.values();
+        int[] counts={4,4,5,4,5};
+        require(kinds.length==5);
+        for(int i=0;i<kinds.length;i++) {
+            require(kinds[i].count==counts[i] && kinds[i].afterPuzzle==(i!=0));
+            int clear=0;
+            for(int[] pad:i==4?PlagueSpiderWave.OVERFLOW_PADS:PlagueSpiderWave.PADS) {
+                int x=pad[0],z=origins[i]+pad[1];
+                IBlockState floor=state(cells,x,0,z);
+                boolean safe=floor!=null && floor.isFullCube();
+                for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) for(int y=1;y<=2;y++)
+                    safe &= get(cells,x+dx,y,z+dz)==null;
+                if(safe) clear++;
+            }
+            if(clear<kinds[i].count) throw new AssertionError(kinds[i]+" clear pads: "+clear);
+        }
+    }
+
     private static void checkAcidTrajectory() {
         require(EntityParasiteSpider.strongHit(5F) && !EntityParasiteSpider.strongHit(4.99F));
         int pulses=0;
@@ -352,14 +912,24 @@ public final class PlagueVaultCheck {
         require(!EntityParasiteSpider.wallImpact(.19,.01,true,false,2));
         require(!EntityParasiteSpider.wallImpact(.02,.01,false,true,0));
         net.minecraft.util.math.Vec3d mouth=new net.minecraft.util.math.Vec3d(1.7,1.43,-2.0);
-        for(int ticks=9;ticks<=20;ticks++) for(int angle=0;angle<360;angle+=15) {
+        for(int ticks=4;ticks<=11;ticks++) for(int angle=0;angle<360;angle+=15) {
             double rad=Math.toRadians(angle);
             net.minecraft.util.math.Vec3d target=new net.minecraft.util.math.Vec3d(Math.cos(rad)*9,1.14,Math.sin(rad)*9);
             net.minecraft.util.math.Vec3d launch=EntityAcidSpider.launchVelocity(mouth,target,ticks);
             require(EntityAcidSpider.trajectory(mouth,launch,ticks).squareDistanceTo(target)<1.e-12);
-            require(EntityAcidSpider.trajectory(mouth,launch,ticks/2).y>Math.max(mouth.y,target.y));
+            double middle=mouth.y+(target.y-mouth.y)*(ticks/2)/(double)ticks;
+            require(EntityAcidSpider.trajectory(mouth,launch,ticks/2).y>middle);
         }
         require(EntityAcidSpider.critical(7F,32F) && !EntityAcidSpider.critical(7.1F,32F));
+        net.minecraft.util.math.Vec3d forward=SpiderAim.lead(mouth,new net.minecraft.util.math.Vec3d(.23,0,-.15),5);
+        require(forward.squareDistanceTo(mouth.addVector(1.15,0,-.75))<1.e-12);
+        require(SpiderAim.lead(mouth,new net.minecraft.util.math.Vec3d(20,0,20),5).equals(mouth));
+        require(SpiderAim.turn(172,-172,10)==182);
+        net.minecraft.util.math.AxisAlignedBB victim=new net.minecraft.util.math.AxisAlignedBB(2.4,0,-.3,3,1.8,.3);
+        require(EntityIncubator.lungeTouches(new net.minecraft.util.math.Vec3d(0,0,0),
+                new net.minecraft.util.math.Vec3d(4,0,0),victim,1.95F));
+        require(!EntityIncubator.lungeTouches(new net.minecraft.util.math.Vec3d(0,0,2),
+                new net.minecraft.util.math.Vec3d(4,0,2),victim,1.95F));
     }
 
     private static void checkScorpionAttacks() {
@@ -372,6 +942,9 @@ public final class PlagueVaultCheck {
         }
         require(EntityScorpionSpider.inSting(0,0) && EntityScorpionSpider.inSting(0,1.05));
         require(!EntityScorpionSpider.inSting(0,1.08));
+        require(EntityScorpionSpider.nextAttack(EntityScorpionSpider.WIND,2)==EntityScorpionSpider.SWEEP_WIND);
+        require(EntityScorpionSpider.nextAttack(EntityScorpionSpider.SWEEP_WIND,2)==EntityScorpionSpider.WIND);
+        require(EntityScorpionSpider.nextAttack(EntityScorpionSpider.WIND,2.7)==0);
     }
 
     private static void checkOverflow(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {
@@ -382,7 +955,11 @@ public final class PlagueVaultCheck {
         for (int z=1;z<PlagueOverflow.END;z++) for (int x=-PlagueOverflow.EDGE;x<=PlagueOverflow.EDGE;x++) {
             require(get(cells,x,0,z-50)!=null);
             require(get(cells,x,1,z-50)==(PlagueOverflow.channel(z)<0 ? null : LairDecor.OVERFLOW_CHANNEL));
-            require(get(cells,x,2,z-50)==(x==PlagueOverflow.LATCH_X && z==PlagueOverflow.END-1 ? LairDecor.OVERFLOW_LATCH : null));
+            int row=PlagueOverflow.channel(z);
+            boolean barrier=row>=0 && z==PlagueOverflow.start(row)+1 && Math.abs(x-PlagueOverflow.crossing(row))>=PlagueOverflow.CROSSING_HALF_WIDTH;
+            require(get(cells,x,2,z-50)==(x==PlagueOverflow.LATCH_X && z==PlagueOverflow.END-1
+                    ? LairDecor.OVERFLOW_LATCH : barrier ? LairDecor.PLAGUE_CRACKED : null));
+            if (barrier) require(get(cells,x,5,z-50)==LairDecor.PLAGUE_CRACKED);
         }
         IBlockState latch=state(cells,PlagueOverflow.LATCH_X,2,-26);
         require(latch==room.latchState() && latch.getBlock().getStateFromMeta(latch.getBlock().getMetaFromState(latch))==latch);
@@ -393,15 +970,20 @@ public final class PlagueVaultCheck {
         }
         for (int z=-24;z<0;z++) for (int x=-17;x<=17;x++)
             require(get(cells,x,1,z)!=LairDecor.PLAGUE_ACID && get(cells,x,1,z)!=LairDecor.OVERFLOW_CHANNEL);
+        require(room.contains(room.at(PlagueOverflow.EDGE+1,16,PlagueOverflow.END)));
+        require(!room.contains(room.at(PlagueOverflow.EDGE+2,16,PlagueOverflow.END)));
+        require(!room.contains(room.at(0,0,PlagueOverflow.END+1)));
+        int warning = PlagueOverflow.FLOOD_AT-PlagueOverflow.WARN_AT;
         for (int i=0;i<PlagueOverflow.COUNT;i++) {
             int[] ticks=new int[3];
             for (int t=0;t<PlagueOverflow.CYCLE;t++) {
                 int phase=room.phase(t,i);
                 ticks[phase]++;
                 require(room.phase(t+PlagueOverflow.CYCLE,i)==phase);
-                if (phase==2 && room.phase(t-1,i)!=2) require(room.phase(t-40,i)==1 && room.phase(t-41,i)==0);
+                if (phase==2 && room.phase(t-1,i)!=2) require(room.phase(t-warning,i)==1 && room.phase(t-warning-1,i)==0);
+                if (i==PlagueOverflow.COUNT-1) require(room.canStop(t)==(phase==0));
             }
-            require(java.util.Arrays.equals(ticks,new int[]{60,40,60}));
+            require(java.util.Arrays.equals(ticks,new int[]{PlagueOverflow.WARN_AT,warning,PlagueOverflow.CYCLE-PlagueOverflow.FLOOD_AT}));
         }
         if (room.forward==EnumFacing.SOUTH) try (PrintWriter out=new PrintWriter("build/plague-overflow-layout.txt")) {
             out.printf("%d %d %d%n",PlagueOverflow.EDGE,PlagueOverflow.END,PlagueOverflow.LATCH_X);
@@ -410,6 +992,17 @@ public final class PlagueVaultCheck {
             for (int z=0;z<=PlagueOverflow.END;z++) out.println(PlagueOverflow.channel(z));
         }
         require(room.stop() && !room.stop());
+        require(room.desync());
+        long[] spread=new long[PlagueOverflow.COUNT];
+        for (int i=0;i<spread.length;i++) spread[i]=room.offset(i);
+        for (int i=0;i<spread.length;i++) for (int j=i+1;j<spread.length;j++) {
+            long gap=Math.abs(spread[i]-spread[j]);
+            require(Math.min(gap,PlagueOverflow.CYCLE-gap)>=24);
+        }
+        net.minecraft.nbt.NBTTagCompound oldFlood=room.write();
+        oldFlood.removeTag("Desync");
+        PlagueOverflow wave=PlagueOverflow.read(oldFlood);
+        require(!wave.desync() && wave.offset(0)==0 && wave.offset(1)==33 && wave.offset(2)==66);
         room=PlagueOverflow.read(room.write());
         require(room.complete() && room.latchState().getValue(LairDecor.LIT));
         for (int t=0;t<PlagueOverflow.CYCLE;t++) for (int i=0;i<3;i++) require(room.phase(t,i)==0);
@@ -437,21 +1030,23 @@ public final class PlagueVaultCheck {
             room=PlagueOssuary.read(room.write());
             for (int i=0;i<12;i++) {
                 require(room.revealed(i));
-                if (i!=target[p]) require(room.touch(i)==(room.glyph(i)<p ? PlagueOssuary.Result.ALREADY : PlagueOssuary.Result.WRONG));
+                if (i!=target[room.order()[p]]) require(room.touch(i)==(room.rank(room.glyph(i))<p ? PlagueOssuary.Result.ALREADY : PlagueOssuary.Result.WRONG));
             }
-            require(room.progress()==p && room.touch(target[p])==PlagueOssuary.Result.MATCH);
-            require(room.state(target[p]).getValue(LairDecor.MURAL_STATE)==2);
+            require(room.progress()==p && room.touch(target[room.order()[p]])==PlagueOssuary.Result.MATCH);
+            require(room.state(target[room.order()[p]]).getValue(LairDecor.MURAL_STATE)==2);
         }
-        require(PlagueOssuary.read(room.write()).complete() && !PlagueOssuary.read(room.write()).cleared());
+        boolean automatic=QueenDungeons.PLACE_NEW_SPIDERS;
+        require(PlagueOssuary.read(room.write()).complete() && PlagueOssuary.read(room.write()).cleared()!=automatic);
         java.util.UUID actual=new java.util.UUID(1,2), wrong=new java.util.UUID(2,1);
         net.minecraft.nbt.NBTTagCompound record=room.write();record.setUniqueId("CrystalGuardian",actual);
         PlagueOssuary fight=PlagueOssuary.read(record);
-        require(fight.owns(actual) && !fight.defeat(wrong) && !fight.cleared());
-        require(fight.defeat(actual) && !fight.defeat(actual) && PlagueOssuary.read(fight.write()).cleared());
+        require(fight.owns(actual)==automatic && !fight.defeat(wrong) && fight.cleared()!=automatic);
+        require(fight.defeat(actual)==automatic && !fight.defeat(actual) && PlagueOssuary.read(fight.write()).cleared());
+        if(!automatic) require(!fight.tickFight(null));
         record.removeTag("CrystalFight");record.removeTag("CrystalGuardian");
         require(PlagueOssuary.read(record).cleared());
         record.setInteger("Step",2);fight=PlagueOssuary.read(record);
-        require(fight.touch(target[2])==PlagueOssuary.Result.MATCH && !fight.cleared());
+        require(!fight.cleared() && fight.touch(target[fight.order()[2]])==PlagueOssuary.Result.MATCH && fight.cleared()!=automatic);
         for(int[] pad:PlagueOssuary.STARTS) {
             int x=pad[0],z=front+pad[1];
             require(state(cells,x,0,z).isFullCube());
@@ -466,23 +1061,52 @@ public final class PlagueVaultCheck {
         if (room.forward==EnumFacing.SOUTH) try (PrintWriter out=new PrintWriter("build/plague-ossuary-layout.txt")) {
             for (int i=0;i<PlagueOssuary.COUNT;i++) out.printf("%d %d %d%n",PlagueOssuary.x(i),PlagueOssuary.z(i),room.glyph(i));
         }
+        PlagueOssuary memory=new PlagueOssuary(plan.ossuary.origin,plan.ossuary.forward);
+        require(memory.fading());
+        for (int i=0;i<PlagueOssuary.COUNT;i++) require(memory.touch(i)==PlagueOssuary.Result.REVEALED);
+        require(!memory.fade(1000));
+        require(!memory.fade(1000+PlagueOssuary.FADE_TICKS-1));
+        require(memory.fade(1000+PlagueOssuary.FADE_TICKS));
+        for (int i=0;i<PlagueOssuary.COUNT;i++) require(!memory.revealed(i));
+        require(memory.touch(target[memory.order()[0]])==PlagueOssuary.Result.REVEALED && memory.touch(target[memory.order()[0]])==PlagueOssuary.Result.MATCH);
+        memory.fade(6000);
+        memory.fade(6000+PlagueOssuary.FADE_TICKS);
+        require(memory.accepted(target[memory.order()[0]]) && memory.revealed(target[memory.order()[0]]));
+        require(PlagueOssuary.read(memory.write()).fading());
+        java.util.Set<String> orders=new java.util.HashSet<>();
+        for (int n=0;n<60;n++) {
+            PlagueOssuary other=new PlagueOssuary(plan.ossuary.origin.add(n*13,n%4,n*7),plan.ossuary.forward);
+            int[] seq=other.order();
+            require(seq.length==3 && other.rank(seq[0])==0 && other.rank(seq[1])==1 && other.rank(seq[2])==2 && other.rank(5)>2);
+            orders.add(java.util.Arrays.toString(seq));
+        }
+        require(orders.size()>=4);
+        net.minecraft.nbt.NBTTagCompound oldOssuary=new PlagueOssuary(plan.ossuary.origin,plan.ossuary.forward).write();
+        oldOssuary.removeTag("Fading");
+        PlagueOssuary steady=PlagueOssuary.read(oldOssuary);
+        require(!steady.fading() && steady.touch(0)==PlagueOssuary.Result.REVEALED && !steady.fade(0) && !steady.fade(100000) && steady.revealed(0));
         System.out.println("Ossuary: covered panels, sequence, guardian pads, directional armor and progress migration verified.");
     }
 
     private static void checkGallery(QueenDungeonBuilder.Plan plan, IBlockState[] cells) throws Exception {
         PlagueGallery g = plan.gallery;
-        require(g!=null && plan.rooms[1].spawns.length==0 && Integer.bitCount(g.active)==3);
+        require(g!=null && plan.rooms[1].spawns.length==0 && Integer.bitCount(g.active)==5 && g.socketY()==3);
         final int front=-102;
         int count=0, traps=0;
-        for (int i=0;i<PlagueGallery.COUNT;i++) {
-            int x=PlagueGallery.x(i), z=front+PlagueGallery.z(i);
-            require(g.index(g.socket(i))==i && get(cells,x,2,z)==LairDecor.GALLERY_COCOON);
+        for (int i=0;i<g.count();i++) {
+            int x=g.x(i), z=front+PlagueGallery.z(i);
+            require(g.index(g.socket(i))==i && get(cells,x,g.socketY(),z)==LairDecor.GALLERY_COCOON);
             require(get(cells,x,1,z)==null && get(cells,x,0,z)!=null);
-            require(get(cells,x,3,z)==(g.active(i) ? LairDecor.GALLERY_THREAD : LairDecor.CHAIN));
+            require(get(cells,x,g.socketY()+1,z)==(g.active(i) ? LairDecor.GALLERY_THREAD : LairDecor.GALLERY_HANGER));
+            int chainZ=g.active(i) ? front+PlagueGallery.END : z;
+            int ceiling=g.socketY()+(g.active(i) ? 4 : 3);
+            require(get(cells,x,ceiling,chainZ)==LairDecor.CHAIN);
+            while (get(cells,x,ceiling,chainZ)==LairDecor.CHAIN) ceiling++;
+            require(state(cells,x,ceiling,chainZ).isFullCube());
             if (g.active(i)) {
-                require(state(cells,x,3,z).getValue(LairDecor.THREAD_AXIS)==2);
+                require(state(cells,x,g.socketY()+1,z).getValue(LairDecor.THREAD_AXIS)==2);
                 for (int n=z;n<=front+PlagueGallery.END;n++) {
-                    IBlockState s=state(cells,x,4,n);
+                    IBlockState s=state(cells,x,g.socketY()+2,n);
                     require(s.getBlock()==LairDecor.GALLERY_THREAD && s.getValue(LairDecor.THREAD_AXIS)==(g.forward.getAxis()==EnumFacing.Axis.X ? 1 : 0));
                 }
             }
@@ -491,7 +1115,7 @@ public final class PlagueVaultCheck {
                 traps++;
             }
         }
-        require(traps==2);
+        require(traps==10);
         for(int[] spawn:PlagueGallery.STARTS) {
             int x=spawn[0],z=spawn[1];
             require(g.fightArea().contains(new net.minecraft.util.math.Vec3d(g.at(x,1,z)).addVector(.5,.2,.5)));
@@ -502,37 +1126,76 @@ public final class PlagueVaultCheck {
                     throw new AssertionError("Incubator pad "+x+","+z+" blocked at "+dx+","+dy+","+dz+": "+block);
             }
         }
+        boolean automatic=QueenDungeons.PLACE_NEW_SPIDERS;
         for (int seed=0;seed<30;seed++) {
             java.util.List<Integer> order = new java.util.ArrayList<>();
-            for (int i=0;i<9;i++) order.add(i);
+            for (int i=0;i<g.count();i++) order.add(i);
             java.util.Collections.shuffle(order,new java.util.Random(seed));
             PlagueGallery round=PlagueGallery.read(g.write());
             count=0;
             for (int i:order) {
-                require(round.touch(i));
+                if (g.active(i) && i!=round.expected()) {
+                    require(round.touch(i)==PlagueGallery.Touch.WRONG_ORDER && round.progress()==count);
+                    continue;
+                }
+                require(round.touch(i)==PlagueGallery.Touch.OPEN);
                 round=PlagueGallery.read(round.write());
-                require(!round.touch(i) && round.progress()==(count+=g.active(i) ? 1 : 0) && round.complete()==(count==3));
-                require(!round.cleared());
+                require(round.touch(i)==PlagueGallery.Touch.IGNORED && round.progress()==(count+=g.active(i) ? 1 : 0) && round.complete()==(count==g.lanes));
+                require(round.cleared()==(round.complete() && !automatic));
             }
+            while (!round.complete()) {
+                require(round.touch(round.expected())==PlagueGallery.Touch.OPEN);
+                round=PlagueGallery.read(round.write());
+                require(round.progress()==++count);
+            }
+            require(round.complete() && round.expected()<0);
             java.util.UUID actual=new java.util.UUID(10,seed),wrong=new java.util.UUID(11,seed);
             net.minecraft.nbt.NBTTagCompound gallery=round.write();gallery.setUniqueId("Incubator",actual);
             round=PlagueGallery.read(gallery);
-            require(round.owns(actual) && !round.defeat(wrong) && !round.cleared());
-            require(round.defeat(actual) && !round.defeat(actual) && PlagueGallery.read(round.write()).cleared());
+            require(round.owns(actual)==automatic && !round.defeat(wrong) && round.cleared()!=automatic);
+            require(round.defeat(actual)==automatic && !round.defeat(actual) && PlagueGallery.read(round.write()).cleared());
+            if(!automatic) require(!round.tickFight(null));
             gallery.removeTag("IncubatorFight");gallery.removeTag("Incubator");
             require(PlagueGallery.read(gallery).cleared());
         }
+        require(g.ordered);
+        PlagueGallery sorted=PlagueGallery.read(g.write());
+        int lastDepth=-1;
+        for (int step=0;step<g.lanes;step++) {
+            int next=sorted.expected();
+            require(next>=0 && g.active(next) && PlagueGallery.z(next)>=lastDepth);
+            lastDepth=PlagueGallery.z(next);
+            int decoy=-1;
+            for (int i=0;i<g.count();i++) if (g.active(i) && i!=next && !sorted.used(i)) decoy=i;
+            if (decoy>=0) require(sorted.touch(decoy)==PlagueGallery.Touch.WRONG_ORDER);
+            require(sorted.touch(next)==PlagueGallery.Touch.OPEN);
+        }
+        require(sorted.complete());
+        PlagueGallery timed=PlagueGallery.read(g.write());
+        require(!timed.expire(100));
+        require(timed.touch(timed.expected())==PlagueGallery.Touch.OPEN);
+        timed.released(1000);
+        require(!timed.expire(1000+PlagueGallery.WINDOW-1) && timed.progress()==1);
+        require(timed.expire(1000+PlagueGallery.WINDOW) && timed.progress()==0 && !timed.expire(1000+PlagueGallery.WINDOW+5000));
+        sorted.resetProgress();
+        require(sorted.progress()==0 && !sorted.complete());
+        net.minecraft.nbt.NBTTagCompound legacyGallery=g.write();
+        legacyGallery.removeTag("Ordered");
+        PlagueGallery old=PlagueGallery.read(legacyGallery);
+        require(!old.ordered);
+        for (int i=g.count()-1;i>=0;i--) if (g.active(i)) require(old.touch(i)==PlagueGallery.Touch.OPEN);
+        require(old.complete());
         if (g.forward==EnumFacing.SOUTH) try (PrintWriter out=new PrintWriter("build/plague-gallery-geometry.txt")) {
             for (int z=1;z<=25;z++) {
                 for (int x=-16;x<=16;x++) {
-                    Block b=get(cells,x,2,front+z);
-                    out.print(b==LairDecor.GALLERY_COCOON ? (get(cells,x,3,front+z)==LairDecor.GALLERY_THREAD ? 'T' : 'o')
-                            : b==SpiderGate.BLOCK ? 'G' : get(cells,x,4,front+z)==LairDecor.GALLERY_THREAD ? '|' : '.');
+                    Block b=get(cells,x,g.socketY(),front+z);
+                    out.print(b==LairDecor.GALLERY_COCOON ? (get(cells,x,g.socketY()+1,front+z)==LairDecor.GALLERY_THREAD ? 'T' : 'o')
+                            : b==SpiderGate.BLOCK ? 'G' : get(cells,x,g.socketY()+2,front+z)==LairDecor.GALLERY_THREAD ? '|' : '.');
                 }
                 out.println();
             }
         }
-        System.out.println("Gallery: nine cocoons, three continuous tethers, two traps and saved progress in shuffled orders verified.");
+        System.out.println("Gallery: fifteen elevated cocoons, five continuous tethers, ten traps and saved progress in shuffled orders verified.");
     }
 
     private static void checkPump(QueenDungeonBuilder.Plan plan, IBlockState[] cells) {
@@ -590,12 +1253,41 @@ public final class PlagueVaultCheck {
         PlaguePumpRoom legacy = PlaguePumpRoom.read(legacyTag);
         require(!legacy.branched && legacy.pending == 0 && !legacy.advance(129) && legacy.advance(130));
         require(legacy.stage == 1 && legacy.begin(1,200) && legacy.advance(200+PumpMotion.DURATION) && legacy.stage == 2);
+        for (Block pipe : new Block[]{LairDecor.PLAGUE_VALVE,LairDecor.PLAGUE_SIGHT,LairDecor.PLAGUE_OUTLET}) {
+            for (EnumFacing f : EnumFacing.HORIZONTALS) {
+                IBlockState state = LairDecor.onWall(pipe,f);
+                require(pipe.getCollisionBoundingBox(state,null,BlockPos.ORIGIN)!=null);
+            }
+        }
         for (Block fixture : new Block[]{LairDecor.PLAGUE_GAUGE,LairDecor.PLAGUE_SIGHT,LairDecor.PLAGUE_OUTLET}) {
             for (EnumFacing f : EnumFacing.HORIZONTALS) for (boolean active : new boolean[]{true,false}) {
                 IBlockState s = LairDecor.onWall(fixture,f).withProperty(LairDecor.PUMP_ACTIVE,active);
                 require(fixture.getStateFromMeta(fixture.getMetaFromState(s)) == s);
             }
         }
+        PlaguePumpRoom blast=PlaguePumpRoom.create(plan.pump.origin.add(48,0,0),plan.pump.forward);
+        require(blast.hard() && !blast.burst(0));
+        int wrongValve=blast.target(0)^1;
+        blast=turn(blast,wrongValve,100,true);
+        require(blast.hard() && blast.isClosed(wrongValve) && !blast.burst(1000));
+        require(!blast.burst(1000+PlaguePumpRoom.BURST_DELAY-1) && blast.burst(1000+PlaguePumpRoom.BURST_DELAY));
+        require(!blast.isClosed(wrongValve) && blast.stage==0);
+        blast=turn(blast,wrongValve,3000,true);
+        blast=turn(blast,blast.target(0),3200,true);
+        require(!blast.burst(9000) && !blast.burst(9000+PlaguePumpRoom.BURST_DELAY * 4));
+        net.minecraft.nbt.NBTTagCompound steadyPump=PlaguePumpRoom.create(plan.pump.origin,plan.pump.forward).write();
+        steadyPump.removeTag("Hard");
+        PlaguePumpRoom calm=PlaguePumpRoom.read(steadyPump);
+        calm=turn(calm,calm.target(0)^1,100,true);
+        require(!calm.hard() && !calm.burst(1000) && !calm.burst(100000));
+        PlaguePumpRoom spit=PlaguePumpRoom.create(plan.pump.origin.add(96,0,0),plan.pump.forward);
+        java.util.List<net.minecraft.util.math.BlockPos> sprays=spit.spurting(1000);
+        require(sprays.size()==2 && sprays.contains(spit.valve(0)) && sprays.contains(spit.valve(1)));
+        require(spit.spurting(1030).isEmpty() && spit.spurting(1060).size()==2);
+        spit=turn(spit,spit.target(0),100,true);
+        require(spit.spurting(5000).isEmpty() || !spit.spurting(5060).contains(spit.valve(spit.target(0))));
+        PlaguePumpRoom quiet=PlaguePumpRoom.read(steadyPump);
+        require(quiet.spurting(1000).isEmpty());
         System.out.println("Pump: routes, mirrored solutions, reversible relief, bad valve order, legacy and persisted stages verified.");
     }
 
@@ -605,6 +1297,332 @@ public final class PlagueVaultCheck {
         require(restored.valve(valve).equals(pump.valve(valve)) && restored.pendingPose() == pose && restored.mirrored == pump.mirrored);
         require(!restored.advance(time+PumpMotion.DURATION-1) && restored.advance(time+PumpMotion.DURATION));
         return restored;
+    }
+    private static void checkFieldGuide() throws Exception {
+        java.util.Map<String,java.util.Set<String>> lang=new java.util.HashMap<>();
+        for (String name:new String[]{"ru_ru","en_us"}) {
+            java.util.Set<String> keys=new java.util.HashSet<>();
+            for (String line:java.nio.file.Files.readAllLines(java.nio.file.Paths.get("src/main/resources/assets/necrocraft/lang/"+name+".lang"),java.nio.charset.StandardCharsets.UTF_8))
+                if (line.contains("=")) keys.add(line.substring(0,line.indexOf('=')));
+            lang.put(name,keys);
+        }
+        String[] grey={"shieldbearer_spider","hook_spider","drill_spider","hammer_spider","boulder_spider"};
+        for (String id:grey) {
+            SpiderFieldGuide guide=SpiderFieldGuide.of(new net.minecraft.util.ResourceLocation("necrocraft",id));
+            require(guide!=null && guide.moves()==3);
+            require(new java.io.File("src/main/resources/assets/necrocraft/textures/gui/spider_guide/portraits/"+id+".png").isFile());
+            for (java.util.Set<String> keys:lang.values()) {
+                require(keys.contains("entity.necrocraft."+id+".name") && keys.contains(guide.key("habitat")));
+                for (int move=0;move<guide.moves();move++) {
+                    String icon=guide.icon(move);
+                    require(keys.contains(guide.key(icon)) && keys.contains(guide.key(icon+".description")));
+                }
+            }
+            for (int move=0;move<guide.moves();move++)
+                require(new java.io.File("src/main/resources/assets/necrocraft/textures/gui/spider_guide/moves/"+guide.icon(move)+".png").isFile());
+        }
+        for (SpiderFieldGuide guide:SpiderFieldGuide.values()) {
+            require(guide.id.getResourcePath().length()>0);
+            for (int move=0;move<guide.moves();move++)
+                require(new java.io.File("src/main/resources/assets/necrocraft/textures/gui/spider_guide/moves/"+guide.icon(move)+".png").isFile());
+        }
+        System.out.println("Field guide: "+SpiderFieldGuide.values().length+" spiders with portraits, moves, icons and texts in both languages verified.");
+    }
+
+    private static void checkNecromancerModel() throws Exception {
+        com.google.gson.JsonObject json=new com.google.gson.JsonParser().parse(new String(java.nio.file.Files.readAllBytes(
+                java.nio.file.Paths.get("models/blockbench/necromancer.bbmodel")),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        double width=json.getAsJsonObject("resolution").get("width").getAsDouble(), height=json.getAsJsonObject("resolution").get("height").getAsDouble();
+        java.util.Set<String> cubes=new java.util.HashSet<>(), groups=new java.util.HashSet<>(), referenced=new java.util.HashSet<>();
+        for (com.google.gson.JsonElement element:json.getAsJsonArray("elements")) {
+            com.google.gson.JsonObject cube=element.getAsJsonObject();
+            cubes.add(cube.get("uuid").getAsString());
+            for (java.util.Map.Entry<String,com.google.gson.JsonElement> face:cube.getAsJsonObject("faces").entrySet()) {
+                com.google.gson.JsonArray uv=face.getValue().getAsJsonObject().getAsJsonArray("uv");
+                for (int i=0;i<4;i++) require(uv.get(i).getAsDouble()>=0 && uv.get(i).getAsDouble()<=(i%2==0?width:height));
+            }
+        }
+        java.util.ArrayDeque<com.google.gson.JsonElement> queue=new java.util.ArrayDeque<>();
+        for (com.google.gson.JsonElement e:json.getAsJsonArray("outliner")) queue.add(e);
+        while (!queue.isEmpty()) {
+            com.google.gson.JsonElement e=queue.poll();
+            if (e.isJsonPrimitive()) { referenced.add(e.getAsString()); continue; }
+            com.google.gson.JsonObject group=e.getAsJsonObject();
+            groups.add(group.get("name").getAsString());
+            for (com.google.gson.JsonElement child:group.getAsJsonArray("children")) queue.add(child);
+        }
+        require(referenced.equals(cubes) && cubes.size()==69);
+        for (String name:new String[]{"root","body","head","armA","armB","staff","cloak","cloakLow","legA","legB","souls"}) require(groups.contains(name));
+        java.util.Set<String> clips=new java.util.HashSet<>();
+        for (com.google.gson.JsonElement element:json.getAsJsonArray("animations")) {
+            com.google.gson.JsonObject clip=element.getAsJsonObject();
+            clips.add(clip.get("name").getAsString());
+            double length=clip.get("length").getAsDouble();
+            for (java.util.Map.Entry<String,com.google.gson.JsonElement> animator:clip.getAsJsonObject("animators").entrySet()) {
+                require(groups.contains(animator.getValue().getAsJsonObject().get("name").getAsString()));
+                for (com.google.gson.JsonElement key:animator.getValue().getAsJsonObject().getAsJsonArray("keyframes")) {
+                    double time=key.getAsJsonObject().get("time").getAsDouble();
+                    require(time>=0 && time<=length);
+                }
+            }
+        }
+        require(clips.containsAll(java.util.Arrays.asList("idle","walk","cast","summon","slam","death")));
+        for (int i=0;i<EntityNecromancer.DURATION.length;i++) {
+            String name=new String[]{"idle","cast","summon","slam"}[i];
+            for (com.google.gson.JsonElement element:json.getAsJsonArray("animations")) {
+                com.google.gson.JsonObject clip=element.getAsJsonObject();
+                if (clip.get("name").getAsString().equals(name) && i>0)
+                    require(Math.abs(clip.get("length").getAsDouble()*20-EntityNecromancer.DURATION[i])<1.5);
+            }
+        }
+        require(new java.io.File("src/main/resources/assets/necrocraft/textures/entity/necromancer.png").isFile()
+                && new java.io.File("src/main/resources/assets/necrocraft/textures/entity/necromancer_glow.png").isFile());
+        require(EntityNecromancer.RITUALS.length==2 && EntityNecromancer.RITUALS[0]>EntityNecromancer.RITUALS[1] && EntityNecromancer.RITUALS[1]>0F && EntityNecromancer.RITUALS[0]<1F);
+        System.out.println("Necromancer: 69 cubes, 11 bones, 6 animations, ritual thresholds and textures verified.");
+    }
+    private static void checkSystem() {
+        net.minecraft.nbt.NBTTagCompound book=new net.minecraft.nbt.NBTTagCompound();
+        require(SystemQuests.rank(book)==0 && SystemQuests.activeCount(book)==0);
+        for (long day=0;day<60;day++) for (int salt=0;salt<5;salt++) {
+            java.util.List<SystemQuests.Quest> offers=SystemQuests.offers(book,day,salt);
+            require(offers.size()==SystemQuests.DAILY_OFFERS+1 && new java.util.HashSet<>(offers).size()==offers.size());
+            int trials=0;
+            for (SystemQuests.Quest q:offers) if (!q.daily()) { trials++; require(q==SystemQuests.Quest.TRIAL_ADEPT); }
+            require(trials==1);
+        }
+        java.util.Set<SystemQuests.Quest> seen=new java.util.HashSet<>();
+        for (long day=0;day<10;day++) seen.addAll(SystemQuests.offers(book,day,0));
+        require(seen.size()>=6);
+        long day=3;
+        SystemQuests.Quest hunt=null;
+        for (SystemQuests.Quest q:SystemQuests.offers(book,day,0)) if (q.daily()) { hunt=q; break; }
+        require(SystemQuests.accept(book,hunt,day,0) && !SystemQuests.accept(book,hunt,day,0));
+        require(!SystemQuests.accept(book,SystemQuests.Quest.TRIAL_MASTER,day,0));
+        require(SystemQuests.claim(book,hunt)==null);
+        java.util.List<SystemQuests.Quest> finished=new java.util.ArrayList<>();
+        for (int n=0;n<hunt.target+5;n++) finished.addAll(SystemQuests.progress(book,hunt.kind,1));
+        require(finished.size()==1 && finished.get(0)==hunt && SystemQuests.ready(book,hunt) && SystemQuests.progressOf(book,hunt)==hunt.target);
+        require(SystemQuests.progress(book,net.minecraft.entity.player.EntityPlayer.class==null?null:SystemQuests.Kind.RAID,5).isEmpty());
+        SystemQuests.Reward reward=SystemQuests.claim(book,hunt);
+        require(reward!=null && reward.experience>0 && !SystemQuests.isActive(book,hunt) && SystemQuests.doneToday(book,hunt));
+        require(!SystemQuests.accept(book,hunt,day,0));
+        SystemQuests.refresh(book,day+1);
+        require(!SystemQuests.doneToday(book,hunt));
+        SystemQuests.Quest tomorrow=SystemQuests.offers(book,day+1,0).get(0);
+        require(SystemQuests.accept(book,tomorrow,day+1,0));
+        SystemQuests.refresh(book,day+2);
+        require(!SystemQuests.isActive(book,tomorrow));
+        // The trials lead up the ranks one at a time.
+        SystemQuests.Quest[] trials={SystemQuests.Quest.TRIAL_ADEPT,SystemQuests.Quest.TRIAL_MASTER,SystemQuests.Quest.TRIAL_LORD};
+        for (int rank=0;rank<3;rank++) {
+            require(SystemQuests.rank(book)==rank);
+            for (int other=0;other<3;other++) if (other!=rank) require(!SystemQuests.accept(book,trials[other],day+2,0));
+            require(SystemQuests.accept(book,trials[rank],day+2,0));
+            SystemQuests.progress(book,trials[rank].kind,trials[rank].target);
+            require(SystemQuests.claim(book,trials[rank])!=null && SystemQuests.rank(book)==rank+1);
+            require(!SystemQuests.accept(book,trials[rank],day+2,0));
+        }
+        require(SystemQuests.rank(book)==3 && SystemQuests.offers(book,day,0).size()==SystemQuests.DAILY_OFFERS);
+        require(SystemQuests.RANK_HEALTH.length==4 && SystemQuests.RANK_HEALTH[3]>SystemQuests.RANK_HEALTH[1]);
+        net.minecraft.nbt.NBTTagCompound copy=book.copy();
+        require(SystemQuests.rank(copy)==3 && SystemQuests.doneForever(copy,SystemQuests.Quest.TRIAL_LORD));
+        // The book survives being stored in the progress capability.
+        SystemQuests.Quest[] all=SystemQuests.Quest.values();
+        for (SystemQuests.Quest q:all) require(SystemQuests.Quest.byId(q.id)==q && q.target>0);
+        System.out.println("System: ranks, daily contracts, trials and rewards verified.");
+    }
+    private static void checkTower() {
+        int seeds=0;
+        java.util.Set<Integer> starts=new java.util.HashSet<>();
+        for (long seed=0;seed<400;seed++) {
+            TowerPath board=TowerPath.create(seed*7919+13);
+            int free=Integer.bitCount(board.free());
+            require(free>=12 && free<=14 && !board.isBlocked(board.start) && board.solution.length==free);
+            require(TowerPath.countRoutes(board.blocked,board.start,9)>=1 && TowerPath.countRoutes(board.blocked,board.start,9)<=8);
+            int seen=0;
+            for (int i=0;i<board.solution.length;i++) {
+                int tile=board.solution[i];
+                require(!board.isBlocked(tile) && (seen>>tile&1)==0);
+                seen|=1<<tile;
+                if (i>0) require(Math.abs(TowerPath.x(tile)-TowerPath.x(board.solution[i-1]))+Math.abs(TowerPath.z(tile)-TowerPath.z(board.solution[i-1]))==1);
+            }
+            require(seen==board.free() && board.solution[0]==board.start);
+            int other=-1;
+            for (int t=0;t<TowerPath.CELLS && other<0;t++) if (!board.isBlocked(t) && t!=board.start) other=t;
+            require(board.enter(other)==TowerPath.Step.WRONG_START && board.visited()==0);
+            int blockedTile=-1;
+            for (int t=0;t<TowerPath.CELLS && blockedTile<0;t++) if (board.isBlocked(t)) blockedTile=t;
+            require(board.enter(blockedTile)==TowerPath.Step.OUT && board.enter(-1)==TowerPath.Step.OUT);
+            for (int i=0;i<board.solution.length;i++) {
+                require(board.enter(board.solution[i])==TowerPath.Step.NEW);
+                require(board.complete()==(i==board.solution.length-1));
+            }
+            require(board.enter(board.start)==TowerPath.Step.REVISIT);
+            board.reset();
+            require(board.visited()==0 && !board.complete());
+            board.restore(0xFFFF);
+            require(board.visited()==board.free());
+            starts.add(board.blocked);
+            seeds++;
+        }
+        require(seeds==400 && starts.size()>50);
+        for (EnumFacing facing:EnumFacing.HORIZONTALS) {
+            NecromancerTower.Tower tower=new NecromancerTower.Tower(new BlockPos(100,70,-40),facing);
+            for (int lx=-9;lx<=9;lx+=3) for (int lz=-9;lz<=9;lz+=2) {
+                BlockPos pos=tower.pos(lx,5,lz);
+                net.minecraft.util.math.Vec3d at=new net.minecraft.util.math.Vec3d(pos.getX()+.5,pos.getY(),pos.getZ()+.5);
+                require(Math.abs(tower.localX(at)-lx)<1e-9 && Math.abs(tower.localZ(at)-lz)<1e-9 && pos.getY()==75);
+            }
+            for (int chamber=0;chamber<tower.chambers()-1;chamber++) {
+                int z=tower.holeZ(chamber);
+                require(z*z<tower.inner()*tower.inner() && (z+(z>0?1:-1))*(z+(z>0?1:-1))>tower.inner()*tower.inner());
+            }
+            require(tower.resetPlate().getY()==70);
+        }
+        for (EnumFacing facing:new EnumFacing[]{EnumFacing.NORTH,EnumFacing.WEST}) {
+            NecromancerTower.Tower tower=new NecromancerTower.Tower(new BlockPos(0,64,0),facing);
+            double inner=tower.inner(), outer=tower.outer();
+            for (int rel=NecromancerTower.FIRST_LAYER;rel<=tower.lastLayer();rel++) {
+                int openRing=0, slab=0;
+                for (int lx=-tower.reach();lx<=tower.reach();lx++) for (int lz=-tower.reach();lz<=tower.reach();lz++) {
+                    IBlockState s=NecromancerTower.blockAt(tower,lx,rel,lz);
+                    double d2=lx*lx+lz*lz;
+                    if (d2>tower.disc()*tower.disc()) { require(s==null); continue; }
+                    boolean air=s!=null && s.getBlock()==Blocks.AIR;
+                    if (rel<0) { require(s!=null && !air); continue; }
+                    int chamber=rel/NecromancerTower.CHAMBER, ry=rel%NecromancerTower.CHAMBER;
+                    if (rel==tower.lastLayer()) continue;
+                    if (ry==NecromancerTower.CHAMBER-1) {
+                        slab++;
+                        boolean hole=chamber<tower.chambers()-1 && lx==0 && lz==tower.holeZ(chamber);
+                        require(s!=null && (hole ? s.getBlock()==Blocks.IRON_BARS : !air));
+                    } else if (d2<=inner*inner) {
+                        require(air);
+                    } else if (d2<=outer*outer) {
+                        if (air || s.getBlock()==Blocks.IRON_BARS) openRing++;
+                    }
+                }
+                if (rel>=0 && rel!=tower.lastLayer() && rel%NecromancerTower.CHAMBER!=NecromancerTower.CHAMBER-1) {
+                    // Only the doorway of the ground chamber and the barred slits of the upper ones open the wall.
+                    int ry=rel%NecromancerTower.CHAMBER, chamber=rel/NecromancerTower.CHAMBER;
+                    int expected=chamber==0 ? (ry<=2 ? 4 : 0) : ((ry==4 || ry==5) ? 4 : 0);
+                    require(openRing==expected);
+                } else if (rel>=0 && rel%NecromancerTower.CHAMBER==NecromancerTower.CHAMBER-1) require(slab>100);
+            }
+            // The doorway reaches the floor chamber from outside and the ladders stand inside against a wall.
+            for (int z=-tower.reach();z<=-(int)Math.floor(tower.inner());z++) for (int x=-1;x<=1;x++) for (int rel=0;rel<=2;rel++) {
+                IBlockState s=NecromancerTower.blockAt(tower,x,rel,z);
+                require(x*x+z*z>tower.outer()*tower.outer() ? s==null : s!=null && s.getBlock()==Blocks.AIR);
+            }
+            for (int chamber=0;chamber<tower.chambers()-1;chamber++) {
+                int z=tower.holeZ(chamber), wall=z+(z>0?1:-1);
+                require(NecromancerTower.blockAt(tower,0,chamber*10+4,z).getBlock()==Blocks.AIR);
+                require(NecromancerTower.blockAt(tower,0,chamber*10+4,wall).getBlock()!=Blocks.AIR && NecromancerTower.blockAt(tower,0,chamber*10+4,wall).getBlock()!=Blocks.IRON_BARS);
+            }
+            // Every path tile lies inside the chamber.
+            for (int tile=0;tile<TowerPath.CELLS;tile++) {
+                int x0=-4+2*TowerPath.x(tile), z0=-4+2*TowerPath.z(tile);
+                for (int dx=0;dx<2;dx++) for (int dz=0;dz<2;dz++) {
+                    int lx=x0+dx, lz=z0+dz;
+                    require(lx*lx+lz*lz<inner*inner && NecromancerTower.blockAt(tower,lx,0,lz).getBlock()==Blocks.AIR);
+                }
+            }
+        }        NecromancerTower data=new NecromancerTower("necrocraft_necromancer_towers");
+        NecromancerTower.Tower a=new NecromancerTower.Tower(new BlockPos(500,64,500),EnumFacing.EAST);
+        a.built=a.layers();
+        a.decorated=true;
+        a.pathSolved=true;
+        a.wave=2;
+        a.mobs.add(new java.util.UUID(1,2));
+        a.boss=new java.util.UUID(3,4);
+        a.path.enter(a.path.start);
+        NecromancerTower.Tower b=new NecromancerTower.Tower(new BlockPos(-900,70,12),EnumFacing.NORTH);
+        b.bossDead=true;
+        b.wavesCleared=true;
+        data.towers.add(a);
+        data.towers.add(b);
+        NecromancerTower loaded=new NecromancerTower("necrocraft_necromancer_towers");
+        loaded.readFromNBT(data.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
+        NecromancerTower.Tower la=loaded.at(a.base), lb=loaded.at(b.base);
+        require(loaded.towers.size()==2 && la!=null && lb!=null && la.facing==EnumFacing.EAST);
+        require(la.built==la.layers() && la.version==3 && la.decorated && la.pathSolved && !la.wavesCleared && la.wave==2);
+        require(la.mobs.contains(new java.util.UUID(1,2)) && new java.util.UUID(3,4).equals(la.boss));
+        require(la.path.visited()==a.path.visited() && la.path.blocked==a.path.blocked && la.path.start==a.path.start);
+        require(lb.bossDead && lb.wavesCleared && !lb.pathSolved && lb.boss==null);
+        require(loaded.tooClose(new BlockPos(600,64,500)) && !loaded.tooClose(new BlockPos(500+NecromancerTower.SPACING+10,64,500)));
+        require(loaded.around(new BlockPos(505,70,500))==la && loaded.around(new BlockPos(520,70,500))==null);
+        // Hourglass levers: some order works, some do not, and the state survives a save.
+        int solutions=TowerLevers.solutions();
+        require(solutions>=1 && solutions<=12);
+        int bigSolutions=TowerLevers.solutions(TowerLevers.BIG_POSITIONS,TowerLevers.BIG_HOLD);
+        require(bigSolutions>=1 && bigSolutions<=12);
+        TowerLevers lv=new TowerLevers();
+        lv.pull(0,100); lv.pull(2,110);
+        require(lv.active(0,120) && lv.active(2,120) && lv.remaining(0,120)==75 && lv.remaining(2,120)==140);
+        require(lv.remaining(0,120)>0);
+        lv.pull(1,120); lv.pull(3,125);
+        require(!lv.active(0,200) && lv.active(2,200));
+        for (int fixedBase=0;fixedBase<40;fixedBase++) {
+            NecromancerTower.Tower five=new NecromancerTower.Tower(new BlockPos(fixedBase*37,64,-fixedBase*11),EnumFacing.HORIZONTALS[fixedBase&3]);
+            require(five.chambers()==5 && five.kinds()[1]==NecromancerTower.Chamber.HOURGLASS && five.kinds()[2]==NecromancerTower.Chamber.TRIBUTE && five.bossChamber()==4);
+            for (int i=0;i<TowerLevers.COUNT;i++) {
+                int lx=five.leverSpots()[i][0], lz=five.leverSpots()[i][1];
+                require(lx*lx+lz*lz<five.inner()*five.inner());
+                BlockPos lever=five.lever(i), wall=five.leverWall(i);
+                require(lever.getY()==64+12 && wall.getY()==lever.getY() && lever.distanceSq(wall)==1);
+                // the wall lies in the stone ring and the lever in the open air
+                int wx=0, wz=0;
+                for (int ax=-13;ax<=13;ax++) for (int az=-13;az<=13;az++) if (five.pos(ax,12,az).equals(wall)) { wx=ax; wz=az; }
+                IBlockState s=NecromancerTower.blockAt(five,wx,12,wz);
+                require(s!=null && s.getBlock()!=Blocks.AIR && s.getBlock()!=Blocks.IRON_BARS);
+                require(NecromancerTower.blockAt(five,lx,12,lz).getBlock()==Blocks.AIR && NecromancerTower.blockAt(five,lx,13,lz).getBlock()==Blocks.AIR);
+                require(NecromancerTower.blockAt(five,wx,13,wz).getBlock()!=Blocks.AIR);
+            }
+            for (int altar=0;altar<3;altar++) {
+                int ax=five.altarSpots()[altar][0], az=five.altarSpots()[altar][1];
+                require(ax*ax+az*az<five.inner()*five.inner()-4);
+                require(five.need(altar)>=NecromancerTower.OFFERING_BASE[altar] && five.need(altar)<NecromancerTower.OFFERING_BASE[altar]+3);
+            }
+            require(five.holeZ(0)==10 && five.holeZ(1)==-10 && five.holeZ(2)==10 && five.holeZ(3)==-10);
+            require(five.lastLayer()==50 && five.bossPos().getY()==64+40);
+        }
+        NecromancerTower.Tower five=new NecromancerTower.Tower(new BlockPos(5,64,5),EnumFacing.SOUTH);
+        five.built=five.layers(); five.pathSolved=true; five.hourglassSolved=true; five.given[0]=3; five.given[2]=1;
+        five.levers.pull(1,500);
+        NecromancerTower.Tower legacy=new NecromancerTower.Tower(new BlockPos(900,64,900),EnumFacing.WEST,1);
+        require(legacy.chambers()==3 && legacy.lastLayer()==30 && legacy.layers()==35 && legacy.bossPos().getY()==84);
+        NecromancerTower fresh=new NecromancerTower("necrocraft_necromancer_towers");
+        fresh.towers.add(five); fresh.towers.add(legacy);
+        NecromancerTower reread=new NecromancerTower("necrocraft_necromancer_towers");
+        reread.readFromNBT(fresh.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
+        NecromancerTower.Tower r5=reread.at(five.base), rl=reread.at(legacy.base);
+        require(r5.version==3 && r5.hourglassSolved && !r5.tributeSolved && r5.given[0]==Math.min(3,r5.need(0)) && r5.given[2]==1 && r5.levers.active(1,501));
+        require(rl.version==1 && rl.chambers()==3);
+        net.minecraft.nbt.NBTTagCompound oldSave=fresh.writeToNBT(new net.minecraft.nbt.NBTTagCompound());
+        net.minecraft.nbt.NBTTagList oldList=oldSave.getTagList("Towers",10);
+        net.minecraft.nbt.NBTTagCompound oldRow=oldList.getCompoundTagAt(1);
+        oldRow.removeTag("Version"); oldRow.removeTag("Given"); oldRow.removeTag("LeverUntil"); oldRow.removeTag("HourglassSolved");
+        NecromancerTower old=new NecromancerTower("necrocraft_necromancer_towers");
+        old.readFromNBT(oldSave);
+        require(old.at(legacy.base).version==1 && old.at(legacy.base).built==Math.min(35,legacy.built));
+        System.out.println("Tower: 400 solvable path boards, geometry and saved state verified.");
+    }
+    private static void checkNests() {
+        SpiderNests data=new SpiderNests("necrocraft_spider_nests");
+        SpiderNests.Nest a=new SpiderNests.Nest(new BlockPos(100,70,100),3);
+        a.guardian=new java.util.UUID(5,6);
+        SpiderNests.Nest b=new SpiderNests.Nest(new BlockPos(-400,64,20),9);
+        b.cleared=true;
+        data.nests.add(a);
+        data.nests.add(b);
+        SpiderNests loaded=new SpiderNests("necrocraft_spider_nests");
+        loaded.readFromNBT(data.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
+        require(loaded.nests.size()==2 && loaded.at(a.chest)!=null && loaded.at(a.chest).kind==3 && !loaded.at(a.chest).cleared);
+        require(a.guardian.equals(loaded.at(a.chest).guardian));
+        require(loaded.at(b.chest).cleared && loaded.at(b.chest).kind==9%SpiderNests.KINDS && loaded.at(b.chest).guardian==null);
+        require(loaded.at(new BlockPos(1,1,1))==null);
+        require(loaded.tooClose(new BlockPos(150,80,100)) && !loaded.tooClose(new BlockPos(100+SpiderNests.SPACING+5,80,100)));
+        System.out.println("Nests: saved state, spacing and guardian kinds verified.");
     }
     private static void checkValveMotion() {
         require(PumpMotion.angle(-1, true) == 0 && PumpMotion.angle(0, false) == 132);

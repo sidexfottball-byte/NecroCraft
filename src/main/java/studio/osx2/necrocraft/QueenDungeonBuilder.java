@@ -1,6 +1,7 @@
 package studio.osx2.necrocraft;
 
 import net.minecraft.block.BlockColored;
+import net.minecraft.block.BlockChest;
 import net.minecraft.block.BlockStainedGlass;
 import net.minecraft.block.BlockStone;
 import net.minecraft.block.BlockStoneBrick;
@@ -11,12 +12,17 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.EnumDyeColor;
 import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.border.WorldBorder;
+import net.minecraft.world.storage.loot.LootTableList;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntBinaryOperator;
 import java.util.function.IntUnaryOperator;
@@ -27,6 +33,16 @@ final class QueenDungeonBuilder {
     private static final int START = -72;
     private static final int PLAGUE_START = -152;
     static final int PLAGUE_HEIGHT = 22;
+    static final int ABYSS_HALF_WIDTH = 35;
+    static final int ABYSS_HEIGHT = 16;
+    static final int ABYSS_START = -188;
+    private static final int LEGACY_ABYSS_START = -132, LEGACY_ABYSS_FOYER_END = -110;
+    static final int ABYSS_BACK = 93;
+    private static final int ABYSS_FOYER_END = -154;
+    private static final int ABYSS_ARENA_FRONT = 32;
+    private static final int ABYSS_HOME = 62;
+    private static final int[] ABYSS_GATES = {-116, -79, -42, -5};
+    private static final int[] LEGACY_ABYSS_GATES = {-85, -58, -31, -5};
     private static final int FOYER_END = START + 11;
     private static final int[] GATE_DEPTHS = {START + 25, START + 38, START + 52, START + 67};
     private static final IBlockState BRICK = Blocks.STONEBRICK.getDefaultState();
@@ -34,6 +50,7 @@ final class QueenDungeonBuilder {
     private static final IBlockState CRACKED = BRICK.withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.CRACKED);
     private static final IBlockState ROCK = Blocks.STONE.getDefaultState();
     private static final IBlockState ANDESITE = ROCK.withProperty(BlockStone.VARIANT, BlockStone.EnumType.ANDESITE);
+    private static final IBlockState POLISHED_ANDESITE = ROCK.withProperty(BlockStone.VARIANT, BlockStone.EnumType.ANDESITE_SMOOTH);
     private static final IBlockState RUBBLE = Blocks.COBBLESTONE.getDefaultState();
     private static final IBlockState NETHER = Blocks.NETHER_BRICK.getDefaultState();
     private static final IBlockState RED_BRICK = Blocks.RED_NETHER_BRICK.getDefaultState();
@@ -68,6 +85,8 @@ final class QueenDungeonBuilder {
         PlagueOverflow overflow;
         BlockPos respite;
         PlagueArena plagueArena;
+        BlockPos hammerTreasure;
+        Room abyssFoyer;
 
         private Plan(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch,
                      AxisAlignedBB bounds, AxisAlignedBB arena, Room[] rooms) {
@@ -126,7 +145,7 @@ final class QueenDungeonBuilder {
                 plan = layout.plague();
                 break;
             case ABYSS:
-                layout = new QueenDungeonBuilder(player, floor, forward, 18, 12, 52);
+                layout = new QueenDungeonBuilder(player, floor, forward, ABYSS_HALF_WIDTH, ABYSS_HEIGHT, ABYSS_BACK, ABYSS_START);
                 plan = layout.abyss();
                 break;
             case VOID:
@@ -139,14 +158,30 @@ final class QueenDungeonBuilder {
         WorldServer world = player.getServerWorld();
         return layout.work(world, player, () -> {
             int design = gateDesign(variant);
+            if (plan.pump!=null) {
+                BlockPos gate=plan.pump.origin.offset(forward.getOpposite())
+                        .offset(forward.rotateY(),SpiderLairLayout.gateX(false)).up();
+                SpiderLairCommand.linkGate(world,gate,forward,design,false,false);
+            }
+            if (plan.abyssFoyer != null)
+                SpiderLairCommand.linkGate(world, plan.abyssFoyer.gate, forward, design, false, false, true);
             for (int i = 0; i < plan.rooms.length; i++) {
-                SpiderLairCommand.linkGate(world, plan.rooms[i].gate, forward, design, i == plan.rooms.length - 1, false);
+                boolean grand = i == plan.rooms.length - 1;
+                SpiderLairCommand.linkGate(world, plan.rooms[i].gate, forward, design, grand, false,
+                        variant == QueenVariant.ABYSS);
+            }
+            if (plan.hammerTreasure != null) {
+                TileEntity tile = world.getTileEntity(plan.hammerTreasure);
+                if (tile instanceof TileEntityChest) {
+                    ((TileEntityChest) tile).setLootTable(LootTableList.CHESTS_SIMPLE_DUNGEON, world.rand.nextLong());
+                    tile.markDirty();
+                }
             }
             finish.accept(plan);
         });
     }
 
-    private static int gateDesign(QueenVariant variant) {
+    static int gateDesign(QueenVariant variant) {
         int first = SpiderGateTile.FIRST_THEMED_DESIGN;
         switch (variant) {
             case CRIMSON: return first;
@@ -214,6 +249,7 @@ final class QueenDungeonBuilder {
         plagueVault(14, start, foyerEnd, 12, 5);
         doorway(-14, 14, start, 12, -3, 3, 1, 6, CRACKED);
         doorway(-14, 14, foyerEnd, 12, -2, 1, 1, SpiderGate.HEIGHT, MOSS);
+        box(-2,1,foyerEnd,1,SpiderGate.HEIGHT,foyerEnd,SpiderGate.BLOCK.getDefaultState());
         sigil(4, 0, start + 9, MOSS, LairDecor.PLAGUE_LIGHT.getDefaultState());
         story(13,3,start+11,right.getOpposite(),0);
 
@@ -231,10 +267,11 @@ final class QueenDungeonBuilder {
             int gateHeight = grand ? SpiderGate.BOSS_HEIGHT : SpiderGate.HEIGHT;
             plagueVault(edge, front, rear, roof, 7);
             if (i == 0) plaguePipework(front, pump);
-            if (i == 1) plagueGallery(front,gallery);
+            if (i == 1) plagueGallery(front,roof,gallery);
             doorway(-edge, edge, front, roof, -2, 1, 1, SpiderGate.HEIGHT, MOSS);
             doorway(-edge, edge, rear, roof, left, right, 1, gateHeight, MOSS);
             box(left, 1, rear, right, gateHeight, rear, SpiderGate.BLOCK.getDefaultState());
+            put(left+(grand?3:1),gateHeight+1,rear-1,LairDecor.onWall(LairDecor.RED_TORCH,forward.getOpposite()));
             if (i == 2) {
                 for (int n=0;n<PlagueOssuary.COUNT;n++) {
                     int x=PlagueOssuary.x(n), z=front+PlagueOssuary.z(n);
@@ -407,27 +444,55 @@ final class QueenDungeonBuilder {
                 put(x,0,front+z,x%5==0 ? LairDecor.PLAGUE_LIGHT.getDefaultState() : OBSIDIAN);
             }
         }
+        for (int row=0; row<PlagueOverflow.COUNT; row++) {
+            int z=front+PlagueOverflow.start(row)+1;
+            int crossing=PlagueOverflow.crossing(row), half=PlagueOverflow.CROSSING_HALF_WIDTH;
+            box(-edge,2,z,crossing-half,5,z,CRACKED);
+            box(crossing+half,2,z,edge,5,z,CRACKED);
+            put(crossing-half,3,z,LairDecor.PLAGUE_LIGHT.getDefaultState());
+            put(crossing+half,3,z,LairDecor.PLAGUE_LIGHT.getDefaultState());
+        }
         put(PlagueOverflow.LATCH_X,2,front+PlagueOverflow.END-1,room.latchState());
         put(PlagueOverflow.LATCH_X,0,front+PlagueOverflow.END-1,LairDecor.PLAGUE_LIGHT.getDefaultState());
     }
 
-    private void plagueGallery(int front, PlagueGallery gallery) {
+    private void plagueGallery(int front, int roof, PlagueGallery gallery) {
         IBlockState thread = LairDecor.GALLERY_THREAD.getDefaultState();
         IBlockState line = thread.withProperty(LairDecor.THREAD_AXIS,forward.getAxis()==EnumFacing.Axis.X ? 1 : 0);
         IBlockState drop = thread.withProperty(LairDecor.THREAD_AXIS,2);
-        box(-8,5,front+PlagueGallery.END,8,5,front+PlagueGallery.END,CRACKED);
-        box(0,5,front+PlagueGallery.END,0,5,front+25,CRACKED);
-        for (int i=0;i<PlagueGallery.COUNT;i++) {
-            int x=PlagueGallery.x(i), z=front+PlagueGallery.z(i);
-            put(x,2,z,LairDecor.GALLERY_COCOON.getDefaultState());
-            put(x,3,z,gallery.active(i) ? drop : LairDecor.CHAIN.getDefaultState());
+        int y=gallery.socketY(),finish=front+PlagueGallery.END;
+        box(-13,y+3,finish,13,y+3,finish,CRACKED);
+        box(0,y+3,finish,0,y+3,front+25,CRACKED);
+        for (int i=0;i<gallery.count();i++) {
+            int x=gallery.x(i), z=front+PlagueGallery.z(i);
+            if(Math.abs(x)==12) clearCocoonApproach(x,z);
+            put(x,y,z,LairDecor.GALLERY_COCOON.getDefaultState());
+            put(x,y+1,z,gallery.active(i) ? drop : LairDecor.GALLERY_HANGER.getDefaultState());
             if (gallery.active(i)) {
-                box(x,4,z,x,4,front+PlagueGallery.END,line);
-                put(x,4,front+PlagueGallery.END+1,CRACKED);
-            } else if (cells[index(x,4,z)] != line) {
-                put(x,4,z,LairDecor.CHAIN.getDefaultState());
-            }
+                box(x,y+2,z,x,y+2,finish,line);
+                put(x,y+2,finish+1,CRACKED);
+                galleryCeilingChain(x,y+4,finish,roof);
+            } else galleryCeilingChain(x,y+3,z,roof);
         }
+    }
+
+    private void galleryCeilingChain(int x,int y,int z,int roof) {
+        for (;y<roof;y++) {
+            IBlockState existing = cells[index(x,y,z)];
+            if (existing != null && existing != WEB) break;
+            put(x,y,z,LairDecor.CHAIN.getDefaultState());
+        }
+    }
+
+    private void clearCocoonApproach(int x,int z) {
+        int left=Math.min(x-1,x*2/3),right=Math.max(x+1,x*2/3);
+        box(left,1,z-1,right,1,z+1,null);
+        for(int edge:new int[]{z-2,z+2}) for(int pad=left;pad<=right;pad++) rimCocoonApproach(pad,edge);
+        for(int edge:new int[]{left-1,right+1}) for(int row=z-1;row<=z+1;row++) rimCocoonApproach(edge,row);
+    }
+
+    private void rimCocoonApproach(int x,int z) {
+        if(cells[index(x,1,z)]==LairDecor.PLAGUE_ACID.getDefaultState()) put(x,1,z,MOSS);
     }
 
     private void plaguePipework(int front, PlaguePumpRoom pump) {
@@ -544,64 +609,268 @@ final class QueenDungeonBuilder {
 
     private Plan abyss() {
         IBlockState slate = clay(EnumDyeColor.GRAY);
-        hall(-6, 6, 0, 8, 6, RUBBLE);
-        doorway(-6, 6, 0, 6, -2, 2, 1, 4, ANDESITE);
-        doorway(-6, 6, 8, 6, -5, 1, 1, 4, ANDESITE);
-        hall(-11, 2, 9, 18, 7, ROCK);
-        doorway(-11, 2, 9, 7, -5, 1, 1, 4, ANDESITE);
-        box(-7, 0, 9, -2, 0, 18, ANDESITE);
-        column(-10, 11, 1, 6, RUBBLE);
-        column(1, 15, 1, 6, RUBBLE);
-        put(-10, 4, 10, WHITE_LIGHT);
-        put(1, 4, 17, WHITE_LIGHT);
-        box(-10, 5, 9, -8, 6, 12, WEB);
-        box(-1, 5, 12, 1, 6, 15, WEB);
+        IBlockState light = LairDecor.ABYSS_LIGHT.getDefaultState();
+        IBlockState trim = POLISHED_ANDESITE;
 
-        int front = 19;
-        IntUnaryOperator cavern = z -> halfWidth - Math.max(0, 5 - Math.min(z - front, back - z));
-        chamber(front, cavern, (x, z) -> height - Math.abs(x) / 5 - ((x * 3 + z * 7 & 3) == 0 ? 1 : 0),
-                -8, -1, 1, 5, ROCK);
-        // Mottled floor and perimeter darkness, with light only on the route and a few glints in the walls.
-        for (int z = front + 1; z < back; z++) {
-            int side = cavern.applyAsInt(z);
-            for (int x = 1 - side; x < side; x++) {
-                int grain = (x * 13 + z * 7) & 15;
-                if (grain < 4) put(x, 0, z, Math.abs(x) <= 6 ? ANDESITE : RUBBLE);
-                if (grain == 9 && Math.abs(x) > 11) put(x, 0, z, OBSIDIAN);
+        hall(-15, 15, start, ABYSS_FOYER_END, 12, BRICK);
+        doorway(-15, 15, start, 12, -3, 3, 1, 6, trim);
+        doorway(-15, 15, ABYSS_FOYER_END, 12, -2, 1, 1, SpiderGate.HEIGHT, trim);
+        box(-2, 1, ABYSS_FOYER_END, 1, SpiderGate.HEIGHT, ABYSS_FOYER_END, SpiderGate.BLOCK.getDefaultState());
+        box(-2, 0, start, 1, 0, ABYSS_FOYER_END, trim);
+        int markerZ = start + 10;
+        sigil(-5, 0, markerZ, slate, light);
+        abyssHallLights(-7, 7, start + 4, ABYSS_FOYER_END - 2, 6, 6, light);
+        abyssSearchBays(start,ABYSS_FOYER_END,15);
+        for (int i=0;i<AbyssRoomPuzzles.SEAL_SPOTS.length;i++)
+            putAbyssPuzzle(AbyssRoomPuzzles.SEAL_SPOTS[i],ABYSS_FOYER_END,AbyssPuzzleFixtures.rune(1+i%3));
+        putAbyssPuzzle(AbyssRoomPuzzles.FOYER_TABLET,ABYSS_FOYER_END,AbyssPuzzleFixtures.rune(10));
+
+        Room[] rooms = new Room[ABYSS_GATES.length];
+        BlockPos hammerTreasure = null;
+        int front = ABYSS_FOYER_END + 1;
+        for (int stage = 0; stage < rooms.length; stage++) {
+            int rear = ABYSS_GATES[stage];
+            int edge = 19 + stage * 3;
+            int roof = 12 + stage;
+            boolean boulders = stage == AbyssBoulderRoom.STAGE;
+            boolean power = stage == rooms.length - 1;
+            rooms[stage] = encounterRoom(stage, front, rear, edge, roof, BRICK, trim, slate, boulders || power ? trim : light);
+            decorateAbyssRoom(stage, front, rear, edge, roof, light, !boulders && !power && stage!=AbyssRoomPuzzles.MIRROR_HALL);
+            abyssSearchBays(front,rear,edge);
+            if (stage==AbyssRoomPuzzles.MIRROR_HALL) abyssOptics(rear);
+            if (stage == AbyssHammerAlcove.STAGE) {
+                int mid = rear - AbyssHammerAlcove.BEHIND_GATE;
+                hammerTreasure = abyssHammerAlcove(edge, mid, BRICK, trim);
+                abyssLamps(rear);
+                rooms[stage] = new Room(volume(1 - edge, 1, front + 1, edge - 1, roof - 3, rear - 1),
+                        rooms[stage].gate, new BlockPos[]{at(-4, 1, mid), at(4, 1, front + 8), at(-4, 1, front + 8)});
+            } else if (boulders) {
+                abyssBoulders(rear, roof);
+                abyssRunes(rear);
+                rooms[stage] = new Room(volume(2 - edge, 1, front + 1, edge - 2, roof - 3, rear - 1),
+                        rooms[stage].gate, new BlockPos[]{at(-4,1,front + 7), at(4,1,front + 7), at(0,1,rear - 7)});
+            } else if (power) {
+                abyssLighting(rear, roof);
+                rooms[stage] = new Room(rooms[stage].bounds, rooms[stage].gate,
+                        new BlockPos[]{at(12,1,front + 7), at(8,1,front + 16), at(15,1,front + 19)});
             }
-            if ((z & 3) == 0) {
-                for (int sign : new int[]{-1, 1}) {
-                    int x = sign * (side - 1);
-                    column(x, z, 1, 6, RUBBLE);
-                    put(x - sign, 6, z, WEB);
-                    put(x - sign * 2, 7, z, WEB);
-                    put(x - sign * 3, 8, z + 1, WEB);
+            front = rear + 1;
+        }
+
+        hall(-8, 8, front, -1, 10, BRICK);
+        doorway(-8, 8, front, 10, -4, 3, 1, SpiderGate.BOSS_HEIGHT, trim);
+        doorway(-8, 8, -1, 10, -3, 2, 1, 6, trim);
+        box(-2, 0, front, 1, 0, -1, trim);
+        abyssHallLights(-5, 5, front + 1, -2, 4, 6, light);
+
+        hall(-10, 10, 0, 13, 10, BRICK);
+        doorway(-10, 10, 0, 10, -3, 2, 1, 6, trim);
+        doorway(-10, 10, 13, 10, -8, 1, 1, 6, trim);
+        box(-3, 0, 1, 2, 0, 12, trim);
+        abyssHallLights(-7, 7, 3, 12, 6, 6, light);
+        hall(-17, 4, 14, ABYSS_ARENA_FRONT - 1, 12, BRICK);
+        doorway(-17, 4, 14, 12, -8, 1, 1, 6, trim);
+        box(-10, 0, 14, -4, 0, ABYSS_ARENA_FRONT - 1, trim);
+        abyssHallLights(-13, 0, 17, ABYSS_ARENA_FRONT - 2, 6, 7, light);
+        column(-16, 20, 1, 9, CRACKED);
+        column(3, 27, 1, 9, CRACKED);
+        box(-16, 8, 18, -14, 9, 21, WEB);
+        box(1, 8, 26, 3, 9, 28, WEB);
+
+        abyssArena(slate, light);
+        Plan result = new Plan(QueenVariant.ABYSS, at(0, 1, start + 2), at(0, 1, ABYSS_HOME),
+                at(-5, 0, markerZ), bounds, volume(ABYSS_ARENA_FRONT), rooms);
+        result.hammerTreasure = hammerTreasure;
+        result.abyssFoyer = new Room(volume(-13,1,start + 3,13,9,ABYSS_FOYER_END - 1),
+                at(-2,1,ABYSS_FOYER_END), new BlockPos[]{at(5,1,start + 13),
+                at(-5,1,start + 17), at(5,1,start + 17)});
+        return result;
+    }
+
+    private void abyssSearchBays(int front,int rear,int edge) {
+        for (int side : new int[]{-1,1}) {
+            int post=side*(edge-6), middle=side*(edge-3), wall=side*(edge-1);
+            for (int z : new int[]{front+11,rear-10}) {
+                box(Math.min(post,wall),0,z-2,Math.max(post,wall),0,z+2,POLISHED_ANDESITE);
+                column(post,z-2,1,5,CRACKED);
+                column(post,z+2,1,5,CRACKED);
+                box(post,5,z-2,post,5,z+2,ANDESITE);
+                column(wall,z,1,4,MOSS);
+                put(middle,1,z,LairDecor.BONES.getDefaultState());
+                put(wall,4,z-1,WEB);
+            }
+        }
+    }
+
+    private void abyssOptics(int rear) {
+        AbyssRoomPuzzles.Optics optics=AbyssRoomPuzzles.EXPANDED;
+        for (int i=0;i<optics.sources.length;i++)
+            putAbyssPuzzle(optics.sources[i],rear,AbyssPuzzleFixtures.optic(AbyssPuzzleFixtures.SOURCE,
+                    AbyssRoomPuzzles.direction(forward,optics.sourceFacing[i])));
+        for (int i=0;i<optics.mirrors.length;i++)
+            putAbyssPuzzle(optics.mirrors[i],rear,AbyssPuzzleFixtures.optic(AbyssPuzzleFixtures.MIRROR,
+                    AbyssRoomPuzzles.direction(forward,optics.initial[i])));
+        for (int i=0;i<optics.receivers.length;i++)
+            putAbyssPuzzle(optics.receivers[i],rear,AbyssPuzzleFixtures.optic(AbyssPuzzleFixtures.RECEIVER,
+                    AbyssRoomPuzzles.direction(forward,optics.receiverFacing[i])));
+    }
+
+    private void abyssLamps(int rear) {
+        int mask=AbyssRoomPuzzles.initialLamps(at(0,1,ABYSS_HOME));
+        for (int i=0;i<AbyssRoomPuzzles.LAMPS.length;i++)
+            putAbyssPuzzle(AbyssRoomPuzzles.LAMPS[i],rear,
+                    LairDecor.GREY_CAGE.getDefaultState().withProperty(LairDecor.LIT,(mask>>i&1)!=0));
+        putAbyssPuzzle(AbyssRoomPuzzles.LAMP_TABLET,rear,AbyssPuzzleFixtures.rune(10));
+    }
+
+    private void abyssRunes(int rear) {
+        for (int i=0;i<AbyssRoomPuzzles.CLUES.length;i++) {
+            BlockPos clue=AbyssRoomPuzzles.CLUES[i];
+            put(clue.getX(),0,rear+clue.getZ(),POLISHED_ANDESITE);
+            putAbyssPuzzle(clue,rear,AbyssPuzzleFixtures.rune(0));
+            putAbyssPuzzle(clue.add(0,0,1),rear,AbyssPuzzleFixtures.rune(7+i));
+        }
+        putAbyssPuzzle(AbyssRoomPuzzles.TABLET,rear,AbyssPuzzleFixtures.rune(10));
+        for (int i=0;i<AbyssRoomPuzzles.KEYS.length;i++)
+            putAbyssPuzzle(AbyssRoomPuzzles.KEYS[i],rear,AbyssPuzzleFixtures.rune(i+1));
+    }
+
+    private void putAbyssPuzzle(BlockPos pos,int rear,IBlockState state) {
+        put(pos.getX(),pos.getY(),rear+pos.getZ(),state);
+    }
+
+    private void decorateAbyssRoom(int stage, int front, int rear, int edge, int roof, IBlockState light, boolean permanentLight) {
+        int mid = (front + rear) / 2;
+        for (int side : new int[]{-1, 1}) {
+            int wall = side * edge;
+            for (int z = front + 4; z <= rear - 3; z += 6) {
+                if (permanentLight) {
+                    put(side * 4, 0, z, light);
+                    put(side * (edge - 4), 0, z, light);
+                    abyssLantern(side * 5, 5 + stage / 2, z);
+                    abyssLantern(side * (edge - 4), 5, z);
+                }
+                column(wall, z, 1, roof - 2, POLISHED_ANDESITE);
+                if (permanentLight) put(wall, 4, z, light);
+            }
+            put(wall - side, 1, front + 5, LairDecor.BONES.getDefaultState());
+            put(wall - 2 * side, 1, rear - 5, LairDecor.heap(stage >= 2 ? 2 : 1));
+            put(wall - side, roof - 3, mid + 1, WEB);
+            if (stage != 0) {
+                put(wall - side, 2, mid, LairDecor.onWall(
+                        LairDecor.CHAINED_SKELETON, side > 0 ? right.getOpposite() : right));
+            }
+        }
+    }
+
+    private void abyssArena(IBlockState slate, IBlockState light) {
+        int front = ABYSS_ARENA_FRONT;
+        IntUnaryOperator cavern = z -> halfWidth - Math.max(0, 8 - Math.min(z - front, back - z));
+        chamber(front, cavern, (x, z) -> height - Math.abs(x) / 9 - ((x * 3 + z * 7 & 3) == 0 ? 1 : 0),
+                -12, -3, 1, 6, ROCK);
+        for (int z = front + 1; z < back; z++) {
+            int span = cavern.applyAsInt(z);
+            for (int x = 1 - span; x < span; x++) {
+                int grain = (x * 13 + z * 7) & 15;
+                if (Math.abs(x) == 6 || Math.abs(x) == 14 || Math.abs(x) == 25)
+                    put(x, 0, z, grain < 4 ? CRACKED : POLISHED_ANDESITE);
+                else if (grain < 5) put(x, 0, z, Math.abs(x) <= 7 ? ANDESITE : CRACKED);
+                else if (grain == 9 && Math.abs(x) > 18) put(x, 0, z, slate);
+            }
+            if ((z - front) % 7 == 4) {
+                for (int side : new int[]{-1, 1}) {
+                    int wall = side * span;
+                    column(wall, z, 1, 9, CRACKED);
+                    put(wall, 4, z, light);
+                    put(wall - side, 7, z, WEB);
+                    put(wall - side * 2, 8, z, WEB);
+                    put(wall - side * 3, 9, z + 1, WEB);
                 }
             }
         }
-        // Side pillars interrupt sightlines without blocking the spine or either side of the chamber.
-        stalagmite(-11, 28, 6);
-        stalagmite(11, 29, 5);
-        stalagmite(-11, 42, 5);
-        stalagmite(11, 41, 6);
-        for (int z : new int[]{24, 35, 46}) {
-            int x = z == 24 ? -4 : 0;
-            put(x - 2, 0, z, WHITE_LIGHT);
-            put(x + 2, 0, z, ANDESITE);
-            for (int dx = -8; dx <= 8; dx++) {
-                put(x + dx, 7 + Math.abs(dx) / 4, z + dx / 3, WEB);
+
+        for (int side : new int[]{-1, 1}) {
+            for (int z : new int[]{44, 58, 76, 84}) {
+                int x = side * (z == 58 || z == 76 ? 13 : 22);
+                stalagmite(x, z, z == 76 ? 8 : 9);
+                put(x + side * 2, 0, z, light);
             }
+            for (int z : new int[]{46, 64, 82}) {
+                int wall = side * cavern.applyAsInt(z);
+                column(wall, z, 1, 10, POLISHED_ANDESITE);
+                put(wall, 5, z, light);
+                put(wall - side, 2, z, LairDecor.onWall(
+                        LairDecor.CHAINED_SKELETON, side > 0 ? right.getOpposite() : right));
+                put(wall - side * 3, 1, z + 1, LairDecor.heap(2));
+            }
+        }
+        for (int z : new int[]{42, 63, 81}) {
+            for (int x = -26; x <= 26; x += 2) {
+                put(x, 10 + Math.abs(x) / 10, z + x / 7, WEB);
+            }
+        }
+        for (int z = front + 6; z <= back - 4; z += 8) {
+            for (int x : new int[]{-25, -16, -8, 8, 16, 25}) put(x, 0, z, light);
+            for (int x : new int[]{-24, -12, -4, 4, 12, 24}) {
+                abyssLantern(x, Math.abs(x) >= 20 ? 7 : 6 + (z / 8 & 1), z);
+            }
+        }
+        for (int x = -2; x <= 2; x++) for (int z = ABYSS_HOME - 2; z <= ABYSS_HOME + 2; z++) {
+            put(x, 0, z, ANDESITE);
         }
         for (int side : new int[]{-1, 1}) {
-            for (int z : new int[]{23, 34, 47}) {
-                int x = side * (cavern.applyAsInt(z) - 1);
-                put(x, 4, z, WHITE_LIGHT);
-                put(x, 3, z, OBSIDIAN);
-                put(x, 5, z, WEB);
+            sigil(side * 5, 0, ABYSS_HOME - 4, slate, light);
+            sigil(side * 5, 0, ABYSS_HOME + 4, slate, light);
+        }
+    }
+
+    private void abyssHallLights(int left, int right, int front, int rear, int step, int y, IBlockState light) {
+        for (int z = front; z <= rear; z += step) {
+            for (int x : new int[]{left, right}) {
+                put(x, 0, z, light);
+                abyssLantern(x, y, z);
             }
         }
-        sigil(0, 0, 36, OBSIDIAN, ANDESITE);
-        return plan(QueenVariant.ABYSS, 1, 36, front, ROCK, ANDESITE, slate, WHITE_LIGHT);
+    }
+
+    static List<BlockPos> abyssPoweredFloor(BlockPos home, EnumFacing facing, boolean upperHalls,boolean expanded) {
+        List<BlockPos> result = new ArrayList<>();
+        if (upperHalls) {
+            int start=expanded?ABYSS_START:LEGACY_ABYSS_START;
+            int foyerEnd=expanded?ABYSS_FOYER_END:LEGACY_ABYSS_FOYER_END;
+            addAbyssLights(result,home,facing,-7,7,start+4,foyerEnd-2,6);
+            int front=foyerEnd+1;
+            for (int rear : (expanded?ABYSS_GATES:LEGACY_ABYSS_GATES)) {
+                addAbyssLights(result,home,facing,-4,4,front + 4,rear - 3,6);
+                front = rear + 1;
+            }
+        } else {
+            addAbyssLights(result,home,facing,-5,5,ABYSS_GATES[ABYSS_GATES.length - 1] + 2,-2,4);
+            addAbyssLights(result,home,facing,-7,7,3,12,6);
+            addAbyssLights(result,home,facing,-13,0,17,ABYSS_ARENA_FRONT - 2,6);
+        }
+        return result;
+    }
+
+    private static void addAbyssLights(List<BlockPos> result, BlockPos home, EnumFacing facing,
+                                       int left, int right, int front, int rear, int step) {
+        for (int z = front; z <= rear; z += step) {
+            BlockPos center = home.down().offset(facing, z - ABYSS_HOME);
+            result.add(center.offset(facing.rotateY(), left));
+            result.add(center.offset(facing.rotateY(), right));
+        }
+    }
+
+    private void abyssLantern(int x, int y, int z) {
+        if (cells[index(x, y, z)] != null) return;
+        for (int roof = y + 1; roof <= height; roof++) {
+            IBlockState support = cells[index(x, roof, z)];
+            if (support == null) continue;
+            if (!support.isFullCube()) return;
+            column(x, z, y + 1, roof - 1, LairDecor.CHAIN.getDefaultState());
+            put(x, y, z, LairDecor.ABYSS_LAMP.getDefaultState());
+            return;
+        }
     }
 
     private Plan voidRuin(boolean doubleDungeon) {
@@ -721,10 +990,71 @@ final class QueenDungeonBuilder {
                 bounds, volume(arenaFront), rooms);
     }
 
+    private BlockPos abyssHammerAlcove(int wall, int mid, IBlockState shell, IBlockState trim) {
+        box(wall, 0, mid - 2, wall + 4, 4, mid + 2, shell);
+        box(wall + 1, 1, mid - 1, wall + 3, 3, mid + 1, null);
+        column(wall, mid, 1, 2, AbyssHammerAlcove.SLAB);
+        column(wall, mid - 1, 1, 3, trim);
+        column(wall, mid + 1, 1, 3, trim);
+        put(wall, 3, mid, trim);
+        put(wall + 2, 3, mid, LairDecor.GREY_CAGE.getDefaultState());
+        put(wall + 3, 1, mid, Blocks.CHEST.getDefaultState().withProperty(BlockChest.FACING, right.getOpposite()));
+        return at(wall + 3, 1, mid);
+    }
+
+    private void abyssLighting(int rear, int roof) {
+        for (BlockPos[] circuit : AbyssLightRoom.WIDE_CIRCUITS) {
+            BlockPos control = circuit[0];
+            EnumFacing face = control.getX() < 0 ? right : right.getOpposite();
+            put(control.getX(), control.getY() - 1, rear + control.getZ(),
+                    AbyssControls.state(AbyssControls.GENERATOR, face, false));
+            for (int i = 1; i < circuit.length; i++) abyssLantern(circuit[i], rear, roof, false);
+        }
+        for (BlockPos light : AbyssLightRoom.DOOR_LIGHTS) abyssLantern(light, rear, roof, false);
+        for (AbyssWiring.Cell cell : AbyssWiring.CELLS) {
+            if (cell.kind == AbyssWiring.Kind.GENERATOR) continue;
+            BlockPos wire = cell.local();
+            put(wire.getX(), wire.getY(), rear + wire.getZ(), AbyssWiring.initialState(cell, right, forward));
+        }
+        BlockPos spares=AbyssGeneratorDefense.SPARES;
+        put(spares.getX(),spares.getY(),rear+spares.getZ(),AbyssGeneratorDefense.SPARE_BOX);
+    }
+
+    private void abyssLantern(BlockPos local, int rear, int roof, boolean lit) {
+        int x = local.getX(), y = local.getY(), z = rear + local.getZ();
+        column(x, z, y + 1, roof - 1, LairDecor.CHAIN.getDefaultState());
+        put(x, y, z, LairDecor.GREY_CAGE.getDefaultState().withProperty(LairDecor.LIT, lit));
+    }
+
+    private BlockPos[] abyssBoulders(int rear, int roof) {
+        BlockPos control = AbyssBoulderRoom.WIDE_SWITCH;
+        column(control.getX(),rear+control.getZ()-1,1,3,BRICK);
+        put(control.getX(), control.getY(), rear + control.getZ(), AbyssControls.state(AbyssControls.SWITCH, forward, true));
+        for (BlockPos light : AbyssBoulderRoom.WIDE_LIGHTS) {
+            abyssLantern(light, rear, roof - Math.abs(light.getX()) / 3, true);
+        }
+        BlockPos[] pads = new BlockPos[AbyssBoulderRoom.WIDE_ROCKS.length];
+        for (int i = 0; i < pads.length; i++) {
+            BlockPos local = AbyssBoulderRoom.WIDE_ROCKS[i];
+            int x = local.getX(), z = rear + local.getZ();
+            put(x, 1, z, AbyssBoulderRoom.rock(x > 0 ? right.getOpposite() : right));
+            pads[i] = at(x, 1, z);
+        }
+        return pads;
+    }
+
     private Room encounterRoom(int stage, int front, int rear, IBlockState shell, IBlockState trim,
                                IBlockState accent, IBlockState light) {
         int edge = 8 + stage;
         int roof = stage == 2 ? 10 : 7 + stage;
+        return encounterRoom(stage, front, rear, edge, roof, shell, trim, accent, light);
+    }
+
+    private Room encounterRoom(int stage, int front, int rear, int edge, int roof, IBlockState shell,
+                               IBlockState trim, IBlockState accent, IBlockState light) {
+        int extraWidth = edge - (8 + stage);
+        int motifWidth = 6 + extraWidth / 2;
+        int spawnLane = 5 + extraWidth / 2;
         int mid = (front + rear) / 2;
         boolean grand = stage == GATE_DEPTHS.length - 1;
         int gateLeft = SpiderLairLayout.gateX(grand);
@@ -739,19 +1069,20 @@ final class QueenDungeonBuilder {
 
         switch (stage) {
             case 0: // Low guard hall: transverse masonry and shallow buttresses.
-                box(-6, 0, mid, 6, 0, mid, accent);
+                box(-motifWidth, 0, mid, motifWidth, 0, mid, accent);
                 box(-edge + 1, roof - 1, mid, edge - 1, roof - 1, mid, trim);
                 break;
             case 1: // Pillared gallery: fluted sides and paired floor tracks.
-                box(-4, 0, front + 1, -4, 0, rear - 1, accent);
-                box(4, 0, front + 1, 4, 0, rear - 1, accent);
+                int track = motifWidth - 2;
+                box(-track, 0, front + 1, -track, 0, rear - 1, accent);
+                box(track, 0, front + 1, track, 0, rear - 1, accent);
                 break;
             case 2: // Web vault: a stepped ceiling and a crossed floor seam.
                 for (int x = 1 - edge; x < edge; x++) {
                     int inset = Math.abs(x) / 3;
                     box(x, roof - inset, front + 1, x, roof - 1, rear - 1, shell);
                     put(x, roof - inset - 1, mid, trim);
-                    if (Math.abs(x) <= 5) {
+                    if (Math.abs(x) < motifWidth) {
                         put(x, 0, mid + x, accent);
                         put(x, 0, mid - x, accent);
                     }
@@ -759,8 +1090,8 @@ final class QueenDungeonBuilder {
                 }
                 break;
             case 3: // Sentinel court: broad shoulders and a diamond-shaped inlay.
-                for (int x = -6; x <= 6; x++) {
-                    int radius = 6 - Math.abs(x);
+                for (int x = -motifWidth; x <= motifWidth; x++) {
+                    int radius = motifWidth - Math.abs(x);
                     put(x, 0, mid - radius, accent);
                     put(x, 0, mid + radius, accent);
                 }
@@ -800,7 +1131,7 @@ final class QueenDungeonBuilder {
             }
             for (int row = 0; row < 2; row++) {
                 int z = row == 0 ? front + 3 : rear - 3;
-                int center = side * 5;
+                int center = side * spawnLane;
                 // The 3x3 floor plate is clear above it, including the cells a spider overhangs.
                 box(center - 1, 0, z - 1, center + 1, 0, z + 1, trim);
                 put(center, 0, z, accent);
@@ -808,7 +1139,9 @@ final class QueenDungeonBuilder {
                 spawns[pad++] = at(center, 1, z);
             }
         }
-        return new Room(volume(-6, 1, front + 1, 6, roof - 3, rear - 1), at(gateLeft, 1, rear), spawns);
+        int encounterEdge = 6 + extraWidth;
+        return new Room(volume(-encounterEdge, 1, front + 1, encounterEdge, roof - 3, rear - 1),
+                at(gateLeft, 1, rear), spawns);
     }
 
     private void roomPillar(int x, int z, int top, IBlockState shell, IBlockState trim, IBlockState light) {

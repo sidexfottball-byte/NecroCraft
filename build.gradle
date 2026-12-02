@@ -35,6 +35,14 @@ sourceSets.each {
     it.java.outputDir = outputDir
 }
 
+processResources {
+    // The Blockbench source of the Necromancer is the model the game loads.
+    from('models/blockbench') {
+        include 'necromancer.bbmodel'
+        into 'assets/necrocraft/models/entity'
+    }
+}
+
 jar {
     from('LICENSE')
 }

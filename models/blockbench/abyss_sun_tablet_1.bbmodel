@@ -1,0 +1,2034 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "abyss_sun_tablet_1",
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "elements": [
+    {
+      "name": "Carved slate",
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        1.2,
+        15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            14.8,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            14.8,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            14.8,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            14.8,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "ab8a0b5f-d76f-5795-aa83-eb1a1c66b951"
+    },
+    {
+      "name": "Recessed inscription",
+      "from": [
+        3,
+        1.19,
+        3
+      ],
+      "to": [
+        13,
+        1.37,
+        13
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3,
+            14.629999999999999,
+            13,
+            14.81
+          ],
+          "texture": 2
+        },
+        "east": {
+          "uv": [
+            3,
+            14.629999999999999,
+            13,
+            14.81
+          ],
+          "texture": 2
+        },
+        "south": {
+          "uv": [
+            3,
+            14.629999999999999,
+            13,
+            14.81
+          ],
+          "texture": 2
+        },
+        "west": {
+          "uv": [
+            3,
+            14.629999999999999,
+            13,
+            14.81
+          ],
+          "texture": 2
+        },
+        "up": {
+          "uv": [
+            3,
+            3,
+            13,
+            13
+          ],
+          "texture": 2
+        },
+        "down": {
+          "uv": [
+            3,
+            3,
+            13,
+            13
+          ],
+          "texture": 2
+        }
+      },
+      "type": "cube",
+      "uuid": "0f30b2ab-85e3-5fb3-8a2e-c22a2034b03f"
+    },
+    {
+      "name": "Rivet",
+      "from": [
+        2,
+        1.1,
+        2
+      ],
+      "to": [
+        3,
+        1.48,
+        3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            13,
+            14.52,
+            14,
+            14.9
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            13,
+            14.52,
+            14,
+            14.9
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            2,
+            14.52,
+            3,
+            14.9
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            2,
+            14.52,
+            3,
+            14.9
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            2,
+            2,
+            3,
+            3
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            2,
+            13,
+            3,
+            14
+          ],
+          "texture": 1
+        }
+      },
+      "type": "cube",
+      "uuid": "572c71ef-f7c6-56c2-81ff-82951b13bbc0"
+    },
+    {
+      "name": "Rivet",
+      "from": [
+        2,
+        1.1,
+        13
+      ],
+      "to": [
+        3,
+        1.48,
+        14
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            13,
+            14.52,
+            14,
+            14.9
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            2,
+            14.52,
+            3,
+            14.9
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            2,
+            14.52,
+            3,
+            14.9
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            13,
+            14.52,
+            14,
+            14.9
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            2,
+            13,
+            3,
+            14
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            2,
+            2,
+            3,
+            3
+          ],
+          "texture": 1
+        }
+      },
+      "type": "cube",
+      "uuid": "73afcfe9-1822-565d-ac3f-988622b4756c"
+    },
+    {
+      "name": "Rivet",
+      "from": [
+        13,
+        1.1,
+        2
+      ],
+      "to": [
+        14,
+        1.48,
+        3
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            14.52,
+            3,
+            14.9
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            13,
+            14.52,
+            14,
+            14.9
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            13,
+            14.52,
+            14,
+            14.9
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            2,
+            14.52,
+            3,
+            14.9
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            13,
+            2,
+            14,
+            3
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            13,
+            13,
+            14,
+            14
+          ],
+          "texture": 1
+        }
+      },
+      "type": "cube",
+      "uuid": "eeecd1c8-60b0-5124-a8bc-1850af2886e2"
+    },
+    {
+      "name": "Rivet",
+      "from": [
+        13,
+        1.1,
+        13
+      ],
+      "to": [
+        14,
+        1.48,
+        14
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            14.52,
+            3,
+            14.9
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            2,
+            14.52,
+            3,
+            14.9
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            13,
+            14.52,
+            14,
+            14.9
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            13,
+            14.52,
+            14,
+            14.9
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            13,
+            13,
+            14,
+            14
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            13,
+            2,
+            14,
+            3
+          ],
+          "texture": 1
+        }
+      },
+      "type": "cube",
+      "uuid": "3da142f1-da8b-532b-846d-cbc8b3b60f80"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        5.6,
+        1.35,
+        4.0
+      ],
+      "to": [
+        7.199999999999999,
+        1.56,
+        5.6
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            5.6,
+            4.0,
+            7.199999999999999,
+            5.6
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            5.6,
+            10.4,
+            7.199999999999999,
+            12.0
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "9c82e55d-2c5b-528e-86ee-0d72f7468b8f"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        7.2,
+        1.35,
+        4.0
+      ],
+      "to": [
+        8.8,
+        1.56,
+        5.6
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            7.2,
+            4.0,
+            8.8,
+            5.6
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            7.2,
+            10.4,
+            8.8,
+            12.0
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "33525b40-bbc3-5eb2-883e-2a250fa290d1"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        8.8,
+        1.35,
+        4.0
+      ],
+      "to": [
+        10.4,
+        1.56,
+        5.6
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            8.8,
+            4.0,
+            10.4,
+            5.6
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            8.8,
+            10.4,
+            10.4,
+            12.0
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "7263abec-434e-581f-b43b-3acd56a0c1cd"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        4.0,
+        1.35,
+        5.6
+      ],
+      "to": [
+        5.6,
+        1.56,
+        7.199999999999999
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            4.0,
+            5.6,
+            5.6,
+            7.199999999999999
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            4.0,
+            8.8,
+            5.6,
+            10.4
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "df9dc8e3-8827-5d01-bc20-074fff046f77"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        5.6,
+        1.35,
+        5.6
+      ],
+      "to": [
+        7.199999999999999,
+        1.56,
+        7.199999999999999
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            5.6,
+            5.6,
+            7.199999999999999,
+            7.199999999999999
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            5.6,
+            8.8,
+            7.199999999999999,
+            10.4
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "44766407-bf21-599b-b885-e9c72196d15e"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        7.2,
+        1.35,
+        5.6
+      ],
+      "to": [
+        8.8,
+        1.56,
+        7.199999999999999
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            7.2,
+            5.6,
+            8.8,
+            7.199999999999999
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            7.2,
+            8.8,
+            8.8,
+            10.4
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "cf3a85ba-3ffc-5d88-aec4-d842f25b94e7"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        8.8,
+        1.35,
+        5.6
+      ],
+      "to": [
+        10.4,
+        1.56,
+        7.199999999999999
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            8.8,
+            5.6,
+            10.4,
+            7.199999999999999
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            8.8,
+            8.8,
+            10.4,
+            10.4
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "9a7ab42b-c1e1-5819-8d88-89cb63e57163"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        10.4,
+        1.35,
+        5.6
+      ],
+      "to": [
+        12.0,
+        1.56,
+        7.199999999999999
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            10.4,
+            5.6,
+            12.0,
+            7.199999999999999
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            10.4,
+            8.8,
+            12.0,
+            10.4
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "4403d0f1-9351-59cf-83f7-d6d4f2e20f32"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        4.0,
+        1.35,
+        7.2
+      ],
+      "to": [
+        5.6,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            4.0,
+            7.2,
+            5.6,
+            8.8
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            4.0,
+            7.199999999999999,
+            5.6,
+            8.8
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "96b045eb-6a5f-5ddb-87ed-da045870bb71"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        5.6,
+        1.35,
+        7.2
+      ],
+      "to": [
+        7.199999999999999,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            5.6,
+            7.2,
+            7.199999999999999,
+            8.8
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            5.6,
+            7.199999999999999,
+            7.199999999999999,
+            8.8
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "b4aa0b42-0402-5077-a8c0-d1af5cd61237"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        7.2,
+        1.35,
+        7.2
+      ],
+      "to": [
+        8.8,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            7.2,
+            7.2,
+            8.8,
+            8.8
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            7.2,
+            7.199999999999999,
+            8.8,
+            8.8
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "a0776f9c-4f79-5057-bd7f-679f52bab0ff"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        8.8,
+        1.35,
+        7.2
+      ],
+      "to": [
+        10.4,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            8.8,
+            7.2,
+            10.4,
+            8.8
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            8.8,
+            7.199999999999999,
+            10.4,
+            8.8
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "783bfe3e-520d-5972-93b7-5cea6efa25a2"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        10.4,
+        1.35,
+        7.2
+      ],
+      "to": [
+        12.0,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            10.4,
+            7.2,
+            12.0,
+            8.8
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            10.4,
+            7.199999999999999,
+            12.0,
+            8.8
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "b67a0fe8-8eaf-5080-8582-6fd25bec9fd9"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        4.0,
+        1.35,
+        8.8
+      ],
+      "to": [
+        5.6,
+        1.56,
+        10.4
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            4.0,
+            8.8,
+            5.6,
+            10.4
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            4.0,
+            5.6,
+            5.6,
+            7.199999999999999
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "8811cc45-4c89-5591-a58a-46759fbc5c0e"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        5.6,
+        1.35,
+        8.8
+      ],
+      "to": [
+        7.199999999999999,
+        1.56,
+        10.4
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            5.6,
+            8.8,
+            7.199999999999999,
+            10.4
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            5.6,
+            5.6,
+            7.199999999999999,
+            7.199999999999999
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "d06b95a2-f22a-576b-984b-41b6ee1768ee"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        7.2,
+        1.35,
+        8.8
+      ],
+      "to": [
+        8.8,
+        1.56,
+        10.4
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            7.2,
+            8.8,
+            8.8,
+            10.4
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            7.2,
+            5.6,
+            8.8,
+            7.199999999999999
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "f5301c55-0893-5250-bb31-51d738b87179"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        8.8,
+        1.35,
+        8.8
+      ],
+      "to": [
+        10.4,
+        1.56,
+        10.4
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            8.8,
+            8.8,
+            10.4,
+            10.4
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            8.8,
+            5.6,
+            10.4,
+            7.199999999999999
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "3c81da37-f8c5-5365-b5b7-d7ae5bf212d2"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        10.4,
+        1.35,
+        8.8
+      ],
+      "to": [
+        12.0,
+        1.56,
+        10.4
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            10.4,
+            8.8,
+            12.0,
+            10.4
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            10.4,
+            5.6,
+            12.0,
+            7.199999999999999
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "d8d1d60f-7181-544e-83f9-a88e939a1123"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        5.6,
+        1.35,
+        10.4
+      ],
+      "to": [
+        7.199999999999999,
+        1.56,
+        12.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            5.6,
+            10.4,
+            7.199999999999999,
+            12.0
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            5.6,
+            4.0,
+            7.199999999999999,
+            5.6
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "2fad8235-bf38-5871-9900-62031c8c8750"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        7.2,
+        1.35,
+        10.4
+      ],
+      "to": [
+        8.8,
+        1.56,
+        12.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.199999999999999,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            7.2,
+            14.44,
+            8.8,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            7.2,
+            10.4,
+            8.8,
+            12.0
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            7.2,
+            4.0,
+            8.8,
+            5.6
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "2bf31bb0-d62c-5f68-b84d-eed306531ea4"
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        8.8,
+        1.35,
+        10.4
+      ],
+      "to": [
+        10.4,
+        1.56,
+        12.0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            5.6,
+            14.44,
+            7.199999999999999,
+            14.65
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            4.0,
+            14.44,
+            5.6,
+            14.65
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            8.8,
+            14.44,
+            10.4,
+            14.65
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            10.4,
+            14.44,
+            12.0,
+            14.65
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            8.8,
+            10.4,
+            10.4,
+            12.0
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            8.8,
+            4.0,
+            10.4,
+            5.6
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "c03cf4d0-435f-5e32-81b9-9d600231d42f"
+    }
+  ],
+  "outliner": [
+    "ab8a0b5f-d76f-5795-aa83-eb1a1c66b951",
+    "0f30b2ab-85e3-5fb3-8a2e-c22a2034b03f",
+    "572c71ef-f7c6-56c2-81ff-82951b13bbc0",
+    "73afcfe9-1822-565d-ac3f-988622b4756c",
+    "eeecd1c8-60b0-5124-a8bc-1850af2886e2",
+    "3da142f1-da8b-532b-846d-cbc8b3b60f80",
+    "9c82e55d-2c5b-528e-86ee-0d72f7468b8f",
+    "33525b40-bbc3-5eb2-883e-2a250fa290d1",
+    "7263abec-434e-581f-b43b-3acd56a0c1cd",
+    "df9dc8e3-8827-5d01-bc20-074fff046f77",
+    "44766407-bf21-599b-b885-e9c72196d15e",
+    "cf3a85ba-3ffc-5d88-aec4-d842f25b94e7",
+    "9a7ab42b-c1e1-5819-8d88-89cb63e57163",
+    "4403d0f1-9351-59cf-83f7-d6d4f2e20f32",
+    "96b045eb-6a5f-5ddb-87ed-da045870bb71",
+    "b4aa0b42-0402-5077-a8c0-d1af5cd61237",
+    "a0776f9c-4f79-5057-bd7f-679f52bab0ff",
+    "783bfe3e-520d-5972-93b7-5cea6efa25a2",
+    "b67a0fe8-8eaf-5080-8582-6fd25bec9fd9",
+    "8811cc45-4c89-5591-a58a-46759fbc5c0e",
+    "d06b95a2-f22a-576b-984b-41b6ee1768ee",
+    "f5301c55-0893-5250-bb31-51d738b87179",
+    "3c81da37-f8c5-5365-b5b7-d7ae5bf212d2",
+    "d8d1d60f-7181-544e-83f9-a88e939a1123",
+    "2fad8235-bf38-5871-9900-62031c8c8750",
+    "2bf31bb0-d62c-5f68-b84d-eed306531ea4",
+    "c03cf4d0-435f-5e32-81b9-9d600231d42f"
+  ],
+  "textures": [
+    {
+      "name": "abyss_control_slate.png",
+      "id": "0",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "6982d41d-77e1-5a7d-afb9-971de4b327ba",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABwElEQVR4nEVRSXLcMAwEBC6gPKM4Yz/Kt/z/Bb64KpZGC8E1pYHt9AlFYukF397+IKIx5jgOAEDEWmtKqff+8vJSSunfIKJlWQb9izHmnFNKAEBE/MC6rojYe6+1auG9NyGEGKP3PsbIzCKSc9axEAIApJSYOefcHjDv7+/wDWNMrXWaJhEZx/F+v58dxpxMvmFeX19FBBGXZZnnGQB+xDAzEW3bNgxDzpmInp6ezL7vvfdxHK21RAQAzrllWay1iJhSstYex8HM6oe53W6ttZTS5XIppRBRrRUAPj4+lKdzbhxHZt73XUTMuq7ee2Y+jgMRnXMppfP0Q8+6rumB/zq1Q51GxH3fASCEUGs99xmjLmtxUtKYRKS1pgk653LO27Y+P//W4Fpr27bpIqM2I+K2bbXWnNNxnEcAoLVWa/Xea4+IWGuNMokxIiIRtVan6Rcza/YhhN67yJeGeV7Ogc/Pvz+aACDGqD6WUuZ50cfr9fKV9DAM3nOt9Xq9ppRCCJqrJtVaYT49BICcc+/91AAAygERlSgillJEZBgoxkhEiOi9P11yzqmMUoq1Nuc8TRMiAoCI3O9nSr13tZuI/gGn2GpSK71H7QAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "abyss_control_iron.png",
+      "id": "1",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "88848f13-239e-5cf1-9d50-60580d496808",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABX0lEQVR4nE1SXc7kMAiDQGjnR3OUlfZt73+ptIXAKvVqvuWpRY6xDfzr9x93N7PruiJCVc2stVZVeVdr7TxPEcnMbdvanFNEIiIzzSwieu9VRUQR0VqjuyICzYYWM6sqWkSUmcwMHBGpqoj03s1Mz/PEOyiBNncnIqhy98/nk5lEdJ7njyRmnne5u6riA5PnnJC0LKnqdV0iQkS9dxFpbbFASWstIuacX7qViZkR0Rij905Ej8djzllVIlJVqgp6EXH3fyFU1de9u0MxQHIPR8TrPUBEBAJmhvs5J0DMnJmYJiLL0HVdzPx+v3vvgI4xgCAid9/3XURgo/2/KWauKuwrM+GE7/kLenOtjfBdSJaZcRfYI/IxM7ha0ZkZWnEXdgIl27bt+15Vx3H8pPQlRnaICL8YhVXUXesmeu9frdAD9cgKUSJDXNC6JbSez2dEmNlxHLjqMQaIXq8XIsrMv9jHYrC7PkdQAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "abyss_control_dark.png",
+      "id": "2",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "c6c3b615-4203-590d-8209-372433e5ce04",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABM0lEQVR4nE1SQW7EMAiEAe3GyaVST/3/I1eJDVTOtFY4RJjAMAzo1/ePmYnI6/VSVQC9d1UdY4jIGMPMeu8AIqK1BgByGwBVjYjMjAh3ryoRiQg6VTURmcEHywCYWVVlJuGqKiIY9NaaqlbVeZ50CAFg33cCnfevzCQ3ZKaIsAPZkwM7j/upqmY2gRafiBhjZKaZAaAPwN05JCVx/sjM67qqCsD7/RYRd2dwjBG3VdVxHL766m0LiZqSidwWEX+qMEreLOP0HDT+ZSVP576YSkq9d2Ycx5GZVMl9kr+uC9SbeO4OzMhaGZfg9zzcz1SJMKxcG31+l2KzmDJHxFJp2zaOxAglcffP57Pv+98tPU+DDts+efI5KfF+mEfIpzJLOsZ92zbKx83zqNbWmNdac3eu7xeWJ2sOjZO4wgAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "abyss_control_crystal.png",
+      "id": "3",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "eb13bdc6-b5ea-50eb-8903-0234a7784929",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAB4UlEQVR4nCWSYXLjIAyFJSEDJq4z6fTqvcZeYQ+UTGrXGLABseNFf0FP39MTfv/5m3NOKWmtSyn3+11EzvO01hKRiIQQtNbrurbWEJFyzvu+M/M4jkS07zsAaK2990qpnLPW+jgOa60xRkSuhnmeEdF775ybpqmU0lojohDCOI6tNWaOMbbWAICP4wAARHw8HjHGeZ6ttYh4u91CCMuyGGOIyFqrlLqEmLnWmlLqo7ZtQ8Q+pJQyjmPOWSnlnMs511oppdT1EHHfdyKqtV7m6NLKOccYr39ErTWlFM3zDADOuZRSjFEpta5rSunn58c5x8yfn58i8n6/SylXQy/vPQBM0wQApZRhGJxziGiMOc8zpSQi4zheW9JaMzMiWmvhf2mtASDn3G2ISBfubvn5fA7DkHMmuvCYeRiGWqtS6jzPnikAiMi6rrfbjTuAMabDKKVqrSGEUkrOWUSMMcuyENEwDN577h76KgEgxthhukofgogA4L3/+vqiHm2Hfr1eIQTvfYyxB9pjvt/vzPzx8ZFSujLv3MdxTNNUa7XWaq1DCPu+d61SCiKKyHUa/U1ErLXbtmmtu1HnXLfXWosxIiIzb9t2XRgzA8C6rkqp39/fzlBK6UOWZWmtHcfxer2I6B/IO3bugPaMMAAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "abyss_control_glow.png",
+      "id": "4",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "51389404-c7dd-51a8-ac4a-15fea4661819",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABwElEQVR4nD1SW5LcIAzUAwPGW7s19z9MjpHvXGBrascGBiSUwqTSX/SH1K1u8NfvP4i4bZu/wcxEFGPoXZ7PZwjBzMYYzNx7JyIyMxEZY6SUxhhE1FrLuajqtm0iAgAxxlIKIqoqhRCccwCAiABAREuHmQGAmc/zNLOUUmuNiBwifnx8MHPOeds2MzuOYAbMIDJ3mdl1XYhoZqWUyc1MVVtr40ZK3nu4rvkGgBACAKiqiCCiSymtmRCCiBBRzo2ZY2SAKCK99+u6vPcxTupqrSISY2Tmx+MBN1T1+awAsI5OKU33zr1eL1q3l1K89zlnRGRmd2NN4h0GAJRS9n13YwwzA4DWmvd+RYyIvffW2iphjKE3WmvOe6+qq6/J3VyBiCLy+fmZc5YbK9OZ+3XHsfz13nPOZrbUcs6ryt679x4Ra63/yl5GEXHf9/f7TUSllG3biEhVY4zneS7z00bv/fv7+zgO5xwRHccx83bu5+dHVV+vFyJ+fX1570MIc9OyVGtl5v90/bbzPJeZ8zwBYGlO0XVla23f9zFGKWW1ucqutaaUSik555nSamf93t77+/12zl3XFUJY+a4ZRCyl/AU6u3uCzVmVzAAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "abyss_control_bolt.png",
+      "id": "5",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "207855c5-d40f-54cd-8119-c1c7d53c2bf3",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABd0lEQVR4nD2SQbLcMAhEQUKS7Rq7/kGzzBFyZwlJQGqmk2HhhYFueIJ//f5jnzjPMyLcfe+dcxYRVY0IZr6ua+/NzHvvZGZzzlprKaW1RkTHcaSU3H2tVWtNKUGotSYi7wZmjoi9d0Sc5znnTCl9Jc1srXVdl7vPOaV8Yq2lqmY2xnB3Zh5j/Pz8wISIkIVWIqJSCopKKUSEBBHlT/TeIwKzSEQQEdxR7e4iwsw55zlnRIgI/qeUBJOZ2fM8qnocBxoiovfOzO5+33fvHWCSqro7lj6OY4xBRCKSc45PjE/A5J3KObs70pjqSwZCzAzK+Mp935gKr4FqVb2uq9a61kLdl3taa+WcU0qlFFUFMXCccwI6/zcxszfWtRaYEhEcUIEUtlfVWquZiZkRUUQ8z5NSAvJSioj03t0drxERc87X6/XvBL7a3+0h1Fpba+290UlE7wZVBe+cs5nh+HAUcIMoVhKkAWSMAfAQyzm31sYYIFlK6b3/BTcqj7dakaKnAAAAAElFTkSuQmCC"
+    }
+  ]
+}

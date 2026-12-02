@@ -58,11 +58,14 @@ public final class LairDecor {
     static final Block RED_TORCH = new RedFixture();
     static final Block PLAGUE_LAMP = new Fixture("plague_lantern", 1F, new AxisAlignedBB(.20, .08, .20, .80, 1, .80));
     static final Block PLAGUE_LIGHT = new Fixture("plague_lightstone", 1F, Block.FULL_BLOCK_AABB);
+    static final Block ABYSS_LAMP = new Fixture("abyss_lantern", 0F, new AxisAlignedBB(.19, .08, .19, .81, 1, .81));
+    static final Block ABYSS_LIGHT = new AbyssLightstone();
     static final Block PLAGUE_SAC = new Fixture("plague_cocoon", 0F, new AxisAlignedBB(.18, 0, .18, .82, 1, .82));
     static final PropertyBool GALLERY_LOOSE = PropertyBool.create("loose");
     static final PropertyInteger THREAD_AXIS = PropertyInteger.create("axis", 0, 2);
     static final Block GALLERY_COCOON = new GalleryFixture(false);
     static final Block GALLERY_THREAD = new GalleryFixture(true);
+    static final Block GALLERY_HANGER = new Fixture("plague_gallery_hanger", 0, new AxisAlignedBB(.4, 0, .4, .6, 1, .6));
     static final PropertyInteger MURAL_STATE = PropertyInteger.create("mark",0,2);
     static final Block GLYPH_FANG = new Mural("plague_glyph_fang");
     static final Block GLYPH_PAW = new Mural("plague_glyph_paw");
@@ -109,14 +112,15 @@ public final class LairDecor {
     static final Block GREY_TETHER = new Fixture("grey_web_tether",0,new AxisAlignedBB(.38,0,.38,.62,1,.62));
     static final Block GREY_COCOON = new Fixture("grey_cocoon",0,new AxisAlignedBB(.18,0,.18,.82,1,.82));
     static final Block GREY_DRIPSTONE = new Fixture("grey_dripstone",0,new AxisAlignedBB(.13,.05,.13,.87,1,.87));
-    static final Block GREY_CAGE = new Fixture("grey_cage_lamp",.75F,new AxisAlignedBB(.20,.08,.20,.80,1,.80));
+    static final Block GREY_CAGE = new GreyCage();
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_HUSK, PLAGUE_PIPE,
-            PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, PLAGUE_PIT, GALLERY_COCOON, GALLERY_THREAD,
+            PLAGUE_VALVE, PLAGUE_GAUGE, PLAGUE_SIGHT, PLAGUE_OUTLET, PLAGUE_MOAT, PLAGUE_PIT, GALLERY_COCOON, GALLERY_THREAD, GALLERY_HANGER,
             GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5], OVERFLOW_CHANNEL, OVERFLOW_LATCH,
             CAPTIVE_SLUMP, CAPTIVE_HANG, SEATED_REMAINS, DRIPSTONE, DRIPSTONE_ROOT, HARPOON_ANCHOR,
-            GREY_HUSK, GREY_LARGE_HUSK, GREY_SAIL, GREY_CROWN, GREY_TETHER,GREY_COCOON,GREY_DRIPSTONE,GREY_CAGE};
+            GREY_HUSK, GREY_LARGE_HUSK, GREY_SAIL, GREY_CROWN, GREY_TETHER,GREY_COCOON,GREY_DRIPSTONE,GREY_CAGE,
+            ABYSS_LAMP, ABYSS_LIGHT};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 
@@ -357,7 +361,14 @@ public final class LairDecor {
             return s.getValue(OVERFLOW_PHASE)==PlagueOverflow.FLOODED ? super.getBoundingBox(s,w,p) : GRATE;
         }
         @Override public void onEntityCollidedWithBlock(World w,BlockPos p,IBlockState s,Entity e) {
-            if (s.getValue(OVERFLOW_PHASE)==PlagueOverflow.FLOODED) super.onEntityCollidedWithBlock(w,p,s,e);
+            if (s.getValue(OVERFLOW_PHASE)!=PlagueOverflow.FLOODED || w.isRemote || !(e instanceof EntityPlayer)) return;
+            super.onEntityCollidedWithBlock(w,p,s,e);
+            EntityPlayer player=(EntityPlayer)e;
+            if (!player.isCreative() && !player.isSpectator() && player.ticksExisted%12==0
+                    && getBoundingBox(s,w,p).offset(p).intersects(player.getEntityBoundingBox())) {
+                player.attackEntityFrom(SpiderQueenLoot.PLAGUE_ACID,3F);
+                player.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS,20,1));
+            }
         }
         @SideOnly(Side.CLIENT) @Override public void randomDisplayTick(IBlockState s,World w,BlockPos p,Random random) {
             int phase=s.getValue(OVERFLOW_PHASE);
@@ -377,6 +388,39 @@ public final class LairDecor {
             if (hand!=EnumHand.MAIN_HAND || player.isSpectator()) return false;
             if (w instanceof net.minecraft.world.WorldServer) QueenDungeons.useOverflow((net.minecraft.world.WorldServer)w,p,player);
             return true;
+        }
+    }
+
+    private static final class AbyssLightstone extends Fixture {
+        AbyssLightstone() {
+            super("abyss_lightstone",0,Block.FULL_BLOCK_AABB);
+            setDefaultState(getDefaultState().withProperty(LIT,false));
+        }
+
+        @Override protected BlockStateContainer createBlockState() {return new BlockStateContainer(this,LIT);}
+        @Override public int getMetaFromState(IBlockState state) {return state.getValue(LIT)?1:0;}
+        @Override public IBlockState getStateFromMeta(int meta) {return getDefaultState().withProperty(LIT,(meta&1)!=0);}
+        @Override public int getLightValue(IBlockState state,IBlockAccess world,BlockPos pos) {
+            return state.getValue(LIT)?15:0;
+        }
+    }
+
+    private static final class GreyCage extends Fixture {
+        GreyCage() {
+            super("grey_cage_lamp", 0, new AxisAlignedBB(.20, .08, .20, .80, 1, .80));
+            setDefaultState(getDefaultState().withProperty(LIT, true));
+        }
+
+        @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, LIT); }
+
+        // Old cage lamps used metadata zero and were always lit.
+        @Override public int getMetaFromState(IBlockState state) { return state.getValue(LIT) ? 0 : 1; }
+        @Override public IBlockState getStateFromMeta(int meta) {
+            return getDefaultState().withProperty(LIT, (meta & 1) == 0);
+        }
+
+        @Override public int getLightValue(IBlockState state, IBlockAccess world, BlockPos pos) {
+            return state.getValue(LIT) ? 11 : 0;
         }
     }
 
@@ -420,6 +464,10 @@ public final class LairDecor {
 
     private static final class ValveFixture extends WallFixture {
         ValveFixture() { super("plague_valve", 0); }
+
+        @Override public AxisAlignedBB getCollisionBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
+            return getBoundingBox(state,world,pos);
+        }
 
         @Override public boolean hasTileEntity(IBlockState state) { return true; }
         @Override public TileEntity createTileEntity(World world, IBlockState state) { return new PumpValveTile(); }
@@ -469,6 +517,9 @@ public final class LairDecor {
         PumpIndicator(String id) {
             super(id, 0);
             setDefaultState(getDefaultState().withProperty(PUMP_ACTIVE, true));
+        }
+        @Override public AxisAlignedBB getCollisionBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
+            return this==PLAGUE_SIGHT || this==PLAGUE_OUTLET ? getBoundingBox(state,world,pos) : NULL_AABB;
         }
         @Override protected BlockStateContainer createBlockState() {
             return new BlockStateContainer(this, BlockHorizontal.FACING, PUMP_ACTIVE);

@@ -7,17 +7,27 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.WorldServer;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Two latched banks of valves; the original two-valve rooms retain their saved layout. */
 final class PlaguePumpRoom {
     static final int FIRST = 0, DRAINED = 1, COMPLETE = 2;
     static final int MOAT_FIRST = 11, MOAT_LAST = 14, MOAT_EDGE = 7;
     final BlockPos origin;
     final EnumFacing forward;
+    static final int BURST_DELAY = 140;
     final boolean branched, mirrored;
+    /** Hard rooms burst when the wrong valve of the current bank stays shut. Older rooms never do. */
+    private boolean hard;
+    private long wrongSince = -1;
     int stage;
     long finish = -1;
     int pending = -1;
     private int closed, applied = -1;
+    private int queued = -1, cursor;
+    private List<BlockPos> fixtures;
+    private long checked = Long.MIN_VALUE;
 
     private PlaguePumpRoom(BlockPos origin, EnumFacing forward, boolean branched, boolean mirrored) {
         this.origin = origin;
@@ -27,8 +37,43 @@ final class PlaguePumpRoom {
     }
 
     static PlaguePumpRoom create(BlockPos origin, EnumFacing forward) {
-        return new PlaguePumpRoom(origin, forward, true, (((origin.getX() >> 4) ^ (origin.getZ() >> 4)) & 1) != 0);
+        PlaguePumpRoom room = new PlaguePumpRoom(origin, forward, true, (((origin.getX() >> 4) ^ (origin.getZ() >> 4)) & 1) != 0);
+        room.hard = true;
+        return room;
     }
+
+    boolean hard() { return hard; }
+
+    private long lastSpurt = -1000;
+
+    /** Open valves of the current bank that spit acid now. Empty when not due. */
+    java.util.List<BlockPos> spurting(long now) {
+        java.util.List<BlockPos> result = new ArrayList<>();
+        if (!hard || !branched || stage >= COMPLETE || now - lastSpurt < 60) return result;
+        lastSpurt = now;
+        for (int i = 2 * stage; i < 2 * stage + 2; i++) if (!isClosed(i) && pending != i) result.add(valve(i));
+        return result;
+    }
+
+    /**
+     * Over-pressure: the decoy valve of the current bank has been closed for too long while the right one is still
+     * open. The decoy valve springs open again. Returns true when that happened.
+     */
+    boolean burst(long now) {
+        if (!hard || !branched || stage >= COMPLETE || pending >= 0) { wrongSince = -1; return false; }
+        int right = target(stage), wrong = right ^ 1;
+        if (isClosed(wrong) && !isClosed(right)) {
+            if (wrongSince < 0) wrongSince = now;
+            if (now - wrongSince >= BURST_DELAY) {
+                closed &= ~(1 << wrong);
+                wrongSince = -1;
+                return true;
+            }
+        } else wrongSince = -1;
+        return false;
+    }
+
+    int lastBurstValve() { return branched ? target(Math.min(stage, 1)) ^ 1 : 0; }
 
     BlockPos at(int x, int y, int z) { return SpiderLairLayout.at(origin, forward, x, y, z); }
     static int branch(int side, int bank) { return 2 * bank + (side > 0 ? 1 : 0); }
@@ -81,26 +126,42 @@ final class PlaguePumpRoom {
 
     void apply(WorldServer world) {
         int key = stage * 16 + closed;
+        long now = world.getTotalWorldTime();
+        if (applied == key || checked == now) return;
         int radius = branched ? 14 : 10;
         BlockPos center = at(0,0,12);
-        if (applied == key || !world.isAreaLoaded(center.add(-radius,0,-radius), center.add(radius,9,radius), false)) return;
-        for (int z = 2; z <= (branched ? 24 : 21); z++) for (int y = 2; y <= 9; y++) for (int x = -radius; x <= radius; x++) {
+        if (!world.isAreaLoaded(center.add(-radius,0,-radius), center.add(radius,9,radius), false)) return;
+        checked = now;
+        if (fixtures == null) {
+            fixtures = new ArrayList<>();
+            for (int z=2; z<=(branched?24:21); z++) for (int y=2; y<=9; y++) for (int x=-radius; x<=radius; x++) {
+                IBlockState state = world.getBlockState(at(x,y,z));
+                if (state.getBlock()==LairDecor.PLAGUE_PIPE || LairDecor.isPumpIndicator(state)) fixtures.add(new BlockPos(x,y,z));
+            }
+            for (int z=MOAT_FIRST; z<=MOAT_LAST; z++) for (int x=-MOAT_EDGE; x<=MOAT_EDGE; x++)
+                fixtures.add(new BlockPos(x,1,z));
+        }
+        if (queued != key) {
+            queued = key;
+            cursor = 0;
+        }
+        for (int budget=16; cursor<fixtures.size() && budget>0; cursor++) {
+            BlockPos local = fixtures.get(cursor);
+            int x=local.getX(), y=local.getY(), z=local.getZ();
             BlockPos pos = at(x,y,z);
             IBlockState state = world.getBlockState(pos);
+            IBlockState next = state;
             if (state.getBlock() == LairDecor.PLAGUE_PIPE) {
-                int phase = pipeFlow(x,y,z);
-                if (state.getValue(PlaguePipe.FLOW) != phase) world.setBlockState(pos,state.withProperty(PlaguePipe.FLOW,phase),2);
+                next = state.withProperty(PlaguePipe.FLOW,pipeFlow(x,y,z));
             } else if (LairDecor.isPumpIndicator(state)) {
-                boolean active = pipeFlow(x,branched ? 2 : y,z) != 0;
-                if (state.getValue(LairDecor.PUMP_ACTIVE) != active) world.setBlockState(pos,state.withProperty(LairDecor.PUMP_ACTIVE,active),2);
+                next = state.withProperty(LairDecor.PUMP_ACTIVE,pipeFlow(x,branched?2:y,z)!=0);
+            } else if (stage >= DRAINED && y==1 && state.getBlock()==LairDecor.PLAGUE_MOAT) next=Blocks.AIR.getDefaultState();
+            if (next != state) {
+                world.setBlockState(pos,next,2|16);
+                budget--;
             }
         }
-        if (stage >= DRAINED) {
-            for (int z = MOAT_FIRST; z <= MOAT_LAST; z++) for (int x = -MOAT_EDGE; x <= MOAT_EDGE; x++) {
-                BlockPos pos = at(x,1,z);
-                if (world.getBlockState(pos).getBlock() == LairDecor.PLAGUE_MOAT) world.setBlockState(pos,Blocks.AIR.getDefaultState(),2);
-            }
-        }
+        if (cursor<fixtures.size()) return;
         for (int i = 0; i < valveCount(); i++) {
             if (world.getTileEntity(valve(i)) instanceof PumpValveTile) {
                 boolean pose = i == pending ? pendingPose() : branched ? isClosed(i) : i < stage;
@@ -120,6 +181,7 @@ final class PlaguePumpRoom {
             tag.setBoolean("Branched",true);
             tag.setBoolean("Mirrored",mirrored);
             tag.setInteger("Closed",closed);
+            if (hard) tag.setBoolean("Hard",true);
             tag.setInteger("Pending",pending);
         }
         return tag;
@@ -128,6 +190,7 @@ final class PlaguePumpRoom {
     static PlaguePumpRoom read(NBTTagCompound tag) {
         PlaguePumpRoom room = new PlaguePumpRoom(BlockPos.fromLong(tag.getLong("Origin")),EnumFacing.getHorizontal(tag.getInteger("Facing")),
                 tag.getBoolean("Branched"),tag.getBoolean("Mirrored"));
+        room.hard = room.branched && tag.getBoolean("Hard");
         room.stage = Math.max(FIRST,Math.min(COMPLETE,tag.getInteger("Stage")));
         room.closed = room.branched ? tag.getInteger("Closed") & 15 : 0;
         if (room.stage < COMPLETE && tag.hasKey("Finish") && tag.getLong("Finish") >= 0) {

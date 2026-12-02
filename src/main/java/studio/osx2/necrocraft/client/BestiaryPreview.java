@@ -13,6 +13,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 import studio.osx2.necrocraft.BestiaryKills;
 import studio.osx2.necrocraft.ServantType;
+import studio.osx2.necrocraft.SpiderFieldGuide;
 import studio.osx2.necrocraft.ServantType.Category;
 
 import javax.annotation.Nullable;
@@ -40,6 +41,7 @@ final class BestiaryPreview {
     final int requiredKills;
     @Nullable
     final ServantType type;
+    @Nullable final SpiderFieldGuide guide;
     @Nullable
     private final Function<World, EntityLivingBase> bossModel;
 
@@ -49,6 +51,9 @@ final class BestiaryPreview {
         for (ServantType type : ServantType.values()) {
             // The server controls unlocks, including the optional Illusioner.
             if (type.category == category) entries.add(new BestiaryPreview(type, null));
+        }
+        if(category==Category.MONSTER) for(SpiderFieldGuide guide:SpiderFieldGuide.values()) {
+            if(ServantType.byId(guide.id)==null) entries.add(new BestiaryPreview(guide.id,null,null));
         }
         return entries;
     }
@@ -66,6 +71,7 @@ final class BestiaryPreview {
         this.id = id;
         this.type = type;
         this.bossModel = bossModel;
+        this.guide = SpiderFieldGuide.of(id);
         this.requiredKills = BestiaryKills.requiredKills(id);
     }
 
@@ -79,6 +85,7 @@ final class BestiaryPreview {
     }
 
     String nameKey() {
+        if(guide!=null) return "entity."+id.getResourceDomain()+"."+id.getResourcePath()+".name";
         return type != null && type.isQueen() ? type.queenVariant.nameKey()
                 : "necrocraft.bestiary.mob." + id.getResourcePath();
     }

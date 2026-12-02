@@ -1,5 +1,7 @@
 package studio.osx2.necrocraft;
 
+import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.EntityAIAttackMelee;
@@ -18,11 +20,13 @@ import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
+import net.minecraft.util.DamageSource;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.WorldServer;
@@ -43,14 +47,19 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class QueenDungeons extends WorldSavedData {
+    // Keep both guardians available for command testing while their placements are undecided.
+    static final boolean PLACE_NEW_SPIDERS = false;
     private static final String DATA = "necrocraft_queen_dungeons";
     private static final String REMATCH = "necrocraft.dungeon.rematch.";
     private static final String ROOM = "necrocraft.dungeon.room.";
+    private static final String ABYSS_LIGHT = "necrocraft.abyss_light.";
+    private static final String BOULDER = "necrocraft.abyss_boulder.";
     private static final String ROOM_GATE = "NecroQueenDungeonRoomGate";
     private static final int ROOM_COUNT = 4;
     private static final int RETRIES = 5;
@@ -59,6 +68,9 @@ public final class QueenDungeons extends WorldSavedData {
     private final Map<BlockPos, Site> byRematch = new LinkedHashMap<>();
     private final Map<BlockPos, Site> byGate = new LinkedHashMap<>();
     private final Set<Long> playerBlocks = new HashSet<>();
+    private final Set<Long> abyssTorches = new HashSet<>();
+    private final Map<UUID, Set<BlockPos>> hintedRooms = new LinkedHashMap<>();
+    private final Map<UUID, Set<BlockPos>> readRiddles = new LinkedHashMap<>();
 
     public QueenDungeons(String name) { super(name); }
 
@@ -87,14 +99,30 @@ public final class QueenDungeons extends WorldSavedData {
         site.overflow = plan.overflow;
         site.respite = plan.respite;
         site.plagueArena = plan.plagueArena;
+        if (site.variant == QueenVariant.ABYSS) {
+            site.abyssLight = new AbyssLightRoom(site.finalRoom().gate, site.facing(), 0, site.wideAbyss());
+            if (site.wideAbyss()) site.abyssLight.defense=new AbyssGeneratorDefense(site.abyssLight);
+            int rock = Math.floorMod(Long.hashCode(world.getSeed() ^ site.home.toLong()), AbyssBoulderRoom.ROCKS.length);
+            site.boulders = new AbyssBoulderRoom(site.boulderEncounter().gate, site.facing(), rock, 0, site.wideAbyss());
+            if (plan.abyssFoyer != null) {
+                site.abyssFoyer = new RoomEncounter(1, plan.abyssFoyer.bounds, plan.abyssFoyer.gate, plan.abyssFoyer.spawns);
+                site.abyssFoyer.guardian = AbyssGuardian.HOOK;
+                for (int i = 0; i < rooms.length; i++) rooms[i].guardian = ABYSS_ROOM_GUARDIANS[i];
+                site.setupAbyssPuzzles();
+            }
+        }
+        site.initWaves(null);
         data.insert(site);
         data.markDirty();
     }
 
     private void insert(Site site) {
+        if (site.variant==QueenVariant.ABYSS && site.abyssLight!=null) site.arenaLights=new AbyssArenaLights(site);
         byHome.put(site.home, site);
         byRematch.put(site.rematch, site);
         for (RoomEncounter room : site.rooms) byGate.put(room.gate, site);
+        if (site.abyssFoyer != null) byGate.put(site.abyssFoyer.gate, site);
+        if (site.pump!=null) byGate.put(foyerGate(site),site);
     }
 
     static Iterable<Site> sites(WorldServer world) {
@@ -131,13 +159,63 @@ public final class QueenDungeons extends WorldSavedData {
         return nearest;
     }
 
+    private static BlockPos foyerGate(Site site) {
+        return site.pump.origin.offset(site.pump.forward.getOpposite())
+                .offset(site.pump.forward.rotateY(),SpiderLairLayout.gateX(false)).up();
+    }
+
     static boolean canPass(WorldServer world, BlockPos gateRoot, EntityPlayer player) {
         if (player.isSpectator()) return true;
         Site site = get(world).byGate.get(gateRoot);
         if (site == null) return true;
+        if (site.abyssPuzzles!=null && site.abyssFoyer.gate.equals(gateRoot)
+                && !site.abyssPuzzles.sealsReady() && !player.isCreative()) {
+            AbyssRoomPuzzles.say(player,site.abyssPuzzles.expanded()?"foyer_hint_sequence":"foyer_hint");
+            return false;
+        }
+        if (site.abyssFoyer != null && !player.isCreative() && world.getDifficulty() != EnumDifficulty.PEACEFUL) {
+            if (!site.abyssFoyer.cleared) {
+                player.sendStatusMessage(new TextComponentTranslation(ROOM + "blocked"), true);
+                return false;
+            }
+            if (site.abyssFoyer.gate.equals(gateRoot)) return true;
+        }
+        if (site.abyssPuzzles!=null) {
+            if (site.rooms[AbyssRoomPuzzles.MIRROR_HALL].gate.equals(gateRoot) && !site.abyssPuzzles.beamSolved) {
+                AbyssRoomPuzzles.say(player,"beam_hint");
+                return false;
+            }
+            if (site.boulderEncounter().gate.equals(gateRoot) && site.boulderEncounter().cleared && !site.abyssPuzzles.runeSolved()) {
+                AbyssRoomPuzzles.say(player,"rune_hint");
+                return false;
+            }
+        }
+        if (site.pump!=null && foyerGate(site).equals(gateRoot)) {
+            if (player.isCreative() || world.getDifficulty()==EnumDifficulty.PEACEFUL || site.waves==null || site.waves[0].done()) return true;
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.plague.wave_wait"),true);
+            return false;
+        }
+        if (site.abyssLight != null && site.finalRoom().gate.equals(gateRoot) && !site.abyssLight.complete()) {
+            AbyssGeneratorDefense defense=site.abyssLight.defense;
+            if (defense!=null) {
+                if (defense.running) defense.report(player,world.getTotalWorldTime());
+                else defense.repairNotice(player);
+                return false;
+            }
+            player.sendStatusMessage(new TextComponentTranslation(ABYSS_LIGHT + "locked",
+                    site.abyssLight.running(), AbyssLightRoom.GENERATORS), true);
+            return false;
+        }
+        if (site.boulders != null && site.boulderEncounter().gate.equals(gateRoot) && !site.boulderEncounter().cleared
+                && !player.isCreative() && world.getDifficulty() != EnumDifficulty.PEACEFUL) {
+            String hint = site.boulderEncounter().started ? "fight" : site.boulders.seen() ? "reveal" : "hint";
+            player.sendStatusMessage(new TextComponentTranslation(BOULDER + hint), true);
+            return false;
+        }
         if (site.ossuary != null && site.rooms[2].gate.equals(gateRoot) && !site.ossuary.complete()) {
-            player.sendMessage(new TextComponentTranslation("necrocraft.ossuary.riddle"));
-            player.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.progress",site.ossuary.progress()),true);
+            if (get(world).readRiddles.computeIfAbsent(player.getUniqueID(),id->new HashSet<>()).add(gateRoot)) {
+                player.sendMessage(site.ossuary.riddle());
+            }
             return false;
         }
         if (site.overflow != null && site.rooms[3].gate.equals(gateRoot) && !site.overflow.complete()) {
@@ -146,7 +224,8 @@ public final class QueenDungeons extends WorldSavedData {
         }
         if (player.isCreative()) return true;
         if (site.pump != null && !site.rooms[0].cleared) {
-            player.sendStatusMessage(new TextComponentTranslation(site.pump.branched ? "necrocraft.pump.trace" : "necrocraft.pump.locked"), true);
+            player.sendStatusMessage(new TextComponentTranslation(site.puzzleDone(0)?"necrocraft.plague.wave_wait":
+                    site.pump.branched?"necrocraft.pump.trace":"necrocraft.pump.locked"),true);
             return false;
         }
         if (site.ossuary != null && site.rooms[2].gate.equals(gateRoot) && !site.ossuary.cleared()) {
@@ -162,8 +241,8 @@ public final class QueenDungeons extends WorldSavedData {
                 site.rooms[1].cleared=site.gallery.cleared();
                 return site.rooms[1].cleared;
             }
-            player.sendStatusMessage(site.gallery.complete()?new TextComponentTranslation("necrocraft.gallery.incubator")
-                    :new TextComponentTranslation("necrocraft.gallery.progress",site.gallery.progress()),true);
+            player.sendStatusMessage(site.gallery.complete()?new TextComponentTranslation("necrocraft.gallery.parasites")
+                    :new TextComponentTranslation("necrocraft.gallery.progress",site.gallery.progress(),site.gallery.lanes),true);
             return false;
         }
         if (world.getDifficulty() == EnumDifficulty.PEACEFUL) return true;
@@ -179,7 +258,13 @@ public final class QueenDungeons extends WorldSavedData {
 
     static boolean puzzleGateOpen(WorldServer world, BlockPos pos) {
         Site site = get(world).byGate.get(pos);
-        return site != null && (site.pump != null && site.rooms[0].gate.equals(pos) && site.rooms[0].cleared
+        return site != null && (site.pump!=null && site.waves!=null && foyerGate(site).equals(pos) && site.waves[0].done()
+                || site.abyssPuzzles!=null && site.rooms[AbyssRoomPuzzles.MIRROR_HALL].gate.equals(pos)
+                        && site.abyssPuzzles.beamSolved && site.rooms[AbyssRoomPuzzles.MIRROR_HALL].cleared
+                || site.abyssPuzzles!=null && site.boulderEncounter().gate.equals(pos)
+                        && site.boulderEncounter().cleared && site.abyssPuzzles.runeSolved()
+                || site.abyssLight != null && site.finalRoom().gate.equals(pos) && site.abyssLight.complete()
+                || site.pump != null && site.rooms[0].gate.equals(pos) && site.rooms[0].cleared
                 || site.gallery != null && site.rooms[1].gate.equals(pos) && site.rooms[1].cleared
                 || site.ossuary != null && site.rooms[2].gate.equals(pos) && site.rooms[2].cleared
                 || site.overflow != null && site.rooms[3].gate.equals(pos) && site.rooms[3].cleared);
@@ -194,13 +279,16 @@ public final class QueenDungeons extends WorldSavedData {
                 player.sendStatusMessage(new TextComponentTranslation("necrocraft.overflow.wait"),true);
                 return;
             }
+            if (!room.complete() && !room.canStop(world.getTotalWorldTime())) {
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.overflow.pressure"),true);
+                return;
+            }
             if (room.stop()) {
-                site.rooms[3].cleared=true;
+                site.rooms[3].cleared=site.waveDone(3);
                 data.markDirty();
-                room.apply(world);
                 world.playSound(null,pos,SoundEvents.BLOCK_IRON_DOOR_CLOSE,SoundCategory.BLOCKS,1,.8F);
                 for (EntityPlayer nearby:world.playerEntities) if (contains(site.rooms[3].nearby,nearby))
-                    nearby.sendStatusMessage(new TextComponentTranslation("necrocraft.overflow.open"),true);
+                    nearby.sendStatusMessage(new TextComponentTranslation(site.waveDone(3)?"necrocraft.overflow.open":"necrocraft.plague.wave_wait"),true);
             }
             return;
         }
@@ -229,18 +317,22 @@ public final class QueenDungeons extends WorldSavedData {
                     player.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.reveal",room.progress()),true);
                     break;
                 case MATCH:
-                    site.rooms[2].cleared=room.cleared();
+                    site.rooms[2].cleared=room.cleared() && site.waveDone(2);
                     data.markDirty();
                     room.apply(world);
                     world.playSound(null,pos,SoundEvents.BLOCK_NOTE_CHIME,SoundCategory.BLOCKS,1,1);
                     for (EntityPlayer nearby:world.playerEntities) if (contains(site.rooms[2].bounds,nearby)) {
-                        nearby.sendStatusMessage(new TextComponentTranslation(room.cleared() ? "necrocraft.ossuary.open" :
+                        nearby.sendStatusMessage(new TextComponentTranslation(site.rooms[2].cleared ? "necrocraft.ossuary.open" :
                                 room.complete() ? "necrocraft.ossuary.guardian" : "necrocraft.ossuary.progress",room.progress()),true);
                     }
                     break;
                 case WRONG:
                     world.playSound(null,pos,SoundEvents.BLOCK_NOTE_BASS,SoundCategory.BLOCKS,.55F,.7F);
-                    player.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.wrong",room.progress()),true);
+                    if (room.penalizeMistake()) {
+                        room.apply(world);
+                        data.markDirty();
+                        player.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.reset"),true);
+                    } else player.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.wrong",room.progress()),true);
                     break;
                 default:
                     player.sendStatusMessage(new TextComponentTranslation("necrocraft.ossuary.progress",room.progress()),true);
@@ -257,31 +349,39 @@ public final class QueenDungeons extends WorldSavedData {
             if (gallery == null) continue;
             int index = gallery.index(pos);
             if (index < 0) continue;
-            if (!site.rooms[0].cleared || gallery.complete() || !gallery.touch(index)) {
-                player.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.progress",gallery.progress()),true);
+            PlagueGallery.Touch touch = !site.rooms[0].cleared || gallery.complete() ? PlagueGallery.Touch.IGNORED : gallery.touch(index);
+            if (touch == PlagueGallery.Touch.IGNORED) {
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.progress",gallery.progress(),gallery.lanes),true);
+                return;
+            }
+            if (touch == PlagueGallery.Touch.WRONG_ORDER) {
+                // The tethers pull tight again and the cocoon bursts like a decoy.
+                gallery.resetProgress();
+                gallery.retighten(world);
+                data.markDirty();
+                boolean burst = site.waves != null && canFight(player)
+                        && site.waves[PlagueSpiderWave.Kind.GALLERY.ordinal()].hatch(world, site.home, pos);
+                world.playSound(null, pos, SoundEvents.BLOCK_TRIPWIRE_ATTACH, SoundCategory.BLOCKS, .9F, .6F);
+                player.sendStatusMessage(new TextComponentTranslation(burst ? "necrocraft.gallery.order_hatched"
+                        : "necrocraft.gallery.order_wrong"), true);
                 return;
             }
             data.markDirty();
-            if (gallery.trap(index) && world.getDifficulty() != EnumDifficulty.PEACEFUL) {
-                BlockPos feet = pos.down().offset(gallery.forward);
-                EntityCaveSpider spider = new EntityCaveSpider(world);
-                spider.setPosition(feet.getX()+.5,feet.getY(),feet.getZ()+.5);
-                if (ServantAi.safeGround(world,feet) && Servants.hasRoom(spider,world,spider.getEntityBoundingBox()) && world.spawnEntity(spider)) {
-                    if (canFight(player)) spider.setAttackTarget(player);
-                }
-            }
+            boolean hatched=site.waves!=null && gallery.trap(index) && canFight(player)
+                    && site.waves[PlagueSpiderWave.Kind.GALLERY.ordinal()].hatch(world,site.home,pos);
             world.playSound(null,pos,gallery.active(index) ? SoundEvents.BLOCK_TRIPWIRE_DETACH : SoundEvents.BLOCK_CLOTH_BREAK,
                     SoundCategory.BLOCKS,.8F,1.05F);
             if (gallery.active(index)) {
+                gallery.released(world.getTotalWorldTime());
                 for (EntityPlayer nearby : world.playerEntities) if (contains(site.rooms[1].bounds,nearby)) {
-                    nearby.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.progress",gallery.progress()),true);
+                    nearby.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.progress",gallery.progress(),gallery.lanes),true);
                 }
-            } else player.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.decoy"),true);
+            } else player.sendStatusMessage(new TextComponentTranslation(hatched?"necrocraft.gallery.hatched":"necrocraft.gallery.decoy"),true);
             gallery.apply(world);
             if (gallery.tickFight(world)) data.markDirty();
-            site.rooms[1].cleared=gallery.cleared();
-            if(gallery.complete() && !gallery.cleared()) for(EntityPlayer nearby:world.playerEntities)
-                if(gallery.inside(nearby)) nearby.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.incubator"),true);
+            site.rooms[1].cleared=gallery.cleared() && site.waveDone(1);
+            if(gallery.complete() && !site.rooms[1].cleared) for(EntityPlayer nearby:world.playerEntities)
+                if(gallery.inside(nearby)) nearby.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.parasites"),true);
             return;
         }
     }
@@ -324,13 +424,34 @@ public final class QueenDungeons extends WorldSavedData {
                     : pump.stage == PlaguePumpRoom.COMPLETE ? "open" : pump.branched ? "drained_branch" : "drained";
             for (EntityPlayer player : world.playerEntities) {
                 if (!player.isSpectator() && contains(site.rooms[0].bounds, player)) {
-                    player.sendStatusMessage(new TextComponentTranslation("necrocraft.pump." + key), true);
+                    player.sendStatusMessage(new TextComponentTranslation("open".equals(key) && !site.waveDone(0)
+                            ? "necrocraft.plague.wave_wait" : "necrocraft.pump." + key), true);
                 }
+            }
+        }
+        for (BlockPos valve : pump.spurting(world.getTotalWorldTime())) {
+            world.spawnParticle(EnumParticleTypes.SLIME, valve.getX() + .5, valve.getY() + .5, valve.getZ() + .5, 18, .5, .35, .5, .05);
+            world.playSound(null, valve, SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.BLOCKS, .4F, 1.6F);
+            for (EntityPlayer player : world.playerEntities) {
+                if (player.isSpectator() || player.isCreative() || player.getDistanceSqToCenter(valve) > 9) continue;
+                player.attackEntityFrom(DamageSource.MAGIC, 2F);
+            }
+        }
+        if (pump.burst(world.getTotalWorldTime())) {
+            markDirty();
+            BlockPos valve = pump.valve(pump.lastBurstValve());
+            world.spawnParticle(EnumParticleTypes.SMOKE_LARGE, valve.getX() + .5, valve.getY() + .6, valve.getZ() + .5, 24, .5, .4, .5, .08);
+            world.spawnParticle(EnumParticleTypes.CRIT_MAGIC, valve.getX() + .5, valve.getY() + .6, valve.getZ() + .5, 16, .6, .4, .6, .2);
+            world.playSound(null, valve, SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.BLOCKS, .6F, 1.4F);
+            for (EntityPlayer player : world.playerEntities) {
+                if (player.isSpectator() || !contains(site.rooms[0].bounds, player)) continue;
+                if (!player.isCreative() && player.getDistanceSqToCenter(valve) < 49) player.attackEntityFrom(DamageSource.MAGIC, 3F);
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.pump.burst"), true);
             }
         }
         pump.apply(world);
         RoomEncounter room = site.rooms[0];
-        if (pump.stage == PlaguePumpRoom.COMPLETE && !room.cleared) {
+        if (pump.stage == PlaguePumpRoom.COMPLETE && site.waveDone(0) && !room.cleared) {
             room.cleared = true;
             markDirty();
             if (world.isBlockLoaded(room.gate)) world.playSound(null, room.gate, SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.BLOCKS, 1, .9F);
@@ -348,7 +469,34 @@ public final class QueenDungeons extends WorldSavedData {
         return false;
     }
 
-    static boolean contains(WorldServer world, BlockPos pos) { return get(world).contains(pos); }
+    static boolean contains(WorldServer world, BlockPos pos) {
+        return get(world).contains(pos);
+    }
+
+    static boolean insideAbyss(WorldServer world, BlockPos pos) {
+        for (Site site : sites(world)) {
+            if (site.variant == QueenVariant.ABYSS && site.bounds.contains(new net.minecraft.util.math.Vec3d(pos).addVector(.5,.5,.5)))
+                return true;
+        }
+        return false;
+    }
+
+    static boolean abyssLitPuzzle(WorldServer world, EntityPlayer player) {
+        for (Site site : sites(world)) {
+            if (site.variant != QueenVariant.ABYSS) continue;
+            if (site.defeated && contains(site.bounds, player)) return true;
+            if (site.arenaLights!=null && contains(site.arena,player)) return site.arenaLights.lit();
+            if (site.boulders != null && !site.boulders.dark() && contains(site.boulderEncounter().bounds, player)) return true;
+            if (site.abyssLight != null && site.abyssLight.complete() && contains(site.bounds, player)) {
+                BlockPos origin = site.abyssLight.center;
+                EnumFacing facing = site.facing();
+                double depth = (player.posX - origin.getX() - .5) * facing.getFrontOffsetX()
+                        + (player.posZ - origin.getZ() - .5) * facing.getFrontOffsetZ();
+                if (contains(site.finalRoom().bounds, player) || depth >= -1) return true;
+            }
+        }
+        return false;
+    }
 
     static boolean hasCocoonSite(WorldServer world, BlockPos home) { return get(world).byHome.containsKey(home); }
 
@@ -361,6 +509,8 @@ public final class QueenDungeons extends WorldSavedData {
         }
         return false;
     }
+
+    static boolean isPlayerBlock(WorldServer world,BlockPos pos) {return get(world).playerBlocks.contains(pos.toLong());}
 
     static boolean protectedAt(WorldServer world, BlockPos pos) {
         QueenDungeons data = get(world);
@@ -379,12 +529,34 @@ public final class QueenDungeons extends WorldSavedData {
 
     static void trackPlacement(WorldServer world, BlockPos pos) {
         QueenDungeons data = get(world);
-        if (data.contains(pos) && data.playerBlocks.add(pos.toLong())) data.markDirty();
+        if (!data.contains(pos)) return;
+        boolean changed = data.playerBlocks.add(pos.toLong());
+        if (world.getBlockState(pos).getBlock() == Blocks.TORCH && insideAbyss(world, pos)) {
+            HeldTorchLight.placedInAbyss(world, pos);
+            changed |= data.abyssTorches.add(pos.toLong());
+        }
+        if (changed) data.markDirty();
     }
 
     static void forgetPlacement(WorldServer world, BlockPos pos) {
         QueenDungeons data = get(world);
-        if (data.playerBlocks.remove(pos.toLong())) data.markDirty();
+        if (data.playerBlocks.remove(pos.toLong()) | data.abyssTorches.remove(pos.toLong())) data.markDirty();
+    }
+
+    static boolean nearAbyssTorch(WorldServer world, EntityPlayer player) {
+        QueenDungeons data = get(world);
+        for (Iterator<Long> it = data.abyssTorches.iterator(); it.hasNext();) {
+            BlockPos torch = BlockPos.fromLong(it.next());
+            if (player.getDistanceSqToCenter(torch) > 225 || !world.isBlockLoaded(torch, false)) continue;
+            if (HeldTorchLight.isPlacedTorch(world.getBlockState(torch).getBlock())) {
+                Vec3d flame = new Vec3d(torch).addVector(.5, .65, .5);
+                if (world.rayTraceBlocks(player.getPositionEyes(1), flame, false, true, false) == null) return true;
+                continue;
+            }
+            it.remove();
+            data.markDirty();
+        }
+        return false;
     }
 
     @Nullable
@@ -400,6 +572,11 @@ public final class QueenDungeons extends WorldSavedData {
 
     static boolean plaguePit(WorldServer world,BlockPos pos) {
         for (Site site:sites(world)) if (site.plagueArena!=null && site.plagueArena.pit(pos)) return true;
+        return false;
+    }
+
+    static boolean plagueOverflow(WorldServer world, BlockPos pos) {
+        for (Site site : sites(world)) if (site.overflow != null && site.overflow.contains(pos)) return true;
         return false;
     }
 
@@ -473,22 +650,72 @@ public final class QueenDungeons extends WorldSavedData {
     @SubscribeEvent
     public static void tick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)
-                || event.world.playerEntities.isEmpty() || event.world.getTotalWorldTime() % 20 != 0) return;
+                || event.world.playerEntities.isEmpty()) return;
         WorldServer world = (WorldServer) event.world;
         QueenDungeons data = get(world);
         for (Site site : data.byHome.values()) {
-            if (site.pump != null) data.updatePump(world, site);
+            if (site.overflow != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[3].nearby,p))) {
+                site.overflow.apply(world);
+                site.overflow.installCrossings(world);
+            }
+            if (site.pump != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[0].nearby,p)))
+                site.pump.apply(world);
+            if (site.arenaLights!=null) site.arenaLights.tick(world,site,site.abyssLight.complete());
+            if (site.abyssLight!=null && site.abyssLight.defense!=null && world.getTotalWorldTime()%4==0
+                    && world.playerEntities.stream().anyMatch(p->contains(site.finalRoom().bounds,p)))
+                site.abyssLight.defense.signal(world,world.getTotalWorldTime());
+        }
+        // Offset wave arrivals from the tick that updates puzzles and creates special guardians.
+        long tick = world.getTotalWorldTime();
+        if (tick % 6 == 3) data.spawnNextWaveMember(world);
+        if (tick % 20 != 0) return;
+        data.showPuzzleHints(world);
+        for (Site site : data.byHome.values()) {
+            if (site.overflow != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[3].nearby,p)))
+                site.overflow.installPendulums(world);
+            if (site.pump != null) {
+                data.updatePump(world, site);
+                if (world.playerEntities.stream().anyMatch(p -> p.getDistanceSqToCenter(foyerGate(site))<32*32)) installFoyerGate(world,site);
+            }
             if (site.gallery != null) {
+                if (site.gallery.expire(world.getTotalWorldTime())) {
+                    site.gallery.retighten(world);
+                    data.markDirty();
+                    for (EntityPlayer player : world.playerEntities) if (contains(site.rooms[1].bounds, player))
+                        player.sendStatusMessage(new TextComponentTranslation("necrocraft.gallery.timeout"), true);
+                }
                 site.gallery.apply(world);
                 if(site.rooms[0].cleared && site.gallery.tickFight(world)) data.markDirty();
-                site.rooms[1].cleared=site.gallery.cleared();
+                site.rooms[1].cleared=site.gallery.cleared() && site.waveDone(1);
             }
             if (site.ossuary != null) {
-                if(world.playerEntities.stream().anyMatch(p -> contains(site.rooms[2].nearby,p))) site.ossuary.apply(world);
+                if(world.playerEntities.stream().anyMatch(p -> contains(site.rooms[2].nearby,p))) {
+                    if(site.ossuary.fade(world.getTotalWorldTime())) data.markDirty();
+                    site.ossuary.apply(world);
+                }
                 if(site.rooms[1].cleared && site.ossuary.tickFight(world)) data.markDirty();
-                site.rooms[2].cleared=site.ossuary.cleared();
+                site.rooms[2].cleared=site.ossuary.cleared() && site.waveDone(2);
             }
-            if (site.overflow != null && world.playerEntities.stream().anyMatch(p -> contains(site.rooms[3].nearby,p))) site.overflow.apply(world);
+            if (site.abyssLight != null && world.playerEntities.stream().anyMatch(p -> contains(site.finalRoom().nearby,p))) {
+                site.abyssLight.apply(world);
+                AbyssGeneratorDefense defense=site.abyssLight.defense;
+                if (defense!=null) {
+                    defense.install(world);
+                    if (defense.running && !site.abyssLight.complete())
+                        site.finalRoom().tickDefense(world,data,site.abyssLight);
+                }
+            }
+            if (site.boulders != null && world.playerEntities.stream().anyMatch(p -> contains(site.boulderEncounter().nearby,p))) {
+                data.observeBoulders(world, site);
+                if (site.abyssPuzzles!=null) site.abyssPuzzles.applyRunes(world,site.boulderEncounter().cleared,site.boulders.dark());
+            }
+            if (site.abyssPuzzles!=null && !site.abyssFoyer.cleared
+                    && world.playerEntities.stream().anyMatch(p->contains(site.abyssFoyer.nearby,p)))
+                site.abyssPuzzles.applyFoyer(world);
+            if (site.abyssPuzzles!=null && site.abyssPuzzles.hasLamps()
+                    && world.playerEntities.stream().anyMatch(p->contains(site.rooms[AbyssRoomPuzzles.LAMP_HALL].nearby,p)))
+                site.abyssPuzzles.applyLamps(world);
+            data.tickWaves(world,site);
             ambienceAtRespite(world,site);
             if(site.selectionHall!=null) site.selectionHall.tick(world,site);
             if(site.mirrorHall!=null) site.mirrorHall.tick(world,site);
@@ -518,9 +745,15 @@ public final class QueenDungeons extends WorldSavedData {
             if (world.getDifficulty() == EnumDifficulty.PEACEFUL) continue;
             RoomEncounter room = site.nextRoom();
             if (room != null) {
-                if ((site.pump == null || room != site.rooms[0]) && (site.gallery == null || room != site.rooms[1])
+                if (!room.cleared && (site.pump == null || room != site.rooms[0]) && (site.gallery == null || room != site.rooms[1])
                         && (site.ossuary == null || room != site.rooms[2])
-                        && (site.overflow == null || room != site.rooms[3])) room.tick(world, data, site.variant);
+                        && (site.overflow == null || room != site.rooms[3])
+                        && (site.abyssLight == null || room != site.finalRoom()
+                                || site.abyssLight.defense==null && room.guardian != null)
+                        && (site.boulders == null || room != site.boulderEncounter() || room.started)
+                        && (site.abyssPuzzles==null || room!=site.rooms[AbyssRoomPuzzles.MIRROR_HALL] || site.abyssPuzzles.beamSolved)
+                        && (site.abyssPuzzles==null || room!=site.abyssFoyer || site.abyssPuzzles.sealsReady()))
+                    room.tick(world, data, site.variant);
                 continue;
             }
             if (site.defeated || site.queen != null && world.getEntityFromUuid(site.queen) != null) continue;
@@ -531,6 +764,40 @@ public final class QueenDungeons extends WorldSavedData {
                 }
             }
         }
+    }
+
+    private void showPuzzleHints(WorldServer world) {
+        Set<UUID> connected = new HashSet<>();
+        for (EntityPlayer entity : world.playerEntities) {
+            if (!(entity instanceof EntityPlayerMP) || !entity.isEntityAlive() || entity.isSpectator()) continue;
+            EntityPlayerMP player = (EntityPlayerMP) entity;
+            UUID id = player.getUniqueID();
+            connected.add(id);
+            for (Site site : byHome.values()) {
+                if (!contains(site.bounds, player)) continue;
+                if (site.abyssPuzzles!=null && !site.abyssPuzzles.sealsReady() && contains(site.abyssFoyer.bounds,player)) {
+                    if (hintedRooms.computeIfAbsent(id,key->new HashSet<>()).add(site.abyssFoyer.gate))
+                        BestiaryProgressNetwork.puzzleHint(player,"abyss_seals",false);
+                    break;
+                }
+                for (int i = 0; i < site.rooms.length; i++) {
+                    RoomEncounter room = site.rooms[i];
+                    if (room.cleared || !contains(room.bounds, player)) continue;
+                    String puzzle = site.puzzleHint(i);
+                    if (puzzle == null) continue;
+                    if (hintedRooms.computeIfAbsent(id,key->new HashSet<>()).add(room.gate)) {
+                        BestiaryProgressNetwork.puzzleHint(player,puzzle,site.variant==QueenVariant.PLAGUE);
+                        player.sendMessage(new TextComponentTranslation("necrocraft.puzzle."+puzzle+".hint"));
+                        if ("ossuary".equals(puzzle) && readRiddles.computeIfAbsent(id,key->new HashSet<>()).add(room.gate))
+                            player.sendMessage(site.ossuary.riddle());
+                    }
+                    break;
+                }
+                break;
+            }
+        }
+        hintedRooms.keySet().retainAll(connected);
+        readRiddles.keySet().retainAll(connected);
     }
 
     private static void ambienceAtRespite(WorldServer world, Site site) {
@@ -568,10 +835,85 @@ public final class QueenDungeons extends WorldSavedData {
         return true;
     }
 
+    private static void installFoyerGate(WorldServer world,Site site) {
+        BlockPos root=foyerGate(site);
+        if (!world.isBlockLoaded(root,false)) return;
+        SpiderGateTile anchor=SpiderGate.tile(world,root);
+        if (anchor!=null && anchor.linked()) return;
+        EnumFacing forward=site.pump.forward;
+        List<BlockPos> cells=SpiderGate.cells(root,forward);
+        for (BlockPos part:cells) {
+            if (!world.isBlockLoaded(part,false)) return;
+            if (world.getBlockState(part).getBlock()!=SpiderGate.BLOCK
+                    && (!world.isAirBlock(part) || !world.checkNoEntityCollision(new AxisAlignedBB(part)))) return;
+        }
+        for (BlockPos part:cells) if (world.getBlockState(part).getBlock()!=SpiderGate.BLOCK)
+            world.setBlockState(part,SpiderGate.BLOCK.getDefaultState(),2);
+        try {
+            SpiderLairCommand.linkGate(world,root,forward,QueenDungeonBuilder.gateDesign(QueenVariant.PLAGUE),false,false,false);
+        } catch (net.minecraft.command.CommandException incomplete) {
+            // Retry once the entire arch has its tile entities.
+        }
+    }
+
+    private void spawnNextWaveMember(WorldServer world) {
+        for (Site site : byHome.values()) {
+            if (site.waves==null) continue;
+            if (site.waves[0].spawnNext(world,site.home,true,true)) {
+                markDirty();
+                return;
+            }
+            for (int i=0;i<site.rooms.length;i++) {
+                boolean unlocked=i==0 || site.rooms[i-1].cleared;
+                if (site.waves[i+1].spawnNext(world,site.home,unlocked,site.puzzleDone(i))) {
+                    markDirty();
+                    return;
+                }
+            }
+        }
+    }
+
+    private void tickWaves(WorldServer world,Site site) {
+        if(site.waves==null) return;
+        if(site.waves[0].tick(world,true,true)) markDirty();
+        for(int i=0;i<site.rooms.length;i++) {
+            boolean unlocked=i==0 || site.rooms[i-1].cleared;
+            boolean puzzle=site.puzzleDone(i);
+            if(puzzle) {
+                BlockPos lamp=puzzleLamp(site.rooms[i].gate,site.pump.forward,i==3);
+                if(world.isBlockLoaded(lamp,false)) {
+                    IBlockState state=world.getBlockState(lamp);
+                    if(state.getBlock()==LairDecor.RED_TORCH && !state.getValue(LairDecor.LIT))
+                        world.setBlockState(lamp,state.withProperty(LairDecor.LIT,true),3);
+                }
+            }
+            if(site.waves[i+1].tick(world,unlocked,puzzle)) markDirty();
+            boolean cleared=puzzle && site.waveDone(i);
+            if(cleared!=site.rooms[i].cleared) {
+                site.rooms[i].cleared=cleared;markDirty();
+                if(cleared && world.isBlockLoaded(site.rooms[i].gate))
+                    world.playSound(null,site.rooms[i].gate,SoundEvents.BLOCK_NOTE_CHIME,SoundCategory.BLOCKS,1,.95F);
+            }
+        }
+    }
+
+    static BlockPos puzzleLamp(BlockPos gate,EnumFacing forward,boolean grand) {
+        return gate.up(grand?SpiderGate.BOSS_HEIGHT:SpiderGate.HEIGHT)
+                .offset(forward.rotateY(),grand?3:1).offset(forward.getOpposite());
+    }
+
+    private PlagueSpiderWave trackedWave(Entity mob) {
+        if(!mob.getEntityData().hasKey(PlagueSpiderWave.SITE,Constants.NBT.TAG_LONG)) return null;
+        Site site=byHome.get(BlockPos.fromLong(mob.getEntityData().getLong(PlagueSpiderWave.SITE)));
+        int index=mob.getEntityData().getInteger(PlagueSpiderWave.INDEX);
+        return site==null || site.waves==null || index<0 || index>=site.waves.length?null:site.waves[index];
+    }
+
     @Nullable
     private RoomEncounter encounter(Entity mob) {
         BlockPos gate = BlockPos.fromLong(mob.getEntityData().getLong(ROOM_GATE));
         Site site = byGate.get(gate);
+        if (site != null && site.abyssFoyer != null && site.abyssFoyer.gate.equals(gate)) return site.abyssFoyer;
         if (site != null) for (RoomEncounter room : site.rooms) if (room.gate.equals(gate)) return room;
         return null;
     }
@@ -579,6 +921,12 @@ public final class QueenDungeons extends WorldSavedData {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRoomDeath(LivingDeathEvent event) {
         Entity mob = event.getEntity();
+        if(mob.world instanceof WorldServer && mob.getEntityData().hasKey(PlagueSpiderWave.SITE,Constants.NBT.TAG_LONG)) {
+            QueenDungeons data=get((WorldServer)mob.world);
+            PlagueSpiderWave wave=data.trackedWave(mob);
+            if(wave!=null && wave.defeat(mob.getUniqueID())) data.markDirty();
+            return;
+        }
         if (!(mob instanceof EntitySpider) || !(mob.world instanceof WorldServer)
                 || !mob.getEntityData().hasKey(ROOM_GATE, Constants.NBT.TAG_LONG)) return;
         WorldServer world = (WorldServer) mob.world;
@@ -586,12 +934,40 @@ public final class QueenDungeons extends WorldSavedData {
         RoomEncounter room = data.encounter(mob);
         if (room == null || !room.started || room.enemies.remove(mob.getUniqueID()) == null) return;
         data.markDirty();
-        if (room.enemies.isEmpty()) room.clear(world, data);
+        if (room.enemies.isEmpty()) {
+            Site site = data.byGate.get(room.gate);
+            if (site.abyssLight!=null && site.finalRoom()==room && site.abyssLight.defense!=null) return;
+            if (room.hasPendingAbyssSpiders(site.variant)) room.nextAbyssArrival = world.getTotalWorldTime() + 20;
+            else room.clear(world, data);
+        }
+    }
+
+    static void hitAbyssGenerator(EntityDrillSpider spider,BlockPos generator) {
+        if (!(spider.world instanceof WorldServer)) return;
+        WorldServer world=(WorldServer)spider.world;
+        QueenDungeons data=get(world);
+        RoomEncounter room=data.encounter(spider);
+        if (room==null || !room.enemies.containsKey(spider.getUniqueID())) return;
+        Site site=data.byGate.get(room.gate);
+        if (site==null || site.abyssLight==null || site.finalRoom()!=room || site.abyssLight.complete()) return;
+        AbyssGeneratorDefense defense=site.abyssLight.defense;
+        if (defense!=null && defense.running && defense.generator().equals(generator)) {
+            defense.strike(world);
+            data.markDirty();
+        }
     }
 
     @SubscribeEvent
     public static void onRoomJoin(EntityJoinWorldEvent event) {
         Entity mob = event.getEntity();
+        if(event.getWorld() instanceof WorldServer && (mob.getEntityData().getBoolean("necrocraft_spider_trials")
+                || mob.getEntityData().hasKey(PlagueSpiderWave.SITE,Constants.NBT.TAG_LONG))) {
+            PlagueSpiderWave wave=get((WorldServer)event.getWorld()).trackedWave(mob);
+            if(wave==null || !wave.tracks(mob.getUniqueID())) {
+                mob.setDead();event.setCanceled(true);
+            }
+            return;
+        }
         if (!(mob instanceof EntitySpider) || !(event.getWorld() instanceof WorldServer)
                 || !mob.getEntityData().hasKey(ROOM_GATE, Constants.NBT.TAG_LONG)) return;
         RoomEncounter room = get((WorldServer) event.getWorld()).encounter(mob);
@@ -605,10 +981,27 @@ public final class QueenDungeons extends WorldSavedData {
         for (EntityAITasks.EntityAITaskEntry task : new ArrayList<>(spider.targetTasks.taskEntries)) {
             spider.targetTasks.removeTask(task.action);
         }
+        if (spider instanceof EntityBoulderSpider || spider instanceof EntityHammerSpider
+                || spider instanceof EntityShieldbearerSpider || spider instanceof EntityHookSpider
+                || spider instanceof EntityDrillSpider) return;
         for (EntityAITasks.EntityAITaskEntry task : new ArrayList<>(spider.tasks.taskEntries)) {
             if (task.action instanceof EntityAIAttackMelee) spider.tasks.removeTask(task.action);
         }
         spider.tasks.addTask(4, new EntityAIAttackMelee(spider, 1, true));
+    }
+
+    static void breakHammerSlab(WorldServer world, EntityHammerSpider hammer, BlockPos struck) {
+        if (!hammer.getEntityData().hasKey(ROOM_GATE, Constants.NBT.TAG_LONG)) return;
+        BlockPos gate = BlockPos.fromLong(hammer.getEntityData().getLong(ROOM_GATE));
+        Site site = get(world).byGate.get(gate);
+        if (site == null || site.variant != QueenVariant.ABYSS || site.rooms.length <= AbyssHammerAlcove.STAGE) return;
+        RoomEncounter room = site.rooms[AbyssHammerAlcove.STAGE];
+        if (!room.gate.equals(gate) || !room.enemies.containsKey(hammer.getUniqueID())) return;
+        EnumFacing facing = site.facing();
+        double width = facing.getAxis() == EnumFacing.Axis.X
+                ? room.bounds.maxZ - room.bounds.minZ : room.bounds.maxX - room.bounds.minX;
+        int edge = ((int) width + 1) / 2;
+        AbyssHammerAlcove.open(world, AbyssHammerAlcove.slabAt(gate, facing, edge), struck);
     }
 
     @SubscribeEvent
@@ -622,11 +1015,284 @@ public final class QueenDungeons extends WorldSavedData {
     }
 
     @SubscribeEvent
+    public static void useAbyssPuzzles(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getWorld() instanceof WorldServer) || event.getHand()!=EnumHand.MAIN_HAND) return;
+        WorldServer world=(WorldServer)event.getWorld();
+        BlockPos at=event.getPos();
+        Block block=world.getBlockState(at).getBlock();
+        if (!AbyssPuzzleFixtures.interactive(block)) return;
+        QueenDungeons data=get(world);
+        EntityPlayer player=event.getEntityPlayer();
+        for (Site site:data.byHome.values()) {
+            AbyssRoomPuzzles puzzle=site.abyssPuzzles;
+            if (puzzle==null) continue;
+            int mirror=block==AbyssPuzzleFixtures.MIRROR?puzzle.mirrorAt(at):-1;
+            int rune=block==AbyssPuzzleFixtures.RUNE?puzzle.keyAt(at):-1;
+            int clue=block==AbyssPuzzleFixtures.RUNE?puzzle.clueAt(at):-1;
+            int seal=block==AbyssPuzzleFixtures.RUNE?puzzle.sealAt(at):-1;
+            boolean tablet=block==AbyssPuzzleFixtures.RUNE && puzzle.tabletAt(at);
+            boolean foyerTablet=block==AbyssPuzzleFixtures.RUNE && puzzle.foyerTabletAt(at);
+            if (mirror<0 && rune<0 && clue<0 && seal<0 && !tablet && !foyerTablet) continue;
+            event.setCancellationResult(EnumActionResult.SUCCESS);
+            event.setCanceled(true);
+            if (player.isSpectator()) return;
+            if (foyerTablet) {
+                puzzle.useFoyerTablet(player);
+            } else if (seal>=0) {
+                if (puzzle.pressSeal(world,player,at,seal)) {
+                    if (puzzle.sealsReady() && world.getDifficulty()==EnumDifficulty.PEACEFUL)
+                        site.abyssFoyer.clear(world,data);
+                    data.markDirty();
+                }
+            } else if (mirror>=0) {
+                if (!site.abyssFoyer.cleared && !player.isCreative() && world.getDifficulty()!=EnumDifficulty.PEACEFUL) {
+                    AbyssRoomPuzzles.say(player,"guards");
+                    return;
+                }
+                if (puzzle.turn(world,player,at)) {
+                    if (puzzle.beamSolved && world.getDifficulty()==EnumDifficulty.PEACEFUL)
+                        site.rooms[AbyssRoomPuzzles.MIRROR_HALL].clear(world,data);
+                    data.markDirty();
+                }
+            } else if (tablet) {
+                puzzle.readCipher(player);
+            } else if (!site.boulderEncounter().cleared) {
+                AbyssRoomPuzzles.say(player,"rune_wait");
+            } else if (clue>=0) {
+                if (puzzle.discoverRune(player,clue,site.boulders.dark())) data.markDirty();
+            } else if (puzzle.enterRune(world,player,at,rune,site.boulders.dark())) {
+                puzzle.applyRunes(world,true,site.boulders.dark());
+                data.markDirty();
+            }
+            return;
+        }
+    }
+
+    /** A hammer slam knocks over the lamp nearest to the impact. */
+    static void hammerShock(WorldServer world, EntityHammerSpider hammer, Vec3d impact) {
+        if (!hammer.getEntityData().hasKey(ROOM_GATE, Constants.NBT.TAG_LONG)) return;
+        Site site = get(world).byGate.get(BlockPos.fromLong(hammer.getEntityData().getLong(ROOM_GATE)));
+        if (site == null || site.abyssPuzzles == null || !site.abyssPuzzles.hasLamps()
+                || site.rooms.length <= AbyssRoomPuzzles.LAMP_HALL) return;
+        int lamp = site.abyssPuzzles.shock(impact, world.getTotalWorldTime());
+        if (lamp < 0) return;
+        site.abyssPuzzles.applyLamps(world);
+        BlockPos pos = site.abyssPuzzles.lampPos(lamp);
+        world.playSound(null, pos, SoundEvents.BLOCK_GLASS_BREAK, SoundCategory.BLOCKS, .8F, .6F);
+        world.spawnParticle(EnumParticleTypes.CRIT_MAGIC, pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, 14, .45, .3, .45, .12);
+        for (EntityPlayer player : world.playerEntities)
+            if (contains(site.rooms[AbyssRoomPuzzles.LAMP_HALL].bounds, player))
+                AbyssRoomPuzzles.say(player, "lamps_shock", site.abyssPuzzles.litLamps(), AbyssRoomPuzzles.LAMPS.length);
+        get(world).markDirty();
+    }
+
+    @SubscribeEvent
+    public static void useAbyssLamps(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getWorld() instanceof WorldServer) || event.getHand() != EnumHand.MAIN_HAND) return;
+        WorldServer world = (WorldServer) event.getWorld();
+        BlockPos at = event.getPos();
+        Block block = world.getBlockState(at).getBlock();
+        if (block != LairDecor.GREY_CAGE && block != AbyssPuzzleFixtures.RUNE) return;
+        QueenDungeons data = get(world);
+        EntityPlayer player = event.getEntityPlayer();
+        for (Site site : data.byHome.values()) {
+            AbyssRoomPuzzles puzzle = site.abyssPuzzles;
+            if (puzzle == null || !puzzle.hasLamps() || site.rooms.length <= AbyssRoomPuzzles.LAMP_HALL) continue;
+            int lamp = block == LairDecor.GREY_CAGE ? puzzle.lampAt(at) : -1;
+            boolean tablet = block == AbyssPuzzleFixtures.RUNE && puzzle.lampTabletAt(at);
+            if (lamp < 0 && !tablet) continue;
+            event.setCancellationResult(EnumActionResult.SUCCESS);
+            event.setCanceled(true);
+            if (player.isSpectator()) return;
+            if (tablet) {
+                AbyssRoomPuzzles.say(player, "lamps_hint");
+                return;
+            }
+            RoomEncounter room = site.rooms[AbyssRoomPuzzles.LAMP_HALL];
+            if (puzzle.lampsDone()) {
+                AbyssRoomPuzzles.say(player, "lamps_done");
+                return;
+            }
+            puzzle.pressLamp(lamp);
+            puzzle.applyLamps(world);
+            world.playSound(null, at, SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.BLOCKS, .7F, .6F + puzzle.litLamps() * .04F);
+            if (puzzle.lampsDone()) {
+                world.playSound(null, at, SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.BLOCKS, 1F, 1.4F);
+                AbyssRoomPuzzles.say(player, "lamps_lit");
+                if (room.started && room.enemies.isEmpty() && !room.hasPendingAbyssSpiders(site.variant)) room.clear(world, data);
+            } else {
+                AbyssRoomPuzzles.say(player, "lamps_progress", puzzle.litLamps(), AbyssRoomPuzzles.LAMPS.length);
+            }
+            data.markDirty();
+            return;
+        }
+    }
+
+    @SubscribeEvent
+    public static void powerAbyss(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getWorld() instanceof WorldServer) || event.getHand() != EnumHand.MAIN_HAND) return;
+        WorldServer world = (WorldServer) event.getWorld();
+        Block block = world.getBlockState(event.getPos()).getBlock();
+        if (!AbyssControls.isControl(block) && block!=AbyssControls.CABLE && block!=Blocks.DROPPER
+                && block!=Blocks.COAL_BLOCK && block!=Blocks.IRON_TRAPDOOR) return;
+        QueenDungeons data = get(world);
+        EntityPlayer player = event.getEntityPlayer();
+        for (Site site : data.byHome.values()) {
+            if (site.arenaLights!=null && block==AbyssControls.GENERATOR && player instanceof EntityPlayerMP
+                    && site.arenaLights.use(world,site,event.getPos(),(EntityPlayerMP)player)) {
+                event.setCancellationResult(EnumActionResult.SUCCESS);
+                event.setCanceled(true);
+                return;
+            }
+            AbyssBoulderRoom boulders = site.boulders;
+            if (boulders != null && (block == AbyssControls.SWITCH && boulders.switchPosition().equals(event.getPos())
+                    || boulders.oldSwitch().equals(event.getPos()) && AbyssControls.isLegacy(world, event.getPos()))) {
+                event.setCancellationResult(EnumActionResult.SUCCESS);
+                event.setCanceled(true);
+                if (player.isSpectator()) return;
+                if (world.getDifficulty() != EnumDifficulty.PEACEFUL && !player.isCreative()
+                        && !site.rooms[AbyssBoulderRoom.STAGE - 1].cleared) {
+                    player.sendStatusMessage(new TextComponentTranslation(ABYSS_LIGHT + "wait"), true);
+                    return;
+                }
+                boulders.toggle();
+                data.markDirty();
+                boulders.apply(world, site.boulderEncounter().started);
+                if (site.abyssPuzzles==null) boulders.switchFixtures(world,site.boulderEncounter().bounds);
+                else site.abyssPuzzles.applyRunes(world,site.boulderEncounter().cleared,boulders.dark());
+                world.playSound(null, event.getPos(), SoundEvents.BLOCK_LEVER_CLICK, SoundCategory.BLOCKS, 0.8F,
+                        boulders.dark() ? 0.55F : 0.75F);
+                if (!site.boulderEncounter().started && boulders.dark())
+                    player.sendStatusMessage(new TextComponentTranslation(BOULDER + "dark"), true);
+                if (!boulders.dark()) data.unfoldBoulder(world, site, player);
+                return;
+            }
+            AbyssLightRoom lights = site.abyssLight;
+            if (lights == null) continue;
+            if (lights.defense!=null && lights.defense.handles(event.getPos(),block)) {
+                event.setCancellationResult(EnumActionResult.SUCCESS);
+                event.setCanceled(true);
+                if (player.isSpectator()) return;
+                if (world.getDifficulty()!=EnumDifficulty.PEACEFUL && !player.isCreative()
+                        && !site.rooms[site.rooms.length-2].cleared) {
+                    player.sendStatusMessage(new TextComponentTranslation(ABYSS_LIGHT+"wait"),true);
+                } else if (lights.defense.use(world,player,event.getPos(),block)) {
+                    lights.defense.install(world);
+                    lights.apply(world);
+                    data.markDirty();
+                }
+                return;
+            }
+            int generator = lights.generatorAt(event.getPos(), block);
+            if (generator < 0) continue;
+            event.setCancellationResult(EnumActionResult.SUCCESS);
+            event.setCanceled(true);
+            if (player.isSpectator()) return;
+            if (world.getDifficulty() != EnumDifficulty.PEACEFUL && !player.isCreative()
+                    && !site.rooms[site.rooms.length - 2].cleared) {
+                player.sendStatusMessage(new TextComponentTranslation(ABYSS_LIGHT + "wait"), true);
+                return;
+            }
+            if (player.isSneaking()) {
+                player.sendMessage(new TextComponentTranslation(lights.engraving(generator)));
+                return;
+            }
+            if (site.finalRoom().guardian != null && !site.finalRoom().cleared
+                    && world.getDifficulty() != EnumDifficulty.PEACEFUL) {
+                player.sendStatusMessage(new TextComponentTranslation(ROOM + "blocked"), true);
+                return;
+            }
+            long now=world.getTotalWorldTime();
+            if (now<lights.overloadedUntil) {
+                player.sendStatusMessage(new TextComponentTranslation(ABYSS_LIGHT+"overloaded"),true);
+                return;
+            }
+            AbyssLightRoom.Start result = lights.start(generator);
+            if (result == AbyssLightRoom.Start.ALREADY) {
+                player.sendStatusMessage(new TextComponentTranslation(ABYSS_LIGHT + "running",
+                        lights.running(), AbyssLightRoom.GENERATORS), true);
+                return;
+            }
+            if (result == AbyssLightRoom.Start.WRONG) {
+                lights.overloadedUntil=now+60;
+                data.markDirty();
+                lights.apply(world);
+                world.playSound(null, event.getPos(), SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.BLOCKS, 1, .6F);
+                player.sendStatusMessage(new TextComponentTranslation(ABYSS_LIGHT + "wrong"), true);
+                return;
+            }
+            if (lights.complete()) site.finalRoom().cleared = true;
+            data.markDirty();
+            lights.apply(world);
+            world.playSound(null, event.getPos(), SoundEvents.BLOCK_LEVER_CLICK, SoundCategory.BLOCKS, 0.8F, 0.65F);
+            if (lights.complete()) {
+                world.playSound(null, site.finalRoom().gate, SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.BLOCKS, 1, 0.8F);
+                player.sendStatusMessage(new TextComponentTranslation(ABYSS_LIGHT + "complete"), true);
+            } else {
+                player.sendStatusMessage(new TextComponentTranslation(ABYSS_LIGHT + "progress",
+                        lights.running(), AbyssLightRoom.GENERATORS), true);
+            }
+            return;
+        }
+    }
+
+    private void observeBoulders(WorldServer world, Site site) {
+        AbyssBoulderRoom boulders = site.boulders;
+        RoomEncounter room = site.boulderEncounter();
+        boulders.apply(world, room.started);
+        if (!boulders.seen() || room.started || room.cleared) return;
+        if (world.getDifficulty() != EnumDifficulty.PEACEFUL && !site.rooms[AbyssBoulderRoom.STAGE - 1].cleared) return;
+        BlockPos rock = boulders.hidingPlace();
+        for (EntityPlayer player : world.playerEntities) {
+            if (!canFight(player) || !contains(room.bounds, player)) continue;
+            if (!boulders.dark() || (HeldTorchLight.holdingTorch(player) && player.getDistanceSqToCenter(rock) < 9)) {
+                unfoldBoulder(world, site, player);
+                return;
+            }
+        }
+    }
+
+    private void unfoldBoulder(WorldServer world, Site site, EntityPlayer player) {
+        RoomEncounter room = site.boulderEncounter();
+        AbyssBoulderRoom puzzle = site.boulders;
+        if (!puzzle.seen() || room.started || room.cleared || !world.isAreaLoaded(room.min, room.max, false)) return;
+        if (world.getDifficulty() == EnumDifficulty.PEACEFUL) {
+            room.clear(world, this);
+            return;
+        }
+        BlockPos rock = puzzle.hidingPlace();
+        IBlockState state = world.getBlockState(rock);
+        if (state.getBlock() != AbyssBoulderRoom.ROCK || !ServantAi.safeGround(world, rock)) return;
+        EntityBoulderSpider spider = new EntityBoulderSpider(world);
+        spider.setLocationAndAngles(rock.getX() + .5, rock.getY(), rock.getZ() + .5,
+                state.getValue(net.minecraft.block.BlockHorizontal.FACING).getHorizontalAngle(), 0);
+        spider.enablePersistence();
+        spider.setHealth(spider.getMaxHealth());
+        spider.unfold();
+        spider.getEntityData().setLong(ROOM_GATE, room.gate.toLong());
+        world.setBlockState(rock, Blocks.AIR.getDefaultState(), 2);
+        UUID id = spider.getUniqueID();
+        room.enemies.put(id, new Enemy(rock));
+        if (!Servants.hasRoom(spider, world, spider.getEntityBoundingBox()) || !world.spawnEntity(spider)) {
+            room.enemies.remove(id);
+            world.setBlockState(rock, state, 2);
+            return;
+        }
+        room.started = true;
+        if (room.guardian != null) room.abyssSpawned = 1;
+        if (canFight(player)) spider.setAttackTarget(player);
+        world.playSound(null, rock, SoundEvents.BLOCK_STONE_BREAK, SoundCategory.HOSTILE, 1, .6F);
+        world.spawnParticle(EnumParticleTypes.BLOCK_CRACK, spider.posX, spider.posY + .4, spider.posZ,
+                24, .45, .35, .45, .12, net.minecraft.block.Block.getStateId(Blocks.STONE.getDefaultState()));
+        markDirty();
+    }
+
+    @SubscribeEvent
     public static void rematch(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getWorld() instanceof WorldServer) || !(event.getEntityPlayer() instanceof EntityPlayerMP)
                 || event.getHand() != EnumHand.MAIN_HAND || !event.getItemStack().isEmpty()) return;
         net.minecraft.block.Block markerBlock = event.getWorld().getBlockState(event.getPos()).getBlock();
-        if (markerBlock != Blocks.GLOWSTONE && markerBlock != LairDecor.PLAGUE_LIGHT) return;
+        if (markerBlock != Blocks.GLOWSTONE && markerBlock != LairDecor.PLAGUE_LIGHT && markerBlock != LairDecor.ABYSS_LIGHT) return;
         WorldServer world = (WorldServer) event.getWorld();
         QueenDungeons data = get(world);
         Site site = data.byRematch.get(event.getPos());
@@ -639,6 +1305,7 @@ public final class QueenDungeons extends WorldSavedData {
         } else if (!LairPortals.loadExistingArea(world, site.home, 4) || !data.spawn(world, site)) {
             tell(player, "blocked");
         } else {
+            if (site.arenaLights != null) site.arenaLights.restart();
             BlockPos marker = event.getPos();
             world.spawnParticle(EnumParticleTypes.SPELL_WITCH, marker.getX() + .5, marker.getY() + 1.25,
                     marker.getZ() + .5, 24, .45, .35, .45, .05);
@@ -693,6 +1360,9 @@ public final class QueenDungeons extends WorldSavedData {
         byRematch.clear();
         byGate.clear();
         playerBlocks.clear();
+        abyssTorches.clear();
+        NBTTagList torches = nbt.getTagList("AbyssTorches", Constants.NBT.TAG_LONG);
+        for (int i = 0; i < torches.tagCount(); i++) abyssTorches.add(((NBTTagLong) torches.get(i)).getLong());
         NBTTagList cover = nbt.getTagList("PlayerBlocks", Constants.NBT.TAG_LONG);
         for (int i = 0; i < cover.tagCount(); i++) playerBlocks.add(((NBTTagLong) cover.get(i)).getLong());
         NBTTagList list = nbt.getTagList("Sites", Constants.NBT.TAG_COMPOUND);
@@ -704,8 +1374,39 @@ public final class QueenDungeons extends WorldSavedData {
             AxisAlignedBB arena = box(row.getCompoundTag("Arena"));
             if (bounds == null || arena == null) continue;
             Site site = new Site(variant, BlockPos.fromLong(row.getLong("Entry")), BlockPos.fromLong(row.getLong("Home")),
-                    BlockPos.fromLong(row.getLong("Rematch")), bounds, arena, readRooms(row));
+                    BlockPos.fromLong(row.getLong("Rematch")), bounds, arena, readRooms(row, variant));
             site.defeated = row.getBoolean("Defeated");
+            if (variant == QueenVariant.ABYSS && site.rooms.length == ROOM_COUNT
+                    && row.hasKey("AbyssLight", Constants.NBT.TAG_INT)) {
+                site.abyssLight = new AbyssLightRoom(site.finalRoom().gate, site.facing(), row.getInteger("AbyssLight"), site.wideAbyss());
+                boolean savedDefense=row.hasKey("GeneratorDefense",Constants.NBT.TAG_COMPOUND);
+                if (savedDefense || site.wideAbyss() && !site.abyssLight.complete()) {
+                    site.abyssLight.defense=new AbyssGeneratorDefense(site.abyssLight);
+                    if (savedDefense) site.abyssLight.defense.load(row.getCompoundTag("GeneratorDefense"));
+                    else {
+                        // Retire the old guardian encounter when upgrading an unfinished generator room.
+                        site.abyssLight.powered=0;
+                        RoomEncounter finalRoom=site.finalRoom();
+                        finalRoom.started=finalRoom.cleared=false;
+                        finalRoom.enemies.clear();
+                    }
+                }
+                if (row.hasKey("AbyssFoyer", Constants.NBT.TAG_COMPOUND))
+                    site.abyssFoyer = RoomEncounter.read(1, row.getCompoundTag("AbyssFoyer"), variant, AbyssGuardian.HOOK);
+                else site.finalRoom().cleared = site.abyssLight.complete();
+            }
+            if (variant == QueenVariant.ABYSS && site.rooms.length == ROOM_COUNT
+                    && row.hasKey("BoulderProgress", Constants.NBT.TAG_INT)) {
+                site.boulders = new AbyssBoulderRoom(site.boulderEncounter().gate, site.facing(),
+                        row.getInteger("BoulderRock"), row.getInteger("BoulderProgress"), site.wideAbyss());
+            }
+            if (site.abyssFoyer!=null && site.boulders!=null && row.hasKey("AbyssPuzzles",Constants.NBT.TAG_COMPOUND)) {
+                site.setupAbyssPuzzles();
+                NBTTagCompound puzzle=row.getCompoundTag("AbyssPuzzles");
+                site.abyssPuzzles.load(puzzle);
+                if (!puzzle.hasKey("FoyerSeals") && (site.abyssFoyer.started || site.abyssFoyer.cleared))
+                    site.abyssPuzzles.preserveOldFoyer();
+            }
             if (variant==QueenVariant.PLAGUE && row.hasKey("Respite",Constants.NBT.TAG_LONG))
                 site.respite=BlockPos.fromLong(row.getLong("Respite"));
             if (variant==QueenVariant.PLAGUE && row.getBoolean("PlagueRing")) site.plagueArena=new PlagueArena(site.home,site.facing());
@@ -747,12 +1448,16 @@ public final class QueenDungeons extends WorldSavedData {
             if(site.echoCenter!=null && site.echoStep==EchoVaultSequence.COMPLETE && row.hasKey("SelectionHall",Constants.NBT.TAG_LONG))
                 site.selectionHall=new TrialHall(BlockPos.fromLong(row.getLong("SelectionHall")),false);
             if (!site.defeated && row.hasUniqueId("Queen")) site.queen = row.getUniqueId("Queen");
+            site.initWaves(row);
             insert(site);
         }
     }
 
     @Override
     public NBTTagCompound writeToNBT(NBTTagCompound nbt) {
+        NBTTagList torches = new NBTTagList();
+        for (long torch : abyssTorches) torches.appendTag(new NBTTagLong(torch));
+        nbt.setTag("AbyssTorches", torches);
         NBTTagList list = new NBTTagList();
         for (Site site : byHome.values()) {
             NBTTagCompound row = new NBTTagCompound();
@@ -763,10 +1468,25 @@ public final class QueenDungeons extends WorldSavedData {
             row.setTag("Bounds", box(site.bounds));
             row.setTag("Arena", box(site.arena));
             row.setBoolean("Defeated", site.defeated);
+            if (site.abyssLight != null) {
+                row.setInteger("AbyssLight", site.abyssLight.powered);
+                if (site.abyssLight.defense!=null) row.setTag("GeneratorDefense",site.abyssLight.defense.save());
+            }
+            if (site.abyssFoyer != null) row.setTag("AbyssFoyer", site.abyssFoyer.write());
+            if (site.abyssPuzzles!=null) row.setTag("AbyssPuzzles",site.abyssPuzzles.save());
+            if (site.boulders != null) {
+                row.setInteger("BoulderRock", site.boulders.hidingRock);
+                row.setInteger("BoulderProgress", site.boulders.progress);
+            }
             if (site.pump != null) row.setTag("Pump", site.pump.write());
             if (site.gallery != null) row.setTag("Gallery", site.gallery.write());
             if (site.ossuary != null) row.setTag("Ossuary", site.ossuary.write());
             if (site.overflow != null) row.setTag("Overflow",site.overflow.write());
+            if(site.waves!=null) {
+                NBTTagCompound waves=new NBTTagCompound();
+                for(PlagueSpiderWave wave:site.waves) waves.setTag(wave.kind.name(),wave.write());
+                row.setTag("PlagueWaves",waves);
+            }
             if (site.respite != null) row.setLong("Respite",site.respite.toLong());
             if (site.plagueArena != null) row.setBoolean("PlagueRing",true);
             row.setBoolean("MirrorDone", site.mirrorDone);
@@ -813,26 +1533,55 @@ public final class QueenDungeons extends WorldSavedData {
         return nbt;
     }
 
-    private static RoomEncounter[] readRooms(NBTTagCompound site) {
+    private static RoomEncounter[] readRooms(NBTTagCompound site, QueenVariant variant) {
         NBTTagList list = site.getTagList("Rooms", Constants.NBT.TAG_COMPOUND);
         if (list.tagCount() != ROOM_COUNT) return NO_ROOMS;
         RoomEncounter[] rooms = new RoomEncounter[ROOM_COUNT];
         for (int i = 0; i < rooms.length; i++) {
-            RoomEncounter room = RoomEncounter.read(i + 1, list.getCompoundTagAt(i));
-            if (room == null || i == 3 && room.pads.length == 0 && !site.hasKey("Overflow",Constants.NBT.TAG_COMPOUND)) return NO_ROOMS;
+            AbyssGuardian guardian = variant == QueenVariant.ABYSS && site.hasKey("AbyssFoyer", Constants.NBT.TAG_COMPOUND)
+                    ? ABYSS_ROOM_GUARDIANS[i] : null;
+            RoomEncounter room = RoomEncounter.read(i + 1, list.getCompoundTagAt(i), variant, guardian);
+            boolean puzzleRoom = variant == QueenVariant.PLAGUE && site.hasKey("Overflow", Constants.NBT.TAG_COMPOUND)
+                    || variant == QueenVariant.ABYSS && site.hasKey("AbyssLight", Constants.NBT.TAG_INT);
+            if (room == null || i == ROOM_COUNT - 1 && room.pads.length == 0 && !puzzleRoom) return NO_ROOMS;
             rooms[i] = room;
         }
         return rooms;
     }
 
+    private enum AbyssGuardian {
+        HOOK, SHIELD, HAMMER, BOULDER, DRILL;
+
+        EntitySpider create(WorldServer world) {
+            switch (this) {
+                case HOOK: return new EntityHookSpider(world);
+                case SHIELD: return new EntityShieldbearerSpider(world);
+                case HAMMER: return new EntityHammerSpider(world);
+                case BOULDER: return new EntityBoulderSpider(world);
+                case DRILL: return new EntityDrillSpider(world);
+                default: throw new AssertionError(this);
+            }
+        }
+    }
+
+    private static final AbyssGuardian[] ABYSS_ROOM_GUARDIANS = {
+            AbyssGuardian.SHIELD, AbyssGuardian.HAMMER, AbyssGuardian.BOULDER, AbyssGuardian.DRILL
+    };
+
     private static final class RoomEncounter {
+        private static final int ABYSS_GUARDIANS = 3;
         final int number;
         final AxisAlignedBB bounds, nearby;
         final BlockPos gate, min, max;
         final BlockPos[] pads;
         final Map<UUID, Enemy> enemies = new LinkedHashMap<>();
         boolean started, cleared;
-        int failedSpawns;
+        int failedSpawns, abyssSpawned;
+        boolean layered;
+        private boolean lampNotice;
+        int abyssWave=1;
+        AbyssGuardian guardian;
+        long nextAbyssArrival;
 
         RoomEncounter(int number, AxisAlignedBB bounds, BlockPos gate, BlockPos[] pads) {
             this.number = number;
@@ -847,6 +1596,14 @@ public final class QueenDungeons extends WorldSavedData {
 
         private int waveSize() { return Math.min(number + 1, ROOM_COUNT); }
 
+        private boolean usesAbyssSequence(QueenVariant variant) {
+            return variant == QueenVariant.ABYSS && (guardian != null || number == 1);
+        }
+
+        private boolean hasPendingAbyssSpiders(QueenVariant variant) {
+            return usesAbyssSequence(variant) && abyssSpawned < (layered?6:ABYSS_GUARDIANS);
+        }
+
         void tick(WorldServer world, QueenDungeons data, QueenVariant variant) {
             EntityPlayer visitor = null;
             boolean observed = false;
@@ -860,7 +1617,10 @@ public final class QueenDungeons extends WorldSavedData {
             }
             boolean loaded = observed && world.isAreaLoaded(min, max, false);
             if (!started) {
-                if (visitor != null && loaded) start(world, data, variant, visitor);
+                if (visitor != null && loaded) {
+                    if (usesAbyssSequence(variant)) spawnAbyssGuardian(world, data, visitor);
+                    else start(world, data, variant, visitor);
+                }
                 return;
             }
 
@@ -880,13 +1640,135 @@ public final class QueenDungeons extends WorldSavedData {
                     // An absent UUID is not a kill. Recover only after repeated checks with its chunk and the room loaded.
                     if (++enemy.missing >= RETRIES) {
                         iterator.remove();
+                        if (layered) abyssSpawned=Math.max(0,abyssSpawned-1);
                         data.markDirty();
                     }
                 } else {
                     enemy.missing = 0;
                 }
             }
-            if (enemies.isEmpty()) clear(world, data);
+            if (layered) {
+                if (enemies.isEmpty() && !hasPendingAbyssSpiders(variant)) {
+                    clear(world,data);
+                } else if (visitor!=null && loaded && world.getTotalWorldTime()>=nextAbyssArrival) {
+                    int limit=abyssWave*(abyssWave+1)/2;
+                    if (abyssSpawned>=limit && enemies.isEmpty() && abyssWave<3) {
+                        abyssWave++;
+                        limit=abyssWave*(abyssWave+1)/2;
+                        data.markDirty();
+                    }
+                    if (abyssSpawned<limit) spawnAbyssGuardian(world,data,visitor);
+                }
+                return;
+            }
+            boolean waitingForPartner = guardian != null && abyssSpawned == 2;
+            if (enemies.isEmpty() && !hasPendingAbyssSpiders(variant)) clear(world, data);
+            else if ((enemies.isEmpty() || waitingForPartner) && hasPendingAbyssSpiders(variant)
+                    && visitor != null && loaded && world.getTotalWorldTime() >= nextAbyssArrival)
+                spawnAbyssGuardian(world, data, visitor);
+        }
+
+        private void spawnAbyssGuardian(WorldServer world, QueenDungeons data, EntityPlayer visitor) {
+            if (abyssSpawned >= (layered?6:ABYSS_GUARDIANS)) return;
+            EntitySpider spider;
+            if (guardian != null) spider = guardian.create(world);
+            else switch (abyssSpawned) {
+                case 0: spider = new EntityShieldbearerSpider(world); break;
+                case 1: spider = new EntityHookSpider(world); break;
+                case 2: spider = new EntityDrillSpider(world); break;
+                default: return;
+            }
+            if (!spawnGuardian(world,spider,abyssSpawned)) return;
+            spider.setAttackTarget(visitor);
+            abyssSpawned++;
+            nextAbyssArrival = world.getTotalWorldTime() + 20;
+            if (!started) tellNearby(world, "started");
+            started = true;
+            data.markDirty();
+        }
+
+        private boolean spawnGuardian(WorldServer world,EntitySpider spider,int offset) {
+            for (int i = 0; i < pads.length; i++) {
+                BlockPos pad = pads[(i + offset) % pads.length];
+                if (!ServantAi.safeGround(world, pad)) continue;
+                spider.setPosition(pad.getX() + .5, pad.getY(), pad.getZ() + .5);
+                if (!Servants.hasRoom(spider, world, spider.getEntityBoundingBox())) continue;
+                spider.enablePersistence();
+                spider.getEntityData().setLong(ROOM_GATE, gate.toLong());
+                UUID id = spider.getUniqueID();
+                enemies.put(id, new Enemy(pad));
+                if (!world.spawnEntity(spider)) {
+                    enemies.remove(id);
+                    return false;
+                }
+                world.spawnParticle(EnumParticleTypes.SMOKE_LARGE,
+                        spider.posX, spider.posY + .4, spider.posZ, 12, .45, .3, .45, .06);
+                return true;
+            }
+            return false;
+        }
+
+        void tickDefense(WorldServer world,QueenDungeons data,AbyssLightRoom lights) {
+            AbyssGeneratorDefense defense=lights.defense;
+            if (world.getDifficulty()==EnumDifficulty.PEACEFUL) {
+                for (UUID id:enemies.keySet()) {
+                    Entity enemy=world.getEntityFromUuid(id);
+                    if (enemy!=null) enemy.setDead();
+                }
+                enemies.clear();
+                finishDefense(world,data,lights);
+                return;
+            }
+            if (!world.playerEntities.stream().anyMatch(p->canFight(p) && contains(bounds,p)) || !world.isAreaLoaded(min,max,false)) return;
+            Iterator<Map.Entry<UUID,Enemy>> tracked=enemies.entrySet().iterator();
+            boolean changed=false;
+            while (tracked.hasNext()) {
+                Map.Entry<UUID,Enemy> entry=tracked.next();
+                Entity mob=world.getEntityFromUuid(entry.getKey());
+                Enemy enemy=entry.getValue();
+                if (mob instanceof EntityDrillSpider && mob.isEntityAlive()) {
+                    EntityDrillSpider spider=(EntityDrillSpider)mob;
+                    enemy.missing=0;
+                    if (!contains(bounds,spider)) returnToRoom(world,spider);
+                    changed|=enemy.follow(spider);
+                    spider.assaultGenerator(defense.generator(), null);
+                } else if (world.isBlockLoaded(enemy.lastPosition,false) && ++enemy.missing>=RETRIES) {
+                    tracked.remove();
+                    defense.spawned=Math.max(0,defense.spawned-1);
+                    changed=true;
+                }
+            }
+            long now=world.getTotalWorldTime();
+            changed|=defense.advance(now);
+            changed|=defense.nextWave(enemies.isEmpty());
+            if (defense.spawned<defense.wave) {
+                EntityDrillSpider spider=new EntityDrillSpider(world);
+                EntityPlayer visitor=world.playerEntities.stream().filter(p->canFight(p) && contains(bounds,p)).findFirst().orElse(null);
+                spider.assaultGenerator(defense.generator(),(defense.spawned&1)==1?visitor:null);
+                if (spawnGuardian(world,spider,defense.spawned+defense.wave)) {
+                    started=true;
+                    defense.spawned++;
+                    changed=true;
+                }
+            }
+            if (changed) data.markDirty();
+            if (defense.done(enemies.isEmpty())) {
+                finishDefense(world,data,lights);
+                return;
+            }
+            lights.apply(world);
+            for (EntityPlayer player:world.playerEntities)
+                if (canFight(player) && contains(bounds,player)) defense.report(player,now);
+        }
+
+        private void finishDefense(WorldServer world,QueenDungeons data,AbyssLightRoom lights) {
+            lights.defense.charge=100;
+            lights.powered=AbyssLightRoom.COMPLETE;
+            clear(world,data);
+            lights.defense.install(world);
+            lights.apply(world);
+            for (EntityPlayer player:world.playerEntities)
+                if (canFight(player) && contains(bounds,player)) AbyssGeneratorDefense.notice(player,"complete");
         }
 
         private EntityPlayer nearestTarget(WorldServer world, EntitySpider spider, EntityPlayer first) {
@@ -905,12 +1787,20 @@ public final class QueenDungeons extends WorldSavedData {
 
         private void start(WorldServer world, QueenDungeons data, QueenVariant variant, EntityPlayer visitor) {
             int size = waveSize();
+            boolean hammer = variant == QueenVariant.ABYSS && number == AbyssHammerAlcove.STAGE + 1 && pads.length == 1;
             for (BlockPos pad : pads) {
                 if (!ServantAi.safeGround(world, pad)) continue;
-                EntitySpider spider = variant == QueenVariant.PLAGUE ? new EntityCaveSpider(world) : new EntitySpider(world);
+                EntitySpider spider = hammer ? new EntityHammerSpider(world)
+                        : variant == QueenVariant.ABYSS ? new EntityBoulderSpider(world)
+                        : variant == QueenVariant.PLAGUE ? new EntityCaveSpider(world) : new EntitySpider(world);
                 spider.setPosition(pad.getX() + .5, pad.getY(), pad.getZ() + .5);
                 if (!Servants.hasRoom(spider, world, spider.getEntityBoundingBox())) continue;
-                EnumParticleTypes particle = configure(spider, variant);
+                EnumParticleTypes particle;
+                if (hammer) {
+                    spider.enablePersistence();
+                    spider.setHealth(spider.getMaxHealth());
+                    particle = EnumParticleTypes.SMOKE_LARGE;
+                } else particle = configure(spider, variant);
                 spider.getEntityData().setLong(ROOM_GATE, gate.toLong());
                 UUID id = spider.getUniqueID();
                 enemies.put(id, new Enemy(pad));
@@ -926,7 +1816,7 @@ public final class QueenDungeons extends WorldSavedData {
             if (!enemies.isEmpty()) {
                 // Freeze the cohort: only UUIDs accepted by the world count, and deaths never add more spiders.
                 started = true;
-                tellNearby(world, "started");
+                tellNearby(world, hammer ? "hammer" : "started");
             } else if (++failedSpawns >= RETRIES) {
                 clear(world, data);
             }
@@ -981,10 +1871,27 @@ public final class QueenDungeons extends WorldSavedData {
         }
 
         private void clear(WorldServer world, QueenDungeons data) {
+            Site lampSite=data.byGate.get(gate);
+            if (lampSite!=null && lampSite.abyssPuzzles!=null && lampSite.rooms.length>AbyssRoomPuzzles.LAMP_HALL
+                    && lampSite.rooms[AbyssRoomPuzzles.LAMP_HALL]==this && !lampSite.abyssPuzzles.lampsDone()) {
+                // The hammers are down, but the lamp hall also wants every lamp lit.
+                if (!lampNotice) {
+                    lampNotice=true;
+                    for (EntityPlayer player:world.playerEntities) if (contains(bounds,player))
+                        AbyssRoomPuzzles.say(player,"lamps_wait");
+                }
+                return;
+            }
             cleared = true;
             data.markDirty();
             world.playSound(null, gate, SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.BLOCKS, 1, .9F);
             tellNearby(world, "cleared");
+            Site site=data.byGate.get(gate);
+            if (site!=null && site.abyssPuzzles!=null && site.boulderEncounter()==this) {
+                site.abyssPuzzles.applyRunes(world,true,site.boulders.dark());
+                for (EntityPlayer player:world.playerEntities) if (contains(bounds,player))
+                    AbyssRoomPuzzles.say(player,"rune_hint");
+            }
         }
 
         private void tellNearby(WorldServer world, String key) {
@@ -1006,6 +1913,8 @@ public final class QueenDungeons extends WorldSavedData {
             row.setBoolean("Started", started);
             row.setBoolean("Cleared", cleared);
             row.setInteger("FailedSpawns", failedSpawns);
+            if (abyssSpawned > 0) row.setInteger("AbyssSpawned", abyssSpawned);
+            if (layered) row.setInteger("AbyssWave",abyssWave);
             NBTTagList tracked = new NBTTagList();
             for (Map.Entry<UUID, Enemy> entry : enemies.entrySet()) {
                 NBTTagCompound mob = new NBTTagCompound();
@@ -1018,25 +1927,30 @@ public final class QueenDungeons extends WorldSavedData {
         }
 
         @Nullable
-        static RoomEncounter read(int number, NBTTagCompound row) {
+        static RoomEncounter read(int number, NBTTagCompound row, QueenVariant variant, @Nullable AbyssGuardian guardian) {
             AxisAlignedBB bounds = box(row.getCompoundTag("Bounds"));
             NBTTagList spawns = row.getTagList("Pads", Constants.NBT.TAG_LONG);
             if (bounds == null || !row.hasKey("Gate", Constants.NBT.TAG_LONG)) return null;
             BlockPos[] pads = new BlockPos[spawns.tagCount()];
             for (int i = 0; i < pads.length; i++) pads[i] = BlockPos.fromLong(((NBTTagLong) spawns.get(i)).getLong());
             RoomEncounter room = new RoomEncounter(number, bounds, BlockPos.fromLong(row.getLong("Gate")), pads);
+            room.guardian = guardian;
             room.started = row.getBoolean("Started");
             room.cleared = row.getBoolean("Cleared");
             room.failedSpawns = row.getInteger("FailedSpawns");
+            room.layered=row.hasKey("AbyssWave",Constants.NBT.TAG_INT) && guardian!=null;
+            room.abyssWave=MathHelper.clamp(row.getInteger("AbyssWave"),1,3);
+            room.abyssSpawned = MathHelper.clamp(row.getInteger("AbyssSpawned"), 0, room.layered?6:ABYSS_GUARDIANS);
             if (room.started && !room.cleared) {
                 NBTTagList tracked = row.getTagList("Enemies", Constants.NBT.TAG_COMPOUND);
-                for (int i = 0; i < tracked.tagCount() && room.enemies.size() < room.waveSize(); i++) {
+                int capacity=room.layered?3:room.waveSize();
+                for (int i = 0; i < tracked.tagCount() && room.enemies.size() < capacity; i++) {
                     NBTTagCompound mob = tracked.getCompoundTagAt(i);
                     if (mob.hasUniqueId("Id") && mob.hasKey("LastPosition", Constants.NBT.TAG_LONG)) {
                         room.enemies.put(mob.getUniqueId("Id"), new Enemy(BlockPos.fromLong(mob.getLong("LastPosition"))));
                     }
                 }
-                room.cleared = room.enemies.isEmpty();
+                room.cleared = room.enemies.isEmpty() && !room.hasPendingAbyssSpiders(variant);
             }
             return room;
         }
@@ -1079,6 +1993,12 @@ public final class QueenDungeons extends WorldSavedData {
         PlagueOverflow overflow;
         BlockPos respite;
         PlagueArena plagueArena;
+        AbyssLightRoom abyssLight;
+        AbyssArenaLights arenaLights;
+        AbyssBoulderRoom boulders;
+        AbyssRoomPuzzles abyssPuzzles;
+        RoomEncounter abyssFoyer;
+        PlagueSpiderWave[] waves;
         long nextRespiteSound;
 
         private Site(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch, AxisAlignedBB bounds,
@@ -1094,9 +2014,75 @@ public final class QueenDungeons extends WorldSavedData {
 
         boolean hasRooms() { return rooms.length != 0; }
 
+        boolean wideAbyss() {
+            return Math.min(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) >= QueenDungeonBuilder.ABYSS_HALF_WIDTH * 2;
+        }
+
+        private RoomEncounter finalRoom() { return rooms[rooms.length - 1]; }
+
+        private RoomEncounter boulderEncounter() { return rooms[AbyssBoulderRoom.STAGE]; }
+
+        private void setupAbyssPuzzles() {
+            abyssPuzzles=new AbyssRoomPuzzles(home,facing(),rooms[AbyssRoomPuzzles.MIRROR_HALL].gate,
+                    rooms[AbyssRoomPuzzles.LAMP_HALL].gate,boulderEncounter().gate,abyssFoyer.gate);
+            abyssFoyer.layered=true;
+            for (int i=0;i<rooms.length-1;i++) rooms[i].layered=true;
+        }
+
+        @Nullable
+        private String puzzleHint(int index) {
+            if (index == 0 && pump != null && pump.stage != PlaguePumpRoom.COMPLETE) return "pump";
+            if (index == 1 && gallery != null && !gallery.complete()) return "gallery";
+            if (index == 2 && ossuary != null && !ossuary.complete()) return "ossuary";
+            if (index == 3 && overflow != null && !overflow.complete()) return "overflow";
+            if (index == AbyssBoulderRoom.STAGE && boulders != null && !boulderEncounter().started) return "boulder";
+            if (abyssPuzzles!=null && index==AbyssRoomPuzzles.MIRROR_HALL && !abyssPuzzles.beamSolved) return "abyss_mirrors";
+            if (abyssPuzzles!=null && index==AbyssRoomPuzzles.LAMP_HALL && !abyssPuzzles.lampsDone()) return "abyss_lamps";
+            if (index == rooms.length - 1 && abyssLight != null && !abyssLight.complete())
+                return abyssLight.defense==null?"power":"generator_defense";
+            return null;
+        }
+
+        private boolean puzzleDone(int room) {
+            switch(room) {
+                case 0: return pump.stage==PlaguePumpRoom.COMPLETE;
+                case 1: return gallery.cleared();
+                case 2: return ossuary.cleared();
+                case 3: return overflow.complete();
+                default: return false;
+            }
+        }
+
+        private boolean waveDone(int room) {
+            return waves==null || waves[room+1].done() && (room!=0 || waves[0].done());
+        }
+
+        private void initWaves(@Nullable NBTTagCompound saved) {
+            if(variant!=QueenVariant.PLAGUE || rooms.length!=4 || pump==null || gallery==null || ossuary==null || overflow==null) return;
+            EnumFacing face=pump.forward;
+            BlockPos a=SpiderLairLayout.at(entry,face,-12,0,1),b=SpiderLairLayout.at(entry,face,12,8,18);
+            AxisAlignedBB foyer=new AxisAlignedBB(Math.min(a.getX(),b.getX()),a.getY(),Math.min(a.getZ(),b.getZ()),
+                    Math.max(a.getX(),b.getX())+1,b.getY()+1,Math.max(a.getZ(),b.getZ())+1);
+            PlagueSpiderWave.Kind[] kinds=PlagueSpiderWave.Kind.values();
+            BlockPos[] origins={entry.down(),pump.origin,gallery.origin,ossuary.origin,overflow.origin};
+            waves=new PlagueSpiderWave[kinds.length];
+            NBTTagCompound progress=saved==null?new NBTTagCompound():saved.getCompoundTag("PlagueWaves");
+            for(int i=0;i<waves.length;i++) {
+                PlagueSpiderWave wave=new PlagueSpiderWave(kinds[i],origins[i],face,i==0?foyer:rooms[i-1].bounds);
+                if(progress.hasKey(kinds[i].name())) wave.read(progress.getCompoundTag(kinds[i].name()));
+                else if(saved!=null && (defeated || rooms[Math.max(0,i-1)].cleared)) wave.completed();
+                waves[i]=wave;
+            }
+            for(int i=0;i<rooms.length;i++) rooms[i].cleared=puzzleDone(i) && waveDone(i);
+        }
+
         @Nullable
         private RoomEncounter nextRoom() {
-            for (RoomEncounter room : rooms) if (!room.cleared) return room;
+            if (abyssFoyer != null && !abyssFoyer.cleared) return abyssFoyer;
+            for (RoomEncounter room : rooms) {
+                if (!room.cleared || abyssPuzzles!=null && room==boulderEncounter() && !abyssPuzzles.runeSolved()) return room;
+            }
+            if (abyssLight != null && !abyssLight.complete()) return finalRoom();
             return null;
         }
 

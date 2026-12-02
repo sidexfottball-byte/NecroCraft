@@ -1,0 +1,203 @@
+package studio.osx2.necrocraft;
+
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.world.EnumDifficulty;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.Constants;
+
+final class PlagueSpiderWave {
+    static final String SITE="NecroPlagueWaveSite", INDEX="NecroPlagueWaveIndex";
+    static final int[][] PADS={{-6,13},{6,13},{-6,18},{6,18},{0,16},{-3,10},{3,10},{0,20},{-9,15},{9,15},
+            {-4,8},{4,8},{-8,6},{8,6},{0,9},{0,6},
+            {-12,3},{-6,3},{0,3},{6,3},{12,3},{-12,9},{12,9},{-12,15},{12,15},{-12,21},{12,21}};
+    static final int[][] OVERFLOW_PADS={{-12,21},{-6,21},{0,21},{6,21},{12,21},{-12,15},{12,15},
+            {-12,9},{12,9},{-12,3},{12,3}};
+    enum Kind {
+        FOYER(4,false,EntityIncubator::new),
+        PUMP(4,true,EntityAcidSpider::new),
+        GALLERY(5,true,EntityParasiteSpider::new),
+        OSSUARY(4,true,EntityCrystalSpider::new),
+        OVERFLOW(5,true,EntityScorpionSpider::new);
+
+        final int count;
+        final boolean afterPuzzle;
+        final Function<World,EntityLiving> create;
+        Kind(int count,boolean afterPuzzle,Function<World,EntityLiving> create) {
+            this.count=count;this.afterPuzzle=afterPuzzle;this.create=create;
+        }
+    }
+
+    final Kind kind;
+    final AxisAlignedBB bounds;
+    private final BlockPos origin,min,max;
+    private final EnumFacing forward;
+    private final Map<UUID,Member> living=new LinkedHashMap<>();
+    private int issued;
+    private boolean started;
+
+    private static final class Member {
+        BlockPos pos;
+        int missing;
+        final boolean trap;
+        Member(BlockPos pos,boolean trap) {this.pos=pos;this.trap=trap;}
+    }
+
+    PlagueSpiderWave(Kind kind,BlockPos origin,EnumFacing forward,AxisAlignedBB bounds) {
+        this.kind=kind;this.origin=origin;this.forward=forward;this.bounds=bounds;
+        min=new BlockPos(bounds.minX,bounds.minY-1,bounds.minZ);
+        max=new BlockPos(bounds.maxX-1,bounds.maxY-1,bounds.maxZ-1);
+    }
+
+    boolean done() {return issued>=kind.count && living.isEmpty();}
+    boolean tracks(UUID id) {return living.containsKey(id);}
+    boolean defeat(UUID id) {return living.remove(id)!=null;}
+    void completed() {issued=kind.count;living.clear();}
+
+    boolean tick(WorldServer world,boolean unlocked,boolean puzzle) {
+        if(done() || !unlocked || kind.afterPuzzle && !puzzle && living.isEmpty()) return false;
+        if(world.getDifficulty()==EnumDifficulty.PEACEFUL) {
+            if(!puzzle && kind!=Kind.FOYER) return false;
+            for(UUID id:living.keySet()) {
+                Entity mob=world.getEntityFromUuid(id);
+                if(mob!=null) mob.setDead();
+            }
+            completed();return true;
+        }
+        if(living.isEmpty() || !world.isAreaLoaded(min,max,false)) return false;
+        boolean changed=false;
+        for(Iterator<Map.Entry<UUID,Member>> it=living.entrySet().iterator();it.hasNext();) {
+            Map.Entry<UUID,Member> entry=it.next();
+            Member member=entry.getValue();
+            Entity mob=world.getEntityFromUuid(entry.getKey());
+            if(mob==null || !mob.isEntityAlive()) {
+                if(world.isBlockLoaded(member.pos,false) && ++member.missing>=6) {
+                    it.remove();if(!member.trap && kind!=Kind.OVERFLOW) issued--;changed=true;
+                }
+                continue;
+            }
+            member.missing=0;
+            if(!bounds.contains(mob.getPositionVector().addVector(0,.1,0)) && mob instanceof EntityLiving) {
+                BlockPos safe=landing(world,(EntityLiving)mob,issued);
+                if(safe!=null) mob.setPositionAndUpdate(safe.getX()+.5,safe.getY(),safe.getZ()+.5);
+            }
+            if(!member.pos.equals(mob.getPosition())) {member.pos=mob.getPosition();changed=true;}
+        }
+        return changed;
+    }
+
+    boolean spawnNext(WorldServer world,BlockPos home,boolean unlocked,boolean puzzle) {
+        if(issued>=kind.count || !unlocked || kind.afterPuzzle && !puzzle
+                || world.getDifficulty()==EnumDifficulty.PEACEFUL) return false;
+        EntityPlayer player=world.playerEntities.stream().filter(p->p.isEntityAlive() && !p.isCreative() && !p.isSpectator()
+                && bounds.contains(p.getPositionVector().addVector(0,.1,0))).findFirst().orElse(null);
+        if(player==null || !world.isAreaLoaded(min,max,false)) return false;
+
+        EntityLiving mob=create(world,issued);
+        BlockPos pos=landing(world,mob,issued);
+        if(pos==null || !spawn(world,home,mob,pos,false)) return false;
+        issued++;
+        if(!started) {
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.plague.wave",kind.count),true);
+            started=true;
+        }
+        return true;
+    }
+
+    private EntityLiving create(World world,int slot) {
+        if(kind!=Kind.OVERFLOW) return kind.create.apply(world);
+        switch(slot) {
+            case 1:return new EntityIncubator(world);
+            case 2:return new EntityParasiteSpider(world);
+            case 3:return new EntityAcidSpider(world);
+            case 4:return new EntityCrystalSpider(world);
+            default:return new EntityScorpionSpider(world);
+        }
+    }
+
+    boolean hatch(WorldServer world,BlockPos home,BlockPos socket) {
+        if(kind!=Kind.GALLERY || world.getDifficulty()==EnumDifficulty.PEACEFUL) return false;
+        EntityLiving mob=kind.create.apply(world);
+        for(BlockPos pos:new BlockPos[]{socket.down(),socket.down().offset(forward),
+                socket.down().offset(forward.getOpposite()),socket.down(2)}) {
+            if(fits(world,mob,pos)) return spawn(world,home,mob,pos,true);
+        }
+        BlockPos fallback=landing(world,mob,living.size());
+        return fallback!=null && spawn(world,home,mob,fallback,true);
+    }
+
+    private boolean spawn(WorldServer world,BlockPos home,EntityLiving mob,BlockPos pos,boolean trap) {
+        EnumFacing heading=kind==Kind.OVERFLOW?forward:forward.getOpposite();
+        mob.setLocationAndAngles(pos.getX()+.5,pos.getY(),pos.getZ()+.5,heading.getHorizontalAngle(),0);
+        mob.enablePersistence();
+        mob.getEntityData().setLong(SITE,home.toLong());
+        mob.getEntityData().setInteger(INDEX,kind.ordinal());
+        UUID id=mob.getUniqueID();
+        living.put(id,new Member(pos,trap));
+        if(world.spawnEntity(mob)) return true;
+        living.remove(id);
+        return false;
+    }
+
+    private BlockPos landing(WorldServer world,EntityLiving mob,int slot) {
+        int[][] pads=kind==Kind.OVERFLOW?OVERFLOW_PADS:PADS;
+        for(int i=0;i<pads.length;i++) {
+            int[] p=pads[(slot+i)%pads.length];
+            BlockPos feet=SpiderLairLayout.at(origin,forward,p[0],1,p[1]);
+            if(ServantAi.safeGround(world,feet) && fits(world,mob,feet)) return feet;
+        }
+        return null;
+    }
+
+    private boolean fits(WorldServer world,EntityLiving mob,BlockPos feet) {
+        if(!bounds.contains(new Vec3d(feet).addVector(.5,.2,.5))) return false;
+        AxisAlignedBB moved=mob.getEntityBoundingBox().offset(feet.getX()+.5-mob.posX,feet.getY()-mob.posY,feet.getZ()+.5-mob.posZ);
+        return Servants.hasRoom(mob,world,moved) && world.getEntitiesWithinAABB(EntityLiving.class,moved).isEmpty();
+    }
+
+    void read(NBTTagCompound tag) {
+        NBTTagList list=tag.getTagList("Living",Constants.NBT.TAG_COMPOUND);
+        if(kind==Kind.OVERFLOW && !tag.getBoolean("MixedOverflow")) {
+            if(tag.getInteger("Issued")>=kind.count && list.tagCount()==0) completed();
+            return;
+        }
+        int oldCount=kind==Kind.FOYER?5:kind==Kind.GALLERY?4:kind.count;
+        if(!tag.getBoolean("CurrentKinds") && (kind==Kind.FOYER || kind==Kind.GALLERY)) {
+            if(tag.getInteger("Issued")>=oldCount && list.tagCount()==0) completed();
+            return;
+        }
+        issued=Math.max(0,Math.min(kind.count,tag.getInteger("Issued")));
+        started=issued>0;
+        for(int i=0;i<Math.min(issued+10,list.tagCount());i++) {
+            NBTTagCompound row=list.getCompoundTagAt(i);
+            if(row.hasUniqueId("Id")) living.put(row.getUniqueId("Id"),new Member(BlockPos.fromLong(row.getLong("Pos")),row.getBoolean("Trap")));
+        }
+    }
+
+    NBTTagCompound write() {
+        NBTTagCompound tag=new NBTTagCompound();NBTTagList list=new NBTTagList();
+        tag.setInteger("Issued",issued);
+        tag.setBoolean("CurrentKinds",true);
+        if(kind==Kind.OVERFLOW) tag.setBoolean("MixedOverflow",true);
+        for(Map.Entry<UUID,Member> entry:living.entrySet()) {
+            NBTTagCompound row=new NBTTagCompound();
+            row.setUniqueId("Id",entry.getKey());row.setLong("Pos",entry.getValue().pos.toLong());list.appendTag(row);
+            row.setBoolean("Trap",entry.getValue().trap);
+        }
+        tag.setTag("Living",list);return tag;
+    }
+}

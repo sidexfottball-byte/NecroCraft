@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class AutomaticLairPortals {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger("NecroCraft");
     private static final int PLACEMENT_ATTEMPTS = 32;
     private static final int MIN_DISTANCE = 24;
     private static final int MAX_DISTANCE = 56;
@@ -85,6 +86,10 @@ public final class AutomaticLairPortals {
             } catch (CommandException unsuitableSite) {
                 // Retry later rather than validating dozens of full dungeon footprints in a single tick.
                 return;
+            } catch (RuntimeException broken) {
+                // A malformed plan must cost one attempt, not the server tick.
+                LOG.error("Could not prepare the " + kind + " lair", broken);
+                return;
             }
         }
     }
@@ -111,10 +116,11 @@ public final class AutomaticLairPortals {
                 else low=mid;
             }
             int protection=low;
-            if (Math.abs(center.getX()-spawn.getX())<=protection+30
-                    && Math.abs(center.getZ()-spawn.getZ())<=protection+30) {
+            int margin = kind == LairPortalKind.ABYSS ? QueenDungeonBuilder.ABYSS_HALF_WIDTH + 4 : 27;
+            if (Math.abs(center.getX()-spawn.getX())<=protection+margin+3
+                    && Math.abs(center.getZ()-spawn.getZ())<=protection+margin+3) {
                 EnumFacing away = EnumFacing.getFacingFromVector(base.getX() - spawn.getX(), 0, base.getZ() - spawn.getZ());
-                center = spawn.offset(away, protection + 27);
+                center = spawn.offset(away, protection + margin);
                 buildFacing = away.rotateY();
             }
         }
@@ -131,7 +137,8 @@ public final class AutomaticLairPortals {
                 // Leave the taller Plague vault below the Crimson stratum (169).
                 case PLAGUE: height = 144; break;
                 case VOID: height = 199; break;
-                case ABYSS: height = 218; break;
+                // Above the Void roof (215) and below the standard lair floor (233).
+                case ABYSS: height = 216; break;
                 default: throw new IllegalArgumentException(kind.name());
             }
             BlockPos origin = center.offset(destinationFacing.getOpposite(), 60);
@@ -189,6 +196,12 @@ public final class AutomaticLairPortals {
             job.rollingBack = true;
             if (job.requester != null) job.requester.sendMessage(
                     new TextComponentTranslation(changedSite.getMessage(), changedSite.getErrorObjects()));
+            return;
+        } catch (RuntimeException broken) {
+            // Undo what was written instead of throwing out of every following tick with the job still queued.
+            LOG.error("A lair build failed and is being rolled back", broken);
+            job.rollingBack = true;
+            if (job.requester != null) job.requester.sendMessage(new TextComponentTranslation("necrocraft.dungeon.failed"));
             return;
         }
         PENDING.remove(world);

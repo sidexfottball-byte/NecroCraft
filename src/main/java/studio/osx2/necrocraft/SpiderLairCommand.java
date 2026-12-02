@@ -119,11 +119,16 @@ final class SpiderLairCommand extends CommandBase {
 
     static void linkGate(WorldServer world, BlockPos root, EnumFacing forward, int stage, boolean grand, boolean qa)
             throws CommandException {
+        linkGate(world, root, forward, stage, grand, qa, false);
+    }
+
+    static void linkGate(WorldServer world, BlockPos root, EnumFacing forward, int stage, boolean grand, boolean qa,
+                         boolean externalLighting) throws CommandException {
         List<BlockPos> cells = SpiderGate.cells(root, forward, grand);
         for (BlockPos part : cells) {
             SpiderGateTile tile = SpiderGate.tile(world, part);
             if (tile == null) throw new CommandException(TEXT + "gate_error");
-            tile.link(root, forward, stage, grand, qa);
+            tile.link(root, forward, stage, grand, qa, externalLighting);
         }
         for (BlockPos part : cells) SpiderGate.tile(world, part).sync();
     }
@@ -215,13 +220,11 @@ final class SpiderLairCommand extends CommandBase {
         }
 
         private void greyDecor() {
-            Section first=PLAN.rooms[0], second=PLAN.rooms[1], third=PLAN.rooms[2], fourth=PLAN.rooms[3];
+            Section second=PLAN.rooms[1], third=PLAN.rooms[2], fourth=PLAN.rooms[3];
             EnumFacing right=forward.rotateY();
-            blocks.putIfAbsent(at(first.right-3,1,first.start+8),LairDecor.onWall(LairDecor.GREY_HUSK,right.getOpposite()));
             blocks.putIfAbsent(at(second.left+2,second.roof-4,second.start+7),LairDecor.onWall(LairDecor.GREY_SAIL,right));
             for (int dz : new int[]{-1,1}) for (int y=second.roof-2;y<second.roof;y++)
                 blocks.putIfAbsent(at(second.left+2,y,second.start+7+dz),LairDecor.GREY_TETHER.getDefaultState());
-            blocks.putIfAbsent(at(fourth.left+3,1,fourth.start+8),LairDecor.onWall(LairDecor.GREY_LARGE_HUSK,right));
 
             int niche=third.left+2;
             for (int dz : new int[]{8,11}) {

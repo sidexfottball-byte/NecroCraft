@@ -1,0 +1,6 @@
+{
+  "parent": "necrocraft:block/lair_cage_lamp",
+  "textures": {
+    "crystal": "minecraft:blocks/obsidian"
+  }
+}

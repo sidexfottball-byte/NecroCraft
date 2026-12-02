@@ -39,6 +39,8 @@ public final class LairEntranceData extends WorldSavedData {
     int retiredFixturesPending;
     boolean checkRetiredFixtures;
     static final int FIXTURE_BITS_PER_SECTION = 4;
+    static final int FIRST_HUSK = 1 << 20;
+    static final int FOURTH_HUSK = 1 << 21;
     long corridorIgnited = -1;
     long arenaIgnited = -1;
     int corridorTorchStep;
@@ -120,7 +122,10 @@ public final class LairEntranceData extends WorldSavedData {
         int roomBits = (1 << (layout.rooms.length * FIXTURE_BITS_PER_SECTION)) - 1;
         int arenaBits = 15 << (SpiderLairLayout.QUEEN_STAGE * FIXTURE_BITS_PER_SECTION);
         retiredFixturesPending = entrance == null ? 0 : nbt.hasKey("RetiredFixturesPending")
-                ? nbt.getInteger("RetiredFixturesPending") & (roomBits | arenaBits) : roomBits | arenaBits;
+                ? nbt.getInteger("RetiredFixturesPending") & (roomBits | arenaBits | FIRST_HUSK | FOURTH_HUSK)
+                : roomBits | arenaBits;
+        if (entrance != null && layout.grand && nbt.getInteger("RetiredFixturesVersion") < 2)
+            retiredFixturesPending |= FIRST_HUSK | FOURTH_HUSK;
         checkRetiredFixtures = retiredFixturesPending != 0;
         corridorIgnited = nbt.hasKey("CorridorIgnited") ? nbt.getLong("CorridorIgnited") : -1;
         arenaIgnited = nbt.hasKey("ArenaIgnited") ? nbt.getLong("ArenaIgnited") : -1;
@@ -155,6 +160,7 @@ public final class LairEntranceData extends WorldSavedData {
         nbt.setInteger("LairSideChests", chestsMoved);
         nbt.setInteger("LairSideDecor", sideDecorInstalled);
         nbt.setInteger("RetiredFixturesPending", retiredFixturesPending);
+        nbt.setInteger("RetiredFixturesVersion", 2);
         if (corridorIgnited >= 0) nbt.setLong("CorridorIgnited", corridorIgnited);
         if (arenaIgnited >= 0) nbt.setLong("ArenaIgnited", arenaIgnited);
         nbt.setInteger("CorridorTorchStep", corridorTorchStep);

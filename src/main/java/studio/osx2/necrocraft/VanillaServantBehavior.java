@@ -94,6 +94,7 @@ public final class VanillaServantBehavior {
     private static final String SERVANT_PROJECTILE = "NecroCraftVanillaServantProjectile";
     private static final double COMBAT_SPEED = 1.1;
     private static MethodHandle slimeDirection;
+    private static boolean slimeSteeringBroken;
 
     private VanillaServantBehavior() {}
 
@@ -347,7 +348,7 @@ public final class VanillaServantBehavior {
     }
 
     private static void faceSlime(EntitySlime slime, double dx, double dz, boolean aggressive) {
-        if (dx * dx + dz * dz < 0.0001) return;
+        if (slimeSteeringBroken || dx * dx + dz * dz < 0.0001) return;
         EntityMoveHelper move = slime.getMoveHelper();
         try {
             if (slimeDirection == null) {
@@ -358,7 +359,9 @@ public final class VanillaServantBehavior {
             float yaw = (float) (MathHelper.atan2(dz, dx) * 180 / Math.PI) - 90;
             slimeDirection.invokeExact(move, yaw, aggressive);
         } catch (Throwable e) {
-            throw new IllegalStateException("Cannot steer a servant slime", e);
+            // Without the move-helper hook a slime simply keeps its vanilla steering.
+            slimeSteeringBroken = true;
+            org.apache.logging.log4j.LogManager.getLogger("NecroCraft").error("Cannot steer a servant slime", e);
         }
     }
 

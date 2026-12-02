@@ -42,6 +42,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     private int design = -1;
     private boolean grand;
     private boolean qa;
+    private boolean externalLighting;
     private boolean lightPending = true;
     boolean removing;
 
@@ -54,11 +55,16 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     }
 
     void link(BlockPos anchor, EnumFacing direction, int design, boolean grand, boolean qa) {
+        link(anchor, direction, design, grand, qa, false);
+    }
+
+    void link(BlockPos anchor, EnumFacing direction, int design, boolean grand, boolean qa, boolean externalLighting) {
         root = anchor;
         forward = direction;
         this.design = design;
         this.grand = grand;
         this.qa = qa;
+        this.externalLighting = externalLighting;
         lightPending = true;
         markDirty();
     }
@@ -85,7 +91,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     }
 
     int fixtureLight() {
-        if (root == null) return 0;
+        if (root == null || externalLighting) return 0;
         int row = pos.getY() - root.getY();
         int column = column();
         int width = width();
@@ -365,7 +371,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
     }
 
     @Override
-    public AxisAlignedBB getRenderBoundingBox() { return isMaster() ? openingBounds(.65) : new AxisAlignedBB(pos); }
+    public AxisAlignedBB getRenderBoundingBox() { return isMaster() ? openingBounds(width()*.6+1).grow(.5,.2,.5) : new AxisAlignedBB(pos); }
 
     @Override
     public NBTTagCompound getUpdateTag() { return writeToNBT(new NBTTagCompound()); }
@@ -392,6 +398,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
         if (design >= 0) data.setInteger("Design", design);
         if (grand) data.setBoolean("Grand", true);
         if (qa) data.setBoolean("QaGate", true);
+        if (externalLighting) data.setBoolean("ExternalLighting", true);
         if (entrant != null) data.setUniqueId("Entrant", entrant);
         return data;
     }
@@ -414,6 +421,7 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
         design = data.hasKey("Design") ? MathHelper.clamp(data.getInteger("Design"), 0, LAST_THEMED_DESIGN) : -1;
         grand = data.getBoolean("Grand");
         qa = data.getBoolean("QaGate");
+        externalLighting = data.getBoolean("ExternalLighting");
         lightPending = true;
         entrant = data.hasUniqueId("Entrant") ? data.getUniqueId("Entrant") : null;
     }

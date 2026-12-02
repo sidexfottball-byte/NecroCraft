@@ -1,0 +1,280 @@
+package studio.osx2.necrocraft.client;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.client.resources.IResource;
+import net.minecraft.util.ResourceLocation;
+import org.lwjgl.opengl.GL11;
+
+import javax.annotation.Nullable;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Draws a Blockbench "free model" (.bbmodel) with its keyframe animations.
+ *
+ * <p>Conventions: Y up, one block is 16 units, the front is -Z, group rotations are applied in Z, Y, X order. Only
+ * cubes, groups and the rotation, position and scale keyframes are read; the file's embedded texture is ignored and
+ * the entity texture is bound by the renderer.
+ */
+final class BlockbenchModel {
+    private static final String[] FACES = {"north", "east", "south", "west", "up", "down"};
+
+    private static final class Cube {
+        double[] from, to, origin, rotation;
+        final double[][] uv = new double[6][];
+    }
+
+    private static final class Group {
+        String name;
+        double[] origin = new double[3], rotation = new double[3];
+        final List<Group> groups = new ArrayList<>();
+        final List<Cube> cubes = new ArrayList<>();
+    }
+
+    private static final class Key {
+        final double time;
+        final double[] value;
+
+        Key(double time, double[] value) {
+            this.time = time;
+            this.value = value;
+        }
+    }
+
+    private static final class Track {
+        final List<Key> rotation = new ArrayList<>(), position = new ArrayList<>(), scale = new ArrayList<>();
+    }
+
+    static final class Animation {
+        final String name;
+        final double length;
+        final boolean loops;
+        private final Map<String, Track> tracks = new HashMap<>();
+
+        Animation(String name, double length, boolean loops) {
+            this.name = name;
+            this.length = length;
+            this.loops = loops;
+        }
+
+        double length() { return length; }
+    }
+
+    private final Group root = new Group();
+    private final Map<String, Animation> animations = new HashMap<>();
+    private final double textureWidth, textureHeight;
+
+    private BlockbenchModel(JsonObject json) {
+        JsonObject resolution = json.has("resolution") ? json.getAsJsonObject("resolution") : null;
+        textureWidth = resolution == null ? 64 : resolution.get("width").getAsDouble();
+        textureHeight = resolution == null ? 64 : resolution.get("height").getAsDouble();
+        Map<String, Cube> cubes = new HashMap<>();
+        for (JsonElement element : json.getAsJsonArray("elements")) {
+            JsonObject object = element.getAsJsonObject();
+            if (object.has("type") && !"cube".equals(object.get("type").getAsString())) continue;
+            Cube cube = new Cube();
+            cube.from = vector(object.get("from"), 0);
+            cube.to = vector(object.get("to"), 0);
+            cube.origin = object.has("origin") ? vector(object.get("origin"), 0) : new double[]{
+                    (cube.from[0] + cube.to[0]) / 2, (cube.from[1] + cube.to[1]) / 2, (cube.from[2] + cube.to[2]) / 2};
+            cube.rotation = object.has("rotation") ? vector(object.get("rotation"), 0) : new double[3];
+            JsonObject faces = object.has("faces") ? object.getAsJsonObject("faces") : new JsonObject();
+            for (int i = 0; i < FACES.length; i++) {
+                if (!faces.has(FACES[i])) continue;
+                JsonObject face = faces.getAsJsonObject(FACES[i]);
+                if (!face.has("uv") || (face.has("texture") && face.get("texture").isJsonNull())) continue;
+                JsonArray uv = face.getAsJsonArray("uv");
+                cube.uv[i] = new double[]{uv.get(0).getAsDouble(), uv.get(1).getAsDouble(), uv.get(2).getAsDouble(), uv.get(3).getAsDouble()};
+            }
+            cubes.put(object.get("uuid").getAsString(), cube);
+        }
+        for (JsonElement child : json.getAsJsonArray("outliner")) attach(root, child, cubes);
+        if (json.has("animations")) {
+            for (JsonElement element : json.getAsJsonArray("animations")) {
+                JsonObject object = element.getAsJsonObject();
+                String loop = object.has("loop") ? object.get("loop").getAsString() : "once";
+                Animation animation = new Animation(object.get("name").getAsString(), object.get("length").getAsDouble(), "loop".equals(loop));
+                if (object.has("animators")) {
+                    for (Map.Entry<String, JsonElement> animator : object.getAsJsonObject("animators").entrySet()) {
+                        JsonObject data = animator.getValue().getAsJsonObject();
+                        if (!data.has("name") || !data.has("keyframes")) continue;
+                        Track track = animation.tracks.computeIfAbsent(data.get("name").getAsString(), k -> new Track());
+                        for (JsonElement frame : data.getAsJsonArray("keyframes")) {
+                            JsonObject key = frame.getAsJsonObject();
+                            JsonArray points = key.getAsJsonArray("data_points");
+                            if (points.size() == 0) continue;
+                            JsonObject point = points.get(0).getAsJsonObject();
+                            double[] value = {number(point.get("x")), number(point.get("y")), number(point.get("z"))};
+                            String channel = key.get("channel").getAsString();
+                            List<Key> list = "position".equals(channel) ? track.position : "scale".equals(channel) ? track.scale : track.rotation;
+                            if ("rotation".equals(channel) || "position".equals(channel) || "scale".equals(channel))
+                                list.add(new Key(key.get("time").getAsDouble(), value));
+                        }
+                        for (List<Key> list : new List[]{track.rotation, track.position, track.scale})
+                            list.sort((a, b) -> Double.compare(a.time, b.time));
+                    }
+                }
+                animations.put(animation.name, animation);
+            }
+        }
+    }
+
+    private static void attach(Group parent, JsonElement child, Map<String, Cube> cubes) {
+        if (child.isJsonPrimitive()) {
+            Cube cube = cubes.get(child.getAsString());
+            if (cube != null) parent.cubes.add(cube);
+            return;
+        }
+        JsonObject object = child.getAsJsonObject();
+        Group group = new Group();
+        group.name = object.has("name") ? object.get("name").getAsString() : "";
+        group.origin = object.has("origin") ? vector(object.get("origin"), 0) : new double[3];
+        group.rotation = object.has("rotation") ? vector(object.get("rotation"), 0) : new double[3];
+        if (object.has("children")) for (JsonElement grandchild : object.getAsJsonArray("children")) attach(group, grandchild, cubes);
+        parent.groups.add(group);
+    }
+
+    private static double number(@Nullable JsonElement element) {
+        if (element == null || element.isJsonNull()) return 0;
+        try {
+            return element.getAsDouble();
+        } catch (RuntimeException notANumber) {
+            return 0;
+        }
+    }
+
+    private static double[] vector(@Nullable JsonElement element, double fallback) {
+        double[] result = {fallback, fallback, fallback};
+        if (element == null || !element.isJsonArray()) return result;
+        JsonArray array = element.getAsJsonArray();
+        for (int i = 0; i < 3 && i < array.size(); i++) result[i] = number(array.get(i));
+        return result;
+    }
+
+    @Nullable
+    static BlockbenchModel load(ResourceLocation location) {
+        try (IResource resource = Minecraft.getMinecraft().getResourceManager().getResource(location);
+             Reader reader = new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8)) {
+            return new BlockbenchModel(new JsonParser().parse(reader).getAsJsonObject());
+        } catch (Exception failure) {
+            org.apache.logging.log4j.LogManager.getLogger("NecroCraft").error("Could not load model " + location, failure);
+            return null;
+        }
+    }
+
+    @Nullable
+    Animation animation(String name) { return animations.get(name); }
+
+    // ---------------------------------------------------------------------------------------------- sampling
+
+    private static double[] sample(List<Key> keys, double time, double length, boolean loops, double[] fallback) {
+        if (keys.isEmpty()) return fallback;
+        if (keys.size() == 1) return keys.get(0).value;
+        double t = loops && length > 0 ? ((time % length) + length) % length : Math.max(0, Math.min(length, time));
+        Key previous = keys.get(0);
+        if (t <= previous.time) return previous.value;
+        for (int i = 1; i < keys.size(); i++) {
+            Key next = keys.get(i);
+            if (t <= next.time) {
+                double span = next.time - previous.time;
+                double f = span <= 0 ? 1 : (t - previous.time) / span;
+                f = f * f * (3 - 2 * f);
+                double[] result = new double[3];
+                for (int k = 0; k < 3; k++) result[k] = previous.value[k] + (next.value[k] - previous.value[k]) * f;
+                return result;
+            }
+            previous = next;
+        }
+        return previous.value;
+    }
+
+    // ------------------------------------------------------------------------------------------------ drawing
+
+    /** Draws the model with the given animation at {@code time} seconds. The texture must already be bound. */
+    void draw(@Nullable Animation animation, double time) {
+        for (Group group : root.groups) drawGroup(group, animation, time);
+        for (Cube cube : root.cubes) drawCube(cube);
+    }
+
+    private void drawGroup(Group group, @Nullable Animation animation, double time) {
+        double[] rotation = group.rotation.clone(), position = {0, 0, 0}, scale = {1, 1, 1};
+        if (animation != null) {
+            Track track = animation.tracks.get(group.name);
+            if (track != null) {
+                double[] r = sample(track.rotation, time, animation.length, animation.loops, new double[3]);
+                double[] p = sample(track.position, time, animation.length, animation.loops, new double[3]);
+                double[] s = sample(track.scale, time, animation.length, animation.loops, new double[]{1, 1, 1});
+                for (int i = 0; i < 3; i++) {
+                    rotation[i] += r[i];
+                    position[i] = p[i];
+                    scale[i] = s[i];
+                }
+            }
+        }
+        GlStateManager.pushMatrix();
+        GlStateManager.translate((group.origin[0] + position[0]) / 16, (group.origin[1] + position[1]) / 16, (group.origin[2] + position[2]) / 16);
+        if (rotation[2] != 0) GlStateManager.rotate((float) rotation[2], 0, 0, 1);
+        if (rotation[1] != 0) GlStateManager.rotate((float) rotation[1], 0, 1, 0);
+        if (rotation[0] != 0) GlStateManager.rotate((float) rotation[0], 1, 0, 0);
+        if (scale[0] != 1 || scale[1] != 1 || scale[2] != 1) GlStateManager.scale((float) scale[0], (float) scale[1], (float) scale[2]);
+        GlStateManager.translate(-group.origin[0] / 16, -group.origin[1] / 16, -group.origin[2] / 16);
+        for (Cube cube : group.cubes) drawCube(cube);
+        for (Group child : group.groups) drawGroup(child, animation, time);
+        GlStateManager.popMatrix();
+    }
+
+    private void drawCube(Cube cube) {
+        boolean turned = cube.rotation[0] != 0 || cube.rotation[1] != 0 || cube.rotation[2] != 0;
+        if (turned) {
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(cube.origin[0] / 16, cube.origin[1] / 16, cube.origin[2] / 16);
+            if (cube.rotation[2] != 0) GlStateManager.rotate((float) cube.rotation[2], 0, 0, 1);
+            if (cube.rotation[1] != 0) GlStateManager.rotate((float) cube.rotation[1], 0, 1, 0);
+            if (cube.rotation[0] != 0) GlStateManager.rotate((float) cube.rotation[0], 1, 0, 0);
+            GlStateManager.translate(-cube.origin[0] / 16, -cube.origin[1] / 16, -cube.origin[2] / 16);
+        }
+        double x1 = cube.from[0] / 16, y1 = cube.from[1] / 16, z1 = cube.from[2] / 16;
+        double x2 = cube.to[0] / 16, y2 = cube.to[1] / 16, z2 = cube.to[2] / 16;
+        BufferBuilder buffer = Tessellator.getInstance().getBuffer();
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_NORMAL);
+        for (int i = 0; i < FACES.length; i++) {
+            double[] uv = cube.uv[i];
+            if (uv == null) continue;
+            double u1 = uv[0] / textureWidth, v1 = uv[1] / textureHeight, u2 = uv[2] / textureWidth, v2 = uv[3] / textureHeight;
+            switch (i) {
+                case 0: quad(buffer, 0, 0, -1, x2, y2, z1, x1, y2, z1, x1, y1, z1, x2, y1, z1, u1, v1, u2, v2); break;
+                case 1: quad(buffer, 1, 0, 0, x2, y2, z2, x2, y2, z1, x2, y1, z1, x2, y1, z2, u1, v1, u2, v2); break;
+                case 2: quad(buffer, 0, 0, 1, x1, y2, z2, x2, y2, z2, x2, y1, z2, x1, y1, z2, u1, v1, u2, v2); break;
+                case 3: quad(buffer, -1, 0, 0, x1, y2, z1, x1, y2, z2, x1, y1, z2, x1, y1, z1, u1, v1, u2, v2); break;
+                case 4: quad(buffer, 0, 1, 0, x1, y2, z1, x2, y2, z1, x2, y2, z2, x1, y2, z2, u1, v1, u2, v2); break;
+                default: quad(buffer, 0, -1, 0, x1, y1, z2, x2, y1, z2, x2, y1, z1, x1, y1, z1, u1, v1, u2, v2); break;
+            }
+        }
+        Tessellator.getInstance().draw();
+        if (turned) GlStateManager.popMatrix();
+    }
+
+    /** Corners are given top-left, top-right, bottom-right, bottom-left as seen from outside the face. */
+    private static void quad(BufferBuilder b, float nx, float ny, float nz,
+                             double ax, double ay, double az, double bx, double by, double bz,
+                             double cx, double cy, double cz, double dx, double dy, double dz,
+                             double u1, double v1, double u2, double v2) {
+        b.pos(ax, ay, az).tex(u1, v1).normal(nx, ny, nz).endVertex();
+        b.pos(bx, by, bz).tex(u2, v1).normal(nx, ny, nz).endVertex();
+        b.pos(cx, cy, cz).tex(u2, v2).normal(nx, ny, nz).endVertex();
+        b.pos(dx, dy, dz).tex(u1, v2).normal(nx, ny, nz).endVertex();
+    }
+}

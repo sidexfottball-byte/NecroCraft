@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "lit=false": {"model": "necrocraft:abyss_lightstone"},
+    "lit=true": {"model": "necrocraft:abyss_lightstone"}
+  }
+}

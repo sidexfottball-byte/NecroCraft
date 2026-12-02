@@ -41,8 +41,11 @@ public final class SpiderLairProtection {
             return;
         }
         for (BlockSnapshot snapshot : snapshots(event)) {
-            if (QueenDungeons.plaguePit(world,snapshot.getPos()) || QueenDungeons.reservedEchoAir(world,snapshot.getPos()) || (snapshot.getReplacedBlock().getBlock() != Blocks.AIR
-                    && snapshot.getReplacedBlock().getBlock() != QueenWeb.BLOCK && protectedAt(world, snapshot.getPos()))) {
+            BlockPos pos = snapshot.getPos();
+            IBlockState replaced = snapshot.getReplacedBlock();
+            if (QueenDungeons.plagueOverflow(world,pos) || QueenDungeons.plaguePit(world,pos) || QueenDungeons.reservedEchoAir(world,pos)
+                    || (replaced.getBlock() != QueenWeb.BLOCK && !replaced.getBlock().isAir(replaced, world, pos)
+                    && protectedAt(world, pos))) {
                 event.setCanceled(true);
                 return;
             }
@@ -121,7 +124,9 @@ public final class SpiderLairProtection {
         WorldServer world=(WorldServer)event.getWorld();
         BlockPos pos=event.getTarget().getBlockPos();
         if (QueenDungeons.plaguePit(world,event.getEntityPlayer().getPosition()) || QueenDungeons.plaguePit(world,pos)
-                || event.getTarget().sideHit!=null && QueenDungeons.plaguePit(world,pos.offset(event.getTarget().sideHit))) event.setCanceled(true);
+                || QueenDungeons.plagueOverflow(world,pos)
+                || event.getTarget().sideHit!=null && (QueenDungeons.plaguePit(world,pos.offset(event.getTarget().sideHit))
+                || QueenDungeons.plagueOverflow(world,pos.offset(event.getTarget().sideHit)))) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)

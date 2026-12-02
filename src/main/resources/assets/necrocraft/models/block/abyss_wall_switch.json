@@ -1,0 +1,16 @@
+{
+  "parent": "block/block",
+  "textures": {"particle": "necrocraft:blocks/abyss_control_slate", "slate": "necrocraft:blocks/abyss_control_slate", "iron": "necrocraft:blocks/abyss_control_iron", "bolt": "necrocraft:blocks/abyss_control_bolt", "dark": "necrocraft:blocks/abyss_control_dark"},
+  "elements": [
+    {"name": "Wall plate", "from": [2.1, 2.45, 14.66], "to": [13.9, 14.54, 16], "faces": {"north": {"texture": "#iron"}, "east": {"texture": "#iron"}, "south": {"texture": "#iron"}, "west": {"texture": "#iron"}, "up": {"texture": "#iron"}, "down": {"texture": "#iron"}}},
+    {"name": "Hinge left", "from": [6.64, 5.17, 12.62], "to": [7.61, 8.53, 14.71], "faces": {"north": {"texture": "#iron"}, "east": {"texture": "#iron"}, "south": {"texture": "#iron"}, "west": {"texture": "#iron"}, "up": {"texture": "#iron"}, "down": {"texture": "#iron"}}},
+    {"name": "Hinge right", "from": [3.16, 5.17, 12.62], "to": [4.14, 8.53, 14.71], "faces": {"north": {"texture": "#iron"}, "east": {"texture": "#iron"}, "south": {"texture": "#iron"}, "west": {"texture": "#iron"}, "up": {"texture": "#iron"}, "down": {"texture": "#iron"}}},
+    {"name": "Hinge spindle", "from": [3.98, 6.28, 12.79], "to": [6.79, 7.56, 14.01], "faces": {"north": {"texture": "#bolt"}, "east": {"texture": "#bolt"}, "south": {"texture": "#bolt"}, "west": {"texture": "#bolt"}, "up": {"texture": "#bolt"}, "down": {"texture": "#bolt"}}},
+    {"name": "Upper indicator socket", "from": [9.38, 8.38, 14.19], "to": [11.98, 10.42, 14.73], "faces": {"north": {"texture": "#dark"}, "east": {"texture": "#dark"}, "south": {"texture": "#dark"}, "west": {"texture": "#dark"}, "up": {"texture": "#dark"}, "down": {"texture": "#dark"}}},
+    {"name": "Lower indicator socket", "from": [9.38, 4.76, 14.19], "to": [11.98, 6.82, 14.73], "faces": {"north": {"texture": "#dark"}, "east": {"texture": "#dark"}, "south": {"texture": "#dark"}, "west": {"texture": "#dark"}, "up": {"texture": "#dark"}, "down": {"texture": "#dark"}}},
+    {"name": "Plate rivet", "from": [11.81, 3.05, 14.26], "to": [12.61, 3.83, 14.7], "faces": {"north": {"texture": "#bolt"}, "east": {"texture": "#bolt"}, "south": {"texture": "#bolt"}, "west": {"texture": "#bolt"}, "up": {"texture": "#bolt"}, "down": {"texture": "#bolt"}}},
+    {"name": "Plate rivet", "from": [11.81, 12.95, 14.26], "to": [12.61, 13.729999999999999, 14.7], "faces": {"north": {"texture": "#bolt"}, "east": {"texture": "#bolt"}, "south": {"texture": "#bolt"}, "west": {"texture": "#bolt"}, "up": {"texture": "#bolt"}, "down": {"texture": "#bolt"}}},
+    {"name": "Plate rivet", "from": [3.36, 3.05, 14.26], "to": [4.16, 3.83, 14.7], "faces": {"north": {"texture": "#bolt"}, "east": {"texture": "#bolt"}, "south": {"texture": "#bolt"}, "west": {"texture": "#bolt"}, "up": {"texture": "#bolt"}, "down": {"texture": "#bolt"}}},
+    {"name": "Plate rivet", "from": [3.36, 12.95, 14.26], "to": [4.16, 13.729999999999999, 14.7], "faces": {"north": {"texture": "#bolt"}, "east": {"texture": "#bolt"}, "south": {"texture": "#bolt"}, "west": {"texture": "#bolt"}, "up": {"texture": "#bolt"}, "down": {"texture": "#bolt"}}}
+  ]
+}

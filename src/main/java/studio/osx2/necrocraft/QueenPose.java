@@ -8,7 +8,20 @@ public enum QueenPose {
     ACID_CHARGE(21), ACID_RELEASE(11), TOSS(24), TOSS_STRIKE(10),
     GRAB_WINDUP(30), GRAB_HOLD(80), GRAB_THROW(17), BLINK_WINDUP(16), BLINK_ARRIVAL(15), GRAB_CRUSH(14),
     CLAW_WINDUP(9), CLAW_STRIKE(8), RUIN_WINDUP(27), RUIN_STRIKE(13),
-    WALL_PREP(14), WALL_LEAP(36), WALL_PERCH(0), WALL_SCUTTLE(30), WALL_SPIT(22), WALL_RETURN(36), WALL_BRACE(14);
+    WALL_PREP(14), WALL_LEAP(36), WALL_PERCH(0), WALL_SCUTTLE(30), WALL_SPIT(22), WALL_RETURN(36), WALL_BRACE(14),
+    STONE_DORMANT(0), STONE_WAKE(30), STONE_CURL(11), STONE_ROLL(25),
+    STONE_CAGE_PREP(10), STONE_CAGE(42), STONE_SWEEP_PREP(9), STONE_SWEEP(12),
+    STONE_SLING(38), STONE_RELEASE(10), STONE_DIG(8), STONE_HIDDEN(10), STONE_EMERGE(12), STONE_STAGGER(23),
+    STONE_GLOOM(11), STONE_VEIL(25), TAME_DIZZY(100), TAME_BUCK(200), STONE_QUAKE(27);
+
+    public static final int STONE_WAKE_THROW = 23;
+    public static final int STONE_EMERGE_HIT = 2;
+    public static final int STONE_QUAKE_HIT = 10;
+
+    public static float stoneRise(float elapsed, int duration) {
+        float progress = Math.max(0, Math.min(1, elapsed / Math.max(1, duration)));
+        return progress * progress * (3 - 2 * progress);
+    }
 
     public final int warningTicks;
     public static final int LEAP_LOCK_TICK = 5;

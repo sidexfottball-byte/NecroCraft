@@ -1,6 +1,10 @@
 package studio.osx2.necrocraft.client;
 
 import net.minecraft.entity.Entity;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureMap;
+import net.minecraft.init.Blocks;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.entity.RenderLiving;
@@ -21,6 +25,7 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
     private static final Skin[] SKINS = createSkins();
     private static final ResourceLocation SHELL_WOUNDS =
             new ResourceLocation(NecroCraft.ID, "textures/entity/spider_queen_shell_wounds.png");
+    private static final IBlockState DORMANT_STONE=Blocks.GRAVEL.getDefaultState();
 
     private static Skin[] createSkins() {
         QueenVariant[] variants = QueenVariant.values();
@@ -131,9 +136,56 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
 
     @Override
     public void doRender(EntitySpiderQueen queen, double x, double y, double z, float yaw, float partial) {
-        if (queen.pose() == QueenPose.COCOON || queen.deathTime >= SpiderQueenModel.COLLAPSE_TICKS) return;
+        if (queen.blackoutHidden()) return;
+        QueenPose pose = queen.pose();
+        if (pose == QueenPose.COCOON || pose == QueenPose.STONE_HIDDEN || pose == QueenPose.STONE_VEIL
+                || queen.deathTime >= SpiderQueenModel.COLLAPSE_TICKS) return;
+        float progress = MathHelper.clamp(queen.poseAge(partial) / (float) Math.max(1, queen.poseDuration()), 0, 1);
+        if (pose == QueenPose.STONE_ROLL || pose == QueenPose.STONE_CURL && progress >= .83F) {
+            float age = pose == QueenPose.STONE_ROLL ? queen.poseAge(partial) : 0;
+            float closure = pose == QueenPose.STONE_ROLL ? 1 : smooth((progress - .83F) / .17F);
+            StoneQueenRollRenderer.render(x, y, z, yaw, age, closure);
+            return;
+        }
+        if (pose == QueenPose.STONE_DORMANT) {
+            renderStoneFloor(x, y, z);
+            return;
+        }
+        if (pose == QueenPose.STONE_WAKE) {
+            float rise = QueenPose.stoneRise(queen.poseAge(partial), QueenPose.STONE_WAKE_THROW - 3);
+            if (rise < .82F) renderStoneFloor(x, y - .38F * rise, z);
+            y -= 2.80 * (1 - rise);
+        }
+        if (pose == QueenPose.STONE_DIG) y -= 2.75 * smooth(progress);
+        if (pose == QueenPose.STONE_EMERGE)
+            y -= 2.75 * (1 - QueenPose.stoneRise(queen.poseAge(partial), QueenPose.STONE_EMERGE_HIT + 1));
         if (queen.isInvisible() && (queen.variant() != QueenVariant.ABYSS || renderOutlines)) return;
         super.doRender(queen, x, y, z, yaw, partial);
+    }
+
+    private void renderStoneFloor(double x, double y, double z) {
+        bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
+        GlStateManager.pushMatrix();
+        try {
+            GlStateManager.translate(x - 2.5, y - .12, z - 2.5);
+            GlStateManager.scale(1, .128, 1);
+            for (int row = 0; row < 5; row++) {
+                for (int column = 0; column < 5; column++) {
+                    if ((column == 0 || column == 4) && (row == 0 || row == 4)) continue;
+                    GlStateManager.pushMatrix();
+                    GlStateManager.translate(column, 0, row);
+                    Minecraft.getMinecraft().getBlockRendererDispatcher().renderBlockBrightness(DORMANT_STONE, .80F);
+                    GlStateManager.popMatrix();
+                }
+            }
+        } finally {
+            GlStateManager.popMatrix();
+        }
+    }
+
+    private static float smooth(float progress) {
+        float t = MathHelper.clamp(progress, 0, 1);
+        return t * t * (3 - 2 * t);
     }
 
     @Override
@@ -150,7 +202,7 @@ final class SpiderQueenRenderer extends RenderLiving<EntitySpiderQueen> {
     @Override
     public void doRenderShadowAndFire(Entity entity, double x, double y, double z, float yaw, float partial) {
         EntitySpiderQueen queen = (EntitySpiderQueen) entity;
-        if (!queen.isInvisible() && queen.pose() != QueenPose.COCOON
+        if (!queen.isInvisible() && queen.pose() != QueenPose.COCOON && queen.pose() != QueenPose.STONE_DORMANT
                 && queen.deathTime < SpiderQueenModel.COLLAPSE_TICKS) {
             super.doRenderShadowAndFire(queen, x, y, z, yaw, partial);
         }

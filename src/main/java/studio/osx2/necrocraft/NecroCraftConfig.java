@@ -67,6 +67,32 @@ public final class NecroCraftConfig {
     @Config.Name("lairPortals")
     public static final LairPortals LAIR_PORTALS = new LairPortals();
 
+    @Config.Name("necromancerTower")
+    public static final Towers TOWERS = new Towers();
+
+    public static final class Towers {
+        @Config.Comment("One Necromancer tower per this many newly generated Overworld chunks on average. Zero disables towers.")
+        @Config.RangeInt(min = 0, max = 100000) public int chunkChance = 160;
+    }
+
+    @Config.Name("undeadRaids")
+    public static final Raids RAIDS = new Raids();
+
+    public static final class Raids {
+        @Config.Comment("Percent chance per night that an Undead Raid starts on a player under the open sky. Zero disables raids.")
+        @Config.RangeInt(min = 0, max = 100) public int nightChance = 20;
+    }
+
+    @Config.Name("spiderNests")
+    public static final Nests NESTS = new Nests();
+
+    public static final class Nests {
+        @Config.Comment("One spider nest per this many newly generated Overworld chunks on average. Zero disables nests.")
+        @Config.RangeInt(min = 0, max = 100000) public int chunkChance = 90;
+        @Config.Comment("Health multiplier of the grey spider guarding each nest.")
+        @Config.RangeDouble(min = 1, max = 10) public double guardianHealth = 1.6;
+    }
+
     private NecroCraftConfig() {}
 
     @Config.Name("parrotSkills")
@@ -191,9 +217,9 @@ public final class NecroCraftConfig {
 
     public static final class LairPortals {
         @Config.Comment("Percent chance per check for one natural Overworld portal. Zero disables natural portals.")
-        @Config.RangeInt(min = 0, max = 100) public int spawnChancePercent = 75;
-        @Config.RangeInt(min = 1, max = 1440) public int checkIntervalMinutes = 30;
-        @Config.RangeInt(min = 1, max = 1440) public int entranceLifetimeMinutes = 20;
+        @Config.RangeInt(min = 0, max = 100) public int spawnChancePercent = 100;
+        @Config.RangeInt(min = 1, max = 1440) public int checkIntervalMinutes = 5;
+        @Config.RangeInt(min = 1, max = 1440) public int entranceLifetimeMinutes = 10;
     }
 
     public static final class CreeperSkills {

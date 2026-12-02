@@ -21,6 +21,7 @@ public final class NecroCraft {
 
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
+        HeldTorchLight.clearBeforeSave();
         AutomaticLairPortals.cancelBuild();
         net.minecraft.server.MinecraftServer server=net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance();
         if(server!=null) Servants.returnIssuedEquipment(server);
@@ -32,6 +33,8 @@ public final class NecroCraft {
         CloudFleeceBlock.registerTile();
         SpiderGate.registerTile();
         LairDecor.registerTile();
+        AbyssBoulderRoom.registerTile();
+        AbyssPuzzleFixtures.registerTile();
         EntityRegistry.registerModEntity(new ResourceLocation(ID, "decoy_egg"), EntityDecoyEgg.class,
                 "decoy_egg", 0, this, 48, 20, false);
         EntityRegistry.registerModEntity(new ResourceLocation(ID, "zombie_effect"), EntityZombieEffect.class,
@@ -67,6 +70,27 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"acid_spider"),EntityAcidSpider.class,"acid_spider",18,this,64,1,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"parasite_spider"),EntityParasiteSpider.class,"parasite_spider",19,this,64,1,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"scorpion_spider"),EntityScorpionSpider.class,"scorpion_spider",20,this,64,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"spider_attack_visual"),SpiderAttackVisual.class,
+                "spider_attack_visual",21,this,64,Integer.MAX_VALUE,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "boulder_spider"), EntityBoulderSpider.class,
+                "boulder_spider", 22, this, 64, 2, true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "hammer_spider"), EntityHammerSpider.class,
+                "hammer_spider", 23, this, 64, 2, true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "stone_queen_object"), StoneQueenObject.class,
+                "stone_queen_object", 24, this, 64, 1, false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"overflow_pendulum"),OverflowPendulum.class,
+                "overflow_pendulum",25,this,64,Integer.MAX_VALUE,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"shieldbearer_spider"),EntityShieldbearerSpider.class,
+                "shieldbearer_spider",26,this,64,2,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"hook_spider"),EntityHookSpider.class,
+                "hook_spider",27,this,64,2,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"hook_spider_shot"),HookSpiderShot.class,
+                "hook_spider_shot",28,this,64,1,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"drill_spider"),EntityDrillSpider.class,
+                "drill_spider",29,this,64,2,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"necromancer"),EntityNecromancer.class,"necromancer",30,this,64,2,true);
+        net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
+        net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new NecromancerTower.Generator(), 21);
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerEntityRenderers();
         }
@@ -85,6 +109,10 @@ public final class NecroCraft {
         event.registerServerCommand(new SpiderLairCommand());
         event.registerServerCommand(new LairPortalCommand());
         event.registerServerCommand(new QueenDungeonCommand());
+        event.registerServerCommand(new NestCommand());
+        event.registerServerCommand(new TowerCommand());
+        event.registerServerCommand(new SystemCommand());
+        event.registerServerCommand(new RaidCommand());
         if (NecroCraftConfig.QA.enableCommands) event.registerServerCommand(new NecroQaCommand());
     }
 

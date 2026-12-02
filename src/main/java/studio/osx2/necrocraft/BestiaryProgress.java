@@ -23,12 +23,16 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import javax.annotation.Nullable;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class BestiaryProgress {
     private final Map<QueenVariant, QueenTaming> queenTaming = new EnumMap<>(QueenVariant.class);
     private final int[] playerUpgrades = new int[PlayerUpgrade.values().length];
+    /** Class rank, contracts and trials of the System; see {@link SystemQuests}. */
+    NBTTagCompound system = new NBTTagCompound();
     private static final ResourceLocation KEY = new ResourceLocation(NecroCraft.ID, "bestiary_progress");
 
     @CapabilityInject(BestiaryProgress.class)
@@ -110,6 +114,7 @@ public final class BestiaryProgress {
             replacement.queenTaming.clear();
             replacement.queenTaming.putAll(original.queenTaming);
             System.arraycopy(original.playerUpgrades, 0, replacement.playerUpgrades, 0, original.playerUpgrades.length);
+            replacement.system = original.system.copy();
         }
     }
 
@@ -167,7 +172,9 @@ public final class BestiaryProgress {
     }
 
     boolean hasUnlocked(ResourceLocation mob) {
-        return counts.getOrDefault(mob, 0) >= BestiaryKills.requiredKills(mob);
+        QueenVariant queen = QueenVariant.fromSoul(mob);
+        return (queen != null && hasTamedQueen(queen))
+                || counts.getOrDefault(mob, 0) >= BestiaryKills.requiredKills(mob);
     }
 
     boolean hasTamedQueen(QueenVariant variant) {
@@ -196,6 +203,13 @@ public final class BestiaryProgress {
     }
 
     int upgradeRank(PlayerUpgrade upgrade) { return playerUpgrades[upgrade.ordinal()]; }
+
+    /** Free rank from the System, up to the maximum. */
+    boolean grantUpgrade(PlayerUpgrade upgrade) {
+        if (playerUpgrades[upgrade.ordinal()] >= upgrade.maxRank()) return false;
+        playerUpgrades[upgrade.ordinal()]++;
+        return true;
+    }
 
     int[] upgradeSnapshot() { return playerUpgrades.clone(); }
 
@@ -359,6 +373,7 @@ public final class BestiaryProgress {
             });
             data.setTag("QueenTaming", taming);
             data.setIntArray("PlayerUpgrades", progress.playerUpgrades);
+            data.setTag("System", progress.system.copy());
             return data;
         }
 
@@ -418,6 +433,7 @@ public final class BestiaryProgress {
             for (int i = 0; i < Math.min(ranks.length, progress.playerUpgrades.length); i++) {
                 progress.playerUpgrades[i] = Math.max(0, Math.min(PlayerUpgrade.values()[i].maxRank(), ranks[i]));
             }
+            progress.system = data.getCompoundTag("System");
             progress.goldenEggReady = data.getBoolean("GoldenEggReady");
             progress.nextSheepBlue = data.getBoolean("NextSheepBlue");
             if (!progress.goldenEggReady) {
@@ -454,7 +470,7 @@ public final class BestiaryProgress {
                 ResourceLocation mob = new ResourceLocation(key);
                 if (!counts.hasKey(key, NBT.TAG_INT)) continue;
                 if (QueenVariant.fromSoul(mob) == null) {
-                    if (!"minecraft".equals(mob.getResourceDomain())) continue;
+                    if (!"minecraft".equals(mob.getResourceDomain()) && SpiderFieldGuide.of(mob)==null) continue;
                     Class<? extends Entity> entity = EntityList.getClass(mob);
                     if (entity == null || !EntityLiving.class.isAssignableFrom(entity)) continue;
                 }
@@ -464,7 +480,11 @@ public final class BestiaryProgress {
                 }
             }
             NBTTagCompound souls = data.getCompoundTag("Souls");
-            for (ResourceLocation mob : progress.counts.keySet()) {
+            Set<ResourceLocation> knownSouls = new HashSet<>(progress.counts.keySet());
+            for (QueenVariant queen : QueenVariant.values()) {
+                if (progress.hasTamedQueen(queen)) knownSouls.add(queen.soulId);
+            }
+            for (ResourceLocation mob : knownSouls) {
                 if (progress.hasUnlocked(mob) && souls.hasKey(mob.toString(), NBT.TAG_COMPOUND)) {
                     NBTTagCompound entry = souls.getCompoundTag(mob.toString());
                     progress.souls.put(mob, SoulProgress.restore(entry.getInteger("Experience"), entry.getIntArray("Ranks")));

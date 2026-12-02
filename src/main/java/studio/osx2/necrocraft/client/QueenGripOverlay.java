@@ -18,8 +18,10 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
+import org.lwjgl.input.Keyboard;
 
 import studio.osx2.necrocraft.BestiaryProgressNetwork;
+import studio.osx2.necrocraft.HookSpiderShot;
 import studio.osx2.necrocraft.NecroCraft;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
@@ -27,7 +29,7 @@ public final class QueenGripOverlay {
     private static long gripId;
     private static int progress, ticksLeft, duration, age;
     private static float previousFill, fill, tempo, previousTempo;
-    private static boolean steady, expired;
+    private static boolean steady, expired, taming, tethered;
     private static long lastClick, successAt;
     private static WorldClient gripWorld;
     private static EntityPlayerSP gripPlayer;
@@ -52,6 +54,8 @@ public final class QueenGripOverlay {
                     previousFill = fill = MathHelper.clamp(meter, 0, 100);
                 }
                 gripId = id;
+                taming = id < 0;
+                tethered = HookSpiderShot.isEscapeInput(id);
                 gripWorld = client.world;
                 gripPlayer = client.player;
                 progress = MathHelper.clamp(meter, 0, 100);
@@ -101,10 +105,8 @@ public final class QueenGripOverlay {
         int button = event.getButton();
         if (!held(client) || client.currentScreen != null || button < 0) return;
         // LWJGL emits button press/release events, not repeats while a button is held.
-        if (button == 0 && event.isButtonstate() && progress < 100 && !expired) {
-            lastClick=System.nanoTime();
-            BestiaryProgressNetwork.sendQueenGripClick(gripId);
-        }
+        boolean escapeButton = tethered && button - 100 == client.gameSettings.keyBindBack.getKeyCode();
+        if (event.isButtonstate() && (escapeButton || !tethered && button == 0)) sendInput();
         if (button == 0 || button - 100 == client.gameSettings.keyBindAttack.getKeyCode()
                 || button - 100 == client.gameSettings.keyBindUseItem.getKeyCode()) {
             event.setCanceled(true);
@@ -114,7 +116,19 @@ public final class QueenGripOverlay {
     @SubscribeEvent
     public static void key(InputEvent.KeyInputEvent event) {
         Minecraft client = Minecraft.getMinecraft();
-        if (held(client)) suppressActions(client);
+        if (!held(client)) return;
+        if (tethered && client.currentScreen == null && Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent()) {
+            int key = Keyboard.getEventKey();
+            if (key == 0) key = Keyboard.getEventCharacter() + 256;
+            if (key == client.gameSettings.keyBindBack.getKeyCode()) sendInput();
+        }
+        suppressActions(client);
+    }
+
+    private static void sendInput() {
+        if (progress >= 100 || expired) return;
+        lastClick = System.nanoTime();
+        BestiaryProgressNetwork.sendQueenGripClick(gripId);
     }
 
     private static void suppressActions(Minecraft client) {
@@ -131,6 +145,10 @@ public final class QueenGripOverlay {
     public static void movement(InputUpdateEvent event) {
         Minecraft client = Minecraft.getMinecraft();
         if (!held(client) || client.player != event.getEntityPlayer()) return;
+        if (tethered) {
+            event.getMovementInput().moveForward = Math.max(0, event.getMovementInput().moveForward);
+            return;
+        }
         event.getMovementInput().moveForward = 0;
         event.getMovementInput().moveStrafe = 0;
         event.getMovementInput().jump = false;
@@ -172,7 +190,9 @@ public final class QueenGripOverlay {
             Gui.drawRect(left+7,y+5,right-7,y+48,0xc61e1421);
             RitualGilding.gem(left+10,y+8,2,energy);
             RitualGilding.gem(right-11,y+8,2,energy);
-            String title=I18n.format("necrocraft.queen.grab."+(freed?"hud_free":expired?"hud_locked":"hud"));
+            String title = tethered ? I18n.format("necrocraft.hook_escape." + (freed ? "free" : "title"))
+                    : taming ? I18n.format("necrocraft.queen.tame." + (freed ? "hud_success" : "hud"))
+                    : I18n.format("necrocraft.queen.grab."+(freed?"hud_free":expired?"hud_locked":"hud"));
             centered(client,title,left+width/2,y+8,width-30,freed?energy:0xffffe1c8);
             String percent=progress+"%";
             client.fontRenderer.drawStringWithShadow(percent,right-13-client.fontRenderer.getStringWidth(percent),y+17,0xffffd9b8);
@@ -197,7 +217,8 @@ public final class QueenGripOverlay {
                 }
             }
             if(!freed) {
-                String status=I18n.format("necrocraft.queen.grab."+(expired?"hud_failed":steady?"hud_steady":"hud_faster"));
+                String status=tethered ? I18n.format("necrocraft.hook_escape.press",client.gameSettings.keyBindBack.getDisplayName())
+                        : I18n.format("necrocraft.queen.grab."+(expired?"hud_failed":steady?"hud_steady":"hud_faster"));
                 String timer=I18n.format("necrocraft.queen.grab.timer",(ticksLeft+19)/20);
                 int tx=right-12-client.fontRenderer.getStringWidth(timer);
                 client.fontRenderer.drawStringWithShadow(client.fontRenderer.trimStringToWidth(status,Math.max(0,tx-x-4)),x,y+38,energy);

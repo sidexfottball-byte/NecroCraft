@@ -23,12 +23,12 @@ public final class WallClimbSkill implements SpiderSkill {
 
     @Override
     public boolean activate(EntityPlayerMP owner, EntitySpider spider, int rank) {
+        if (ParrotSkills.isCopy() && owner.isRiding()) return false;
         if (!spider.isEntityAlive() || spider.isBeingRidden() || !owner.startRiding(spider)) return false;
         NecroCraftConfig.SpiderSkills config = SpiderSkills.CONFIG;
         spider.getNavigator().clearPath();
         spider.setAttackTarget(null);
         Ride previous = RIDES.get(spider);
-        if (ParrotSkills.isCopy() && owner.isRiding()) return false;
         Ride ride = new Ride(atRank(config.climbFirstHeight, config.climbLastHeight, rank));
         if (previous != null && !spider.onGround) ride.climbed = previous.climbed;
         RIDES.put(spider, ride);

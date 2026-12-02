@@ -60,6 +60,8 @@ public final class SpiderQueenItemModels {
     @SubscribeEvent
     public static void register(ModelRegistryEvent event) {
         OBJLoader.INSTANCE.addDomain(NecroCraft.ID);
+        Item connector=studio.osx2.necrocraft.AbyssControls.CONNECTOR;
+        ModelLoader.setCustomModelResourceLocation(connector,0,new ModelResourceLocation(connector.getRegistryName(),"inventory"));
         for (Item item : SpiderQueenLoot.Items.all()) {
             ModelResourceLocation icon = new ModelResourceLocation(item.getRegistryName(), "inventory");
             ModelLoader.setCustomModelResourceLocation(item, 0, icon);

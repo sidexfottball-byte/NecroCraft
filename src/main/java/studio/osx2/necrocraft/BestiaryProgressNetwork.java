@@ -20,6 +20,7 @@ import studio.osx2.necrocraft.client.RitualRunes;
 import studio.osx2.necrocraft.client.LairMusic;
 import studio.osx2.necrocraft.client.ParrotScoutCamera;
 import studio.osx2.necrocraft.client.QueenGripOverlay;
+import studio.osx2.necrocraft.client.PuzzleNotice;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -73,32 +74,137 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(SquadOrderHandler.class,SquadOrder.class,36,Side.SERVER);
         CHANNEL.registerMessage(HarpoonHandler.class,HarpoonVisual.class,37,Side.CLIENT);
         CHANNEL.registerMessage(SquadControlHandler.class,SquadControl.class,38,Side.SERVER);
+        CHANNEL.registerMessage(HarpoonUseHandler.class,HarpoonUse.class,39,Side.SERVER);
+        CHANNEL.registerMessage(PuzzleHintHandler.class,PuzzleHint.class,40,Side.CLIENT);
+        CHANNEL.registerMessage(ArenaPowerHandler.class,ArenaPower.class,41,Side.CLIENT);
+        CHANNEL.registerMessage(GreySpiderImpact.Handler.class,GreySpiderImpact.class,42,Side.CLIENT);
+        CHANNEL.registerMessage(SystemStateHandler.class,SystemState.class,43,Side.CLIENT);
+        CHANNEL.registerMessage(SystemActionHandler.class,SystemAction.class,44,Side.SERVER);
     }
 
-    static void harpoon(EntityPlayerMP player,net.minecraft.util.EnumHand hand,Vec3d contact,int flight) {
+    static void puzzleHint(EntityPlayerMP player, String puzzle, boolean plague) {
+        PuzzleHint message=new PuzzleHint();
+        message.puzzle=puzzle;
+        message.plague=plague;
+        CHANNEL.sendTo(message,player);
+    }
+
+    public static final class PuzzleHint implements IMessage {
+        String puzzle;
+        boolean plague;
+        @Override public void toBytes(ByteBuf b) { ByteBufUtils.writeUTF8String(b,puzzle); b.writeBoolean(plague); }
+        @Override public void fromBytes(ByteBuf b) { puzzle=ByteBufUtils.readUTF8String(b); plague=b.readBoolean(); }
+    }
+
+    public static final class PuzzleHintHandler implements IMessageHandler<PuzzleHint,IMessage> {
+        @Override public IMessage onMessage(PuzzleHint message, MessageContext ctx) {
+            if (message.puzzle.matches("pump|gallery|ossuary|overflow|boulder|power|generator_defense|abyss_mirrors|abyss_seals|abyss_lamps")) {
+                PuzzleNotice.receive(ctx.netHandler,message.puzzle,message.plague);
+            }
+            return null;
+        }
+    }
+
+    static void greySpiderImpact(GreySpiderImpact message,int dimension,Vec3d point) {
+        CHANNEL.sendToAllAround(message,new NetworkRegistry.TargetPoint(dimension,point.x,point.y,point.z,42));
+    }
+
+    static void arenaPower(EntityPlayerMP player,net.minecraft.util.math.BlockPos target) {
+        ArenaPower message=new ArenaPower();
+        message.target=target;
+        CHANNEL.sendTo(message,player);
+    }
+
+    static void arenaQuake(EntityPlayerMP player) {
+        ArenaPower message = new ArenaPower();
+        message.quake = true;
+        CHANNEL.sendTo(message, player);
+    }
+
+    public static final class ArenaPower implements IMessage {
+        net.minecraft.util.math.BlockPos target;
+        boolean quake;
+        @Override public void toBytes(ByteBuf b) {
+            b.writeBoolean(target!=null);
+            if (target!=null) b.writeLong(target.toLong());
+            b.writeBoolean(quake);
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            target=b.readBoolean()?net.minecraft.util.math.BlockPos.fromLong(b.readLong()):null;
+            quake=b.isReadable() && b.readBoolean();
+        }
+    }
+
+    public static final class ArenaPowerHandler implements IMessageHandler<ArenaPower,IMessage> {
+        @Override public IMessage onMessage(ArenaPower message,MessageContext ctx) {
+            if (message.quake) PuzzleNotice.arenaQuake(ctx.netHandler);
+            else PuzzleNotice.arenaPower(ctx.netHandler,message.target);
+            return null;
+        }
+    }
+
+    static void harpoon(EntityPlayerMP player,net.minecraft.util.EnumHand hand,Vec3d contact,int flight,int duration,
+                        Vec3d start,Vec3d goal,boolean climb) {
         HarpoonVisual m=new HarpoonVisual();
-        m.id=player.getEntityId(); m.dimension=player.dimension; m.hand=hand.ordinal(); m.contact=contact; m.flight=flight;
+        m.id=player.getEntityId(); m.dimension=player.dimension; m.hand=hand.ordinal(); m.contact=contact; m.flight=flight; m.duration=duration;
+        m.start=start; m.goal=goal; m.climb=climb;
         CHANNEL.sendToAllTracking(m,player);
         CHANNEL.sendTo(m,player);
     }
 
     public static final class HarpoonVisual implements IMessage {
-        int id,dimension,hand,flight;
-        Vec3d contact;
+        int id,dimension,hand,flight,duration;
+        Vec3d contact,start,goal;
+        boolean climb;
         @Override public void toBytes(ByteBuf b) {
             b.writeInt(id).writeInt(dimension).writeByte(hand).writeByte(flight);
-            b.writeDouble(contact.x).writeDouble(contact.y).writeDouble(contact.z);
+            b.writeDouble(contact.x).writeDouble(contact.y).writeDouble(contact.z).writeInt(duration);
+            if (start!=null && goal!=null) {
+                b.writeDouble(start.x).writeDouble(start.y).writeDouble(start.z);
+                b.writeDouble(goal.x).writeDouble(goal.y).writeDouble(goal.z).writeBoolean(climb);
+            }
         }
         @Override public void fromBytes(ByteBuf b) {
             id=b.readInt(); dimension=b.readInt(); hand=b.readUnsignedByte(); flight=b.readUnsignedByte();
             contact=new Vec3d(b.readDouble(),b.readDouble(),b.readDouble());
+            duration=b.readableBytes()>=4 ? b.readInt() : PlagueHarpoon.TICKS;
+            if (b.readableBytes()>=49) {
+                start=new Vec3d(b.readDouble(),b.readDouble(),b.readDouble());
+                goal=new Vec3d(b.readDouble(),b.readDouble(),b.readDouble());
+                climb=b.readBoolean();
+            }
         }
     }
 
     public static final class HarpoonHandler implements IMessageHandler<HarpoonVisual,IMessage> {
         @Override public IMessage onMessage(HarpoonVisual m,MessageContext ctx) {
-            if (m.hand<2 && m.flight<=5 && Double.isFinite(m.contact.x) && Double.isFinite(m.contact.y) && Double.isFinite(m.contact.z))
-                studio.osx2.necrocraft.client.HarpoonClient.receive(ctx.netHandler,m.id,m.dimension,m.hand,m.contact,m.flight);
+            if (m.hand<2 && m.flight<=5 && m.duration>=0 && finite(m.contact)
+                    && (m.start==null || finite(m.start) && finite(m.goal)))
+                studio.osx2.necrocraft.client.HarpoonClient.receive(ctx.netHandler,m.id,m.dimension,m.hand,m.contact,m.flight,
+                        m.duration,m.start,m.goal,m.climb);
+            return null;
+        }
+
+        private static boolean finite(Vec3d point) {
+            return Double.isFinite(point.x) && Double.isFinite(point.y) && Double.isFinite(point.z);
+        }
+    }
+
+    public static void requestHarpoon(net.minecraft.util.EnumHand hand) {
+        HarpoonUse message=new HarpoonUse();
+        message.hand=hand.ordinal();
+        CHANNEL.sendToServer(message);
+    }
+
+    public static final class HarpoonUse implements IMessage {
+        int hand=-1;
+        @Override public void toBytes(ByteBuf b) { b.writeByte(hand); }
+        @Override public void fromBytes(ByteBuf b) { if (b.readableBytes()==1) hand=b.readUnsignedByte(); }
+    }
+
+    public static final class HarpoonUseHandler implements IMessageHandler<HarpoonUse,IMessage> {
+        @Override public IMessage onMessage(HarpoonUse m,MessageContext ctx) {
+            if (m.hand>=0 && m.hand<2) onServer(ctx,p->PlagueHarpoon.fire(p,net.minecraft.util.EnumHand.values()[m.hand]));
             return null;
         }
     }
@@ -317,7 +423,45 @@ public final class BestiaryProgressNetwork {
                     data.playerExperience(), data.soulSnapshot(), tameChances, data.upgradeSnapshot(),
                     PersonalSkills.unlocked(data), data.personalLayout, data.personalTrials, cooldowns,
                     data.summonSlots.clone(),availableSouls,unlockedSoul), player);
+            sendSystem(player);
         }
+    }
+
+    /** Sends the rank and the contracts of the System, which the bestiary shows on its own page. */
+    static void sendSystem(EntityPlayerMP player) {
+        BestiaryProgress data = BestiaryProgress.get(player);
+        if (data == null) return;
+        long day = SystemQuests.day(player);
+        SystemQuests.refresh(data.system, day);
+        java.util.List<SystemQuests.Quest> offers = SystemQuests.offers(data.system, day, SystemQuests.salt(player));
+        SystemState message = new SystemState();
+        message.rank = SystemQuests.rank(data.system);
+        message.health = SystemQuests.RANK_HEALTH[message.rank];
+        message.refresh = (int) (24000L - player.world.getTotalWorldTime() % 24000L);
+        int n = offers.size();
+        message.ids = new String[n];
+        message.target = new int[n]; message.progress = new int[n]; message.status = new int[n];
+        message.exp = new int[n]; message.levels = new int[n]; message.rankGain = new int[n]; message.upgrade = new int[n];
+        message.trial = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            SystemQuests.Quest q = offers.get(i);
+            message.ids[i] = q.id;
+            message.target[i] = q.target;
+            message.progress[i] = SystemQuests.progressOf(data.system, q);
+            boolean done = q.daily() ? SystemQuests.doneToday(data.system, q) : SystemQuests.doneForever(data.system, q);
+            message.status[i] = done ? 3 : SystemQuests.ready(data.system, q) ? 2 : SystemQuests.isActive(data.system, q) ? 1 : 0;
+            message.exp[i] = q.reward.experience;
+            message.levels[i] = q.reward.levels;
+            message.rankGain[i] = q.reward.rank;
+            message.upgrade[i] = q.reward.upgrade == null ? -1 : q.reward.upgrade.ordinal();
+            message.trial[i] = !q.daily();
+        }
+        CHANNEL.sendTo(message, player);
+    }
+
+    /** Client: asks the server to accept (0) or hand in (1) a quest, or to use the gate (2), return (3) or locate (4). */
+    public static void systemAction(int action, String quest) {
+        CHANNEL.sendToServer(new SystemAction(action, quest));
     }
 
     public static void requestSummon(ServantType type) {
@@ -847,7 +991,11 @@ public final class BestiaryProgressNetwork {
 
     public static final class QueenGripClickHandler implements IMessageHandler<QueenGripClick, IMessage> {
         @Override public IMessage onMessage(QueenGripClick message, MessageContext context) {
-            onServer(context, player -> QueenGrapple.click(player, message.gripId));
+            onServer(context, player -> {
+                if (message.gripId < 0) SpiderQueenTaming.click(player, message.gripId);
+                else if (HookSpiderShot.isEscapeInput(message.gripId)) HookSpiderShot.clickEscape(player, message.gripId);
+                else QueenGrapple.click(player, message.gripId);
+            });
             return null;
         }
     }
@@ -1305,4 +1453,85 @@ public final class BestiaryProgressNetwork {
             return null;
         }
     }
-}
+
+    public static final class SystemState implements IMessage {
+        int rank, health, refresh;
+        String[] ids = new String[0];
+        int[] target = new int[0], progress = new int[0], status = new int[0], exp = new int[0], levels = new int[0], rankGain = new int[0], upgrade = new int[0];
+        boolean[] trial = new boolean[0];
+
+        @Override public void fromBytes(ByteBuf buffer) {
+            rank = buffer.readUnsignedByte();
+            health = buffer.readUnsignedByte();
+            refresh = buffer.readInt();
+            int n = buffer.readUnsignedByte();
+            ids = new String[n]; target = new int[n]; progress = new int[n]; status = new int[n];
+            exp = new int[n]; levels = new int[n]; rankGain = new int[n]; upgrade = new int[n]; trial = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                ids[i] = ByteBufUtils.readUTF8String(buffer);
+                target[i] = buffer.readUnsignedShort();
+                progress[i] = buffer.readUnsignedShort();
+                status[i] = buffer.readUnsignedByte();
+                exp[i] = buffer.readUnsignedShort();
+                levels[i] = buffer.readUnsignedByte();
+                rankGain[i] = buffer.readUnsignedByte();
+                upgrade[i] = buffer.readByte();
+                trial[i] = buffer.readBoolean();
+            }
+        }
+
+        @Override public void toBytes(ByteBuf buffer) {
+            buffer.writeByte(rank);
+            buffer.writeByte(health);
+            buffer.writeInt(refresh);
+            buffer.writeByte(ids.length);
+            for (int i = 0; i < ids.length; i++) {
+                ByteBufUtils.writeUTF8String(buffer, ids[i]);
+                buffer.writeShort(target[i]);
+                buffer.writeShort(progress[i]);
+                buffer.writeByte(status[i]);
+                buffer.writeShort(exp[i]);
+                buffer.writeByte(levels[i]);
+                buffer.writeByte(rankGain[i]);
+                buffer.writeByte(upgrade[i]);
+                buffer.writeBoolean(trial[i]);
+            }
+        }
+    }
+
+    public static final class SystemStateHandler implements IMessageHandler<SystemState, IMessage> {
+        @Override public IMessage onMessage(SystemState m, MessageContext context) {
+            studio.osx2.necrocraft.client.SystemClient.receive(context.netHandler, m.rank, m.health, m.refresh, m.ids, m.target, m.progress,
+                    m.status, m.exp, m.levels, m.rankGain, m.upgrade, m.trial);
+            return null;
+        }
+    }
+
+    public static final class SystemAction implements IMessage {
+        private int action;
+        private String quest = "";
+
+        public SystemAction() {}
+
+        private SystemAction(int action, String quest) {
+            this.action = action;
+            this.quest = quest;
+        }
+
+        @Override public void fromBytes(ByteBuf buffer) {
+            action = buffer.readUnsignedByte();
+            quest = ByteBufUtils.readUTF8String(buffer);
+        }
+
+        @Override public void toBytes(ByteBuf buffer) {
+            buffer.writeByte(action);
+            ByteBufUtils.writeUTF8String(buffer, quest);
+        }
+    }
+
+    public static final class SystemActionHandler implements IMessageHandler<SystemAction, IMessage> {
+        @Override public IMessage onMessage(SystemAction m, MessageContext context) {
+            onServer(context, player -> SystemQuests.act(player, m.action, m.quest));
+            return null;
+        }
+    }}

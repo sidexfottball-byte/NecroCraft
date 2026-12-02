@@ -1,12 +1,25 @@
 package studio.osx2.necrocraft.client;
 
+import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.item.ItemStack;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
+import studio.osx2.necrocraft.ServantType;
 
 abstract class PetPanel extends GuiScreen {
+    private static final FloatBuffer TRANSFORM=BufferUtils.createFloatBuffer(16);
+    private static final IntBuffer SCISSOR=BufferUtils.createIntBuffer(16);
     private final long born=System.nanoTime();
     private long frame=born;
     long pulsed;
@@ -56,6 +69,91 @@ abstract class PetPanel extends GuiScreen {
         int s=Math.max(6,(int)(size/extent));
         GuiInventory.drawEntityOnScreen(x,y,s,turn,5,e);
         GlStateManager.disableDepth();
+    }
+
+    static void modelInFrame(EntityLivingBase e,int x,int top,int width,int height,float turn) {
+        if(e==null) return;
+        ServantType type=ServantType.of(e);
+        float w=Math.max(.65F,e.width),h=Math.max(.55F,e.height);
+        float footing=0;
+        if(type!=null) switch(type) {
+            case SQUID: w=1.6F;h=2.1F;footing=.28F;break;
+            case GHAST: w=4.5F;h=7.8F;footing=.17F;break;
+            case GUARDIAN: w*=1.6F;h*=1.35F;break;
+            case BAT: case VEX: w*=1.6F;h*=1.15F;footing=.16F;break;
+            default: break;
+        }
+        float margin=Math.max(2,height*.09F);
+        float zoom=Math.min((width-2*margin)/(w*1.14F),(height-2*margin)/h);
+        int bottom=Math.round(top+(height+zoom*h)*.5F-zoom*h*footing);
+        int size=Math.max(1,(int)zoom);
+        withDepth(x-width/2F,top,x+width/2F,top+height,()->GuiInventory.drawEntityOnScreen(x,bottom,size,turn,3,e));
+    }
+
+    void itemInFrame(ItemStack stack,int x,int y,int size) {
+        float radius=size/2F;
+        withDepth(x-radius-1,y-radius-1,x+radius+1,y+radius+1,()->{
+            GlStateManager.pushMatrix();
+            try {
+                GlStateManager.translate(x,y,0);
+                GlStateManager.scale(size/16F,size/16F,1);
+                RenderHelper.enableGUIStandardItemLighting();
+                itemRender.renderItemAndEffectIntoGUI(stack,-8,-8);
+            } finally {
+                RenderHelper.disableStandardItemLighting();
+                GlStateManager.popMatrix();
+            }
+        });
+    }
+
+    /** Clear and write depth only inside this portrait or item slot, including on rotated HUD cards. */
+    private static void withDepth(float x,float y,float right,float bottom,Runnable render) {
+        Minecraft mc=Minecraft.getMinecraft();
+        int scale=new ScaledResolution(mc).getScaleFactor();
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX,TRANSFORM);
+        float xx=TRANSFORM.get(0),xy=TRANSFORM.get(4),yx=TRANSFORM.get(1),yy=TRANSFORM.get(5);
+        float tx=TRANSFORM.get(12),ty=TRANSFORM.get(13);
+        int left=Math.max(0,(int)Math.floor((tx+Math.min(xx*x,xx*right)+Math.min(xy*y,xy*bottom))*scale));
+        int endX=Math.min(mc.displayWidth,(int)Math.ceil((tx+Math.max(xx*x,xx*right)+Math.max(xy*y,xy*bottom))*scale));
+        int low=Math.max(0,mc.displayHeight-(int)Math.ceil((ty+Math.max(yx*x,yx*right)+Math.max(yy*y,yy*bottom))*scale));
+        int high=Math.min(mc.displayHeight,mc.displayHeight-(int)Math.floor((ty+Math.min(yx*x,yx*right)+Math.min(yy*y,yy*bottom))*scale));
+        if(GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)) {
+            GL11.glGetInteger(GL11.GL_SCISSOR_BOX,SCISSOR);
+            left=Math.max(left,SCISSOR.get(0));
+            endX=Math.min(endX,SCISSOR.get(0)+SCISSOR.get(2));
+            low=Math.max(low,SCISSOR.get(1));
+            high=Math.min(high,SCISSOR.get(1)+SCISSOR.get(3));
+        }
+        if(endX<=left || high<=low) return;
+        boolean depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST),write=GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        int unit=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        float lightX=OpenGlHelper.lastBrightnessX,lightY=OpenGlHelper.lastBrightnessY;
+        GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+        boolean lightmap=GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
+        GlStateManager.disableTexture2D();
+        GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        GL11.glPushAttrib(GL11.GL_SCISSOR_BIT);
+        try {
+            GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            GL11.glScissor(left,low,endX-left,high-low);
+            GlStateManager.depthMask(true);
+            GlStateManager.enableDepth();
+            GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,240,240);
+            GlStateManager.color(1,1,1,1);
+            render.run();
+        } finally {
+            GL11.glPopAttrib();
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,lightX,lightY);
+            GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+            if(lightmap) GlStateManager.enableTexture2D();
+            else GlStateManager.disableTexture2D();
+            GlStateManager.setActiveTexture(unit);
+            GlStateManager.depthMask(write);
+            if(depth) GlStateManager.enableDepth();
+            else GlStateManager.disableDepth();
+            GlStateManager.color(1,1,1,1);
+        }
     }
     @Override protected void mouseClicked(int x,int y,int button) {
         if(button==0 || button==1) {held=hot;heldButton=button;}

@@ -2,6 +2,7 @@
   "parent": "block/block",
   "textures": {
     "atlas": "necrocraft:blocks/lair_fixtures",
+    "crystal": "#atlas",
     "particle": "#atlas"
   },
   "elements": [
@@ -310,7 +311,7 @@
             11.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "south": {
           "uv": [
@@ -319,7 +320,7 @@
             11.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "west": {
           "uv": [
@@ -328,7 +329,7 @@
             11.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "east": {
           "uv": [
@@ -337,7 +338,7 @@
             11.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "up": {
           "uv": [
@@ -346,7 +347,7 @@
             11.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "down": {
           "uv": [
@@ -355,7 +356,7 @@
             11.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         }
       },
       "shade": false,
@@ -389,7 +390,7 @@
             7.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "south": {
           "uv": [
@@ -398,7 +399,7 @@
             7.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "west": {
           "uv": [
@@ -407,7 +408,7 @@
             7.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "east": {
           "uv": [
@@ -416,7 +417,7 @@
             7.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "up": {
           "uv": [
@@ -425,7 +426,7 @@
             7.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         },
         "down": {
           "uv": [
@@ -434,7 +435,7 @@
             7.875,
             7.875
           ],
-          "texture": "#atlas"
+          "texture": "#crystal"
         }
       },
       "shade": false,

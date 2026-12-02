@@ -2,13 +2,19 @@ package studio.osx2.necrocraft.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.passive.EntityHorse;
+import net.minecraft.entity.passive.EntityParrot;
+import net.minecraft.entity.passive.EntitySheep;
+import net.minecraft.inventory.EntityEquipmentSlot;
+import net.minecraft.item.ItemStack;
 import net.minecraft.network.INetHandler;
-import net.minecraftforge.client.GuiIngameForge;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -32,8 +38,14 @@ public final class SquadClient extends Gui {
     private static final String[] ORDERS={"follow","stay","guard","passive"};
 
     private static final int[] COLORS={0xffa3d0ad,0xffe3b57e,0xff97bedc,0xffbb9edb};
+    private static final ResourceLocation HUD_FILIGREE =
+            new ResourceLocation(NecroCraft.ID, "textures/gui/squad_hud_filigree.png");
+    private static final int CARD_WIDTH = 36, CARD_HEIGHT = 46, CARD_STEP = 26;
+    private static final double MAX_HUD_SCALE = .36;
+    private static final int HOTBAR_HALF_WIDTH = 91;
     private static final Row[] ROWS=new Row[SquadRules.LIMIT];
     private static final ServantType[] TYPES=ServantType.values();
+    private static final EntityEquipmentSlot[] EQUIPMENT=EntityEquipmentSlot.values();
     private static Object world,player;
     private static INetHandler connection;
     private static long received;
@@ -110,6 +122,13 @@ public final class SquadClient extends Gui {
             for(SquadStatus.Entry next:entries) if(find(next.id)==null) {
                 for(int i=0;i<ROWS.length;i++) if(ROWS[i]==null) {ROWS[i]=new Row(i+1,next);break;}
             }
+            if(entries.length>0) for(Entity entity:mc.world.loadedEntityList) {
+                if(!(entity instanceof EntityLiving)) continue;
+                for(Row row:ROWS) if(row!=null && row.data.id.equals(entity.getUniqueID())) {
+                    copyAppearance((EntityLiving)entity,preview(mc,row));
+                    break;
+                }
+            }
         });
     }
     static boolean open() {
@@ -130,11 +149,36 @@ public final class SquadClient extends Gui {
             mc.fontRenderer.drawString("?",cx-3,cy-4,0xffd4b9a2);
             return;
         }
-        if(row.portrait==null) row.portrait=type.create(mc.world);
-        if(row.portrait!=null) PetPanel.model(row.portrait,cx,cy+size/3,size*2/3,yaw);
+        PetPanel.modelInFrame(preview(mc,row),cx,cy-size/2+4,size-8,size-8,yaw);
+    }
+
+    static EntityLiving preview(Minecraft mc,Row row) {
+        ServantType type=row.type();
+        if(row.portrait==null && type!=null) row.portrait=type.create(mc.world);
+        return row.portrait;
+    }
+
+    static void copyAppearance(EntityLiving source,EntityLiving portrait) {
+        if(portrait==null) return;
+        if(source instanceof EntitySheep && portrait instanceof EntitySheep) {
+            ((EntitySheep)portrait).setFleeceColor(((EntitySheep)source).getFleeceColor());
+            ((EntitySheep)portrait).setSheared(((EntitySheep)source).getSheared());
+        } else if(source instanceof EntityParrot && portrait instanceof EntityParrot) {
+            ((EntityParrot)portrait).setVariant(((EntityParrot)source).getVariant());
+        } else if(source instanceof EntityHorse && portrait instanceof EntityHorse) {
+            ((EntityHorse)portrait).setHorseVariant(((EntityHorse)source).getHorseVariant());
+        }
+        for(EntityEquipmentSlot slot:EQUIPMENT) {
+            ItemStack stack=source.getItemStackFromSlot(slot);
+            if(!ItemStack.areItemStacksEqual(stack,portrait.getItemStackFromSlot(slot))) portrait.setItemStackToSlot(slot,stack.copy());
+        }
     }
     static void health(Row row,int x,int y,int w,int h) {
         row.hp.update(row.fraction(),now());
+        drawHealth(row,x,y,w,h);
+    }
+
+    private static void drawHealth(Row row,int x,int y,int w,int h) {
         drawRect(x,y,x+w,y+h,0xff362631);
         if(!row.data.loaded()) return;
         int trail=(int)Math.round(w*row.hp.trail()),fill=(int)Math.round(w*row.hp.fill());
@@ -153,48 +197,94 @@ public final class SquadClient extends Gui {
                 || mc.currentScreen!=null || mc.gameSettings.hideGUI || mc.gameSettings.showDebugInfo || ParrotScoutCamera.isViewing()) return;
         List<Row> list=rows();
         if(list.isEmpty()) return;
-        final int x=7, cellW=21, cellH=23;
-        int cols=Math.min(3,list.size());
-        int w=cols*cellW,h=((list.size()+cols-1)/cols)*cellH;
-        int width=event.getResolution().getScaledWidth(),height=event.getResolution().getScaledHeight();
-        int vanillaHeight=Math.max(GuiIngameForge.left_height,GuiIngameForge.right_height);
-        int y=height-Math.max(56,vanillaHeight+10)-h-13;
-        if (x+w<=width/2-122) y=height-h-8;
-        if(y<5 || x+w>width-7) return;
+        ScaledResolution resolution=event.getResolution();
+        int width=resolution.getScaledWidth(),height=resolution.getScaledHeight();
+        int available=width/2-HOTBAR_HALF_WIDTH-8;
+        int fanWidth=CARD_WIDTH+(list.size()-1)*CARD_STEP+14;
+        boolean besideHotbar=available>=fanWidth*.24;
+        double hudScale=besideHotbar?Math.min(MAX_HUD_SCALE,available/(double)fanWidth):MAX_HUD_SCALE;
+        double x=3+7*hudScale,y=height-(besideHotbar?1:49)-(CARD_HEIGHT+17)*hudScale;
+        double time=now();
+        double middle=(list.size()-1)/2.0;
+        boolean depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean depthWrite=GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         GlStateManager.pushMatrix();
         GlStateManager.disableDepth();
         try {
             for(int i=0;i<list.size();i++) {
-                Row row=list.get(i);
-                int left=x+i%cols*cellW,top=y+i/cols*cellH;
-                float missing=row.data.loaded()?1-Math.max(0,Math.min(1,row.fraction())):0;
-                health(row,left+3,top+19,14,2);
-                float alert=Math.min(1,missing*.82F+(float)row.hp.impact(now())*.65F);
-                drawRect(left,top,left+20,top+19,RitualGilding.mix(0xff49354f,0xffde764f,alert));
-                drawRect(left+1,top+1,left+19,top+18,RitualGilding.mix(0xff282034,0xff773d50,alert));
-                miniPortrait(mc,row,left,top,event.getResolution().getScaleFactor());
-                if(missing>=.55F) mc.fontRenderer.drawStringWithShadow("!",left+15,top+1,0xffffd994);
+                double spread=i-middle;
+                drawCard(mc,list.get(i),x+i*CARD_STEP*hudScale,y,spread,time,hudScale,i==list.size()-1);
             }
         } finally {
+            if(depth) GlStateManager.enableDepth();
+            GlStateManager.depthMask(depthWrite);
             GlStateManager.color(1,1,1,1);
             GlStateManager.popMatrix();
         }
     }
 
-    private static void miniPortrait(Minecraft mc,Row row,int x,int y,int scale) {
-        if(row.type()==null) {mc.fontRenderer.drawStringWithShadow("?",x+7,y+5,0xffffdda7);return;}
-        if(row.portrait==null) row.portrait=row.type().create(mc.world);
-        float lightX=OpenGlHelper.lastBrightnessX,lightY=OpenGlHelper.lastBrightnessY;
-        GL11.glPushAttrib(GL11.GL_SCISSOR_BIT);
+    private static void drawCard(Minecraft mc,Row row,double x,double y,double spread,double time,
+                                 double hudScale,boolean front) {
+        row.hp.update(row.fraction(),time);
+        float bloom=(float)(.5+.5*Math.sin(time*2.35+row.number*.78));
+        float entry=(float)(1-row.hp.entrance(time));
+        float commandPulse=row.orderChanged==0 ? 0 : (float)(1-WheelMotion.ease((time-row.orderChanged*1e-9)/.44));
+        float hurt=(float)row.hp.impact(time);
+        float low=row.data.loaded() && row.fraction()<.40F ? (.4F-row.fraction())*1.1F : 0;
+        float alert=Math.min(1,low+hurt*.75F);
+        int accent=RitualGilding.mix(color(row),0xffed837a,alert);
+        int rim=RitualGilding.mix(0xff6d534c,accent,.44F+bloom*.33F);
+        int backing=RitualGilding.mix(0xff221a2b,accent,.13F+bloom*.06F);
+        double centerX=x+CARD_WIDTH/2.0*hudScale;
+        double centerY=y+(CARD_HEIGHT/2.0+Math.abs(spread)*2.6+Math.sin(time*1.7+row.number)*.95+entry*7)*hudScale;
+        GlStateManager.pushMatrix();
         try {
-            GL11.glEnable(GL11.GL_SCISSOR_TEST);
-            GL11.glScissor((x+1)*scale,mc.displayHeight-(y+18)*scale,18*scale,17*scale);
-            GlStateManager.color(1,1,1,1);
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,240,240);
-            PetPanel.model(row.portrait,x+10,y+16,14,10);
+            GlStateManager.translate(centerX,centerY,0);
+            GlStateManager.scale(hudScale,hudScale,1);
+            GlStateManager.rotate((float)(spread*4.8+Math.sin(time*1.45+row.number)*.75+entry*8),0,0,1);
+            GlStateManager.translate(-CARD_WIDTH/2.0,-CARD_HEIGHT/2.0,0);
+            bevel(1,3,CARD_WIDTH,CARD_HEIGHT,0x990e0a13);
+            bevel(-1,-1,CARD_WIDTH+1,CARD_HEIGHT+1,
+                    (Math.round(28+bloom*33+commandPulse*68) << 24) | (accent & 0x00ffffff));
+            bevel(0,0,CARD_WIDTH,CARD_HEIGHT,rim);
+            bevel(1,1,CARD_WIDTH-1,CARD_HEIGHT-1,0xff19131e);
+            bevel(3,3,CARD_WIDTH-3,CARD_HEIGHT-3,backing);
+            drawRect(7,8,CARD_WIDTH-7,35,RitualGilding.mix(backing,accent,.12F));
+            drawRect(8,10,CARD_WIDTH-8,34,backing);
+            filigree(mc,RitualGilding.mix(rim,accent,.47F+bloom*.37F));
+
+            int portraitX=front ? CARD_WIDTH/2 : CARD_WIDTH/2-3;
+            EntityLiving portrait=preview(mc,row);
+            float turn=(float)(12+Math.sin(time*1.25+row.number)*15);
+            if(portrait==null) mc.fontRenderer.drawStringWithShadow("?",portraitX-3,18,0xffffdda7);
+            else PetPanel.modelInFrame(portrait,portraitX,7,front?22:21,27,turn);
+            int barLeft=front ? 7 : 6;
+            int barWidth=front ? 22 : 17;
+            drawRect(barLeft-1,38,barLeft+barWidth+1,43,0xff1a131f);
+            drawHealth(row,barLeft,39,barWidth,3);
+            if(alert>.58F) RitualGilding.gem(6,7,2,0xffffbc8d);
         } finally {
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,lightX,lightY);
-            GL11.glPopAttrib();
+            GlStateManager.popMatrix();
         }
     }
+
+    private static void bevel(int left,int top,int right,int bottom,int argb) {
+        drawRect(left+2,top,right-2,top+1,argb);
+        drawRect(left+1,top+1,right-1,top+2,argb);
+        drawRect(left,top+2,right,bottom-2,argb);
+        drawRect(left+1,bottom-2,right-1,bottom-1,argb);
+        drawRect(left+2,bottom-1,right-2,bottom,argb);
+    }
+
+    private static void filigree(Minecraft mc,int tint) {
+        mc.getTextureManager().bindTexture(HUD_FILIGREE);
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
+                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ZERO);
+        GlStateManager.color((tint>>16&255)/255F,(tint>>8&255)/255F,(tint&255)/255F,1);
+        drawModalRectWithCustomSizedTexture(0,0,0,0,CARD_WIDTH,CARD_HEIGHT,CARD_WIDTH,CARD_HEIGHT);
+        GlStateManager.color(1,1,1,1);
+        GlStateManager.disableBlend();
+    }
+
 }

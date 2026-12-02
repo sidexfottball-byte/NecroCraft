@@ -6,10 +6,8 @@ import java.util.zip.GZIPInputStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.entity.RenderLiving;
 import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.client.renderer.entity.layers.LayerRenderer;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
@@ -17,34 +15,18 @@ import studio.osx2.necrocraft.EntityCrystalSpider;
 
 final class CrystalSpiderRenderer extends RenderLiving<EntityCrystalSpider> {
     private static final ResourceLocation TEX=new ResourceLocation("necrocraft","textures/entity/crystal_spider.png");
-    private static final ResourceLocation GLOW=new ResourceLocation("necrocraft","textures/entity/crystal_spider_charge.png");
     private static final ResourceLocation MESH=new ResourceLocation("necrocraft","models/entity/crystal_spider.mesh.gz");
     private static final int[] TICKS={1,EntityCrystalSpider.CHARGE_TICKS,EntityCrystalSpider.VOLLEY_TICKS,
             EntityCrystalSpider.BRACE_TICKS,EntityCrystalSpider.SPIKES_TICKS,EntityCrystalSpider.STAGGER_TICKS,EntityCrystalSpider.BITE_TICKS};
     private static float[][][] cached;
     CrystalSpiderRenderer(RenderManager manager) {
         super(manager,new Pose(),.81F);
-        addLayer(new LayerRenderer<EntityCrystalSpider>() {
-            @Override public void doRenderLayer(EntityCrystalSpider mob,float step,float speed,float partial,float age,float yaw,float pitch,float scale) {
-                int p=mob.pose(); if(mob.isInvisible() || (p>>>8)!=EntityCrystalSpider.CHARGE) return;
-                bindTexture(GLOW);
-                float oldX=OpenGlHelper.lastBrightnessX,oldY=OpenGlHelper.lastBrightnessY;
-                GlStateManager.enableBlend();GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA,GlStateManager.DestFactor.ONE);
-                OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,240,240);
-                try {
-                    float progress=(p&255)/(float)EntityCrystalSpider.CHARGE_TICKS;
-                    GlStateManager.color(.67F,1F,.63F,.34F+progress*.60F);
-                    mainModel.render(mob,step,speed,age,yaw,pitch,scale);
-                } finally {
-                    OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,oldX,oldY);
-                    GlStateManager.disableBlend();GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA,GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-                    GlStateManager.color(1,1,1,1);
-                }
-            }
-            @Override public boolean shouldCombineTextures() {return false;}
-        });
+        addLayer(new SpiderGlowLayer<>(mainModel,"crystal_spider",EntityCrystalSpider::pose,
+                phase->phase==EntityCrystalSpider.CHARGE || phase==EntityCrystalSpider.BRACE || phase==EntityCrystalSpider.VOLLEY));
     }
     @Override protected ResourceLocation getEntityTexture(EntityCrystalSpider mob) {return TEX;}
+    static void warmMesh() { clips(); }
+
     private static float[][][] clips() {
         if(cached!=null) return cached;
         try(net.minecraft.client.resources.IResource resource=Minecraft.getMinecraft().getResourceManager().getResource(MESH);
@@ -68,6 +50,8 @@ final class CrystalSpiderRenderer extends RenderLiving<EntityCrystalSpider> {
         return cached;
     }
     private static final class Pose extends ModelBase {
+        private final SpiderPoseBlend blend=new SpiderPoseBlend();
+
         @Override public void render(Entity entity,float step,float speed,float age,float yaw,float pitch,float scale) {
             EntityCrystalSpider mob=(EntityCrystalSpider)entity;
             int pose=mob.pose(),phase=pose>>>8;
@@ -77,9 +61,18 @@ final class CrystalSpiderRenderer extends RenderLiving<EntityCrystalSpider> {
             float cycle=step*.24F;
             float f=clip==7?(cycle-MathHelper.floor(cycle))*(frames.length-1):phase>0?
                     MathHelper.clamp(((pose&255)+MathHelper.clamp(age-entity.ticksExisted,0,1))/TICKS[phase],0,1)*(frames.length-1):0;
-            int lo=(int)f;
-            IncubatorRenderers.drawMesh(frames[lo],frames[Math.min(lo+1,frames.length-1)],f-lo,scale,scale,
-                    frames[lo].length-(mob.crystalBroken()?9*16:0));
+            SpiderPoseBlend.Sample sample=blend.pose(entity,clip,frames,f,age);
+            GlStateManager.pushMatrix();
+            try {
+                if(phase==EntityCrystalSpider.STAGGER) {
+                    float ageInPose=(pose&255)+MathHelper.clamp(age-entity.ticksExisted,0,1);
+                    float drop=.15F*MathHelper.sin(MathHelper.clamp(ageInPose/17F,0,1)*(float)Math.PI);
+                    GlStateManager.translate(0,24.016F*scale*drop,0);
+                    GlStateManager.scale(1,1-drop,1);
+                }
+                IncubatorRenderers.drawMesh(sample.a,sample.b,sample.mix,scale,scale,
+                        sample.a.length-(mob.crystalBroken()?9*16:0));
+            } finally {GlStateManager.popMatrix();}
         }
     }
 }

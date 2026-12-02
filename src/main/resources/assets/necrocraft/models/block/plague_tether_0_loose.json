@@ -101,6 +101,72 @@
           "texture": "#silk"
         }
       }
+    },
+    {
+      "name": "Slack joint",
+      "faces": {
+        "down": {
+          "texture": "#silk"
+        },
+        "up": {
+          "texture": "#silk"
+        },
+        "north": {
+          "texture": "#silk"
+        },
+        "south": {
+          "texture": "#silk"
+        },
+        "west": {
+          "texture": "#silk"
+        },
+        "east": {
+          "texture": "#silk"
+        }
+      },
+      "from": [
+        7.18,
+        5.63,
+        3.58
+      ],
+      "to": [
+        8.82,
+        7.37,
+        4.42
+      ]
+    },
+    {
+      "name": "Slack joint",
+      "faces": {
+        "down": {
+          "texture": "#silk"
+        },
+        "up": {
+          "texture": "#silk"
+        },
+        "north": {
+          "texture": "#silk"
+        },
+        "south": {
+          "texture": "#silk"
+        },
+        "west": {
+          "texture": "#silk"
+        },
+        "east": {
+          "texture": "#silk"
+        }
+      },
+      "from": [
+        7.18,
+        5.63,
+        11.58
+      ],
+      "to": [
+        8.82,
+        7.37,
+        12.42
+      ]
     }
   ]
 }

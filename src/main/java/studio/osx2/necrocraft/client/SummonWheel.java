@@ -31,6 +31,7 @@ final class SummonWheel extends GuiScreen {
     private final float[] glow=new float[SLOTS];
     private long frame=opened;
     private int hovered=selected,request,entityId;
+    private int lastX=Integer.MIN_VALUE,lastY=Integer.MIN_VALUE;
     private ServantType target;
     private final Entity aimed;
 
@@ -91,11 +92,33 @@ final class SummonWheel extends GuiScreen {
         if(wheel!=0) step(wheel<0?1:-1);
         int bound=KEY.getKeyCode();
         if(bound<0 && button==bound+100) { if(!Mouse.getEventButtonState()) finish(true); return; }
+        int x=Mouse.getEventX()*width/mc.displayWidth;
+        int y=height-Mouse.getEventY()*height/mc.displayHeight-1;
+        if (wheel==0 && (x!=lastX || y!=lastY || button==0)) hoverAt(x,y);
+        lastX=x;lastY=y;
+        if (button==0 && Mouse.getEventButtonState() && hoverAt(x,y)) {
+            ServantType soul=at(hovered);
+            if (known(soul)) {
+                BestiaryProgressNetwork.castSummonSlot(hovered,soul);
+                finish(true);
+            }
+            return;
+        }
         if(target!=null && Mouse.getEventButtonState() && (button==1 || button==2)) {
             BestiaryProgressNetwork.commandAimedServant(entityId,button==1);
             finish(false);
         }
     }
+    private boolean hoverAt(int x,int y) {
+        double scale=Math.min(1,Math.min(width/272.0,height/278.0))*motion.amount(System.nanoTime());
+        if (scale<=.01) return false;
+        double dx=(x-width/2.0)/scale,dy=(y-height/2.0)/scale;
+        double radius=Math.hypot(dx,dy);
+        if (radius<22 || radius>84) return false;
+        hovered=Math.floorMod((int)Math.floor((Math.atan2(dx,-dy)+STEP/2)/STEP),SLOTS);
+        return true;
+    }
+
     @Override protected void keyTyped(char c,int key) {
         if(key==Keyboard.KEY_ESCAPE) finish(false);
         else if(key==Keyboard.KEY_RIGHT || key==Keyboard.KEY_DOWN) step(1);

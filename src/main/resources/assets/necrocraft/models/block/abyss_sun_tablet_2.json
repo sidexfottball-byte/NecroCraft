@@ -1,0 +1,509 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "particle": "necrocraft:blocks/abyss_control_slate",
+    "slate": "necrocraft:blocks/abyss_control_slate",
+    "iron": "necrocraft:blocks/abyss_control_iron",
+    "shadow": "necrocraft:blocks/abyss_control_dark",
+    "glass": "necrocraft:blocks/abyss_control_crystal",
+    "light": "necrocraft:blocks/abyss_control_glow",
+    "relief": "necrocraft:blocks/abyss_control_bolt"
+  },
+  "elements": [
+    {
+      "name": "Carved slate",
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        1.2,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#slate"
+        },
+        "east": {
+          "texture": "#slate"
+        },
+        "south": {
+          "texture": "#slate"
+        },
+        "west": {
+          "texture": "#slate"
+        },
+        "up": {
+          "texture": "#slate"
+        },
+        "down": {
+          "texture": "#slate"
+        }
+      }
+    },
+    {
+      "name": "Recessed inscription",
+      "from": [
+        3,
+        1.19,
+        3
+      ],
+      "to": [
+        13,
+        1.37,
+        13
+      ],
+      "faces": {
+        "north": {
+          "texture": "#shadow"
+        },
+        "east": {
+          "texture": "#shadow"
+        },
+        "south": {
+          "texture": "#shadow"
+        },
+        "west": {
+          "texture": "#shadow"
+        },
+        "up": {
+          "texture": "#shadow"
+        },
+        "down": {
+          "texture": "#shadow"
+        }
+      }
+    },
+    {
+      "name": "Rivet",
+      "from": [
+        2,
+        1.1,
+        2
+      ],
+      "to": [
+        3,
+        1.48,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "Rivet",
+      "from": [
+        2,
+        1.1,
+        13
+      ],
+      "to": [
+        3,
+        1.48,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "Rivet",
+      "from": [
+        13,
+        1.1,
+        2
+      ],
+      "to": [
+        14,
+        1.48,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "Rivet",
+      "from": [
+        13,
+        1.1,
+        13
+      ],
+      "to": [
+        14,
+        1.48,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        },
+        "down": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        4.0,
+        1.35,
+        7.2
+      ],
+      "to": [
+        5.6,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#relief"
+        },
+        "east": {
+          "texture": "#relief"
+        },
+        "south": {
+          "texture": "#relief"
+        },
+        "west": {
+          "texture": "#relief"
+        },
+        "up": {
+          "texture": "#relief"
+        },
+        "down": {
+          "texture": "#relief"
+        }
+      }
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        5.6,
+        1.35,
+        7.2
+      ],
+      "to": [
+        7.199999999999999,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#relief"
+        },
+        "east": {
+          "texture": "#relief"
+        },
+        "south": {
+          "texture": "#relief"
+        },
+        "west": {
+          "texture": "#relief"
+        },
+        "up": {
+          "texture": "#relief"
+        },
+        "down": {
+          "texture": "#relief"
+        }
+      }
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        7.2,
+        1.35,
+        7.2
+      ],
+      "to": [
+        8.8,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#relief"
+        },
+        "east": {
+          "texture": "#relief"
+        },
+        "south": {
+          "texture": "#relief"
+        },
+        "west": {
+          "texture": "#relief"
+        },
+        "up": {
+          "texture": "#relief"
+        },
+        "down": {
+          "texture": "#relief"
+        }
+      }
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        8.8,
+        1.35,
+        7.2
+      ],
+      "to": [
+        10.4,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#relief"
+        },
+        "east": {
+          "texture": "#relief"
+        },
+        "south": {
+          "texture": "#relief"
+        },
+        "west": {
+          "texture": "#relief"
+        },
+        "up": {
+          "texture": "#relief"
+        },
+        "down": {
+          "texture": "#relief"
+        }
+      }
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        10.4,
+        1.35,
+        7.2
+      ],
+      "to": [
+        12.0,
+        1.56,
+        8.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#relief"
+        },
+        "east": {
+          "texture": "#relief"
+        },
+        "south": {
+          "texture": "#relief"
+        },
+        "west": {
+          "texture": "#relief"
+        },
+        "up": {
+          "texture": "#relief"
+        },
+        "down": {
+          "texture": "#relief"
+        }
+      }
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        5.6,
+        1.35,
+        8.8
+      ],
+      "to": [
+        7.199999999999999,
+        1.56,
+        10.4
+      ],
+      "faces": {
+        "north": {
+          "texture": "#relief"
+        },
+        "east": {
+          "texture": "#relief"
+        },
+        "south": {
+          "texture": "#relief"
+        },
+        "west": {
+          "texture": "#relief"
+        },
+        "up": {
+          "texture": "#relief"
+        },
+        "down": {
+          "texture": "#relief"
+        }
+      }
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        7.2,
+        1.35,
+        8.8
+      ],
+      "to": [
+        8.8,
+        1.56,
+        10.4
+      ],
+      "faces": {
+        "north": {
+          "texture": "#relief"
+        },
+        "east": {
+          "texture": "#relief"
+        },
+        "south": {
+          "texture": "#relief"
+        },
+        "west": {
+          "texture": "#relief"
+        },
+        "up": {
+          "texture": "#relief"
+        },
+        "down": {
+          "texture": "#relief"
+        }
+      }
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        8.8,
+        1.35,
+        8.8
+      ],
+      "to": [
+        10.4,
+        1.56,
+        10.4
+      ],
+      "faces": {
+        "north": {
+          "texture": "#relief"
+        },
+        "east": {
+          "texture": "#relief"
+        },
+        "south": {
+          "texture": "#relief"
+        },
+        "west": {
+          "texture": "#relief"
+        },
+        "up": {
+          "texture": "#relief"
+        },
+        "down": {
+          "texture": "#relief"
+        }
+      }
+    },
+    {
+      "name": "Engraved symbol",
+      "from": [
+        7.2,
+        1.35,
+        10.4
+      ],
+      "to": [
+        8.8,
+        1.56,
+        12.0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#relief"
+        },
+        "east": {
+          "texture": "#relief"
+        },
+        "south": {
+          "texture": "#relief"
+        },
+        "west": {
+          "texture": "#relief"
+        },
+        "up": {
+          "texture": "#relief"
+        },
+        "down": {
+          "texture": "#relief"
+        }
+      }
+    }
+  ]
+}

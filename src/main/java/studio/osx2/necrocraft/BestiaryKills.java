@@ -47,11 +47,20 @@ public final class BestiaryKills {
     public static void onDeath(LivingDeathEvent event) {
         EntityLivingBase victim = event.getEntityLiving();
         if (victim.world.isRemote || !(victim instanceof EntityLiving) || victim instanceof EntityDragon
-                || victim instanceof EntitySpiderQueen || SpiderQueenEvents.isHelper(victim)
+                || victim instanceof EntitySpiderQueen
                 || CaveSpiderSkills.isHelper(victim) || isServant(victim)) {
             return;
         }
         Entity killer = event.getSource().getTrueSource();
+        if (SpiderQueenEvents.isHelper(victim)) {
+            if (killer instanceof EntityPlayerMP && victim.getEntityData().getBoolean(PlagueArena.WALL_BROOD)) {
+                BestiaryProgress progress=BestiaryProgress.get((EntityPlayerMP)killer);
+                ResourceLocation mob=EntityList.getKey(victim);
+                if (progress!=null && SpiderFieldGuide.of(mob)!=null && progress.recordKill(mob))
+                    BestiaryProgressNetwork.sendProgress((EntityPlayerMP)killer,progress.hasUnlocked(mob)?mob:null);
+            }
+            return;
+        }
         if (killer instanceof EntityPlayerMP) {
             recordPlayerKill((EntityPlayerMP) killer, victim);
         } else if (killer instanceof EntityLiving && victim instanceof IMob && Servants.ownerOf(killer) != null) {
@@ -127,7 +136,8 @@ public final class BestiaryKills {
         ServantType type = ServantType.byId(mob);
         boolean changed = false;
         ResourceLocation unlockedSoul = null;
-        if (mob != null && "minecraft".equals(mob.getResourceDomain()) && (type == null || type.isEnabled())) {
+        if (mob != null && ("minecraft".equals(mob.getResourceDomain()) || SpiderFieldGuide.of(mob)!=null)
+                && (type == null || type.isEnabled())) {
             changed = progress.recordKill(mob);
             if (changed && type != null && !type.legacyAi && progress.hasUnlocked(mob)) {
                 progress.captureVariant(type, victim);

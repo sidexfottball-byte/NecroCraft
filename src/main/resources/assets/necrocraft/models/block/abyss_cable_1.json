@@ -1,0 +1,18 @@
+{
+  "parent": "block/block",
+  "textures": {"particle":"necrocraft:blocks/abyss_control_iron","iron":"necrocraft:blocks/abyss_control_iron","shell":"necrocraft:blocks/abyss_control_dark","signal":"necrocraft:blocks/abyss_control_glow","bolt":"necrocraft:blocks/abyss_control_bolt"},
+  "elements": [
+    {"name":"Insulated cable","from":[6.2,4,0],"to":[9.8,7.8,5],"faces":{"north":{"texture":"#shell"},"east":{"texture":"#shell"},"south":{"texture":"#shell"},"west":{"texture":"#shell"},"up":{"texture":"#shell"},"down":{"texture":"#shell"}}},
+    {"name":"Upper wire","from":[7.2,7.76,0],"to":[8.8,8.15,5],"faces":{"north":{"texture":"#iron"},"east":{"texture":"#iron"},"south":{"texture":"#iron"},"west":{"texture":"#iron"},"up":{"texture":"#iron"},"down":{"texture":"#iron"}}},
+    {"name":"Insulated cable","from":[6.2,4,11],"to":[9.8,7.8,16],"faces":{"north":{"texture":"#shell"},"east":{"texture":"#shell"},"south":{"texture":"#shell"},"west":{"texture":"#shell"},"up":{"texture":"#shell"},"down":{"texture":"#shell"}}},
+    {"name":"Upper wire","from":[7.2,7.76,11],"to":[8.8,8.15,16],"faces":{"north":{"texture":"#iron"},"east":{"texture":"#iron"},"south":{"texture":"#iron"},"west":{"texture":"#iron"},"up":{"texture":"#iron"},"down":{"texture":"#iron"}}},
+    {"name":"Steel collar","from":[5.6,3.55,1.3],"to":[10.4,8.45,2.9000000000000004],"faces":{"north":{"texture":"#iron"},"east":{"texture":"#iron"},"south":{"texture":"#iron"},"west":{"texture":"#iron"},"up":{"texture":"#iron"},"down":{"texture":"#iron"}}},
+    {"name":"Floor bracket","from":[7.1,0,1.3800000000000001],"to":[8.9,3.95,2.8200000000000003],"faces":{"north":{"texture":"#iron"},"east":{"texture":"#iron"},"south":{"texture":"#iron"},"west":{"texture":"#iron"},"up":{"texture":"#iron"},"down":{"texture":"#iron"}}},
+    {"name":"Rivet","from":[5.9,8.45,1.76],"to":[6.8,8.85,2.44],"faces":{"north":{"texture":"#bolt"},"east":{"texture":"#bolt"},"south":{"texture":"#bolt"},"west":{"texture":"#bolt"},"up":{"texture":"#bolt"},"down":{"texture":"#bolt"}}},
+    {"name":"Steel collar","from":[5.6,3.55,13.1],"to":[10.4,8.45,14.700000000000001],"faces":{"north":{"texture":"#iron"},"east":{"texture":"#iron"},"south":{"texture":"#iron"},"west":{"texture":"#iron"},"up":{"texture":"#iron"},"down":{"texture":"#iron"}}},
+    {"name":"Floor bracket","from":[7.1,0,13.18],"to":[8.9,3.95,14.620000000000001],"faces":{"north":{"texture":"#iron"},"east":{"texture":"#iron"},"south":{"texture":"#iron"},"west":{"texture":"#iron"},"up":{"texture":"#iron"},"down":{"texture":"#iron"}}},
+    {"name":"Rivet","from":[5.9,8.45,13.56],"to":[6.8,8.85,14.24],"faces":{"north":{"texture":"#bolt"},"east":{"texture":"#bolt"},"south":{"texture":"#bolt"},"west":{"texture":"#bolt"},"up":{"texture":"#bolt"},"down":{"texture":"#bolt"}}},
+    {"name":"Exposed contact","from":[7,4.85,4.7],"to":[9,6.65,5.75],"faces":{"north":{"texture":"#bolt"},"east":{"texture":"#bolt"},"south":{"texture":"#bolt"},"west":{"texture":"#bolt"},"up":{"texture":"#bolt"},"down":{"texture":"#bolt"}}},
+    {"name":"Exposed contact","from":[7,4.85,10.25],"to":[9,6.65,11.3],"faces":{"north":{"texture":"#bolt"},"east":{"texture":"#bolt"},"south":{"texture":"#bolt"},"west":{"texture":"#bolt"},"up":{"texture":"#bolt"},"down":{"texture":"#bolt"}}}
+  ]
+}

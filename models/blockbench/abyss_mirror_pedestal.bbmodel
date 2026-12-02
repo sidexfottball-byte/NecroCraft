@@ -1,0 +1,790 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "abyss_mirror_pedestal",
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "elements": [
+    {
+      "name": "Stone base",
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        2,
+        15
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "47a68526-b3af-5aaa-bb21-c727d60f9d51"
+    },
+    {
+      "name": "Bevelled bed",
+      "from": [
+        3,
+        2,
+        3
+      ],
+      "to": [
+        13,
+        4,
+        13
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3,
+            12,
+            13,
+            14
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            3,
+            12,
+            13,
+            14
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            3,
+            12,
+            13,
+            14
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            3,
+            12,
+            13,
+            14
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            3,
+            3,
+            13,
+            13
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            3,
+            3,
+            13,
+            13
+          ],
+          "texture": 1
+        }
+      },
+      "type": "cube",
+      "uuid": "9234d21a-2290-5636-a7f7-82d32f8190a2"
+    },
+    {
+      "name": "Pivot",
+      "from": [
+        6,
+        4,
+        6
+      ],
+      "to": [
+        10,
+        6,
+        10
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6,
+            10,
+            10,
+            12
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            6,
+            10,
+            10,
+            12
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            6,
+            10,
+            10,
+            12
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            6,
+            10,
+            10,
+            12
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            6,
+            6,
+            10,
+            10
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            6,
+            6,
+            10,
+            10
+          ],
+          "texture": 1
+        }
+      },
+      "type": "cube",
+      "uuid": "87d1f617-b75a-5da1-a1f8-5591c98844cd"
+    },
+    {
+      "name": "Mirror body",
+      "from": [
+        3,
+        6,
+        3
+      ],
+      "to": [
+        13,
+        11,
+        13
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3,
+            5,
+            13,
+            10
+          ],
+          "texture": 2
+        },
+        "east": {
+          "uv": [
+            3,
+            5,
+            13,
+            10
+          ],
+          "texture": 2
+        },
+        "south": {
+          "uv": [
+            3,
+            5,
+            13,
+            10
+          ],
+          "texture": 2
+        },
+        "west": {
+          "uv": [
+            3,
+            5,
+            13,
+            10
+          ],
+          "texture": 2
+        },
+        "up": {
+          "uv": [
+            3,
+            3,
+            13,
+            13
+          ],
+          "texture": 2
+        },
+        "down": {
+          "uv": [
+            3,
+            3,
+            13,
+            13
+          ],
+          "texture": 2
+        }
+      },
+      "type": "cube",
+      "uuid": "bfa43a50-361e-55e7-9ee7-05d6f1892ae3"
+    },
+    {
+      "name": "Silver facing",
+      "from": [4, 7, 2.95],
+      "to": [12, 10.95, 4.1],
+      "faces": {
+        "north": {
+          "uv": [
+            4,
+            5,
+            12,
+            9
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            11.9,
+            5,
+            13,
+            9
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            4,
+            5,
+            12,
+            9
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            3,
+            5,
+            4.1,
+            9
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            4,
+            3,
+            12,
+            4.1
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            4,
+            11.9,
+            12,
+            13
+          ],
+          "texture": 3
+        }
+      },
+      "type": "cube",
+      "uuid": "bc5196d8-93b8-5a69-9722-a65410a24da8"
+    },
+    {
+      "name": "Silver side",
+      "from": [
+        11.9,
+        7,
+        4.1
+      ],
+      "to": [13.05, 10.95, 12],
+      "faces": {
+        "north": {
+          "uv": [
+            2.9499999999999993,
+            5,
+            4.1,
+            9
+          ],
+          "texture": 3
+        },
+        "east": {
+          "uv": [
+            4,
+            5,
+            11.9,
+            9
+          ],
+          "texture": 3
+        },
+        "south": {
+          "uv": [
+            11.9,
+            5,
+            13.05,
+            9
+          ],
+          "texture": 3
+        },
+        "west": {
+          "uv": [
+            4.1,
+            5,
+            12,
+            9
+          ],
+          "texture": 3
+        },
+        "up": {
+          "uv": [
+            11.9,
+            4.1,
+            13.05,
+            12
+          ],
+          "texture": 3
+        },
+        "down": {
+          "uv": [
+            11.9,
+            4,
+            13.05,
+            11.9
+          ],
+          "texture": 3
+        }
+      },
+      "type": "cube",
+      "uuid": "57d68da7-7227-5e93-b38d-ead6f22dc955"
+    },
+    {
+      "name": "North port",
+      "from": [
+        6.9,
+        9,
+        0
+      ],
+      "to": [
+        9.1,
+        10.6,
+        3.8
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.9,
+            5.4,
+            9.1,
+            7
+          ],
+          "texture": 4
+        },
+        "east": {
+          "uv": [
+            12.2,
+            5.4,
+            16,
+            7
+          ],
+          "texture": 4
+        },
+        "south": {
+          "uv": [
+            6.9,
+            5.4,
+            9.1,
+            7
+          ],
+          "texture": 4
+        },
+        "west": {
+          "uv": [
+            0,
+            5.4,
+            3.8,
+            7
+          ],
+          "texture": 4
+        },
+        "up": {
+          "uv": [
+            6.9,
+            0,
+            9.1,
+            3.8
+          ],
+          "texture": 4
+        },
+        "down": {
+          "uv": [
+            6.9,
+            12.2,
+            9.1,
+            16
+          ],
+          "texture": 4
+        }
+      },
+      "type": "cube",
+      "uuid": "7ffb5382-d6b0-5a8f-9a2b-d5fe2c661595"
+    },
+    {
+      "name": "East port",
+      "from": [
+        12.4,
+        9,
+        6.9
+      ],
+      "to": [
+        16,
+        10.6,
+        9.1
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            5.4,
+            3.5999999999999996,
+            7
+          ],
+          "texture": 4
+        },
+        "east": {
+          "uv": [
+            6.9,
+            5.4,
+            9.1,
+            7
+          ],
+          "texture": 4
+        },
+        "south": {
+          "uv": [
+            12.4,
+            5.4,
+            16,
+            7
+          ],
+          "texture": 4
+        },
+        "west": {
+          "uv": [
+            6.9,
+            5.4,
+            9.1,
+            7
+          ],
+          "texture": 4
+        },
+        "up": {
+          "uv": [
+            12.4,
+            6.9,
+            16,
+            9.1
+          ],
+          "texture": 4
+        },
+        "down": {
+          "uv": [
+            12.4,
+            6.9,
+            16,
+            9.1
+          ],
+          "texture": 4
+        }
+      },
+      "type": "cube",
+      "uuid": "a3998779-d4ce-57e5-8071-c969a2efb350"
+    },
+    {
+      "name": "Front compass inlay",
+      "from": [7, 10.98, 3.3],
+      "to": [
+        9,
+        11.38,
+        7.9
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7,
+            4.619999999999999,
+            9,
+            5
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            8.1,
+            4.619999999999999,
+            12.7,
+            5
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            7,
+            4.619999999999999,
+            9,
+            5
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            3.3,
+            4.619999999999999,
+            7.9,
+            5
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            7,
+            3.3,
+            9,
+            7.9
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            7,
+            8.1,
+            9,
+            12.7
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "3c7903a3-9e07-53e2-bf6e-0e2123572f8f"
+    },
+    {
+      "name": "Side compass inlay",
+      "from": [8.8, 10.98, 7.2],
+      "to": [
+        12.7,
+        11.4,
+        8.7
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            3.3000000000000007,
+            4.6,
+            7.199999999999999,
+            5
+          ],
+          "texture": 5
+        },
+        "east": {
+          "uv": [
+            7.300000000000001,
+            4.6,
+            8.8,
+            5
+          ],
+          "texture": 5
+        },
+        "south": {
+          "uv": [
+            8.8,
+            4.6,
+            12.7,
+            5
+          ],
+          "texture": 5
+        },
+        "west": {
+          "uv": [
+            7.2,
+            4.6,
+            8.7,
+            5
+          ],
+          "texture": 5
+        },
+        "up": {
+          "uv": [
+            8.8,
+            7.2,
+            12.7,
+            8.7
+          ],
+          "texture": 5
+        },
+        "down": {
+          "uv": [
+            8.8,
+            7.300000000000001,
+            12.7,
+            8.8
+          ],
+          "texture": 5
+        }
+      },
+      "type": "cube",
+      "uuid": "7fa0f068-0cdf-584b-899d-ff796f3ec6a1"
+    }
+  ],
+  "outliner": [
+    "47a68526-b3af-5aaa-bb21-c727d60f9d51",
+    "9234d21a-2290-5636-a7f7-82d32f8190a2",
+    "87d1f617-b75a-5da1-a1f8-5591c98844cd",
+    "bfa43a50-361e-55e7-9ee7-05d6f1892ae3",
+    "bc5196d8-93b8-5a69-9722-a65410a24da8",
+    "57d68da7-7227-5e93-b38d-ead6f22dc955",
+    "7ffb5382-d6b0-5a8f-9a2b-d5fe2c661595",
+    "a3998779-d4ce-57e5-8071-c969a2efb350",
+    "3c7903a3-9e07-53e2-bf6e-0e2123572f8f",
+    "7fa0f068-0cdf-584b-899d-ff796f3ec6a1"
+  ],
+  "textures": [
+    {
+      "name": "abyss_control_slate.png",
+      "id": "0",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "6982d41d-77e1-5a7d-afb9-971de4b327ba",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABwElEQVR4nEVRSXLcMAwEBC6gPKM4Yz/Kt/z/Bb64KpZGC8E1pYHt9AlFYukF397+IKIx5jgOAEDEWmtKqff+8vJSSunfIKJlWQb9izHmnFNKAEBE/MC6rojYe6+1auG9NyGEGKP3PsbIzCKSc9axEAIApJSYOefcHjDv7+/wDWNMrXWaJhEZx/F+v58dxpxMvmFeX19FBBGXZZnnGQB+xDAzEW3bNgxDzpmInp6ezL7vvfdxHK21RAQAzrllWay1iJhSstYex8HM6oe53W6ttZTS5XIppRBRrRUAPj4+lKdzbhxHZt73XUTMuq7ee2Y+jgMRnXMppfP0Q8+6rumB/zq1Q51GxH3fASCEUGs99xmjLmtxUtKYRKS1pgk653LO27Y+P//W4Fpr27bpIqM2I+K2bbXWnNNxnEcAoLVWa/Xea4+IWGuNMokxIiIRtVan6Rcza/YhhN67yJeGeV7Ogc/Pvz+aACDGqD6WUuZ50cfr9fKV9DAM3nOt9Xq9ppRCCJqrJtVaYT49BICcc+/91AAAygERlSgillJEZBgoxkhEiOi9P11yzqmMUoq1Nuc8TRMiAoCI3O9nSr13tZuI/gGn2GpSK71H7QAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "abyss_control_iron.png",
+      "id": "1",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "88848f13-239e-5cf1-9d50-60580d496808",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABX0lEQVR4nE1SXc7kMAiDQGjnR3OUlfZt73+ptIXAKvVqvuWpRY6xDfzr9x93N7PruiJCVc2stVZVeVdr7TxPEcnMbdvanFNEIiIzzSwieu9VRUQR0VqjuyICzYYWM6sqWkSUmcwMHBGpqoj03s1Mz/PEOyiBNncnIqhy98/nk5lEdJ7njyRmnne5u6riA5PnnJC0LKnqdV0iQkS9dxFpbbFASWstIuacX7qViZkR0Rij905Ej8djzllVIlJVqgp6EXH3fyFU1de9u0MxQHIPR8TrPUBEBAJmhvs5J0DMnJmYJiLL0HVdzPx+v3vvgI4xgCAid9/3XURgo/2/KWauKuwrM+GE7/kLenOtjfBdSJaZcRfYI/IxM7ha0ZkZWnEXdgIl27bt+15Vx3H8pPQlRnaICL8YhVXUXesmeu9frdAD9cgKUSJDXNC6JbSez2dEmNlxHLjqMQaIXq8XIsrMv9jHYrC7PkdQAAAAAElFTkSuQmCC"
+    },
+    {
+      "name": "abyss_control_dark.png",
+      "id": "2",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "c6c3b615-4203-590d-8209-372433e5ce04",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABM0lEQVR4nE1SQW7EMAiEAe3GyaVST/3/I1eJDVTOtFY4RJjAMAzo1/ePmYnI6/VSVQC9d1UdY4jIGMPMeu8AIqK1BgByGwBVjYjMjAh3ryoRiQg6VTURmcEHywCYWVVlJuGqKiIY9NaaqlbVeZ50CAFg33cCnfevzCQ3ZKaIsAPZkwM7j/upqmY2gRafiBhjZKaZAaAPwN05JCVx/sjM67qqCsD7/RYRd2dwjBG3VdVxHL766m0LiZqSidwWEX+qMEreLOP0HDT+ZSVP576YSkq9d2Ycx5GZVMl9kr+uC9SbeO4OzMhaGZfg9zzcz1SJMKxcG31+l2KzmDJHxFJp2zaOxAglcffP57Pv+98tPU+DDts+efI5KfF+mEfIpzJLOsZ92zbKx83zqNbWmNdac3eu7xeWJ2sOjZO4wgAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "abyss_control_crystal.png",
+      "id": "3",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "eb13bdc6-b5ea-50eb-8903-0234a7784929",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAB4UlEQVR4nCWSYXLjIAyFJSEDJq4z6fTqvcZeYQ+UTGrXGLABseNFf0FP39MTfv/5m3NOKWmtSyn3+11EzvO01hKRiIQQtNbrurbWEJFyzvu+M/M4jkS07zsAaK2990qpnLPW+jgOa60xRkSuhnmeEdF775ybpqmU0lojohDCOI6tNWaOMbbWAICP4wAARHw8HjHGeZ6ttYh4u91CCMuyGGOIyFqrlLqEmLnWmlLqo7ZtQ8Q+pJQyjmPOWSnlnMs511oppdT1EHHfdyKqtV7m6NLKOccYr39ErTWlFM3zDADOuZRSjFEpta5rSunn58c5x8yfn58i8n6/SylXQy/vPQBM0wQApZRhGJxziGiMOc8zpSQi4zheW9JaMzMiWmvhf2mtASDn3G2ISBfubvn5fA7DkHMmuvCYeRiGWqtS6jzPnikAiMi6rrfbjTuAMabDKKVqrSGEUkrOWUSMMcuyENEwDN577h76KgEgxthhukofgogA4L3/+vqiHm2Hfr1eIQTvfYyxB9pjvt/vzPzx8ZFSujLv3MdxTNNUa7XWaq1DCPu+d61SCiKKyHUa/U1ErLXbtmmtu1HnXLfXWosxIiIzb9t2XRgzA8C6rkqp39/fzlBK6UOWZWmtHcfxer2I6B/IO3bugPaMMAAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "abyss_control_glow.png",
+      "id": "4",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "51389404-c7dd-51a8-ac4a-15fea4661819",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABwElEQVR4nD1SW5LcIAzUAwPGW7s19z9MjpHvXGBrascGBiSUwqTSX/SH1K1u8NfvP4i4bZu/wcxEFGPoXZ7PZwjBzMYYzNx7JyIyMxEZY6SUxhhE1FrLuajqtm0iAgAxxlIKIqoqhRCccwCAiABAREuHmQGAmc/zNLOUUmuNiBwifnx8MHPOeds2MzuOYAbMIDJ3mdl1XYhoZqWUyc1MVVtr40ZK3nu4rvkGgBACAKiqiCCiSymtmRCCiBBRzo2ZY2SAKCK99+u6vPcxTupqrSISY2Tmx+MBN1T1+awAsI5OKU33zr1eL1q3l1K89zlnRGRmd2NN4h0GAJRS9n13YwwzA4DWmvd+RYyIvffW2iphjKE3WmvOe6+qq6/J3VyBiCLy+fmZc5YbK9OZ+3XHsfz13nPOZrbUcs6ryt679x4Ra63/yl5GEXHf9/f7TUSllG3biEhVY4zneS7z00bv/fv7+zgO5xwRHccx83bu5+dHVV+vFyJ+fX1570MIc9OyVGtl5v90/bbzPJeZ8zwBYGlO0XVla23f9zFGKWW1ucqutaaUSik555nSamf93t77+/12zl3XFUJY+a4ZRCyl/AU6u3uCzVmVzAAAAABJRU5ErkJggg=="
+    },
+    {
+      "name": "abyss_control_bolt.png",
+      "id": "5",
+      "namespace": "necrocraft",
+      "folder": "blocks",
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "uuid": "207855c5-d40f-54cd-8119-c1c7d53c2bf3",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABd0lEQVR4nD2SQbLcMAhEQUKS7Rq7/kGzzBFyZwlJQGqmk2HhhYFueIJ//f5jnzjPMyLcfe+dcxYRVY0IZr6ua+/NzHvvZGZzzlprKaW1RkTHcaSU3H2tVWtNKUGotSYi7wZmjoi9d0Sc5znnTCl9Jc1srXVdl7vPOaV8Yq2lqmY2xnB3Zh5j/Pz8wISIkIVWIqJSCopKKUSEBBHlT/TeIwKzSEQQEdxR7e4iwsw55zlnRIgI/qeUBJOZ2fM8qnocBxoiovfOzO5+33fvHWCSqro7lj6OY4xBRCKSc45PjE/A5J3KObs70pjqSwZCzAzK+Mp935gKr4FqVb2uq9a61kLdl3taa+WcU0qlFFUFMXCccwI6/zcxszfWtRaYEhEcUIEUtlfVWquZiZkRUUQ8z5NSAvJSioj03t0drxERc87X6/XvBL7a3+0h1Fpba+290UlE7wZVBe+cs5nh+HAUcIMoVhKkAWSMAfAQyzm31sYYIFlK6b3/BTcqj7dakaKnAAAAAElFTkSuQmCC"
+    }
+  ]
+}

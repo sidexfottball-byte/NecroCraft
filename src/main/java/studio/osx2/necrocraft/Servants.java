@@ -392,7 +392,9 @@ public final class Servants {
             ServantAi.install((EntitySpiderQueen) entity);
             ARMY.computeIfAbsent(owner, id -> new HashMap<>()).put(entity.getUniqueID(), (EntitySpiderQueen) entity);
         } else if (tracked == null || tracked.world != event.getWorld() || entity instanceof EntitySpiderQueen) {
-            // A recalled servant saved in an unloaded chunk must not reappear.
+            // A recalled servant saved in an unloaded chunk must not reappear, and must not eat the gear it was given.
+            if (entity instanceof EntityLiving && !(entity instanceof EntitySpiderQueen) && event.getWorld().getMinecraftServer() != null)
+                PetGear.release((EntityLiving) entity, event.getWorld().getMinecraftServer().getPlayerList().getPlayerByUUID(owner));
             entity.setDead();
             event.setCanceled(true);
         } else {

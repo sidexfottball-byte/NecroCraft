@@ -15,7 +15,7 @@ public final class PetGear {
     private static final String TAG="NecroIssuedGear";
     private PetGear() {}
 
-    static boolean supports(ServantType type) {
+    public static boolean supports(ServantType type) {
         return type==ServantType.ZOMBIE || type==ServantType.HUSK || type==ServantType.ZOMBIE_VILLAGER
                 || type==ServantType.ZOMBIE_PIGMAN || type==ServantType.SKELETON
                 || type==ServantType.STRAY || type==ServantType.WITHER_SKELETON;

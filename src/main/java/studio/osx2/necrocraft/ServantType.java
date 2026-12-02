@@ -109,7 +109,12 @@ public enum ServantType {
     SPIDER_QUEEN(QueenVariant.CRIMSON),
     PLAGUE_QUEEN(QueenVariant.PLAGUE),
     VOID_QUEEN(QueenVariant.VOID),
-    ABYSS_QUEEN(QueenVariant.ABYSS);
+    ABYSS_QUEEN(QueenVariant.ABYSS),
+    PARASITE_SPIDER(SpiderFieldGuide.PARASITE.id,Category.MONSTER,35,1,1,false,EntityParasiteSpider::new,null),
+    INCUBATOR(SpiderFieldGuide.INCUBATOR.id,Category.MONSTER,70,1,1,false,EntityIncubator::new,null),
+    ACID_SPIDER(SpiderFieldGuide.ACID.id,Category.MONSTER,45,1,1,false,EntityAcidSpider::new,null),
+    CRYSTAL_SPIDER(SpiderFieldGuide.CRYSTAL.id,Category.MONSTER,55,1,1,false,EntityCrystalSpider::new,null),
+    SCORPION_SPIDER(SpiderFieldGuide.SCORPION.id,Category.MONSTER,65,1,1,false,EntityScorpionSpider::new,null);
 
     public enum Category {
         ANIMAL(10, 1, 1, false), COMPANION(10, 1, 1, false), UNDEAD(20, 1, 1, true),

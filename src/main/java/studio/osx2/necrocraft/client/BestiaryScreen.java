@@ -32,6 +32,7 @@ import studio.osx2.necrocraft.SoulProgress;
 import studio.osx2.necrocraft.ServantType;
 import studio.osx2.necrocraft.ServantType.Category;
 import studio.osx2.necrocraft.Servants;
+import studio.osx2.necrocraft.SpiderFieldGuide;
 
 import java.io.IOException;
 import javax.annotation.Nullable;
@@ -78,14 +79,6 @@ final class BestiaryScreen extends GuiScreen {
     private static final int CHOOSER_PREVIOUS_X = 460;
     private static final int CHOOSER_NEXT_X = 543;
     private static final int CHOOSER_ARROW_WIDTH = 25;
-    private static final int QUICK_RECALL_X = 344;
-    private static final int QUICK_RECALL_WIDTH = 108;
-    private static final int RECALL_BUTTON_X = 76;
-    private static final int RECALL_BUTTON_WIDTH = 228;
-    private static final int RECALL_BUTTON_HEIGHT = 26;
-    private static final int RECALL_ONE_Y = 113;
-    private static final int RECALL_ALL_Y = 149;
-    private static final int RECALL_CARDS_Y = 185;
     private static final int SUMMON_X = 349;
     private static final int ACTION_Y = 282;
     private static final int SUMMON_WIDTH = 70;
@@ -149,16 +142,11 @@ final class BestiaryScreen extends GuiScreen {
     private long selectedAt;
     private long progressChangedAt;
     private float progressFrom;
-    private enum Page { SOUL, SKILLS, LEVELING, SUMMON_TREE, SUMMON_CARDS, ARMY_PENDING, RECALL_MENU, STATUS, PLAYER_TREE, BOSS_INFO }
+    private enum Page { SOUL, SKILLS, LEVELING, SUMMON_TREE, SUMMON_CARDS, STATUS, PLAYER_TREE, BOSS_INFO, SYSTEM }
     private final SummonTree summonTree = new SummonTree();
 
     private Page page = Page.SOUL;
     private Page beforeSummonCards = Page.SOUL;
-    private final boolean quickArmy;
-    private final int armyRequest;
-    private final long armyRequestStarted;
-    private ServantType recallType;
-    private UUID recallServant;
     private int summonCardsPage;
     @Nullable
     private List<BestiaryPreview> unlockedCards;
@@ -167,8 +155,17 @@ final class BestiaryScreen extends GuiScreen {
     private final PlayerSkillTree playerTree = new PlayerSkillTree();
 
     void setQueenTameChances(int[] chances) {
-        if (!Arrays.equals(queenTameChances, chances)) unlockedCards = null;
+        if (Arrays.equals(queenTameChances, chances)) return;
+        BestiaryPreview entry = entries().get(selected);
+        boolean wasTamed = tamedQueen(entry);
+        long now = System.nanoTime();
+        float currentFill = animatedProgress(entry, now);
+        unlockedCards = null;
         queenTameChances = chances;
+        if (wasTamed != tamedQueen(entry)) {
+            progressFrom = currentFill;
+            progressChangedAt = now;
+        }
     }
 
     private int queenTameChance(ServantType type) {
@@ -192,33 +189,11 @@ final class BestiaryScreen extends GuiScreen {
     private boolean revealingSoul;
     private long revealStartedAt;
 
-    BestiaryScreen() {
-        quickArmy = false;
-        armyRequest = 0;
-        armyRequestStarted = 0;
-    }
-
-    BestiaryScreen(int request, boolean pending) {
-        quickArmy = true;
-        armyRequest = request;
-        armyRequestStarted = System.nanoTime();
-        page = pending ? Page.ARMY_PENDING : Page.SUMMON_CARDS;
-    }
-
-    void resolveArmyMenu(int request, @Nullable ServantType type, @Nullable UUID servant) {
-        if (!quickArmy || request != armyRequest || page != Page.ARMY_PENDING) return;
-        recallType = type;
-        recallServant = servant;
-        page = type != null && servant != null ? Page.RECALL_MENU : Page.SUMMON_CARDS;
-    }
+    BestiaryScreen() {}
 
     @Override
     public void updateScreen() {
         playerTree.tick();
-        if (page == Page.ARMY_PENDING && System.nanoTime() - armyRequestStarted > 3_000_000_000L) {
-            page = Page.SUMMON_CARDS;
-            BestiaryProgressNetwork.requestProgress();
-        }
     }
 
     @Override
@@ -299,17 +274,7 @@ final class BestiaryScreen extends GuiScreen {
             drawSummonCards(x, y);
             return;
         }
-        if (page == Page.RECALL_MENU) {
-            drawRecallMenu(x, y);
-            return;
-        }
-        if (page == Page.ARMY_PENDING) {
-            centered(armyText("title"), 320, 32, 2, PAPER, true);
-            panel(76, 119, 228, 42, GOLD, DARK);
-            centered(armyText("pending"), 190, 140, 1, PAPER, false);
-            return;
-        }
-        if (page == Page.STATUS || page == Page.PLAYER_TREE || page == Page.BOSS_INFO) {
+        if (page == Page.STATUS || page == Page.PLAYER_TREE || page == Page.BOSS_INFO || page == Page.SYSTEM) {
             drawReferencePage(x, y);
             return;
         }
@@ -320,7 +285,8 @@ final class BestiaryScreen extends GuiScreen {
                 editedBinding == null, x, y);
         drawChooserButton(referenceText("status"), 76, 49, 100, 16, editedBinding == null, x, y);
         drawChooserButton(referenceText("tree"), 182, 49, 122, 16, editedBinding == null, x, y);
-        drawChooserButton(referenceText("boss"), 349, 49, 225, 16, editedBinding == null, x, y);
+        drawChooserButton(referenceText("boss"), 349, 49, 110, 16, editedBinding == null, x, y);
+        drawChooserButton(referenceText("system"), 464, 49, 110, 16, editedBinding == null, x, y);
         if (mana >= 0) {
             drawFittedLabel(I18n.format("necrocraft.hud.mana", mana, maxMana()), 170, 307, 154, INK);
             BestiaryClient.MANA_GAUGE.draw(94, 313, 152, 6, true);
@@ -432,10 +398,12 @@ final class BestiaryScreen extends GuiScreen {
     }
 
     private void drawReferencePage(int x, int y) {
-        String title = page == Page.STATUS ? "status" : page == Page.PLAYER_TREE ? "tree" : "boss";
+        String title = page == Page.STATUS ? "status" : page == Page.PLAYER_TREE ? "tree" : page == Page.SYSTEM ? "system" : "boss";
         drawFittedLabel(referenceText(title), 320, 34, 340, PAPER);
         if (page != Page.PLAYER_TREE) drawChooserButton(referenceText("back"), 76, 279, 106, 20, true, x, y);
-        if (page == Page.BOSS_INFO) {
+        if (page == Page.SYSTEM) {
+            drawSystem(x, y);
+        } else if (page == Page.BOSS_INFO) {
             drawBossReference();
         } else if (page == Page.PLAYER_TREE) {
             long now=System.nanoTime();
@@ -476,6 +444,112 @@ final class BestiaryScreen extends GuiScreen {
         playClick();
     }
 
+    // ---------------------------------------------------------------------------------------- the System page
+
+    private final float[] systemFill = new float[4];
+    private long systemFrame;
+
+    private static final int[][] SYSTEM_BUTTONS = {{76, 208, 228, 20}, {76, 232, 112, 20}, {192, 232, 112, 20}};
+
+    private static int[] systemRowButton(int row) { return new int[]{349 + 158, 69 + row * 50 + 6, 59, 17}; }
+
+    private void openSystem() {
+        page = Page.SYSTEM;
+        systemFrame = 0;
+        studio.osx2.necrocraft.BestiaryProgressNetwork.requestProgress();
+        playClick();
+    }
+
+    private static String systemText(String key, Object... values) {
+        return I18n.format("necrocraft.bestiary.system." + key, values);
+    }
+
+    private void drawSystem(int x, int y) {
+        long now = System.nanoTime();
+        float dt = systemFrame == 0 ? 0 : Math.min(.1F, (now - systemFrame) * 1e-9F);
+        systemFrame = now;
+        double pulse = .5 + .5 * Math.sin(now * 1e-9 * 4.0);
+        int rank = SystemClient.rank;
+        // The rank panel: four nodes joined by a line, filled up to the current rank.
+        panel(76, 69, 228, 92, GOLD, DARK);
+        fontRenderer.drawString(systemText("rank"), 84, 75, PAPER, false);
+        int lineY = 101;
+        drawRect(98, lineY - 1, 282, lineY + 1, 0xff1d140f);
+        drawRect(98, lineY - 1, 98 + 61 * Math.min(rank, 3), lineY + 1, 0xffd9a24d);
+        long sinceRank = (now - SystemClient.rankChangedAt) / 1_000_000L;
+        for (int i = 0; i < 4; i++) {
+            int cx = 98 + i * 61;
+            boolean reached = i <= rank;
+            int glow = i == rank ? (int) (60 + 90 * pulse) : 0;
+            if (SystemClient.rankChangedAt != 0 && sinceRank < 1800 && i == rank) glow = 255 - (int) (sinceRank * 255 / 1800) + glow / 3;
+            glow = Math.min(255, glow);
+            if (glow > 0) drawRect(cx - 12, lineY - 12, cx + 12, lineY + 12, (glow / 3 << 24) | 0xffcf68);
+            drawRect(cx - 8, lineY - 8, cx + 8, lineY + 8, reached ? 0xffffe4ad : 0xff705037);
+            drawRect(cx - 6, lineY - 6, cx + 6, lineY + 6, reached ? (i == rank ? 0xff6ccf6a : 0xffb47d43) : 0xff3a2920);
+            drawFittedLabel(I18n.format("necrocraft.system.rank." + i), cx, lineY + 20, 56, reached ? PAPER : BestiaryStyle.MUTED);
+        }
+        drawFittedLabel(systemText("bonus", SystemClient.health / 2), 190, 143, 210, BestiaryStyle.BODY_TEXT);
+        fontRenderer.drawString(rank >= 3 ? systemText("top") : systemText("next", I18n.format("necrocraft.system.rank." + (rank + 1))), 84, 150, BestiaryStyle.MUTED, false);
+
+        // The clock until the contracts change.
+        panel(76, 167, 228, 34, GOLD, DARK);
+        int seconds = SystemClient.secondsToRefresh();
+        fontRenderer.drawString(systemText("refresh", seconds / 60, String.format("%02d", seconds % 60)), 84, 173, PAPER, false);
+        drawRect(84, 187, 296, 193, 0xff1d140f);
+        drawRect(84, 187, 84 + Math.round(212 * Math.min(1F, seconds / 1200F)), 193, 0xff7c9fd0);
+
+        drawChooserButton(systemText("gate"), SYSTEM_BUTTONS[0][0], SYSTEM_BUTTONS[0][1], SYSTEM_BUTTONS[0][2], SYSTEM_BUTTONS[0][3], true, x, y);
+        drawChooserButton(systemText("track"), SYSTEM_BUTTONS[1][0], SYSTEM_BUTTONS[1][1], SYSTEM_BUTTONS[1][2], SYSTEM_BUTTONS[1][3], true, x, y);
+        drawChooserButton(systemText("return"), SYSTEM_BUTTONS[2][0], SYSTEM_BUTTONS[2][1], SYSTEM_BUTTONS[2][2], SYSTEM_BUTTONS[2][3], true, x, y);
+
+        // Contracts and the trial of the rank.
+        SystemClient.Row[] rows = SystemClient.rows;
+        if (rows.length == 0) fontRenderer.drawString(systemText("empty"), 357, 80, BestiaryStyle.MUTED, false);
+        for (int i = 0; i < rows.length && i < systemFill.length; i++) {
+            SystemClient.Row row = rows[i];
+            int top = 69 + i * 50;
+            int border = row.status == 2 ? (pulse > .5 ? GREEN : GOLD) : row.status == 3 ? BestiaryStyle.FRAME_MUTED : row.trial ? 0xffcf68d0 : GOLD;
+            panel(349, top, 225, 46, border, DARK);
+            int color = row.status == 3 ? BestiaryStyle.MUTED : PAPER;
+            String name = I18n.format("necrocraft.system.quest." + row.id + ".name");
+            fontRenderer.drawString(fontRenderer.trimStringToWidth(name, 146), 357, top + 5, color, false);
+            drawFittedParagraph(I18n.format("necrocraft.system.quest." + row.id + ".desc"), 357, top + 15, 146, 17, BestiaryStyle.BODY_TEXT);
+            float goal = row.status == 3 ? 1F : Math.min(1F, row.progress / (float) Math.max(1, row.target));
+            systemFill[i] += (goal - systemFill[i]) * Math.min(1F, dt * 8F);
+            drawRect(357, top + 36, 503, top + 41, 0xff1d140f);
+            int fill = Math.round(146 * systemFill[i]);
+            drawRect(357, top + 36, 357 + fill, top + 41, row.status == 2 ? 0xff6ccf6a : row.trial ? 0xffcf68d0 : 0xffd9a24d);
+            int[] button = systemRowButton(i);
+            String label = row.status == 0 ? systemText("accept") : row.status == 1 ? systemText("taken", row.progress, row.target)
+                    : row.status == 2 ? systemText("claim") : systemText("done");
+            drawChooserButton(label, button[0], button[1], button[2], button[3], row.status == 0 || row.status == 2, x, y);
+            String reward = systemText("reward", row.exp, row.levels) + (row.rankGain > 0 ? " " + systemText("rank_up") : "");
+            drawFittedParagraph(reward, 507, top + 26, 62, 19, row.status == 3 ? BestiaryStyle.MUTED : 0xff9fd08c);
+            fontRenderer.drawString(row.trial ? systemText("trial") : systemText("daily"), 507, top + 36, BestiaryStyle.MUTED, false);
+        }
+    }
+
+    private void clickSystem(int x, int y) {
+        for (int i = 0; i < SYSTEM_BUTTONS.length; i++) {
+            int[] b = SYSTEM_BUTTONS[i];
+            if (inside(x, y, b[0], b[1], b[2], b[3])) {
+                studio.osx2.necrocraft.BestiaryProgressNetwork.systemAction(i == 0 ? 2 : i == 1 ? 4 : 3, "");
+                playClick();
+                close();
+                return;
+            }
+        }
+        SystemClient.Row[] rows = SystemClient.rows;
+        for (int i = 0; i < rows.length && i < systemFill.length; i++) {
+            int[] b = systemRowButton(i);
+            if (!inside(x, y, b[0], b[1], b[2], b[3])) continue;
+            if (rows[i].status == 0 || rows[i].status == 2) {
+                studio.osx2.necrocraft.BestiaryProgressNetwork.systemAction(rows[i].status == 0 ? 0 : 1, rows[i].id);
+                playClick();
+            }
+            return;
+        }
+    }
     private void drawBossReference() {
         NecroCraftConfig.SpiderQueen config = NecroCraftConfig.SPIDER_QUEEN;
         referenceCard(76, 69, 228, 45, "boss.phase1", referenceText("boss.phase1.body"));
@@ -523,12 +597,8 @@ final class BestiaryScreen extends GuiScreen {
             if (rightNote != null) drawFittedLabel(rightNote, 456, 286, 224, INK);
         }
 
-        drawChooserButton(quickArmy ? armyText("close") : cardsText("back"), CHOOSER_BACK_X, CHOOSER_FOOTER_Y,
+        drawChooserButton(cardsText("back"), CHOOSER_BACK_X, CHOOSER_FOOTER_Y,
                 CHOOSER_BACK_WIDTH, CHOOSER_FOOTER_HEIGHT, true, x, y);
-        if (quickArmy && active > 0) {
-            drawChooserButton(armyText("all"), QUICK_RECALL_X, CHOOSER_FOOTER_Y, QUICK_RECALL_WIDTH,
-                    CHOOSER_FOOTER_HEIGHT, true, x, y);
-        }
         if (mana >= 0) {
             drawFittedLabel(I18n.format("necrocraft.bestiary.army_status", mana,
                     maxMana(), active, Servants.ARMY_LIMIT),
@@ -540,43 +610,6 @@ final class BestiaryScreen extends GuiScreen {
             centered((summonCardsPage + 1) + " / " + pages, 514, 311, 1, INK, false);
             drawChooserButton(">", CHOOSER_NEXT_X, CHOOSER_FOOTER_Y, CHOOSER_ARROW_WIDTH,
                     CHOOSER_FOOTER_HEIGHT, summonCardsPage + 1 < pages, x, y);
-        }
-    }
-
-    private void drawRecallMenu(int x, int y) {
-        centered(armyText("title"), 320, 32, 2, PAPER, true);
-        drawChooserButton(armyText("one"), RECALL_BUTTON_X, RECALL_ONE_Y, RECALL_BUTTON_WIDTH,
-                RECALL_BUTTON_HEIGHT, true, x, y);
-        drawChooserButton(armyText("all"), RECALL_BUTTON_X, RECALL_ALL_Y, RECALL_BUTTON_WIDTH,
-                RECALL_BUTTON_HEIGHT, true, x, y);
-        drawChooserButton(cardsText("open"), RECALL_BUTTON_X, RECALL_CARDS_Y, RECALL_BUTTON_WIDTH,
-                RECALL_BUTTON_HEIGHT, true, x, y);
-        drawChooserButton(armyText("close"), CHOOSER_BACK_X, CHOOSER_FOOTER_Y, CHOOSER_BACK_WIDTH,
-                CHOOSER_FOOTER_HEIGHT, true, x, y);
-        panel(349, 85, 225, 156, GOLD, DARK);
-        drawGradientRect(354, 116, 569, 234, 0xff30273a, 0xff201d20);
-        for (List<BestiaryPreview> category : TABS) {
-            for (BestiaryPreview entry : category) {
-                if (entry.id.equals(recallType.id)) {
-                    drawFittedLabel(I18n.format(entry.nameKey()), 461, 102, 206, PAPER);
-                    drawModel(entry, 461, 229, 96, -28, false);
-                    return;
-                }
-            }
-        }
-    }
-
-    private void clickRecallMenu(int x, int y) {
-        if (inside(x, y, RECALL_BUTTON_X, RECALL_ONE_Y, RECALL_BUTTON_WIDTH, RECALL_BUTTON_HEIGHT)) {
-            BestiaryProgressNetwork.requestRecallOne(recallServant);
-            close();
-        } else if (inside(x, y, RECALL_BUTTON_X, RECALL_ALL_Y, RECALL_BUTTON_WIDTH, RECALL_BUTTON_HEIGHT)) {
-            BestiaryProgressNetwork.requestRecall();
-            close();
-        } else if (inside(x, y, RECALL_BUTTON_X, RECALL_CARDS_Y, RECALL_BUTTON_WIDTH, RECALL_BUTTON_HEIGHT)) {
-            openSummonCards();
-        } else if (inside(x, y, CHOOSER_BACK_X, CHOOSER_FOOTER_Y, CHOOSER_BACK_WIDTH, CHOOSER_FOOTER_HEIGHT)) {
-            close();
         }
     }
 
@@ -658,10 +691,6 @@ final class BestiaryScreen extends GuiScreen {
     }
 
     private void leaveSummonCards() {
-        if (quickArmy) {
-            close();
-            return;
-        }
         page = beforeSummonCards;
         playClick();
     }
@@ -677,11 +706,6 @@ final class BestiaryScreen extends GuiScreen {
     private void clickSummonCards(int x, int y) {
         if (inside(x, y, CHOOSER_BACK_X, CHOOSER_FOOTER_Y, CHOOSER_BACK_WIDTH, CHOOSER_FOOTER_HEIGHT)) {
             leaveSummonCards();
-            return;
-        }
-        if (quickArmy && active > 0 && inside(x, y, QUICK_RECALL_X, CHOOSER_FOOTER_Y, QUICK_RECALL_WIDTH, CHOOSER_FOOTER_HEIGHT)) {
-            BestiaryProgressNetwork.requestRecall();
-            close();
             return;
         }
         List<BestiaryPreview> cards = summonCards();
@@ -732,18 +756,20 @@ final class BestiaryScreen extends GuiScreen {
             panel(LIST_X, y, LIST_WIDTH, ROW_HEIGHT - 5, active ? GREEN : 0xffa87950,
                     active ? 0xff304720 : hover ? 0xffefd19a : 0xffdcb580);
             drawRect(LIST_X + 7, y + 5, LIST_X + 38, y + 33, active ? 0xff233218 : 0xffb58b60);
-            boolean silhouette = !isUnlocked(entry) || BestiaryClient.hasPendingReveal(entry.id);
-            drawModel(entry, LIST_X + 22, y + 30, 22, -28, silhouette);
+            boolean silhouette = !isUnlocked(entry) || (!tamedQueen(entry) && BestiaryClient.hasPendingReveal(entry.id));
+            if(entry.guide!=null && !silhouette) guideImage(entry.guide,"portrait",LIST_X+8,y+5,28,28);
+            else drawModel(entry, LIST_X + 22, y + 30, 22, -28, silhouette);
             int color = active ? PAPER : INK;
             String name = name(entry);
+            String count = count(entry);
             int nameX = LIST_X + 46;
-            float nameScale = Math.min(1, 138.0F / Math.max(1, fontRenderer.getStringWidth(name)));
+            int nameWidth = LIST_X + LIST_WIDTH - 18 - fontRenderer.getStringWidth(count) - nameX;
+            float nameScale = Math.min(1, Math.min(138, nameWidth) / (float) Math.max(1, fontRenderer.getStringWidth(name)));
             GlStateManager.pushMatrix();
             GlStateManager.translate(nameX, y + 15, 0);
             GlStateManager.scale(nameScale, nameScale, 1);
             fontRenderer.drawString(name, 0, 0, color, active);
             GlStateManager.popMatrix();
-            String count = count(entry);
             fontRenderer.drawString(count, LIST_X + LIST_WIDTH - 12 - fontRenderer.getStringWidth(count),
                     y + 15, color, active);
         }
@@ -776,6 +802,10 @@ final class BestiaryScreen extends GuiScreen {
         String title = name(entry);
         centered(title, 461, 80, Math.min(1.65F, 209.0F / Math.max(1, fontRenderer.getStringWidth(title))),
                 PAPER, true);
+        if(entry.guide!=null) {
+            drawGuide(entry,mouseX,mouseY);
+            return;
+        }
 
         if (page == Page.SKILLS) {
             if (editedBinding == null) {
@@ -813,6 +843,56 @@ final class BestiaryScreen extends GuiScreen {
         } else if (!isUnlocked(entry) && insideAction(mouseX, mouseY, SKILLS_X, SKILLS_WIDTH)) {
             drawFittedLabel(I18n.format("necrocraft.bestiary.skills_unavailable"), 461, 317, 225, INK);
         }
+    }
+
+    private void drawGuide(BestiaryPreview entry,int mouseX,int mouseY) {
+        SpiderFieldGuide guide=entry.guide;
+        if(page==Page.SKILLS && isUnlocked(entry)) {
+            panel(349,100,225,174,GOLD,DARK);
+            panel(355,105,66,62,GOLD,0xff26212a);
+            guideImage(guide,"portrait",357,105,62,62);
+            for(int i=0;i<guide.moves();i++) {
+                int y=170+i*25;
+                String key=guide.icon(i);
+                boolean hover=inside(mouseX,mouseY,355,y,213,24);
+                panel(355,y,213,24,hover?GOLD:BestiaryStyle.FRAME_MUTED,
+                        hover?BestiaryStyle.SLOT_FOCUSED:BestiaryStyle.SLOT);
+                guideImage(guide,key,358,y+2,20,20);
+                fontRenderer.drawString(I18n.format(guide.key(key)),382,y+2,PAPER,false);
+                drawFittedParagraph(I18n.format(guide.key(key+".description")),382,y+11,180,11,0xffe6cca4);
+            }
+            int hovered=inside(mouseX,mouseY,355,170,213,guide.moves()*25)?(mouseY-170)/25:-1;
+            String heading=hovered<0?"necrocraft.bestiary.field.habitat":guide.key(guide.icon(hovered));
+            String detail=hovered<0?guide.key("habitat"):heading+".description";
+            drawFittedLabel(I18n.format(heading),496,113,139,0xffdfbc83);
+            drawFittedParagraph(I18n.format(detail),430,124,134,39,PAPER);
+        } else drawSoul(entry);
+        if(entry.type!=null) {
+            String hint=summonHint(entry,entry.type);
+            boolean hover=insideAction(mouseX,mouseY,SUMMON_X,SUMMON_WIDTH);
+            drawAction(I18n.format("necrocraft.bestiary.summon_cost",entry.type.manaCost),SUMMON_X,SUMMON_WIDTH,
+                    "aim".equals(hint),hover);
+            if(hover) drawFittedLabel(summonHintText(hint,entry.type),461,317,225,INK);
+            else if(isUnlocked(entry) && page!=Page.SKILLS)
+                drawFittedLabel(I18n.format(entry.type==ServantType.PARASITE_SPIDER ? "necrocraft.bestiary.field.parasite_spider.servant" : "necrocraft.bestiary.field.spider_servant"),461,317,225,INK);
+        }
+        drawAction(I18n.format(page==Page.SKILLS?"necrocraft.bestiary.model":"necrocraft.bestiary.field.moves"),
+                SKILLS_X,SKILLS_WIDTH,isUnlocked(entry),insideAction(mouseX,mouseY,SKILLS_X,SKILLS_WIDTH));
+        drawAction(I18n.format("necrocraft.bestiary.close"),CLOSE_X,CLOSE_WIDTH,true,insideAction(mouseX,mouseY,CLOSE_X,CLOSE_WIDTH));
+        if(!isUnlocked(entry) && insideAction(mouseX,mouseY,SKILLS_X,SKILLS_WIDTH))
+            drawFittedLabel(I18n.format("necrocraft.bestiary.field.unlock",entry.requiredKills),461,317,225,INK);
+    }
+
+    private void guideImage(SpiderFieldGuide guide,String key,int x,int y,int width,int height) {
+        String path="portrait".equals(key)?"portraits/"+guide.id.getResourcePath():"moves/"+key;
+        mc.getTextureManager().bindTexture(new ResourceLocation(NecroCraft.ID,"textures/gui/spider_guide/"+path+".png"));
+        GlStateManager.color(1,1,1,1);
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
+                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,GlStateManager.SourceFactor.ONE,GlStateManager.DestFactor.ZERO);
+        int size="portrait".equals(key)?128:24;
+        drawScaledCustomSizeModalRect(x,y,0,0,size,size,width,height,size,size);
+        GlStateManager.disableBlend();
     }
 
     private void drawAction(String label, int x, int width, boolean active, boolean hover) {
@@ -891,6 +971,7 @@ final class BestiaryScreen extends GuiScreen {
         float elapsed = (now - selectedAt) / 1_000_000_000.0F;
         float yaw = (elapsed * 34 + 28) % 360;
         boolean unlocked = isUnlocked(entry);
+        if (tamedQueen(entry)) BestiaryClient.completeReveal(entry.id);
         if (!unlocked || !BestiaryClient.hasPendingReveal(entry.id)) {
             drawModel(entry, 461, 215, 94, yaw, !unlocked);
             return;
@@ -1227,15 +1308,19 @@ final class BestiaryScreen extends GuiScreen {
     }
 
     private boolean isUnlocked(BestiaryPreview entry) {
-        return kills(entry) >= entry.requiredKills;
+        return tamedQueen(entry) || kills(entry) >= entry.requiredKills;
+    }
+
+    private boolean tamedQueen(BestiaryPreview entry) {
+        return entry.type != null && entry.type.isQueen() && queenTameChance(entry.type) == 0;
     }
 
     private String count(BestiaryPreview entry) {
-        return kills(entry) + "/" + entry.requiredKills;
+        return tamedQueen(entry) ? I18n.format("necrocraft.bestiary.queen_tamed") : kills(entry) + "/" + entry.requiredKills;
     }
 
     private float animatedProgress(BestiaryPreview entry, long now) {
-        float target = (float) kills(entry) / entry.requiredKills;
+        float target = tamedQueen(entry) ? 1F : (float) kills(entry) / entry.requiredKills;
         float t = Math.min((now - progressChangedAt) / 380_000_000.0F, 1);
         return progressFrom + (target - progressFrom) * t;
     }
@@ -1283,19 +1368,16 @@ final class BestiaryScreen extends GuiScreen {
             clickSummonCards(x, y);
             return;
         }
-        if (page == Page.RECALL_MENU) {
-            clickRecallMenu(x, y);
-            return;
-        }
-        if (page == Page.ARMY_PENDING) return;
         if (page == Page.PLAYER_TREE) {
             playerTree.press(mc, x, y, playerUpgrades);
             return;
         }
-        if (page == Page.STATUS || page == Page.BOSS_INFO) {
+        if (page == Page.STATUS || page == Page.BOSS_INFO || page == Page.SYSTEM) {
             if (inside(x, y, 76, 279, 106, 20)) {
                 page = Page.SOUL;
                 playClick();
+            } else if (page == Page.SYSTEM) {
+                clickSystem(x, y);
             } else if (page == Page.STATUS && inside(x, y, 349, 173, 225, 24)) {
                 openPlayerTree();
             }
@@ -1303,7 +1385,8 @@ final class BestiaryScreen extends GuiScreen {
         }
         if (inside(x, y, 76, 49, 100, 16)) { page = Page.STATUS; return; }
         if (inside(x, y, 182, 49, 122, 16)) { openPlayerTree(); return; }
-        if (inside(x, y, 349, 49, 225, 16)) { page = Page.BOSS_INFO; return; }
+        if (inside(x, y, 349, 49, 110, 16)) { page = Page.BOSS_INFO; return; }
+        if (inside(x, y, 464, 49, 110, 16)) { openSystem(); return; }
         if (inside(x, y, LIST_X, CHOOSER_ENTRY_Y, LIST_WIDTH, CHOOSER_ENTRY_HEIGHT)) {
             summonTree.open();
             page=Page.SUMMON_TREE;
@@ -1339,6 +1422,18 @@ final class BestiaryScreen extends GuiScreen {
         }
         BestiaryPreview entry = entries().get(selected);
         ServantType type = entry.type;
+        if(entry.guide!=null) {
+            if(insideAction(x,y,CLOSE_X,CLOSE_WIDTH)) close();
+            else if(type!=null && insideAction(x,y,SUMMON_X,SUMMON_WIDTH) && "aim".equals(summonHint(entry,type))) {
+                BestiaryProgressNetwork.requestSummon(type);
+                close();
+            }
+            else if(isUnlocked(entry) && insideAction(x,y,SKILLS_X,SKILLS_WIDTH)) {
+                page=page==Page.SKILLS?Page.SOUL:Page.SKILLS;
+                revealingSoul=false;
+            }
+            return;
+        }
         if (page == Page.SKILLS && inside(x, y, CHANGE_KEY_X, BINDING_Y, CHANGE_KEY_WIDTH, BINDING_HEIGHT)) {
             KeyBinding binding = BestiaryClient.skillBinding(type, selectedSkill);
             if (binding != null) beginBinding(binding);
@@ -1458,13 +1553,11 @@ final class BestiaryScreen extends GuiScreen {
                 if (keyCode != Keyboard.KEY_NONE) assignBinding(keyCode, KeyModifier.getActiveModifier());
                 else if (typedChar > 0) assignBinding(typedChar + 256, KeyModifier.getActiveModifier());
             }
-        } else if (quickArmy && (keyCode == Keyboard.KEY_ESCAPE || BestiaryClient.isArmyKey(keyCode))) {
-            close();
         } else if (page == Page.SUMMON_TREE && keyCode == Keyboard.KEY_ESCAPE) {
             page=Page.SOUL;
         } else if (page == Page.SUMMON_CARDS && keyCode == Keyboard.KEY_ESCAPE) {
             leaveSummonCards();
-        } else if ((page == Page.STATUS || page == Page.PLAYER_TREE || page == Page.BOSS_INFO)
+        } else if ((page == Page.STATUS || page == Page.PLAYER_TREE || page == Page.BOSS_INFO || page == Page.SYSTEM)
                 && keyCode == Keyboard.KEY_ESCAPE) {
             ritualHeld=-1;
             if (page == Page.PLAYER_TREE && ritualPreviewAt != 0) ritualPreviewAt = 0;
@@ -1478,7 +1571,6 @@ final class BestiaryScreen extends GuiScreen {
     }
 
     private void close() {
-        if (quickArmy) KeyBinding.unPressAllKeys();
         mc.displayGuiScreen(null);
         mc.setIngameFocus();
     }

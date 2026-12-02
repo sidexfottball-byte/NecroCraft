@@ -44,8 +44,8 @@ final class QueenVariantCombat {
 
     private static final Move[][] PLAGUE = {
             {Move.BITE, Move.ACID_SPIT},
-            {Move.FOG, Move.ACID_SPIT, Move.INFECTED_WEB, Move.BITE, Move.BROOD},
-            {Move.RAIN, Move.EPIDEMIC, Move.ACID_SPIT, Move.INFECTED_WEB, Move.BROOD, Move.BITE}
+            {Move.FOG, Move.ACID_SPIT, Move.INFECTED_WEB, Move.BITE},
+            {Move.RAIN, Move.EPIDEMIC, Move.ACID_SPIT, Move.INFECTED_WEB, Move.BITE}
     };
     private static final Move[][] VOID = {
             {Move.JUMP_BEHIND, Move.WEB_SHOT, Move.BITE},
@@ -284,7 +284,9 @@ final class QueenVariantCombat {
         queen.getNavigator().clearPath();
         queen.motionX = queen.motionZ = 0;
         queen.turnToward(prepared.target);
-        queen.setPose(prepared.move.pose, prepared.move.ticks);
+        int ticks = prepared.move.ticks;
+        if (queen.variant()==QueenVariant.PLAGUE) ticks=Math.max(6, Math.round(ticks*(lastPhase>=3?.56F:.68F)));
+        queen.setPose(prepared.move.pose, ticks);
         SoundEvent sound;
         switch (queen.variant()) {
             case PLAGUE: sound = SoundEvents.ENTITY_SLIME_SQUISH; break;
@@ -308,7 +310,7 @@ final class QueenVariantCombat {
         queen.motionX *= .4;
         queen.motionZ *= .4;
         int age = (int) (now - active.started);
-        if (age >= active.move.ticks) {
+        if (age >= queen.poseDuration()) {
             cast = null;
             release(world, active, now);
         } else {
@@ -333,7 +335,7 @@ final class QueenVariantCombat {
                 for (Vec3d spot : active.spots) {
                     ring(world, spot, active.move == Move.RAIN ? Zone.ACID.radius : Zone.COLLAPSE.radius, 12);
                     if (active.move == Move.RAIN && age >= 15) {
-                        double above = (active.move.ticks - age) * .23;
+                        double above = (queen.poseDuration() - age) * .23;
                         world.spawnParticle(EnumParticleTypes.SLIME, spot.x, spot.y + above, spot.z,
                                 5, .38, .2, .38, .065);
                     }

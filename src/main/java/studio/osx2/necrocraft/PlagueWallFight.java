@@ -1,6 +1,5 @@
 package studio.osx2.necrocraft;
 
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.SoundEvents;
@@ -10,21 +9,26 @@ import net.minecraft.world.WorldServer;
 
 /** One server-owned intermission. The regular second-phase deck resumes on landing. */
 final class PlagueWallFight {
-    static final int HOLD=300, SLIDE_AT=135, FIRST_SHOT=25, FIRE_EVERY=59;
+    static final int SLIDE_AT=82, FIRST_SHOT=13, FIRE_EVERY=35;
     final PlagueArena arena;
-    final List<QueenMarker> eggs=new ArrayList<>();
+    private final int scorpionLimit;
+    private final int parasiteLimit;
+    private int scorpions, parasites;
     private Vec3d from, to, mark;
     private int side, hits, aimIndex;
     private long landed, nextShot;
     private boolean slid, broken;
 
-    PlagueWallFight(EntitySpiderQueen queen, PlagueArena arena) {
+    PlagueWallFight(EntitySpiderQueen queen, PlagueArena arena, int phase) {
         this.arena=arena;
+        scorpionLimit=wave(phase);
+        parasiteLimit=parasites(phase);
         side=queen.getDistanceSq(arena.wall(-1).x,arena.wall(-1).y,arena.wall(-1).z)
                 <=queen.getDistanceSq(arena.wall(1).x,arena.wall(1).y,arena.wall(1).z) ? -1 : 1;
-        queen.setPose(QueenPose.WALL_PREP,14);
+        queen.setPose(QueenPose.WALL_PREP,9);
     }
-    static int wave(int players) { return Math.max(2,Math.min(5,players+1)); }
+    static int wave(int phase) { return Math.max(1,Math.min(3,phase)); }
+    static int parasites(int phase) {return wave(phase)+1;}
     static int arrows(int players) { return Math.max(3,Math.min(6,players+2)); }
     boolean arrowWindow(EntitySpiderQueen q) {
         QueenPose p=q.pose();
@@ -33,8 +37,20 @@ final class PlagueWallFight {
     void hit(int count) { if (++hits>=arrows(count)) broken=true; }
     void clear(EntitySpiderQueen q) {
         q.setNoGravity(false);
-        for (QueenMarker egg:eggs) if (!egg.isDead) egg.setDead();
-        eggs.clear();
+    }
+
+    private void spawnWave(EntitySpiderQueen queen) {
+        int slots=12;
+        for (int i=0;i<slots*2 && (scorpions<scorpionLimit || parasites<parasiteLimit);i++) {
+            double angle=(i+.5)*Math.PI*2/slots;
+            int radius=i<slots ? 15 : 11;
+            boolean small=scorpions>=scorpionLimit;
+            if (!queen.spawnWallHelper(arena.at((int)Math.round(radius*Math.cos(angle)),PlagueArena.FLOOR+1,
+                    (int)Math.round(radius*Math.sin(angle))),small)) continue;
+            if (small) parasites++;
+            else scorpions++;
+            return;
+        }
     }
     private void move(EntitySpiderQueen q,Vec3d destination,QueenPose pose,int duration) {
         from=q.getPositionVector(); to=destination;
@@ -52,9 +68,9 @@ final class PlagueWallFight {
         q.getNavigator().clearPath();
         q.motionX=q.motionY=q.motionZ=0;
         q.fallDistance=0;
-        if (broken && arrowWindow(q) || landed!=0 && now-landed>=HOLD && arrowWindow(q)) {
+        if (scorpions==scorpionLimit && parasites==parasiteLimit && !q.hasWallHelpers(w) && arrowWindow(q)) {
             mark=null;
-            move(q,arena.feet(0,PlagueArena.FLOOR+1,0),QueenPose.WALL_RETURN,36);
+            move(q,arena.feet(0,PlagueArena.FLOOR+1,0),QueenPose.WALL_RETURN,23);
             return true;
         }
         switch (pose) {
@@ -63,7 +79,7 @@ final class PlagueWallFight {
                 if(age>=q.poseDuration()) {
                     q.setNoGravity(true);
                     q.playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,1.25F,.62F);
-                    move(q,arena.wall(side),QueenPose.WALL_LEAP,36);
+                    move(q,arena.wall(side),QueenPose.WALL_LEAP,23);
                 }
                 break;
             case WALL_LEAP: case WALL_SCUTTLE: case WALL_RETURN:
@@ -78,40 +94,36 @@ final class PlagueWallFight {
                     if (pose==QueenPose.WALL_RETURN) {
                         q.setNoGravity(false);
                         w.spawnParticle(EnumParticleTypes.CLOUD,p.x,p.y+.12,p.z,26,1.6,.28,1.6,.04);
-                        q.setPose(QueenPose.WALL_BRACE,broken ? 48 : 14);
+                        q.setPose(QueenPose.WALL_BRACE,broken ? 25 : 9);
                     } else {
                         q.setPose(QueenPose.WALL_PERCH,0);
                         if(pose==QueenPose.WALL_LEAP) {
                             landed=now; nextShot=now+FIRST_SHOT;
-                            int n=wave(alive.size());
-                            for(int i=0;i<n;i++) {
-                                double a=(i+.5)*Math.PI*2/n;
-                                QueenMarker egg=QueenMarker.wallEgg(q,arena.at((int)Math.round(17*Math.cos(a)),PlagueArena.FLOOR+1,(int)Math.round(17*Math.sin(a))),26+i*4);
-                                if(q.spawnAttackEntity(egg)) eggs.add(egg);
-                            }
+                            spawnWave(q);
                         }
                     }
                 }
                 break;
             case WALL_PERCH:
                 q.turnToward(arena.home.getX()+.5,arena.home.getZ()+.5);
+                if ((now-landed)%5==0 && (scorpions<scorpionLimit || parasites<parasiteLimit)) spawnWave(q);
                 if (!slid && now-landed>=SLIDE_AT) {
                     slid=true;
                     side=-side;
-                    move(q,arena.wall(side),QueenPose.WALL_SCUTTLE,30);
+                    move(q,arena.wall(side),QueenPose.WALL_SCUTTLE,19);
                 } else if(now>=nextShot && !alive.isEmpty()) {
                     EntityPlayerMP target=alive.get(aimIndex++%alive.size());
                     Vec3d point=arena.inside(target.getPositionVector(),PlagueArena.RADIUS-2);
                     mark=new Vec3d(point.x,arena.home.getY()+.04,point.z);
                     nextShot=now+FIRE_EVERY;
-                    q.setPose(QueenPose.WALL_SPIT,22);
+                    q.setPose(QueenPose.WALL_SPIT,14);
                 }
                 break;
             case WALL_SPIT:
                 if(mark!=null) {
                     q.turnToward(mark.x,mark.z);
-                    if(age<16 && age%4==0) PersonalSkills.ring(w,mark,2.5,15,.56,.88,.21);
-                    if(age>=16) { volley(q,w,mark); mark=null; }
+                    if(age<10 && age%3==0) PersonalSkills.ring(w,mark,2.5,15,.56,.88,.21);
+                    if(age>=10) { volley(q,w,mark); mark=null; }
                 }
                 if(age>=q.poseDuration()) q.setPose(QueenPose.WALL_PERCH,0);
                 break;

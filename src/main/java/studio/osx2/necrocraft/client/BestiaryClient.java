@@ -47,6 +47,20 @@ import java.util.UUID;
 @SideOnly(Side.CLIENT)
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class BestiaryClient {
+    @SubscribeEvent
+    public static void prewarmSpiderModels(net.minecraftforge.client.event.TextureStitchEvent.Pre event) {
+        ScorpionSpiderRenderer.warmMesh();
+        ShieldbearerSpiderRenderer.warmMesh();
+        BoulderSpiderRenderer.warmMesh();
+        HookSpiderRenderer.warmMesh();
+        HammerSpiderRenderer.warmMesh();
+        DrillSpiderRenderer.warmMesh();
+        HookSpiderShotRenderer.warmMesh();
+        AcidSpiderRenderer.warmMesh();
+        ParasiteSpiderRenderer.warmMesh();
+        CrystalSpiderRenderer.warmMesh();
+        IncubatorRenderers.warmMesh();
+    }
     private static final KeyBinding OPEN = generalKey("bestiary", Keyboard.KEY_B);
 
     private static final KeyBinding DECOY_EGG = mobKey(ServantType.CHICKEN, "decoy_egg", Keyboard.KEY_G);
@@ -131,6 +145,7 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(net.minecraft.entity.monster.EntitySpider.class, FluidSpiderRenderers.Normal::new);
         RenderingRegistry.registerEntityRenderingHandler(net.minecraft.entity.monster.EntityCaveSpider.class, FluidSpiderRenderers.Cave::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityLairPortal.class, LairPortalRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityNecromancer.class, NecromancerRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(EntitySpiderQueen.class, SpiderQueenRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityIncubator.class,IncubatorRenderers.Adult::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityIncubatorCocoon.class,IncubatorRenderers.Cocoon::new);
@@ -139,14 +154,25 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityAcidSpider.class,AcidSpiderRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityParasiteSpider.class,ParasiteSpiderRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityScorpionSpider.class,ScorpionSpiderRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityBoulderSpider.class, BoulderSpiderRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityHammerSpider.class, HammerSpiderRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityShieldbearerSpider.class,ShieldbearerSpiderRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityHookSpider.class,HookSpiderRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.HookSpiderShot.class,HookSpiderShotRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityDrillSpider.class,DrillSpiderRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.StoneQueenObject.class, StoneQueenObjectRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.OverflowPendulum.class,OverflowPendulumRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(QueenMarker.class, QueenMarkerRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.QueenAcidShot.class, QueenAcidRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.SpiderAttackVisual.class, SpiderAttackRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.QueenWebShot.class,
                 manager -> new RenderSnowball<>(manager, net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.WEB),
                         Minecraft.getMinecraft().getRenderItem()));
         ClientRegistry.bindTileEntitySpecialRenderer(SpiderGateTile.class, new SpiderGateRenderer());
         ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.PumpValveTile.class, new PumpValveRenderer());
         ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.LairDecor.Remains.class, new SkeletonRemainsRenderer());
+        ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.AbyssBoulderRoom.Eyes.class, new BoulderSpiderRenderer.RockEyes());
+        ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.AbyssPuzzleFixtures.Beam.class,new AbyssBeamRenderer());
         RenderingRegistry.registerEntityRenderingHandler(EntityDecoyEgg.class,
                 manager -> new RenderSnowball<>(manager, Items.EGG, Minecraft.getMinecraft().getRenderItem()));
         RenderingRegistry.registerEntityRenderingHandler(EntityZombieEffect.class, ZombieEffectRenderer::new);
@@ -387,9 +413,6 @@ public final class BestiaryClient {
     public static void receiveArmyMenu(INetHandler connection, int request, @Nullable ServantType type, @Nullable UUID servant) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
-            if (client.world != null && client.getConnection() == connection && client.currentScreen instanceof BestiaryScreen) {
-                ((BestiaryScreen) client.currentScreen).resolveArmyMenu(request, type, servant);
-            }
             if (client.getConnection() == connection && client.currentScreen instanceof SummonWheel) {
                 ((SummonWheel)client.currentScreen).resolve(request,type,servant);
             }
@@ -414,10 +437,6 @@ public final class BestiaryClient {
 
     static boolean isBestiaryKey(int keyCode) {
         return !BestiaryKeyConflicts.isNarratorChord(keyCode) && OPEN.isActiveAndMatches(keyCode);
-    }
-
-    static boolean isArmyKey(int keyCode) {
-        return !BestiaryKeyConflicts.isNarratorChord(keyCode) && SummonWheel.KEY.isActiveAndMatches(keyCode);
     }
 
     @Nullable

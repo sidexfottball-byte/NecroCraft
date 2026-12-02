@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(./gradlew build)",
+      "Bash(./gradlew --offline build)",
+      "Bash(./gradlew --offline -I docs/tests/plague-check.gradle plagueGeometry)"
+    ]
+  }
+}

@@ -1605,8 +1605,38 @@ public final class PlagueVaultCheck {
         NecromancerTower old=new NecromancerTower("necrocraft_necromancer_towers");
         old.readFromNBT(oldSave);
         require(old.at(legacy.base).version==1 && old.at(legacy.base).built==Math.min(35,legacy.built));
+        checkMineGate();
         System.out.println("Tower: 400 solvable path boards, geometry and saved state verified.");
     }
+    private static void checkMineGate() {
+        for (LairPortalKind kind:LairPortalKind.values()) {
+            for (boolean eastWest:new boolean[]{false,true}) {
+                for (int salt=0;salt<12;salt++) {
+                    // The gate stands in clear air, the visitor lands inside the tunnel and the way in is open.
+                    for (int lx=-1;lx<=1;lx++) for (int y=0;y<=3;y++) {
+                        IBlockState s=MineGate.blockAt(kind,lx,y,0,eastWest,salt);
+                        require(s!=null && s.getBlock()==Blocks.AIR);
+                    }
+                    for (int lz=-7;lz<=-1;lz++) for (int y=1;y<=2;y++) {
+                        IBlockState s=MineGate.blockAt(kind,0,y,lz,eastWest,salt);
+                        require(s!=null && s.getBlock()==Blocks.AIR);
+                    }
+                    require(MineGate.blockAt(kind,0,0,-2,eastWest,salt).getBlock()==Blocks.RAIL);
+                    require(MineGate.blockAt(kind,0,-1,-2,eastWest,salt).getBlock()!=Blocks.AIR);
+                    for (int lx=-1;lx<=1;lx++) for (int y=0;y<=3;y++) require(MineGate.blockAt(kind,lx,y,1,eastWest,salt).getBlock()!=Blocks.AIR);
+                    for (int y=0;y<=3;y++) require(MineGate.blockAt(kind,3,y,-3,eastWest,salt).getBlock()!=Blocks.AIR && MineGate.blockAt(kind,-3,y,-3,eastWest,salt).getBlock()!=Blocks.AIR);
+                    require(MineGate.blockAt(kind,2,1,-5,eastWest,salt).getBlock()==Blocks.OAK_FENCE
+                            || MineGate.blockAt(kind,2,1,-5,eastWest,salt).getBlock()==Blocks.DARK_OAK_FENCE
+                            || MineGate.blockAt(kind,2,1,-5,eastWest,salt).getBlock()==Blocks.JUNGLE_FENCE
+                            || MineGate.blockAt(kind,2,1,-5,eastWest,salt).getBlock()==Blocks.SPRUCE_FENCE);
+                    require(MineGate.blockAt(kind,0,3,-7,eastWest,salt).getBlock()==Blocks.PLANKS);
+                    require(MineGate.blockAt(kind,9,0,0,eastWest,salt)==null && MineGate.blockAt(kind,0,0,-9,eastWest,salt)==null && MineGate.blockAt(kind,0,0,3,eastWest,salt)==null);
+                }
+            }
+        }
+        System.out.println("Mine gate: tunnel, frames and walls verified for every lair kind.");
+    }
+
     private static void checkNests() {
         SpiderNests data=new SpiderNests("necrocraft_spider_nests");
         SpiderNests.Nest a=new SpiderNests.Nest(new BlockPos(100,70,100),3);

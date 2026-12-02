@@ -80,7 +80,9 @@ final class LairPortals {
         entrance.route(true, route.entry);
         entrance.returnsTo(back, facing.getOpposite());
         entrance.expireAt(expiresAt);
-        return world.spawnEntity(entrance) ? entrance : null;
+        if (!world.spawnEntity(entrance)) return null;
+        MineGate.build(world, base, facing, kind);
+        return entrance;
     }
 
     @Nullable

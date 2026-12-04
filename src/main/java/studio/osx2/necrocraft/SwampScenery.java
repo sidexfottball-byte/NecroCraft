@@ -8,13 +8,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import net.minecraft.block.BlockDirt;
-import net.minecraft.block.BlockLog;
-import net.minecraft.block.BlockOldLog;
-import net.minecraft.block.BlockPlanks;
-import net.minecraft.block.BlockSlab;
 import net.minecraft.block.BlockStoneBrick;
-import net.minecraft.block.BlockWoodSlab;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -24,9 +18,8 @@ import net.minecraft.world.World;
 
 final class SwampScenery {
     enum Zone { EDGE, THICKET, DEEP }
-    private static final IBlockState BARK=Blocks.LOG.getDefaultState().withProperty(BlockOldLog.VARIANT,BlockPlanks.EnumType.SPRUCE);
-    private static final IBlockState WALK=Blocks.WOODEN_SLAB.getDefaultState().withProperty(BlockWoodSlab.VARIANT,BlockPlanks.EnumType.SPRUCE)
-            .withProperty(BlockSlab.HALF,BlockSlab.EnumBlockHalf.TOP);
+    private static final IBlockState BARK=SwampBlocks.LOG.getDefaultState();
+    private static final IBlockState WALK=SwampBlocks.PLANKS.getDefaultState();
     private static final IBlockState MOSS=Blocks.STONEBRICK.getDefaultState().withProperty(BlockStoneBrick.VARIANT,BlockStoneBrick.EnumType.MOSSY);
     private static final IBlockState CRACKED=Blocks.STONEBRICK.getDefaultState().withProperty(BlockStoneBrick.VARIANT,BlockStoneBrick.EnumType.CRACKED);
 
@@ -77,10 +70,10 @@ final class SwampScenery {
                     for(int i=0;i<5 && world.getBlockState(foot).getMaterial()==Material.WATER;i++,foot=foot.down())
                         world.setBlockState(foot,BARK,2);
                 }
-            } else if((below.getBlock()==Blocks.GRASS || below.getBlock()==Blocks.DIRT)
+            } else if(SwampBlocks.soil(below.getBlock())
                     && InfectedSwamp.canReplace(world.getBlockState(top))) {
                 if(!world.isAirBlock(top)) world.setBlockToAir(top);
-                world.setBlockState(top.down(),random.nextInt(7)==0?Blocks.GRAVEL.getDefaultState():Blocks.GRASS_PATH.getDefaultState(),2);
+                world.setBlockState(top.down(),random.nextInt(4)==0?SwampBlocks.MUD.getDefaultState():Blocks.GRASS_PATH.getDefaultState(),2);
             }
         }
     }
@@ -102,13 +95,13 @@ final class SwampScenery {
                             || !InfectedSwamp.canReplace(world.getBlockState(part))) {trunk.clear();break;}
                     trunk.add(part);
                 }
-                for(BlockPos part:trunk) world.setBlockState(part,BARK.withProperty(BlockLog.LOG_AXIS,
-                        BlockLog.EnumAxis.fromFacingAxis(dir.getAxis())),2);
+                for(BlockPos part:trunk) world.setBlockState(part,SwampBlocks.log(dir.getAxis()),2);
             } else if(i<2 && zone!=Zone.EDGE) {
-                if(below.getMaterial()==Material.WATER || below.getBlock()==Blocks.GRASS || below.getBlock()==Blocks.DIRT)
+                if(below.getMaterial()==Material.WATER || SwampBlocks.soil(below.getBlock()))
                     world.setBlockState(top.down(),MOSS,2);
                 if(random.nextBoolean()) world.setBlockState(top,Blocks.MOSSY_COBBLESTONE.getDefaultState(),2);
-            } else if(below.getBlock()==Blocks.GRASS || below.getBlock()==Blocks.DIRT) {
+            } else if(SwampBlocks.soil(below.getBlock())) {
+                if(random.nextInt(3)==0) world.setBlockState(top.down(),SwampBlocks.MUD.getDefaultState(),2);
                 if(world.isAreaLoaded(top.add(-1,0,-1),top.add(1,1,1)) && Blocks.REEDS.canPlaceBlockAt(world,top)) {
                     world.setBlockState(top,Blocks.REEDS.getDefaultState(),2);
                     if(random.nextBoolean() && world.isAirBlock(top.up())) world.setBlockState(top.up(),Blocks.REEDS.getDefaultState(),2);
@@ -135,9 +128,8 @@ final class SwampScenery {
             if(Math.abs(x)+Math.abs(z)>8) continue;
             BlockPos floor=center.add(x,-1,z);
             IBlockState floorState=stateAt.apply(floor);
-            if(floorState.getMaterial()==Material.WATER || floorState.getBlock()==Blocks.GRASS || floorState.getBlock()==Blocks.DIRT)
-                plan.put(floor,r<3 && random.nextBoolean()
-                        ?Blocks.DIRT.getDefaultState().withProperty(BlockDirt.VARIANT,BlockDirt.DirtType.COARSE_DIRT):MOSS);
+            if(floorState.getMaterial()==Material.WATER || SwampBlocks.soil(floorState.getBlock()))
+                plan.put(floor,r<3 && random.nextBoolean()?SwampBlocks.MUD.getDefaultState():MOSS);
             for(int y=2;y<=4 && stateAt.apply(center.add(x,-y,z)).getMaterial()==Material.WATER;y++)
                 plan.put(center.add(x,-y,z),Blocks.COBBLESTONE.getDefaultState());
             if(r==5 && Math.abs(x)>1 && Math.abs(z)>1) {
@@ -153,9 +145,16 @@ final class SwampScenery {
         int i=0;
         for(EnumFacing dir:EnumFacing.HORIZONTALS) {
             int height=7+i++*2;
-            IBlockState branch=BARK.withProperty(BlockLog.LOG_AXIS,BlockLog.EnumAxis.fromFacingAxis(dir.getAxis()));
+            IBlockState branch=SwampBlocks.log(dir.getAxis());
             for(int n=1;n<=4;n++) plan.put(center.up(height).offset(dir,n),branch);
             plan.put(center.up(height+1).offset(dir,4),BARK);
+            if(i%2==1) InfectedSwamp.crown(plan,stateAt,allowed,center.up(height+2).offset(dir,3),random,2);
+            IBlockState roots=SwampBlocks.ROOTS.getDefaultState();
+            plan.put(center.up(3).offset(dir),roots);
+            plan.put(center.up(2).offset(dir,2),roots);
+            plan.put(center.up().offset(dir,2),roots);
+            plan.put(center.offset(dir,2),roots);
+            plan.put(center.down().offset(dir,2),SwampBlocks.MUDDY_ROOTS.getDefaultState());
             plan.put(center.up(height-1).offset(dir,3),LairDecor.GALLERY_HANGER.getDefaultState());
             plan.put(center.up(height-2).offset(dir,3),LairDecor.PLAGUE_SAC.getDefaultState());
             if(i%2==0) {
@@ -167,7 +166,7 @@ final class SwampScenery {
         for(BlockPos p:plan.keySet()) {
             IBlockState old=stateAt.apply(p);
             if(!allowed.test(p) || !InfectedSwamp.canReplace(old)
-                    && !(p.getY()==center.getY()-1 && (old.getBlock()==Blocks.GRASS || old.getBlock()==Blocks.DIRT)))
+                    && !(p.getY()==center.getY()-1 && SwampBlocks.soil(old.getBlock())))
                 return Collections.emptyMap();
         }
         return plan;

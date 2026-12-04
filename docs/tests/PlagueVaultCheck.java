@@ -184,6 +184,11 @@ public final class PlagueVaultCheck {
         InfectedSwamp biome=new InfectedSwamp();
         require("necrocraft:infected_swamp".equals(biome.getRegistryName().toString()));
         require(biome.getBaseHeight()<0 && biome.getWaterColorMultiplier()==0x507D52);
+        for(EnumFacing.Axis axis:EnumFacing.Axis.values()) {
+            IBlockState state=SwampBlocks.log(axis);
+            require(SwampBlocks.LOG.getStateFromMeta(SwampBlocks.LOG.getMetaFromState(state))==state);
+            require(SwampBlocks.LOG.damageDropped(state)==0);
+        }
         BlockPos base=new BlockPos(-32,63,48);
         java.util.function.Function<BlockPos,IBlockState> pool=p->p.getY()>=63?Blocks.AIR.getDefaultState():
                 p.getY()>=60?Blocks.WATER.getDefaultState():Blocks.DIRT.getDefaultState();
@@ -191,17 +196,20 @@ public final class PlagueVaultCheck {
         for(int seed=0;seed<64;seed++) {
             java.util.Map<BlockPos,IBlockState> plan=InfectedSwamp.grove(pool,p->true,base,new java.util.Random(seed));
             require(plan.equals(InfectedSwamp.grove(pool,p->true,base,new java.util.Random(seed))));
-            require(plan.get(base).getBlock()==Blocks.LOG && plan.get(base.down()).getBlock()==Blocks.DIRT);
+            require(plan.get(base).getBlock()==SwampBlocks.ROOTS && plan.get(base.down()).getBlock()==SwampBlocks.MUD);
+            require(plan.get(base.up()).getBlock()==SwampBlocks.LOG);
+            for(EnumFacing dir:EnumFacing.HORIZONTALS)
+                require(plan.get(base.down().offset(dir,2)).getBlock()==SwampBlocks.MUDDY_ROOTS);
             require(!plan.containsKey(base.down(4)) && !plan.containsKey(base.add(5,-1,0)));
             for(java.util.Map.Entry<BlockPos,IBlockState> entry:plan.entrySet()) {
                 Block block=entry.getValue().getBlock();
                 if(block==LairDecor.PLAGUE_SAC) {
                     require(plan.get(entry.getKey().up()).getBlock()==LairDecor.GALLERY_HANGER);
-                    require(plan.get(entry.getKey().up(2)).getBlock()==Blocks.LOG);
+                    require(plan.get(entry.getKey().up(2)).getBlock()==SwampBlocks.LOG);
                     cocoons++;
                 }
                 if(block==LairDecor.PLAGUE_LAMP) {
-                    require(plan.get(entry.getKey().down()).getBlock()==Blocks.LOG);
+                    require(plan.get(entry.getKey().down()).getBlock()==SwampBlocks.ROOTS);
                     require(entry.getValue().getLightValue()>0);
                     lamps++;
                 }
@@ -216,7 +224,9 @@ public final class PlagueVaultCheck {
         require(SwampScenery.zone(base,p->Math.abs(p.getX()-base.getX())<40)==SwampScenery.Zone.THICKET);
         require(SwampScenery.zone(base,p->p.getX()<=base.getX())==SwampScenery.Zone.EDGE);
         java.util.Map<BlockPos,IBlockState> heart=SwampScenery.heart(pool,p->true,base,new java.util.Random(17));
-        require(heart.get(base.up(16)).getBlock()==Blocks.LOG);
+        require(heart.get(base.up(16)).getBlock()==SwampBlocks.LOG);
+        require(heart.get(base.offset(EnumFacing.EAST,2)).getBlock()==SwampBlocks.ROOTS);
+        require(heart.values().stream().anyMatch(s->s.getBlock()==SwampBlocks.LEAVES));
         require(heart.get(base.down(3)).getBlock()==Blocks.COBBLESTONE);
         require(heart.values().stream().filter(s->s.getBlock()==LairDecor.PLAGUE_SAC).count()==4);
         require(heart.values().stream().filter(s->s.getBlock()==LairDecor.PLAGUE_LAMP).count()==2);

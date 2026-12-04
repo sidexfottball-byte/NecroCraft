@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "necrocraft:mangrove_log",
+      "data": 0
+    }
+  ],
+  "result": {
+    "item": "necrocraft:mangrove_planks",
+    "count": 4
+  }
+}

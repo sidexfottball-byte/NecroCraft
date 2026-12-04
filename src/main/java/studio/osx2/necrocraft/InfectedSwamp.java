@@ -6,10 +6,6 @@ import java.util.Random;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.block.Block;
-import net.minecraft.block.BlockDirt;
-import net.minecraft.block.BlockLog;
-import net.minecraft.block.BlockPlanks;
-import net.minecraft.block.BlockOldLog;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -90,7 +86,7 @@ public final class InfectedSwamp extends BiomeSwamp {
         SwampScenery.scatter(world,start,zone,inSwamp,random);
     }
 
-    /** Plan an islet and dead tree without partial placement, crossing biome edges, or replacing solids. */
+    /** Plan a mangrove without partial placement, crossing biome edges, or replacing solids. */
     static Map<BlockPos,IBlockState> grove(Function<BlockPos,IBlockState> stateAt,
             Predicate<BlockPos> allowed,BlockPos base,Random random) {
         return grove(stateAt,allowed,base,random,SwampScenery.Zone.THICKET);
@@ -101,34 +97,43 @@ public final class InfectedSwamp extends BiomeSwamp {
         Map<BlockPos,IBlockState> plan=new LinkedHashMap<>();
         IBlockState footing=stateAt.apply(base.down());
         boolean wet=footing.getMaterial()==Material.WATER;
-        if(!wet && footing.getBlock()!=Blocks.GRASS && footing.getBlock()!=Blocks.DIRT) return plan;
-        IBlockState bark=Blocks.LOG.getDefaultState().withProperty(BlockOldLog.VARIANT,BlockPlanks.EnumType.SPRUCE);
+        if(!wet && !SwampBlocks.soil(footing.getBlock())) return plan;
+        IBlockState bark=SwampBlocks.LOG.getDefaultState();
+        IBlockState roots=SwampBlocks.ROOTS.getDefaultState();
         if(wet) {
-            IBlockState moss=Blocks.DIRT.getDefaultState().withProperty(BlockDirt.VARIANT,BlockDirt.DirtType.PODZOL);
             for(int x=-2;x<=2;x++) for(int z=-2;z<=2;z++) {
                 int distance=Math.abs(x)+Math.abs(z);
-                if(distance>3 || (distance==3 && random.nextBoolean())) continue;
+                if(distance>2 || (distance==2 && random.nextBoolean())) continue;
                 BlockPos rim=base.add(x,-1,z);
                 if(stateAt.apply(rim).getMaterial()!=Material.WATER) continue;
                 for(int depth=1;depth<=4 && stateAt.apply(base.add(x,-depth,z)).getMaterial()==Material.WATER;depth++)
-                    plan.put(base.add(x,-depth,z),depth==1?moss:Blocks.DIRT.getDefaultState());
+                    plan.put(base.add(x,-depth,z),SwampBlocks.MUD.getDefaultState());
             }
         }
         int height=7+random.nextInt(5);
-        for(int y=0;y<height;y++) plan.put(base.up(y),bark);
+        plan.put(base,roots);
+        for(int y=1;y<height;y++) plan.put(base.up(y),bark);
         EnumFacing dir=EnumFacing.HORIZONTALS[random.nextInt(4)];
         for(int arm=0;arm<4;arm++,dir=dir.rotateY()) {
-            plan.put(base.offset(dir),bark.withProperty(BlockLog.LOG_AXIS,BlockLog.EnumAxis.fromFacingAxis(dir.getAxis())));
+            // Stilt roots stride out from the trunk, then descend into the silt.
+            plan.put(base.up(2).offset(dir),roots);
+            plan.put(base.up().offset(dir),roots);
+            plan.put(base.up().offset(dir,2),roots);
             BlockPos outside=base.offset(dir,2);
-            if(stateAt.apply(outside.down()).getMaterial()==Material.WATER && !plan.containsKey(outside.down()))
-                plan.put(outside.down(),bark.withProperty(BlockLog.LOG_AXIS,BlockLog.EnumAxis.fromFacingAxis(dir.getAxis())));
+            if(canReplace(stateAt.apply(outside))) {
+                plan.put(outside,roots);
+                for(int depth=1;depth<=4 && stateAt.apply(outside.down(depth)).getMaterial()==Material.WATER;depth++)
+                    plan.put(outside.down(depth),SwampBlocks.MUDDY_ROOTS.getDefaultState());
+            }
             if(arm==3) continue;
-            int level=height-2-arm*2;
-            IBlockState branch=bark.withProperty(BlockLog.LOG_AXIS,BlockLog.EnumAxis.fromFacingAxis(dir.getAxis()));
+            int level=Math.max(4,height-2-arm*2);
+            IBlockState branch=SwampBlocks.log(dir.getAxis());
             plan.put(base.up(level).offset(dir),branch);
             plan.put(base.up(level).offset(dir,2),branch);
             plan.put(base.up(level+1).offset(dir,2),bark);
             if(arm!=2) plan.put(base.up(level+1).offset(dir,3),branch);
+            if(arm!=2 && (zone==SwampScenery.Zone.EDGE || random.nextInt(4)!=0))
+                crown(plan,stateAt,allowed,base.up(level+2).offset(dir,2),random,2);
             if(arm==0 && random.nextInt(zone==SwampScenery.Zone.EDGE?2:5)!=0
                     || arm==1 && zone!=SwampScenery.Zone.EDGE && random.nextInt(3)==0) {
                 BlockPos hanger=base.up(level-1).offset(dir,2);
@@ -142,11 +147,21 @@ public final class InfectedSwamp extends BiomeSwamp {
             }
         }
         // Keep patches of dark water between the small pools of lantern light.
-        if(random.nextInt(3)!=0) plan.put(base.up().offset(dir),LairDecor.PLAGUE_LAMP.getDefaultState());
+        if(random.nextInt(3)!=0) plan.put(base.up(2).offset(dir.rotateYCCW(),2),LairDecor.PLAGUE_LAMP.getDefaultState());
         for(BlockPos pos:plan.keySet()) {
             if(!allowed.test(pos) || !canReplace(stateAt.apply(pos))) return java.util.Collections.emptyMap();
         }
         return plan;
+    }
+
+    static void crown(Map<BlockPos,IBlockState> plan,Function<BlockPos,IBlockState> stateAt,
+            Predicate<BlockPos> allowed,BlockPos center,Random random,int radius) {
+        for(int x=-radius;x<=radius;x++) for(int z=-radius;z<=radius;z++) for(int y=0;y<=1;y++) {
+            int distance=Math.abs(x)+Math.abs(z)+y;
+            if(distance>radius+1 || distance==radius+1 && random.nextBoolean()) continue;
+            BlockPos p=center.add(x,y,z);
+            if(allowed.test(p) && canReplace(stateAt.apply(p))) plan.putIfAbsent(p,SwampBlocks.LEAVES.getDefaultState());
+        }
     }
 
     static boolean canReplace(IBlockState state) {

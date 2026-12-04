@@ -48,7 +48,8 @@ public final class InfectedSwamp extends BiomeSwamp {
     static void enableGeneration() {
         BiomeDictionary.addTypes(biome,BiomeDictionary.Type.SWAMP,BiomeDictionary.Type.WET,
                 BiomeDictionary.Type.LUSH);
-        BiomeManager.addBiome(BiomeManager.BiomeType.WARM,new BiomeManager.BiomeEntry(biome,5));
+        BiomeManager.addBiome(BiomeManager.BiomeType.WARM,new BiomeManager.BiomeEntry(biome,12));
+        BiomeManager.addBiome(BiomeManager.BiomeType.COOL,new BiomeManager.BiomeEntry(biome,10));
     }
 
     static Biome biome() {return biome;}
@@ -66,20 +67,37 @@ public final class InfectedSwamp extends BiomeSwamp {
         BlockPos start=new BlockPos(chunk.getX()+8,0,chunk.getZ()+8);
         Predicate<BlockPos> inSwamp=p->p.getX()>=start.getX() && p.getX()<start.getX()+16
                 && p.getZ()>=start.getZ() && p.getZ()<start.getZ()+16 && world.getBiome(p)==this;
+        BlockPos middle=start.add(8,0,8);
+        SwampScenery.Zone zone=SwampScenery.zone(middle,p->world.getBiomeProvider().getBiome(p)==this);
+        long seed=world.getSeed();
+        if(zone==SwampScenery.Zone.DEEP && SwampScenery.heartCandidate(chunk.getX()>>4,chunk.getZ()>>4,seed)) {
+            BlockPos center=world.getHeight(middle);
+            if(center.getY()>=world.getSeaLevel()-1 && center.getY()<=world.getSeaLevel()+1)
+                SwampScenery.heart(world::getBlockState,inSwamp,center,random)
+                        .forEach((p,state)->world.setBlockState(p,state,2));
+        }
+        SwampScenery.trails(world,start,inSwamp,random);
+        Predicate<BlockPos> besideTrail=p->inSwamp.test(p) && !SwampScenery.path(p.getX(),p.getZ(),seed);
         for(int x:new int[]{4,11}) for(int z:new int[]{4,11}) {
-            if(random.nextInt(6)==0) continue;
+            if(random.nextInt(zone==SwampScenery.Zone.EDGE?3:6)==0) continue;
             BlockPos center=start.add(x+random.nextInt(2),0,z+random.nextInt(2));
-            if(!inSwamp.test(center)) continue;
+            if(!besideTrail.test(center)) continue;
             BlockPos base=world.getHeight(center);
             if(base.getY()<world.getSeaLevel()-2 || base.getY()>world.getSeaLevel()+9) continue;
-            Map<BlockPos,IBlockState> tree=grove(world::getBlockState,inSwamp,base,random);
+            Map<BlockPos,IBlockState> tree=grove(world::getBlockState,besideTrail,base,random,zone);
             tree.forEach((p,state)->world.setBlockState(p,state,2));
         }
+        SwampScenery.scatter(world,start,zone,inSwamp,random);
     }
 
     /** Plan an islet and dead tree without partial placement, crossing biome edges, or replacing solids. */
     static Map<BlockPos,IBlockState> grove(Function<BlockPos,IBlockState> stateAt,
             Predicate<BlockPos> allowed,BlockPos base,Random random) {
+        return grove(stateAt,allowed,base,random,SwampScenery.Zone.THICKET);
+    }
+
+    static Map<BlockPos,IBlockState> grove(Function<BlockPos,IBlockState> stateAt,
+            Predicate<BlockPos> allowed,BlockPos base,Random random,SwampScenery.Zone zone) {
         Map<BlockPos,IBlockState> plan=new LinkedHashMap<>();
         IBlockState footing=stateAt.apply(base.down());
         boolean wet=footing.getMaterial()==Material.WATER;
@@ -111,10 +129,16 @@ public final class InfectedSwamp extends BiomeSwamp {
             plan.put(base.up(level).offset(dir,2),branch);
             plan.put(base.up(level+1).offset(dir,2),bark);
             if(arm!=2) plan.put(base.up(level+1).offset(dir,3),branch);
-            if(arm==0 && random.nextInt(5)!=0 || arm==1 && random.nextInt(3)==0) {
+            if(arm==0 && random.nextInt(zone==SwampScenery.Zone.EDGE?2:5)!=0
+                    || arm==1 && zone!=SwampScenery.Zone.EDGE && random.nextInt(3)==0) {
                 BlockPos hanger=base.up(level-1).offset(dir,2);
                 plan.put(hanger,LairDecor.GALLERY_HANGER.getDefaultState());
                 plan.put(hanger.down(),LairDecor.PLAGUE_SAC.getDefaultState());
+                if(zone!=SwampScenery.Zone.EDGE && arm==0 && random.nextBoolean()) {
+                    BlockPos cluster=base.up(level-1).offset(dir);
+                    plan.put(cluster,LairDecor.GALLERY_HANGER.getDefaultState());
+                    plan.put(cluster.down(),LairDecor.PLAGUE_SAC.getDefaultState());
+                }
             }
         }
         // Keep patches of dark water between the small pools of lantern light.
@@ -125,7 +149,7 @@ public final class InfectedSwamp extends BiomeSwamp {
         return plan;
     }
 
-    private static boolean canReplace(IBlockState state) {
+    static boolean canReplace(IBlockState state) {
         Material mat=state.getMaterial();
         Block block=state.getBlock();
         return mat==Material.AIR || mat==Material.WATER || mat==Material.PLANTS || mat==Material.VINE

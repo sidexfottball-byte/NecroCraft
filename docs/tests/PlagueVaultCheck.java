@@ -212,22 +212,54 @@ public final class PlagueVaultCheck {
         require(InfectedSwamp.grove(p->p.equals(base.up())?Blocks.STONE.getDefaultState():pool.apply(p),
                 p->true,base,new java.util.Random(1)).isEmpty());
         System.out.println("Swamp: 64 grove seeds, waterline islets, hanging cocoons, light and boundary checks verified.");
+        require(SwampScenery.zone(base,p->true)==SwampScenery.Zone.DEEP);
+        require(SwampScenery.zone(base,p->Math.abs(p.getX()-base.getX())<40)==SwampScenery.Zone.THICKET);
+        require(SwampScenery.zone(base,p->p.getX()<=base.getX())==SwampScenery.Zone.EDGE);
+        java.util.Map<BlockPos,IBlockState> heart=SwampScenery.heart(pool,p->true,base,new java.util.Random(17));
+        require(heart.get(base.up(16)).getBlock()==Blocks.LOG);
+        require(heart.get(base.down(3)).getBlock()==Blocks.COBBLESTONE);
+        require(heart.values().stream().filter(s->s.getBlock()==LairDecor.PLAGUE_SAC).count()==4);
+        require(heart.values().stream().filter(s->s.getBlock()==LairDecor.PLAGUE_LAMP).count()==2);
+        require(heart.values().stream().anyMatch(s->s.getBlock()==Blocks.STONEBRICK));
+        for(EnumFacing dir:EnumFacing.HORIZONTALS) require(!heart.containsKey(base.offset(dir,5)));
+        require(SwampScenery.heart(pool,p->p.getZ()<=base.getZ(),base,new java.util.Random(17)).isEmpty());
+        for(int z=-96;z<96;z++) {
+            int lane=0;
+            for(int x=-18;x<18;x++) if(SwampScenery.path(x,z,41L)) lane++;
+            require(lane>=3);
+        }
+        for(int cx=-2;cx<=2;cx++) for(int cz=-2;cz<=2;cz++) {
+            int candidates=0;
+            for(int x=0;x<6;x++) for(int z=0;z<6;z++)
+                if(SwampScenery.heartCandidate(6*cx+x,6*cz+z,41L)) candidates++;
+            require(candidates==1);
+        }
         InfectedSwamp.register(new net.minecraftforge.event.RegistryEvent.Register<>(
                 new net.minecraft.util.ResourceLocation("minecraft","biomes"), ForgeRegistries.BIOMES));
-        InfectedSwamp.enableGeneration();
         int id=net.minecraft.world.biome.Biome.getIdForBiome(InfectedSwamp.biome());
         require(id>0);
-        net.minecraft.world.gen.layer.GenLayer surface=net.minecraft.world.gen.layer.GenLayer.initializeAllBiomeGenerators(
-                58276331L,net.minecraft.world.WorldType.DEFAULT,null)[0];
-        int[] area=surface.getInts(-384,-384,768,768);
+        net.minecraftforge.common.BiomeManager.BiomeEntry oldRate=new net.minecraftforge.common.BiomeManager.BiomeEntry(InfectedSwamp.biome(),5);
+        net.minecraftforge.common.BiomeManager.addBiome(net.minecraftforge.common.BiomeManager.BiomeType.WARM,oldRate);
+        int[] before=swampMapSize(id);
+        net.minecraftforge.common.BiomeManager.removeBiome(net.minecraftforge.common.BiomeManager.BiomeType.WARM,oldRate);
+        InfectedSwamp.enableGeneration();
+        int[] after=swampMapSize(id);
+        require(after[0]>before[0] && after[1]>before[1]);
+        System.out.println("Swamp: map coverage "+before[0]+" -> "+after[0]+", interior "+before[1]+" -> "+after[1]
+                +"; paths, zones and Heart layout verified.");
+    }
+
+    private static int[] swampMapSize(int id) {
+        net.minecraft.world.gen.layer.IntCache.resetIntCache();
+        int[] area=net.minecraft.world.gen.layer.GenLayer.initializeAllBiomeGenerators(
+                58276331L,net.minecraft.world.WorldType.DEFAULT,null)[0].getInts(-384,-384,768,768);
         int swamp=0, interior=0;
         for(int z=12;z<756;z++) for(int x=12;x<756;x++) if(area[z*768+x]==id) {
             swamp++;
             if(area[z*768+x-12]==id && area[z*768+x+12]==id
                     && area[(z-12)*768+x]==id && area[(z+12)*768+x]==id) interior++;
         }
-        require(swamp>256 && interior>0);
-        System.out.println("Swamp: default seeded biome map contains inland swamp patches (sample cells: "+swamp+").");
+        return new int[]{swamp,interior};
     }
 
     public static void main(String[] args) throws Exception {

@@ -32,7 +32,7 @@ final class PlagueSpiderWave {
     enum Kind {
         FOYER(4,false,EntityIncubator::new),
         PUMP(4,true,EntityAcidSpider::new),
-        GALLERY(5,true,EntityParasiteSpider::new),
+        GALLERY(0,true,EntityParasiteSpider::new),
         OSSUARY(4,true,EntityCrystalSpider::new),
         OVERFLOW(5,true,EntityScorpionSpider::new);
 
@@ -71,22 +71,24 @@ final class PlagueSpiderWave {
         max=new BlockPos(bounds.maxX-1,bounds.maxY-1,bounds.maxZ-1);
     }
 
-    boolean done() {return issued>=roundLimit(ROUNDS) && living.isEmpty();}
+    boolean done() {return kind==Kind.GALLERY || issued>=roundLimit(ROUNDS) && living.isEmpty();}
     boolean tracks(UUID id) {return living.containsKey(id);}
     boolean defeat(UUID id) {return living.remove(id)!=null;}
     void completed() {issued=roundLimit(ROUNDS);round=ROUNDS;living.clear();}
 
     int roundLimit(int round) {
+        if(kind==Kind.GALLERY) return 0;
         return kind==Kind.OVERFLOW && !legacyOverflow ? (round==1?2:round==2?4:7) : round*(round+1)/2;
     }
 
     int nextSpawnRound(int round,int issued,boolean hasWaveSurvivors) {
+        if(kind==Kind.GALLERY) return 0;
         if(issued<roundLimit(round)) return round;
         return round<ROUNDS && !hasWaveSurvivors ? round+1 : 0;
     }
 
     boolean tick(WorldServer world,boolean unlocked,boolean puzzle) {
-        if(done() || !unlocked || kind.afterPuzzle && !puzzle && living.isEmpty()) return false;
+        if(done() && living.isEmpty() || !unlocked || kind.afterPuzzle && !puzzle && living.isEmpty()) return false;
         if(world.getDifficulty()==EnumDifficulty.PEACEFUL) {
             if(!puzzle && kind!=Kind.FOYER) return false;
             for(UUID id:living.keySet()) {
@@ -192,9 +194,8 @@ final class PlagueSpiderWave {
             if(tag.getInteger("Issued")>=kind.oldCount && list.tagCount()==0) completed();
             return;
         }
-        int oldCount=kind==Kind.FOYER?5:kind==Kind.GALLERY?4:kind.oldCount;
-        if(!tag.getBoolean("CurrentKinds") && (kind==Kind.FOYER || kind==Kind.GALLERY)) {
-            if(tag.getInteger("Issued")>=oldCount && list.tagCount()==0) completed();
+        if(!tag.getBoolean("CurrentKinds") && kind==Kind.FOYER) {
+            if(tag.getInteger("Issued")>=5 && list.tagCount()==0) completed();
             return;
         }
         boolean layered=tag.hasKey("Round",Constants.NBT.TAG_INT);
@@ -211,7 +212,10 @@ final class PlagueSpiderWave {
         issued=Math.max(0,Math.min(layered?roundLimit(ROUNDS):kind.oldCount,savedIssued));
         for(int i=0;i<list.tagCount();i++) {
             NBTTagCompound row=list.getCompoundTagAt(i);
-            if(row.hasUniqueId("Id")) living.put(row.getUniqueId("Id"),new Member(BlockPos.fromLong(row.getLong("Pos")),row.getBoolean("Trap")));
+            boolean trap=row.getBoolean("Trap");
+            // Stale wave mobs are rejected when their chunks load; trap hatchlings stay tracked.
+            if(row.hasUniqueId("Id") && (kind!=Kind.GALLERY || trap))
+                living.put(row.getUniqueId("Id"),new Member(BlockPos.fromLong(row.getLong("Pos")),trap));
         }
         if(layered) {
             round=Math.max(1,Math.min(ROUNDS,tag.getInteger("Round")));

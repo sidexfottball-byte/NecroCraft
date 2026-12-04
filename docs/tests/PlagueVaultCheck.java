@@ -889,6 +889,25 @@ public final class PlagueVaultCheck {
         for(int i=0;i<kinds.length;i++) {
             require(kinds[i].afterPuzzle==(i!=0));
             PlagueSpiderWave wave=new PlagueSpiderWave(kinds[i],BlockPos.ORIGIN,EnumFacing.SOUTH,plan.arena);
+            if(kinds[i]==PlagueSpiderWave.Kind.GALLERY) {
+                require(wave.done() && wave.roundLimit(3)==0 && wave.nextSpawnRound(1,0,false)==0);
+                java.util.UUID oldEnemy=java.util.UUID.randomUUID(), trap=java.util.UUID.randomUUID();
+                NBTTagCompound old=new NBTTagCompound(), enemyRow=new NBTTagCompound(), trapRow=new NBTTagCompound();
+                old.setInteger("Issued",6);
+                old.setInteger("Round",3);
+                enemyRow.setUniqueId("Id",oldEnemy);
+                trapRow.setUniqueId("Id",trap);
+                trapRow.setBoolean("Trap",true);
+                NBTTagList living=new NBTTagList();
+                living.appendTag(enemyRow);
+                living.appendTag(trapRow);
+                old.setTag("Living",living);
+                wave.read(old);
+                require(wave.done() && !wave.tracks(oldEnemy) && wave.tracks(trap));
+                wave.read(wave.write());
+                require(wave.done() && wave.tracks(trap));
+                continue;
+            }
             boolean overflow=kinds[i]==PlagueSpiderWave.Kind.OVERFLOW;
             int[] limits=overflow?new int[]{2,4,7}:new int[]{1,3,6};
             PlagueSpiderWave.Kind[] order=overflow?new PlagueSpiderWave.Kind[]{kinds[0],kinds[2],kinds[1],kinds[3],kinds[4],kinds[4],kinds[4]}:null;

@@ -885,24 +885,30 @@ public final class PlagueVaultCheck {
     private static void checkIntegratedWaves(QueenDungeonBuilder.Plan plan,IBlockState[] cells) {
         int[] origins={-150,-128,-102,-76,-50};
         PlagueSpiderWave.Kind[] kinds=PlagueSpiderWave.Kind.values();
-        require(kinds.length==5 && PlagueSpiderWave.COUNT==6);
-        require(PlagueSpiderWave.nextSpawnRound(1,0,false)==1);
-        require(PlagueSpiderWave.nextSpawnRound(1,1,true)==0);
-        require(PlagueSpiderWave.nextSpawnRound(1,1,false)==2);
-        require(PlagueSpiderWave.nextSpawnRound(2,2,true)==2);
-        require(PlagueSpiderWave.nextSpawnRound(2,3,true)==0);
-        require(PlagueSpiderWave.nextSpawnRound(2,3,false)==3);
-        require(PlagueSpiderWave.nextSpawnRound(3,5,true)==3);
-        require(PlagueSpiderWave.nextSpawnRound(3,6,false)==0);
+        require(kinds.length==5);
         for(int i=0;i<kinds.length;i++) {
             require(kinds[i].afterPuzzle==(i!=0));
             PlagueSpiderWave wave=new PlagueSpiderWave(kinds[i],BlockPos.ORIGIN,EnumFacing.SOUTH,plan.arena);
+            boolean overflow=kinds[i]==PlagueSpiderWave.Kind.OVERFLOW;
+            int[] limits=overflow?new int[]{2,4,7}:new int[]{1,3,6};
+            PlagueSpiderWave.Kind[] order=overflow?new PlagueSpiderWave.Kind[]{kinds[0],kinds[2],kinds[1],kinds[3],kinds[4],kinds[4],kinds[4]}:null;
+            int slot=0;
+            for(int round=1;round<=3;round++) {
+                int limit=limits[round-1];
+                require(wave.roundLimit(round)==limit);
+                for(;slot<limit;slot++) {
+                    require(wave.nextSpawnRound(round,slot,true)==round);
+                    require(wave.memberKind(slot)==(overflow?order[slot]:kinds[i]));
+                }
+                require(wave.nextSpawnRound(round,limit,true)==0);
+                require(wave.nextSpawnRound(round,limit,false)==(round==3?0:round+1));
+            }
             NBTTagCompound old=new NBTTagCompound();
             old.setBoolean("CurrentKinds",true);
             old.setBoolean("MixedOverflow",true);
             old.setInteger("Issued",kinds[i].oldCount);
             wave.read(old);
-            require(wave.done() && wave.write().getInteger("Issued")==6);
+            require(wave.done() && wave.write().getInteger("Issued")==limits[2]);
             java.util.UUID survivor=java.util.UUID.randomUUID();
             NBTTagCompound member=new NBTTagCompound();
             member.setUniqueId("Id",survivor);
@@ -915,6 +921,19 @@ public final class PlagueVaultCheck {
             active.setLong("NextArrival",123L);
             wave.read(active);
             require(wave.tracks(survivor) && wave.write().equals(active));
+            if(overflow) {
+                require(wave.roundLimit(3)==6 && wave.memberKind(5)==kinds[4]);
+                NBTTagCompound finale=new NBTTagCompound();
+                finale.setBoolean("MixedOverflow",true);
+                finale.setBoolean("ScorpionFinale",true);
+                finale.setInteger("Issued",6);
+                finale.setInteger("Round",3);
+                wave.read(finale);
+                require(!wave.done() && wave.memberKind(6)==kinds[4]);
+                finale.setInteger("Issued",7);
+                wave.read(finale);
+                require(wave.done());
+            }
             int clear=0;
             for(int[] pad:i==4?PlagueSpiderWave.OVERFLOW_PADS:PlagueSpiderWave.PADS) {
                 int x=pad[0],z=origins[i]+pad[1];

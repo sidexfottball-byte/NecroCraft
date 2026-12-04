@@ -22,7 +22,7 @@ import net.minecraftforge.common.util.Constants;
 
 final class PlagueSpiderWave {
     static final String SITE="NecroPlagueWaveSite", INDEX="NecroPlagueWaveIndex";
-    static final int ROUNDS=3, COUNT=6;
+    static final int ROUNDS=3;
     private static final int ARRIVAL_INTERVAL=20;
     static final int[][] PADS={{-6,13},{6,13},{-6,18},{6,18},{0,16},{-3,10},{3,10},{0,20},{-9,15},{9,15},
             {-4,8},{4,8},{-8,6},{8,6},{0,9},{0,6},
@@ -44,6 +44,11 @@ final class PlagueSpiderWave {
         }
     }
 
+    private static final Kind[] OVERFLOW_ORDER={Kind.FOYER,Kind.GALLERY,Kind.PUMP,Kind.OSSUARY,
+            Kind.OVERFLOW,Kind.OVERFLOW,Kind.OVERFLOW};
+    private static final Kind[] LEGACY_OVERFLOW_ORDER={Kind.OVERFLOW,Kind.FOYER,Kind.GALLERY,
+            Kind.PUMP,Kind.OSSUARY,Kind.OVERFLOW};
+
     final Kind kind;
     final AxisAlignedBB bounds;
     private final BlockPos origin,min,max;
@@ -51,6 +56,7 @@ final class PlagueSpiderWave {
     private final Map<UUID,Member> living=new LinkedHashMap<>();
     private int issued, round=1;
     private long nextArrival;
+    private boolean legacyOverflow;
 
     private static final class Member {
         BlockPos pos;
@@ -65,14 +71,16 @@ final class PlagueSpiderWave {
         max=new BlockPos(bounds.maxX-1,bounds.maxY-1,bounds.maxZ-1);
     }
 
-    boolean done() {return issued>=COUNT && living.isEmpty();}
+    boolean done() {return issued>=roundLimit(ROUNDS) && living.isEmpty();}
     boolean tracks(UUID id) {return living.containsKey(id);}
     boolean defeat(UUID id) {return living.remove(id)!=null;}
-    void completed() {issued=COUNT;round=ROUNDS;living.clear();}
+    void completed() {issued=roundLimit(ROUNDS);round=ROUNDS;living.clear();}
 
-    static int roundLimit(int round) {return round*(round+1)/2;}
+    int roundLimit(int round) {
+        return kind==Kind.OVERFLOW && !legacyOverflow ? (round==1?2:round==2?4:7) : round*(round+1)/2;
+    }
 
-    static int nextSpawnRound(int round,int issued,boolean hasWaveSurvivors) {
+    int nextSpawnRound(int round,int issued,boolean hasWaveSurvivors) {
         if(issued<roundLimit(round)) return round;
         return round<ROUNDS && !hasWaveSurvivors ? round+1 : 0;
     }
@@ -111,7 +119,7 @@ final class PlagueSpiderWave {
 
     boolean spawnNext(WorldServer world,BlockPos home,boolean unlocked,boolean puzzle) {
         long now=world.getTotalWorldTime();
-        if(issued>=COUNT || now<nextArrival || !unlocked || kind.afterPuzzle && !puzzle
+        if(issued>=roundLimit(ROUNDS) || now<nextArrival || !unlocked || kind.afterPuzzle && !puzzle
                 || world.getDifficulty()==EnumDifficulty.PEACEFUL) return false;
         int nextRound=nextSpawnRound(round,issued,living.values().stream().anyMatch(member->!member.trap));
         if(nextRound==0) return false;
@@ -119,11 +127,12 @@ final class PlagueSpiderWave {
                 && bounds.contains(p.getPositionVector().addVector(0,.1,0))).findFirst().orElse(null);
         if(player==null || !world.isAreaLoaded(min,max,false)) return false;
 
-        EntityLiving mob=create(world,issued);
+        EntityLiving mob=memberKind(issued).create.apply(world);
         BlockPos pos=landing(world,mob,issued);
         if(pos==null || !spawn(world,home,mob,pos,false)) return false;
         if(issued==0 || nextRound!=round) {
-            player.sendStatusMessage(new TextComponentTranslation("necrocraft.plague.wave",nextRound,ROUNDS,nextRound),true);
+            int waveSize=roundLimit(nextRound)-(nextRound==1?0:roundLimit(nextRound-1));
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.plague.wave",nextRound,ROUNDS,waveSize),true);
         }
         issued++;
         round=nextRound;
@@ -131,15 +140,9 @@ final class PlagueSpiderWave {
         return true;
     }
 
-    private EntityLiving create(World world,int slot) {
-        if(kind!=Kind.OVERFLOW) return kind.create.apply(world);
-        switch(slot) {
-            case 1:return new EntityIncubator(world);
-            case 2:return new EntityParasiteSpider(world);
-            case 3:return new EntityAcidSpider(world);
-            case 4:return new EntityCrystalSpider(world);
-            default:return new EntityScorpionSpider(world);
-        }
+    Kind memberKind(int slot) {
+        if(kind!=Kind.OVERFLOW) return kind;
+        return (legacyOverflow?LEGACY_OVERFLOW_ORDER:OVERFLOW_ORDER)[slot];
     }
 
     boolean hatch(WorldServer world,BlockPos home,BlockPos socket) {
@@ -184,7 +187,7 @@ final class PlagueSpiderWave {
 
     void read(NBTTagCompound tag) {
         NBTTagList list=tag.getTagList("Living",Constants.NBT.TAG_COMPOUND);
-        issued=0;round=1;nextArrival=0;living.clear();
+        issued=0;round=1;nextArrival=0;legacyOverflow=false;living.clear();
         if(kind==Kind.OVERFLOW && !tag.getBoolean("MixedOverflow")) {
             if(tag.getInteger("Issued")>=kind.oldCount && list.tagCount()==0) completed();
             return;
@@ -195,7 +198,17 @@ final class PlagueSpiderWave {
             return;
         }
         boolean layered=tag.hasKey("Round",Constants.NBT.TAG_INT);
-        issued=Math.max(0,Math.min(layered?COUNT:kind.oldCount,tag.getInteger("Issued")));
+        int savedIssued=tag.getInteger("Issued");
+        // Keep the original lineup for encounters already underway, without reopening cleared rooms.
+        if(kind==Kind.OVERFLOW) {
+            if(!tag.getBoolean("ScorpionFinale") && savedIssued>0) {
+                if(list.tagCount()==0 && savedIssued>=(layered?LEGACY_OVERFLOW_ORDER.length:kind.oldCount)) {
+                    completed();return;
+                }
+                legacyOverflow=true;
+            } else legacyOverflow=tag.getBoolean("LegacyOverflow");
+        }
+        issued=Math.max(0,Math.min(layered?roundLimit(ROUNDS):kind.oldCount,savedIssued));
         for(int i=0;i<list.tagCount();i++) {
             NBTTagCompound row=list.getCompoundTagAt(i);
             if(row.hasUniqueId("Id")) living.put(row.getUniqueId("Id"),new Member(BlockPos.fromLong(row.getLong("Pos")),row.getBoolean("Trap")));
@@ -213,7 +226,11 @@ final class PlagueSpiderWave {
         tag.setInteger("Round",round);
         tag.setLong("NextArrival",nextArrival);
         tag.setBoolean("CurrentKinds",true);
-        if(kind==Kind.OVERFLOW) tag.setBoolean("MixedOverflow",true);
+        if(kind==Kind.OVERFLOW) {
+            tag.setBoolean("MixedOverflow",true);
+            tag.setBoolean("ScorpionFinale",true);
+            tag.setBoolean("LegacyOverflow",legacyOverflow);
+        }
         for(Map.Entry<UUID,Member> entry:living.entrySet()) {
             NBTTagCompound row=new NBTTagCompound();
             row.setUniqueId("Id",entry.getKey());row.setLong("Pos",entry.getValue().pos.toLong());list.appendTag(row);

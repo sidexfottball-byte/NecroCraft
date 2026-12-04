@@ -280,6 +280,12 @@ public final class PlagueVaultCheck {
             require((color & 0xFF00) == 0xFF00 && color == PlagueLightTint.color((15 << 20) | (level << 4)));
         }
         Bootstrap.register();
+        IBlockState lamp=WorkshopBlocks.LANTERN.getDefaultState();
+        IBlockState dark=lamp.cycleProperty(WorkshopBlocks.LIT);
+        require(lamp.getValue(WorkshopBlocks.LIT) && !dark.getValue(WorkshopBlocks.LIT));
+        require(lamp.getLightValue()==14 && dark.getLightValue()==0);
+        require(WorkshopBlocks.LANTERN.getStateFromMeta(WorkshopBlocks.LANTERN.getMetaFromState(dark))==dark);
+        require(WorkshopBlocks.LANTERN.getStateFromMeta(WorkshopBlocks.LANTERN.getMetaFromState(lamp))==lamp);
         LairDecor.registerTile();
         checkInfectedSwamp();
         checkGreyDecor();

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=true": {
+      "model": "necrocraft:workshop_lantern_lit"
+    },
+    "lit=false": {
+      "model": "necrocraft:workshop_lantern_off"
+    }
+  }
+}

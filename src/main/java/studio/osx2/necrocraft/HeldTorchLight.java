@@ -68,9 +68,9 @@ public final class HeldTorchLight {
         Set<BlockPos> previous = ACTIVE.getOrDefault(world, Collections.emptySet());
         Set<BlockPos> next = new HashSet<>();
         for (EntityPlayer player : world.playerEntities) {
-            if (!player.isEntityAlive() || player.isSpectator()
-                    || !holdingTorch(player)
-                    || !DungeonSpawnRules.blocksSpawns(world, player.getPosition())) continue;
+            if (!player.isEntityAlive() || player.isSpectator()) continue;
+            if (!WorkshopBlocks.holdsLantern(player)
+                    && (!holdingTorch(player) || !DungeonSpawnRules.blocksSpawns(world, player.getPosition()))) continue;
             BlockPos body = new BlockPos(player.posX, player.posY + 1, player.posZ);
             if (!lightable(world, body)) body = player.getPosition();
             if (lightable(world, body)) next.add(body);

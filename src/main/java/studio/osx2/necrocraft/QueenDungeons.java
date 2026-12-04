@@ -667,7 +667,7 @@ public final class QueenDungeons extends WorldSavedData {
         }
         // Offset wave arrivals from the tick that updates puzzles and creates special guardians.
         long tick = world.getTotalWorldTime();
-        if (tick % 6 == 3) data.spawnNextWaveMember(world);
+        if (tick % 4 == 1) data.spawnNextWaveMember(world);
         if (tick % 20 != 0) return;
         data.showPuzzleHints(world);
         for (Site site : data.byHome.values()) {

@@ -885,10 +885,36 @@ public final class PlagueVaultCheck {
     private static void checkIntegratedWaves(QueenDungeonBuilder.Plan plan,IBlockState[] cells) {
         int[] origins={-150,-128,-102,-76,-50};
         PlagueSpiderWave.Kind[] kinds=PlagueSpiderWave.Kind.values();
-        int[] counts={4,4,5,4,5};
-        require(kinds.length==5);
+        require(kinds.length==5 && PlagueSpiderWave.COUNT==6);
+        require(PlagueSpiderWave.nextSpawnRound(1,0,false)==1);
+        require(PlagueSpiderWave.nextSpawnRound(1,1,true)==0);
+        require(PlagueSpiderWave.nextSpawnRound(1,1,false)==2);
+        require(PlagueSpiderWave.nextSpawnRound(2,2,true)==2);
+        require(PlagueSpiderWave.nextSpawnRound(2,3,true)==0);
+        require(PlagueSpiderWave.nextSpawnRound(2,3,false)==3);
+        require(PlagueSpiderWave.nextSpawnRound(3,5,true)==3);
+        require(PlagueSpiderWave.nextSpawnRound(3,6,false)==0);
         for(int i=0;i<kinds.length;i++) {
-            require(kinds[i].count==counts[i] && kinds[i].afterPuzzle==(i!=0));
+            require(kinds[i].afterPuzzle==(i!=0));
+            PlagueSpiderWave wave=new PlagueSpiderWave(kinds[i],BlockPos.ORIGIN,EnumFacing.SOUTH,plan.arena);
+            NBTTagCompound old=new NBTTagCompound();
+            old.setBoolean("CurrentKinds",true);
+            old.setBoolean("MixedOverflow",true);
+            old.setInteger("Issued",kinds[i].oldCount);
+            wave.read(old);
+            require(wave.done() && wave.write().getInteger("Issued")==6);
+            java.util.UUID survivor=java.util.UUID.randomUUID();
+            NBTTagCompound member=new NBTTagCompound();
+            member.setUniqueId("Id",survivor);
+            NBTTagList living=new NBTTagList();
+            living.appendTag(member);
+            old.setTag("Living",living);
+            wave.read(old);
+            require(!wave.done() && wave.tracks(survivor) && wave.write().getInteger("Round")==3);
+            NBTTagCompound active=wave.write();
+            active.setLong("NextArrival",123L);
+            wave.read(active);
+            require(wave.tracks(survivor) && wave.write().equals(active));
             int clear=0;
             for(int[] pad:i==4?PlagueSpiderWave.OVERFLOW_PADS:PlagueSpiderWave.PADS) {
                 int x=pad[0],z=origins[i]+pad[1];
@@ -898,7 +924,7 @@ public final class PlagueVaultCheck {
                     safe &= get(cells,x+dx,y,z+dz)==null;
                 if(safe) clear++;
             }
-            if(clear<kinds[i].count) throw new AssertionError(kinds[i]+" clear pads: "+clear);
+            if(clear<PlagueSpiderWave.ROUNDS) throw new AssertionError(kinds[i]+" clear pads: "+clear);
         }
     }
 

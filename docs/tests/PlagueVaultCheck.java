@@ -180,6 +180,56 @@ public final class PlagueVaultCheck {
         System.out.println("Harpoon motion: rapid start, continuous deceleration, exact endpoint and synchronized path packet verified");
     }
 
+    private static void checkInfectedSwamp() {
+        InfectedSwamp biome=new InfectedSwamp();
+        require("necrocraft:infected_swamp".equals(biome.getRegistryName().toString()));
+        require(biome.getBaseHeight()<0 && biome.getWaterColorMultiplier()==0x507D52);
+        BlockPos base=new BlockPos(-32,63,48);
+        java.util.function.Function<BlockPos,IBlockState> pool=p->p.getY()>=63?Blocks.AIR.getDefaultState():
+                p.getY()>=60?Blocks.WATER.getDefaultState():Blocks.DIRT.getDefaultState();
+        int cocoons=0, lamps=0;
+        for(int seed=0;seed<64;seed++) {
+            java.util.Map<BlockPos,IBlockState> plan=InfectedSwamp.grove(pool,p->true,base,new java.util.Random(seed));
+            require(plan.equals(InfectedSwamp.grove(pool,p->true,base,new java.util.Random(seed))));
+            require(plan.get(base).getBlock()==Blocks.LOG && plan.get(base.down()).getBlock()==Blocks.DIRT);
+            require(!plan.containsKey(base.down(4)) && !plan.containsKey(base.add(5,-1,0)));
+            for(java.util.Map.Entry<BlockPos,IBlockState> entry:plan.entrySet()) {
+                Block block=entry.getValue().getBlock();
+                if(block==LairDecor.PLAGUE_SAC) {
+                    require(plan.get(entry.getKey().up()).getBlock()==LairDecor.GALLERY_HANGER);
+                    require(plan.get(entry.getKey().up(2)).getBlock()==Blocks.LOG);
+                    cocoons++;
+                }
+                if(block==LairDecor.PLAGUE_LAMP) {
+                    require(plan.get(entry.getKey().down()).getBlock()==Blocks.LOG);
+                    require(entry.getValue().getLightValue()>0);
+                    lamps++;
+                }
+            }
+        }
+        require(cocoons>32 && lamps>16 && lamps<64);
+        require(InfectedSwamp.grove(pool,p->p.getX()<=base.getX(),base,new java.util.Random(1)).isEmpty());
+        require(InfectedSwamp.grove(p->p.equals(base.up())?Blocks.STONE.getDefaultState():pool.apply(p),
+                p->true,base,new java.util.Random(1)).isEmpty());
+        System.out.println("Swamp: 64 grove seeds, waterline islets, hanging cocoons, light and boundary checks verified.");
+        InfectedSwamp.register(new net.minecraftforge.event.RegistryEvent.Register<>(
+                new net.minecraft.util.ResourceLocation("minecraft","biomes"), ForgeRegistries.BIOMES));
+        InfectedSwamp.enableGeneration();
+        int id=net.minecraft.world.biome.Biome.getIdForBiome(InfectedSwamp.biome());
+        require(id>0);
+        net.minecraft.world.gen.layer.GenLayer surface=net.minecraft.world.gen.layer.GenLayer.initializeAllBiomeGenerators(
+                58276331L,net.minecraft.world.WorldType.DEFAULT,null)[0];
+        int[] area=surface.getInts(-384,-384,768,768);
+        int swamp=0, interior=0;
+        for(int z=12;z<756;z++) for(int x=12;x<756;x++) if(area[z*768+x]==id) {
+            swamp++;
+            if(area[z*768+x-12]==id && area[z*768+x+12]==id
+                    && area[(z-12)*768+x]==id && area[(z+12)*768+x]==id) interior++;
+        }
+        require(swamp>256 && interior>0);
+        System.out.println("Swamp: default seeded biome map contains inland swamp patches (sample cells: "+swamp+").");
+    }
+
     public static void main(String[] args) throws Exception {
         require(PlagueLightTint.color(15 << 20) == 0xFFFFFF);
         for (int level = 3; level <= 15; level++) {
@@ -189,6 +239,7 @@ public final class PlagueVaultCheck {
         }
         Bootstrap.register();
         LairDecor.registerTile();
+        checkInfectedSwamp();
         checkGreyDecor();
         checkTamedQueenUnlock();
         checkStoneQueenApproach();

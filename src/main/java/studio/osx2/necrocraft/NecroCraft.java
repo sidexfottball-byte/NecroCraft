@@ -98,6 +98,7 @@ public final class NecroCraft {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
+        InfectedSwamp.enableGeneration();
         BestiaryProgressNetwork.register();
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerKey();
@@ -111,6 +112,7 @@ public final class NecroCraft {
         event.registerServerCommand(new QueenDungeonCommand());
         event.registerServerCommand(new NestCommand());
         event.registerServerCommand(new TowerCommand());
+        event.registerServerCommand(new SwampCommand());
         event.registerServerCommand(new SystemCommand());
         event.registerServerCommand(new RaidCommand());
         if (NecroCraftConfig.QA.enableCommands) event.registerServerCommand(new NecroQaCommand());

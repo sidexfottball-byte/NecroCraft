@@ -24,7 +24,7 @@ public final class AutomaticLairPortals {
     private static final int MIN_DISTANCE = 24;
     private static final int MAX_DISTANCE = 56;
     // Light propagation is synchronous in 1.12. Keep each batch within the server tick budget.
-    private static final long BUILD_BUDGET_NANOS = 18_000_000;
+    private static final long BUILD_BUDGET_NANOS = 6_000_000;
     private static final Map<WorldServer, Pending> PENDING = new IdentityHashMap<>();
 
     private AutomaticLairPortals() {}
@@ -100,7 +100,9 @@ public final class AutomaticLairPortals {
         NaturalLairRoutes.Route route = LairPortals.portalRoute(world, player, kind);
         if (kind != LairPortalKind.STANDARD) {
             NaturalLairRoutes.Route saved = routes.route(kind);
-            if (saved != null && QueenDungeons.hasRoomsAt(world, saved.entry)) route = saved;
+            // A saved route into a lair in the sky is dropped, so that a buried one is built instead.
+            if (saved != null && QueenDungeons.hasRoomsAt(world, saved.entry)
+                    && (!QueenDungeonBuilder.buries(world) || saved.entry.getY() < 64)) route = saved;
         }
         if (route != null) return spawn(world, player, base, facing, kind, route);
 
@@ -129,6 +131,14 @@ public final class AutomaticLairPortals {
         if (kind == LairPortalKind.STANDARD) {
             BlockPos floor = center.offset(destinationFacing.getOpposite(), 112);
             BlockPos origin = new BlockPos(floor.getX(), 233, floor.getZ());
+            if (QueenDungeonBuilder.buries(world)) {
+                // Beside the Queens' lairs, which share the same depth.
+                BlockPos wanted = new BlockPos(floor.getX(), QueenDungeonBuilder.BURIED_FLOOR, floor.getZ());
+                for (int step = 0; step < 12; step++) {
+                    origin = wanted.offset(destinationFacing.rotateY(), (step % 2 == 0 ? 1 : -1) * ((step + 1) / 2) * 96);
+                    if (!QueenDungeons.intersectsThemed(world, SpiderLairCommand.footprint(origin, destinationFacing))) break;
+                }
+            }
             work = SpiderLairCommand.prepare(world, player, origin, destinationFacing, true, () -> {});
         } else {
             int height;
@@ -137,13 +147,22 @@ public final class AutomaticLairPortals {
                 // Leave the taller Plague vault below the Crimson stratum (169).
                 case PLAGUE: height = 144; break;
                 case VOID: height = 199; break;
-                // Above the Void roof (215) and below the standard lair floor (233).
+                // Above the Void roof (215); only a flat world uses these heights.
                 case ABYSS: height = 216; break;
                 default: throw new IllegalArgumentException(kind.name());
             }
             BlockPos origin = center.offset(destinationFacing.getOpposite(), 60);
             NaturalLairRoutes.Route previous = routes.route(kind);
-            if (previous != null) {
+            if (QueenDungeonBuilder.buries(world)) {
+                // Underground they all share one depth, so they have to stand side by side.
+                BlockPos wanted = new BlockPos(origin.getX(), QueenDungeonBuilder.BURIED_FLOOR, origin.getZ());
+                for (int step = 0; step < 12; step++) {
+                    BlockPos candidate = wanted.offset(destinationFacing.rotateY(), (step % 2 == 0 ? 1 : -1) * ((step + 1) / 2) * 96);
+                    origin = candidate;
+                    if (!QueenDungeons.intersectsExisting(world,
+                            QueenDungeonBuilder.footprint(kind.variant, candidate, destinationFacing))) break;
+                }
+            } else if (previous != null) {
                 BlockPos delta = center.subtract(previous.entry);
                 EnumFacing right = destinationFacing.rotateY();
                 int side = delta.getX() * right.getFrontOffsetX() + delta.getZ() * right.getFrontOffsetZ();
@@ -154,7 +173,7 @@ public final class AutomaticLairPortals {
             work = QueenDungeonBuilder.prepare(player, kind.variant, new BlockPos(origin.getX(), height, origin.getZ()),
                     destinationFacing, plan -> {
                         QueenDungeons.record(world, plan);
-                        routes.record(kind, plan.entry, destinationFacing);
+                        routes.record(kind, plan.lobby != null ? plan.lobby : plan.entry, destinationFacing);
                     });
         }
         queue(world, work, null, () -> {

@@ -116,11 +116,13 @@ public final class BestiaryKills {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress != null) {
             ResourceLocation soul = variant.soulId;
-            boolean recorded = progress.recordKill(soul);
-            if (!recorded) progress.gainSoulExperience(soul, 87);
+            ServantType queenType = ServantType.forQueen(variant);
+            if (progress.hasTamedQueen(variant)) ShadowArmy.gain(player, progress, soul, 87);
+            else if (queenType != null) ShadowExtraction.offer(player, progress, soul, queenType, null, variant, player.posX, player.posY, player.posZ);
             progress.gainPlayerExperience(175);
             progress.queenVictoryBonus(variant);
-            BestiaryProgressNetwork.sendProgress(player, recorded && progress.hasUnlocked(soul) ? soul : null);
+            if (GateSystem.lair(player.getServerWorld(), player.getPosition())) GateSystem.lairCleared(player);
+            BestiaryProgressNetwork.sendProgress(player);
         }
     }
 
@@ -136,16 +138,16 @@ public final class BestiaryKills {
         ServantType type = ServantType.byId(mob);
         boolean changed = false;
         ResourceLocation unlockedSoul = null;
-        if (mob != null && ("minecraft".equals(mob.getResourceDomain()) || SpiderFieldGuide.of(mob)!=null)
+        if (mob != null && ("minecraft".equals(mob.getResourceDomain()) || SpiderFieldGuide.of(mob)!=null || EntityThief.ID.equals(mob)
+                || EntityGoblinGatherer.ID.equals(mob))
                 && (type == null || type.isEnabled())) {
-            changed = progress.recordKill(mob);
-            if (changed && type != null && !type.legacyAi && progress.hasUnlocked(mob)) {
-                progress.captureVariant(type, victim);
-            }
-            if (changed && progress.hasUnlocked(mob)) {
-                unlockedSoul = mob;
-            } else if (!changed) {
-                changed = progress.gainSoulExperience(mob, (int) victim.getMaxHealth() / 4);
+            if (progress.hasUnlocked(mob)) {
+                changed = ShadowArmy.gain(player, progress, mob, (int) victim.getMaxHealth() / 4);
+                // The harvest contract draws shadows from creatures already known as well.
+                if (type != null && !type.isQueen() && SystemQuests.wants(player, SystemQuests.Quest.HARVEST))
+                    ShadowExtraction.offer(player, progress, mob, type, victim, null, victim.posX, victim.posY, victim.posZ);
+            } else if (type != null && type.isQueen() == false && !leavesNamedShadow(progress, victim)) {
+                ShadowExtraction.offer(player, progress, mob, type, victim, null, victim.posX, victim.posY, victim.posZ);
             }
         }
         if (victim instanceof IMob) {
@@ -154,6 +156,14 @@ public final class BestiaryKills {
         if (changed) {
             BestiaryProgressNetwork.sendProgress(player, unlockedSoul);
         }
+    }
+
+    /** The master of an A or S gate: its named shadow is offered when the gate falls, in place of the ordinary one. */
+    private static boolean leavesNamedShadow(BestiaryProgress progress, EntityLivingBase victim) {
+        if (victim.dimension != GateSystem.ID || !victim.getEntityData().getBoolean("NecroCraftGateBoss")) return false;
+        GateData.Gate gate = GateData.get(victim.getServer().getWorld(0)).gates.get(victim.getEntityData().getInteger(GateDungeon.TAG));
+        ServantType named = gate == null || gate.private_() ? null : NamedShadows.ofRank(gate.rank);
+        return named != null && !progress.hasUnlocked(named.id);
     }
 
     private static void rewardServantKill(EntityLiving killer, EntityLivingBase victim) {
@@ -170,7 +180,7 @@ public final class BestiaryKills {
         boolean changed = progress.gainPlayerExperience(experience);
         ResourceLocation killerSoul = servantSoul(killer);
         if (killerSoul != null) {
-            changed |= progress.gainSoulExperience(killerSoul, experience);
+            changed |= ShadowArmy.gain(owner, progress, killerSoul, experience);
         }
         // Copies of the same species share one soul and must only credit it once.
         if (experience >= 2) {
@@ -181,7 +191,7 @@ public final class BestiaryKills {
                         && world.getEntityFromUuid(ally.getUniqueID()) == ally) {
                     ResourceLocation soul = servantSoul(ally);
                     if (soul != null && rewarded.add(soul)) {
-                        changed |= progress.gainSoulExperience(soul, experience / 2);
+                        changed |= ShadowArmy.gain(owner, progress, soul, experience / 2);
                     }
                 }
             }

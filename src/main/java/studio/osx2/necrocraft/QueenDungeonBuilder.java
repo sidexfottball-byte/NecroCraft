@@ -29,6 +29,11 @@ import java.util.function.IntUnaryOperator;
 
 final class QueenDungeonBuilder {
     private static final String TEXT = "necrocraft.queen_dungeon.";
+    /** The floor of a buried lair: above the bedrock, and low enough for the tallest of them to stay under the ground. */
+    static final int BURIED_FLOOR = 10;
+    /** Length of the closed lobby built in front of the first hall, its far wall included. */
+    static final int LOBBY = 10;
+    private static final int LOBBY_HALF = 7, LOBBY_ROOF = 7;
     // Keep the original arena coordinates and prepend the encounter wing at negative local depths.
     private static final int START = -72;
     private static final int PLAGUE_START = -152;
@@ -87,6 +92,9 @@ final class QueenDungeonBuilder {
         PlagueArena plagueArena;
         BlockPos hammerTreasure;
         Room abyssFoyer;
+        /** Where visitors arrive and the space of the lobby; both null for a lair without one. */
+        BlockPos lobby;
+        AxisAlignedBB lobbyBounds;
 
         private Plan(QueenVariant variant, BlockPos entry, BlockPos home, BlockPos rematch,
                      AxisAlignedBB bounds, AxisAlignedBB arena, Room[] rooms) {
@@ -106,17 +114,9 @@ final class QueenDungeonBuilder {
     private final AxisAlignedBB bounds;
     // Compose into local cells before writing any world blocks. Null cells stay empty.
     private final IBlockState[] cells;
-
-    private QueenDungeonBuilder(EntityPlayerMP player, BlockPos floor, EnumFacing forward,
-                                int halfWidth, int height, int back) throws CommandException {
-        this(player, floor, forward, halfWidth, height, back, START);
-    }
-
-    private QueenDungeonBuilder(EntityPlayerMP player, BlockPos floor, EnumFacing forward,
-                                int halfWidth, int height, int back, int start) throws CommandException {
-        this(floor, forward, halfWidth, height, back, start);
-        preflight(player.getServerWorld(), player);
-    }
+    // Underground the empty cells must be dug out, and a stone skin keeps water and gravel out.
+    private boolean buried;
+    private QueenVariant lobbyStyle;
 
     private QueenDungeonBuilder(BlockPos floor, EnumFacing forward, int halfWidth, int height, int back, int start) {
         this.forward = forward;
@@ -131,32 +131,46 @@ final class QueenDungeonBuilder {
         this.cells = new IBlockState[width * (height + 1) * (back - start + 1)];
     }
 
-    static LairBuildWork prepare(EntityPlayerMP player, QueenVariant variant, BlockPos floor, EnumFacing forward,
+    /** A flat world has no underground to dig into: there the lair keeps the height it was asked for. */
+    static boolean buries(net.minecraft.world.World world) {
+        return world.getWorldType() != net.minecraft.world.WorldType.FLAT;
+    }
+
+    private static QueenDungeonBuilder shape(QueenVariant variant, BlockPos floor, EnumFacing forward) {
+        switch (variant) {
+            case CRIMSON: return new QueenDungeonBuilder(floor, forward, 17, 11, 49, START);
+            case PLAGUE: return new QueenDungeonBuilder(floor, forward, 30, PLAGUE_HEIGHT, 66, PLAGUE_START);
+            case ABYSS: return new QueenDungeonBuilder(floor, forward, ABYSS_HALF_WIDTH, ABYSS_HEIGHT, ABYSS_BACK, ABYSS_START);
+            case VOID: return new QueenDungeonBuilder(floor, forward, 18, 16, 55, START);
+            default: throw new IllegalArgumentException(variant.name());
+        }
+    }
+
+    /** Everything a lair of this kind writes: the halls, the lobby in front and the stone skin. */
+    static AxisAlignedBB footprint(QueenVariant variant, BlockPos floor, EnumFacing forward) {
+        QueenDungeonBuilder layout = shape(variant, floor, forward);
+        return layout.volume(-layout.halfWidth - 1, -1, layout.start - LOBBY, layout.halfWidth + 1, layout.height + 1, layout.back + 1);
+    }
+
+    static LairBuildWork prepare(EntityPlayerMP player, QueenVariant variant, BlockPos asked, EnumFacing forward,
                                  Consumer<Plan> finish) throws CommandException {
-        QueenDungeonBuilder layout;
+        WorldServer world = player.getServerWorld();
+        boolean buried = buries(world);
+        BlockPos floor = buried ? new BlockPos(asked.getX(), BURIED_FLOOR, asked.getZ()) : asked;
+        QueenDungeonBuilder layout = shape(variant, floor, forward);
+        layout.buried = buried;
+        layout.preflight(world, player, footprint(variant, floor, forward));
         Plan plan;
         switch (variant) {
-            case CRIMSON:
-                layout = new QueenDungeonBuilder(player, floor, forward, 17, 11, 49);
-                plan = layout.crimson();
-                break;
-            case PLAGUE:
-                layout = new QueenDungeonBuilder(player, floor, forward, 30, PLAGUE_HEIGHT, 66, PLAGUE_START);
-                plan = layout.plague();
-                break;
-            case ABYSS:
-                layout = new QueenDungeonBuilder(player, floor, forward, ABYSS_HALF_WIDTH, ABYSS_HEIGHT, ABYSS_BACK, ABYSS_START);
-                plan = layout.abyss();
-                break;
-            case VOID:
-                layout = new QueenDungeonBuilder(player, floor, forward, 18, 16, 55);
-                plan = layout.voidRuin(EchoVaultSequence.selected(player.world.getSeed(), floor.toLong()));
-                break;
-            default:
-                throw new IllegalArgumentException(variant.name());
+            case CRIMSON: plan = layout.crimson(); break;
+            case PLAGUE: plan = layout.plague(); break;
+            case ABYSS: plan = layout.abyss(); break;
+            default: plan = layout.voidRuin(EchoVaultSequence.selected(player.world.getSeed(), floor.toLong()));
         }
-        WorldServer world = player.getServerWorld();
+        layout.dress(variant, plan);
+        layout.addLobby(variant, plan);
         return layout.work(world, player, () -> {
+            if (layout.buried) clearCreatures(world, plan.bounds.union(plan.lobbyBounds));
             int design = gateDesign(variant);
             if (plan.pump!=null) {
                 BlockPos gate=plan.pump.origin.offset(forward.getOpposite())
@@ -642,6 +656,13 @@ final class QueenDungeonBuilder {
                 int mid = rear - AbyssHammerAlcove.BEHIND_GATE;
                 hammerTreasure = abyssHammerAlcove(edge, mid, BRICK, trim);
                 abyssLamps(rear);
+                // Soul braziers along both walls keep the hall of the lamps bright.
+                for (int side = -1; side <= 1; side += 2)
+                    for (int bz = front + 5; bz <= rear - 5; bz += 7) {
+                        int bx = side * (edge - 3);
+                        if (Math.abs(bz - mid) <= 3 || peek(bx, 1, bz) != null || peek(bx, 0, bz) == null) continue;
+                        put(bx, 1, bz, LairDecor.NECRO_BRAZIER.getDefaultState());
+                    }
                 rooms[stage] = new Room(volume(1 - edge, 1, front + 1, edge - 1, roof - 3, rear - 1),
                         rooms[stage].gate, new BlockPos[]{at(-4, 1, mid), at(4, 1, front + 8), at(-4, 1, front + 8)});
             } else if (boulders) {
@@ -849,6 +870,14 @@ final class QueenDungeonBuilder {
             addAbyssLights(result,home,facing,-7,7,3,12,6);
             addAbyssLights(result,home,facing,-13,0,17,ABYSS_ARENA_FRONT - 2,6);
         }
+        return result;
+    }
+
+    /** The floor lights of the last hall, where the generator is defended: it alone stays dark until the Queen falls. */
+    static List<BlockPos> abyssGeneratorRoomFloor(BlockPos home, EnumFacing facing, boolean expanded) {
+        List<BlockPos> result = new ArrayList<>();
+        int[] gates = expanded ? ABYSS_GATES : LEGACY_ABYSS_GATES;
+        addAbyssLights(result, home, facing, -4, 4, gates[gates.length - 2] + 1 + 4, gates[gates.length - 1] - 3, 6);
         return result;
     }
 
@@ -1245,7 +1274,84 @@ final class QueenDungeonBuilder {
                 Math.max(a.getX(), b.getX()) + 1, b.getY() + 1, Math.max(a.getZ(), b.getZ()) + 1);
     }
 
-    private void preflight(WorldServer world, EntityPlayerMP player) throws CommandException {
+    // ------------------------------------------------------------------------------------------------ the lobby
+
+    private static IBlockState lobbyShell(QueenVariant variant) {
+        switch (variant) {
+            case CRIMSON: return NETHER;
+            case VOID: return END_BRICK;
+            case ABYSS: return ROCK;
+            default: return MOSS;
+        }
+    }
+
+    private static IBlockState lobbyTrim(QueenVariant variant) {
+        switch (variant) {
+            case CRIMSON: return RED_BRICK;
+            case VOID: return PURPUR;
+            case ABYSS: return POLISHED_ANDESITE;
+            default: return CRACKED;
+        }
+    }
+
+    /** Shuts the open front of the first hall with a wall and a double door, and plans the room before it. */
+    private void addLobby(QueenVariant variant, Plan plan) {
+        lobbyStyle = variant;
+        IBlockState trim = lobbyTrim(variant);
+        for (int x = -LOBBY_HALF; x <= LOBBY_HALF; x++)
+            for (int y = 0; y <= LOBBY_ROOF; y++)
+                if (peek(x, y, start) == null || y >= 1 && Math.abs(x) <= 3 && y <= 6) put(x, y, start, trim);
+        for (int x = -1; x <= 0; x++) {
+            IBlockState door = Blocks.DARK_OAK_DOOR.getDefaultState().withProperty(net.minecraft.block.BlockDoor.FACING, forward)
+                    .withProperty(net.minecraft.block.BlockDoor.HINGE, x < 0 ? net.minecraft.block.BlockDoor.EnumHingePosition.LEFT
+                            : net.minecraft.block.BlockDoor.EnumHingePosition.RIGHT);
+            put(x, 1, start, door.withProperty(net.minecraft.block.BlockDoor.HALF, net.minecraft.block.BlockDoor.EnumDoorHalf.LOWER));
+            put(x, 2, start, door.withProperty(net.minecraft.block.BlockDoor.HALF, net.minecraft.block.BlockDoor.EnumDoorHalf.UPPER));
+        }
+        plan.lobby = at(0, 1, start - LOBBY + 3);
+        plan.lobbyBounds = volume(-LOBBY_HALF, 0, start - LOBBY, LOBBY_HALF, LOBBY_ROOF, start - 1);
+    }
+
+    /** One block of the lobby, in local coordinates: z runs from the far wall (start - LOBBY) to the door. */
+    private IBlockState lobbyBlock(int x, int y, int z) {
+        IBlockState shell = lobbyShell(lobbyStyle), trim = lobbyTrim(lobbyStyle);
+        IBlockState light = lobbyStyle == QueenVariant.CRIMSON || lobbyStyle == QueenVariant.PLAGUE ? GLOW : WHITE_LIGHT;
+        int depth = z - (start - LOBBY), side = Math.abs(x);
+        boolean wall = side == LOBBY_HALF || depth == 0;
+        if (y == 0) return side <= 1 && !wall ? trim : shell;
+        if (y == LOBBY_ROOF) return (side == 4 || side == 0) && (depth == 3 || depth == 7) ? light : shell;
+        if (wall) {
+            if (y == 3 && (side == LOBBY_HALF && (depth == 2 || depth == 5 || depth == 8) || depth == 0 && (side == 2 || side == 5)))
+                return light;
+            return y == 5 ? trim : shell;
+        }
+        // Pillars in the far corners, and a frame around the door.
+        if (side == LOBBY_HALF - 1 && depth == 1 || side == 2 && z == start - 1 && y <= 3) return trim;
+        return Blocks.AIR.getDefaultState();
+    }
+
+    static void clearCreatures(WorldServer world, AxisAlignedBB area) {
+        for (EntityLivingBase mob : world.getEntitiesWithinAABB(EntityLivingBase.class, area))
+            if ((mob instanceof net.minecraft.entity.monster.IMob || mob instanceof net.minecraft.entity.passive.EntityAmbientCreature
+                    || mob instanceof net.minecraft.entity.passive.EntityWaterMob) && Servants.ownerOf(mob) == null
+                    && !mob.hasCustomName()) mob.setDead();
+    }
+
+    /** Signs that somebody lives here; a lair is never dug through them. */
+    static boolean lived(WorldServer world, BlockPos pos, IBlockState state) {
+        net.minecraft.block.Block block = state.getBlock();
+        if (block == Blocks.BED || block == Blocks.CRAFTING_TABLE || block == Blocks.FARMLAND || block == Blocks.ANVIL
+                || block == Blocks.ENCHANTING_TABLE || block == Blocks.END_PORTAL_FRAME) return true;
+        if (!block.hasTileEntity(state)) return false;
+        TileEntity tile = world.getTileEntity(pos);
+        // Chests the world itself placed and nobody has opened still carry their loot table.
+        if (tile instanceof net.minecraft.tileentity.TileEntityLockableLoot)
+            return ((net.minecraft.tileentity.TileEntityLockableLoot) tile).getLootTable() == null;
+        return tile instanceof net.minecraft.tileentity.TileEntityLockable;
+    }
+
+    private void preflight(WorldServer world, EntityPlayerMP player, AxisAlignedBB area) throws CommandException {
+        AxisAlignedBB bounds = buried ? area : this.bounds.union(volume(-LOBBY_HALF, 0, start - LOBBY, LOBBY_HALF, LOBBY_ROOF, start - 1));
         WorldBorder border = world.getWorldBorder();
         if (bounds.minY < 0 || bounds.maxY > world.getHeight() || bounds.minX < border.minX()
                 || bounds.maxX > border.maxX() || bounds.minZ < border.minZ() || bounds.maxZ > border.maxZ()) {
@@ -1264,35 +1370,149 @@ final class QueenDungeonBuilder {
                 world.getChunkFromChunkCoords(x, z);
             }
         }
-        if (!world.getEntitiesWithinAABB(EntityLivingBase.class, bounds, EntityLivingBase::isEntityAlive).isEmpty()) {
+        if (!world.getEntitiesWithinAABB(EntityLivingBase.class, bounds,
+                mob -> mob.isEntityAlive() && (!buried || mob instanceof net.minecraft.entity.player.EntityPlayer)).isEmpty()) {
             throw new CommandException(TEXT + "occupied");
         }
         for (BlockPos pos : BlockPos.getAllInBoxMutable(min, max)) {
-            if (world.getBlockState(pos).getBlock() != Blocks.AIR) throw atError("obstructed", pos);
+            IBlockState state = world.getBlockState(pos);
+            if (buried ? lived(world, pos, state) : state.getBlock() != Blocks.AIR) throw atError("obstructed", pos);
         }
     }
 
+    // ---------------------------------------------------------------------------------------------- dressing
+
+    private static final IBlockState OUTSIDE = Blocks.BARRIER.getDefaultState();
+
+    private IBlockState peek(int x, int y, int z) {
+        if (Math.abs(x) > halfWidth || y < 0 || y > height || z < start || z > back) return OUTSIDE;
+        return cells[((z - start) * (height + 1) + y) * width + x + halfWidth];
+    }
+
+    private static int scatter(int x, int y, int z) {
+        int h = (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
+        return Math.floorMod(h ^ (h >>> 13), 100);
+    }
+
+    /** Patchwork for the walls: the plain blocks of a lair are broken up with the stones that suit its kind. */
+    @javax.annotation.Nullable
+    private static IBlockState patch(QueenVariant variant, IBlockState s, int h) {
+        switch (variant) {
+            case ABYSS:
+                if (s != ROCK && s != ANDESITE) return null;
+                return h < 7 ? RUBBLE : h < 12 ? Blocks.MOSSY_COBBLESTONE.getDefaultState() : h < 16 ? Blocks.COAL_ORE.getDefaultState()
+                        : h < 19 ? Blocks.BONE_BLOCK.getDefaultState() : h < 23 ? CRACKED : null;
+            case CRIMSON:
+                if (s != NETHER) return null;
+                return h < 10 ? RED_BRICK : h < 18 ? Blocks.NETHERRACK.getDefaultState() : h < 22 ? Blocks.MAGMA.getDefaultState() : null;
+            case VOID:
+                if (s == END_BRICK) return h < 10 ? OBSIDIAN : h < 17 ? Blocks.PURPUR_PILLAR.getDefaultState() : null;
+                return s == PURPUR && h < 12 ? END_BRICK : null;
+            default:
+                if (s != MOSS && s != CRACKED) return null;
+                return h < 12 ? RUBBLE : h < 20 ? Blocks.MOSSY_COBBLESTONE.getDefaultState() : null;
+        }
+    }
+
+    /**
+     * Gives a finished lair its finish: patchwork walls everywhere, and in the boss arena braziers, rune pillars and soul
+     * crystals along the walls and bone chandeliers under the roof. Rooms with puzzles only get chandeliers under the highest roof.
+     */
+    private void dress(QueenVariant variant, Plan plan) {
+        for (int z = start; z <= back; z++)
+            for (int y = 1; y <= height; y++)
+                for (int x = -halfWidth; x <= halfWidth; x++) {
+                    IBlockState s = peek(x, y, z);
+                    if (s == null) continue;
+                    IBlockState alt = patch(variant, s, scatter(x, y, z));
+                    if (alt == null) continue;
+                    if (peek(x + 1, y, z) == null || peek(x - 1, y, z) == null || peek(x, y + 1, z) == null
+                            || peek(x, y - 1, z) == null || peek(x, y, z + 1) == null || peek(x, y, z - 1) == null) put(x, y, z, alt);
+                }
+        int count = 0;
+        for (int z = start + 5; z <= back - 3; z += 7) {
+            for (int side = -1; side <= 1; side += 2) {
+                int wall = 0;
+                for (int x = side * 3; Math.abs(x) <= halfWidth; x += side) {
+                    if (peek(x, 1, z) != null) { wall = x; break; }
+                }
+                if (wall == 0 || peek(wall, 0, z) == null) continue;
+                int cx = wall - side;
+                if (peek(cx, 0, z) == null || peek(cx, 1, z) != null || peek(cx, 2, z) != null || peek(cx, 3, z) != null) continue;
+                if (!plan.arena.contains(new net.minecraft.util.math.Vec3d(at(cx, 1, z)).addVector(.5, .5, .5))) continue;
+                if (nearKey(plan, at(cx, 1, z))) continue;
+                int kind = count++ % 4;
+                if (kind == 1) {
+                    put(cx, 1, z, LairDecor.NECRO_PILLAR.getDefaultState());
+                    put(cx, 2, z, LairDecor.NECRO_PILLAR.getDefaultState());
+                } else if (kind == 2) {
+                    put(cx, 1, z, LairDecor.NECRO_CRYSTAL.getDefaultState());
+                } else {
+                    put(cx, 1, z, LairDecor.NECRO_BRAZIER.getDefaultState());
+                }
+            }
+        }
+        for (int z = start + 6; z <= back - 3; z += 9) {
+            for (int x = -halfWidth + 3; x <= halfWidth - 3; x += 6) {
+                int roof = -1;
+                for (int y = height; y >= 5; y--) {
+                    if (peek(x, y, z) != null) { roof = y; break; }
+                }
+                if (roof < 0 || roof >= height || peek(x, roof + 1, z) == OUTSIDE) continue;
+                int hang = roof - 1;
+                if (hang < 5 || peek(x, hang, z) != null || peek(x, hang - 1, z) != null || peek(x, hang - 2, z) != null) continue;
+                // Puzzle halls only get chandeliers high under the roof (from the ninth block up), far above every beam and rune; the Plague halls only under the highest roof.
+                boolean inArena = plan.arena.contains(new net.minecraft.util.math.Vec3d(at(x, hang, z)).addVector(.5, .5, .5));
+                boolean high = variant != QueenVariant.PLAGUE ? hang >= 8 : hang >= height - 1 && height >= 12;
+                if (!inArena && !high) continue;
+                if (nearKey(plan, at(x, hang, z))) continue;
+                put(x, hang, z, LairDecor.NECRO_CHANDELIER.getDefaultState());
+            }
+        }
+    }
+
+    private static boolean nearKey(Plan plan, BlockPos pos) {
+        for (BlockPos key : new BlockPos[]{plan.home, plan.entry, plan.rematch, plan.respite, plan.hammerTreasure, plan.echoEntry, plan.echoCenter})
+            if (key != null && pos.distanceSq(key) < 49) return true;
+        if (plan.abyssFoyer != null && pos.distanceSq(plan.abyssFoyer.gate) < 49) return true;
+        for (Room room : plan.rooms) {
+            if (room.gate != null && pos.distanceSq(room.gate) < 49) return true;
+            for (BlockPos spawn : room.spawns) if (spawn != null && pos.distanceSq(spawn) < 25) return true;
+        }
+        return false;
+    }
     private LairBuildWork work(WorldServer world, EntityPlayerMP player, LairBuildWork.Finish finish) {
+        // The written volume: the layout, one block of skin around it when buried, and the lobby in front.
+        int left = -halfWidth - 1, low = -1, front = start - LOBBY, spanX = width + 2, spanY = height + 3;
+        int total = spanX * spanY * (back + 1 - front + 1);
         return new LairBuildWork(world, () -> new LairBuildWork.Cursor() {
-            private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
             private int index = -1;
+            private BlockPos pos;
+            private IBlockState state;
 
             @Override public boolean advance() {
-                while (++index < cells.length) {
-                    if (cells[index] == null) continue;
-                    locate(index, pos);
+                while (++index < total) {
+                    int x = left + index % spanX, y = low + index / spanX % spanY, z = front + index / spanX / spanY;
+                    state = null;
+                    boolean inside = Math.abs(x) <= halfWidth && y >= 0 && y <= height && z >= start && z <= back;
+                    if (z < start && Math.abs(x) <= LOBBY_HALF && y >= 0 && y <= LOBBY_ROOF) state = lobbyBlock(x, y, z);
+                    else if (inside) {
+                        state = peek(x, y, z);
+                        if (state == null && buried) state = Blocks.AIR.getDefaultState();
+                    } else if (buried && z >= start - 1) state = ROCK;
+                    if (state == null || !buried && state.getBlock() == Blocks.AIR) continue;
+                    pos = at(x, y, z);
                     return true;
                 }
                 return false;
             }
             @Override public BlockPos position() { return pos; }
-            @Override public IBlockState state() { return cells[index]; }
+            @Override public IBlockState state() { return state; }
         }, pos -> {
-            if (world.getBlockState(pos).getBlock() != Blocks.AIR) throw atError("obstructed", pos);
+            if (!buried && world.getBlockState(pos).getBlock() != Blocks.AIR) throw atError("obstructed", pos);
             if (!canEdit(world, player, pos)) throw atError("denied", pos);
-        }, finish, TEXT + "interrupted");
+        }, finish, TEXT + "interrupted", buried ? ROCK : Blocks.AIR.getDefaultState());
     }
-
     private static boolean canEdit(WorldServer world, EntityPlayerMP player, BlockPos pos) {
         return world.isBlockModifiable(player, pos) && player.canPlayerEdit(pos, EnumFacing.UP, ItemStack.EMPTY);
     }

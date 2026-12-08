@@ -12,6 +12,8 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 public final class SquadStatus {
+    /** Bring this servant to me; like recall it works at any distance. */
+    public static final int CALL=PetOrders.RECALL+1;
     private static final WeakHashMap<EntityPlayerMP,Integer> LAST_ORDER=new WeakHashMap<>();
     private SquadStatus() {}
 
@@ -62,18 +64,22 @@ public final class SquadStatus {
     }
 
     static void order(EntityPlayerMP owner,UUID id,int action) {
-        if(!owner.isEntityAlive() || owner.isSpectator() || action<0 || action>PetOrders.RECALL) return;
+        if(!owner.isEntityAlive() || owner.isSpectator() || action<0 || action>CALL) return;
         Integer last=LAST_ORDER.get(owner);
         if(last!=null && owner.ticksExisted-last>=0 && owner.ticksExisted-last<4) return;
         LAST_ORDER.put(owner,owner.ticksExisted);
+        if(action==PetOrders.RECALL || action==CALL) {
+            if(action==CALL) Servants.callOne(owner,id); else Servants.recallOne(owner,id);
+            send(owner);
+            return;
+        }
         Entity target=owner.getServerWorld().getEntityFromUuid(id);
         if(!(target instanceof EntityLiving) || !owner.getUniqueID().equals(Servants.ownerOf(target))
                 || !Servants.servantsOf(owner).contains(target)) return;
         EntityLiving pet=(EntityLiving)target;
         if(!SquadRules.permitted(action,flags(owner,pet))) {
             owner.sendStatusMessage(new TextComponentTranslation("necrocraft.squad.order_unavailable"),true);
-        } else if(action==PetOrders.RECALL) Servants.recallOne(owner,id);
-        else PetOrders.setOrder(pet,action);
+        } else PetOrders.setOrder(pet,action);
         send(owner);
     }
 }

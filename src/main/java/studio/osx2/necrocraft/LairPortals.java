@@ -56,14 +56,14 @@ final class LairPortals {
     static NaturalLairRoutes.Route findRoute(WorldServer world, EntityPlayerMP player, LairPortalKind kind) {
         if (kind == LairPortalKind.STANDARD) return standardRoute(world);
         QueenDungeons.Site site = QueenDungeons.nearest(world, player, kind.variant);
-        return site == null ? null : new NaturalLairRoutes.Route(site.entry, site.facing());
+        return site == null ? null : new NaturalLairRoutes.Route(site.arrival(), site.facing());
     }
 
     @Nullable
     static NaturalLairRoutes.Route portalRoute(WorldServer world, EntityPlayerMP player, LairPortalKind kind) {
         if (kind == LairPortalKind.STANDARD) return standardRoute(world);
         QueenDungeons.Site site = QueenDungeons.nearestExpanded(world, player, kind.variant);
-        return site == null ? null : new NaturalLairRoutes.Route(site.entry, site.facing());
+        return site == null ? null : new NaturalLairRoutes.Route(site.arrival(), site.facing());
     }
 
     @Nullable
@@ -164,8 +164,10 @@ final class LairPortals {
     }
 
     static void announce(WorldServer world, BlockPos base, LairPortalKind kind) {
-        announce(world, new TextComponentTranslation("necrocraft.lair_portal.natural",
-                new TextComponentTranslation(kind.nameKey()), base.getX(), base.getY(), base.getZ()));
+        // Told the way the System tells of any gate: these are its gates of rank S.
+        for (EntityPlayerMP member : world.getMinecraftServer().getPlayerList().getPlayers())
+            if (member.world == world) PenaltySystem.announce(member, "necrocraft.gate.lair_opened",
+                    new TextComponentTranslation(kind.nameKey()), base.getX(), base.getY(), base.getZ());
     }
 
     private static void announce(WorldServer world, TextComponentTranslation announcement) {

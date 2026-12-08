@@ -31,10 +31,17 @@ final class LairBuildWork {
     private final EditCheck check;
     private final Finish finish;
     private final String failedKey;
+    private final IBlockState undone;
     private Cursor rollback;
     private int written;
 
     LairBuildWork(WorldServer world, Supplier<Cursor> blocks, EditCheck check, Finish finish, String failedKey) {
+        this(world, blocks, check, finish, failedKey, Blocks.AIR.getDefaultState());
+    }
+
+    /** "undone" is what a failed build leaves where it had written: air in the sky, stone underground. */
+    LairBuildWork(WorldServer world, Supplier<Cursor> blocks, EditCheck check, Finish finish, String failedKey, IBlockState undone) {
+        this.undone = undone;
         this.world = world;
         this.blocks = blocks;
         this.writing = blocks.get();
@@ -50,11 +57,14 @@ final class LairBuildWork {
                 return true;
             }
             BlockPos pos = writing.position();
+            // Writing into an unloaded chunk generates it on the server thread: allow one such chunk per tick, then stop.
+            boolean cold = !world.isBlockLoaded(pos);
             check.check(pos);
-            if (!world.setBlockState(pos, writing.state(), FLAGS)) {
+            if (!world.getBlockState(pos).equals(writing.state()) && !world.setBlockState(pos, writing.state(), FLAGS)) {
                 throw new CommandException(failedKey, pos.getX(), pos.getY(), pos.getZ());
             }
             written++;
+            if (cold) return false;
         } while (System.nanoTime() < deadline);
         return false;
     }
@@ -65,8 +75,12 @@ final class LairBuildWork {
         do {
             rollback.advance();
             BlockPos pos = rollback.position();
+            if (!world.isBlockLoaded(pos)) {
+                written--;
+                continue;
+            }
             if (world.getBlockState(pos).equals(rollback.state())) {
-                world.setBlockState(pos, Blocks.AIR.getDefaultState(), FLAGS);
+                world.setBlockState(pos, undone, FLAGS);
             }
             written--;
         } while (written > 0 && System.nanoTime() < deadline);

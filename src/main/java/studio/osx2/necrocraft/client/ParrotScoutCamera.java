@@ -22,6 +22,8 @@ public final class ParrotScoutCamera {
     private static int previousPerspective;
     private static boolean aerial;
     private static float tilt;
+    private static float inForward, inStrafe;
+    private static boolean inJump, inSneak;
 
     private ParrotScoutCamera() {}
 
@@ -41,12 +43,18 @@ public final class ParrotScoutCamera {
     public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !isViewing()) return;
         Minecraft client = Minecraft.getMinecraft();
-        if(aerial && (Keyboard.isKeyDown(Keyboard.KEY_ESCAPE) || client.gameSettings.keyBindSneak.isKeyDown())) {
+        if(aerial && Keyboard.isKeyDown(Keyboard.KEY_ESCAPE)) {
             BestiaryProgressNetwork.requestParrotSkill(1);
             restore(client);
             return;
         }
-        tilt+=(72-tilt)*.18F;
+        if (aerial && camera != null && client.player != null) {
+            // The owner steers the parrot: it looks where the owner looks, and the keys are sent to the server.
+            camera.rotationYaw = camera.prevRotationYaw = camera.rotationYawHead = camera.prevRotationYawHead = client.player.rotationYaw;
+            camera.rotationPitch = camera.prevRotationPitch = client.player.rotationPitch;
+            float vertical = (inJump ? 1 : 0) - (inSneak ? 1 : 0);
+            BestiaryProgressNetwork.sendParrotFly(inForward, inStrafe, vertical, client.player.rotationYaw, client.player.rotationPitch);
+        }
         if (client.world == null || client.player == null || !client.player.isEntityAlive() || --ticks <= 0) {
             restore(client);
             return;
@@ -68,13 +76,23 @@ public final class ParrotScoutCamera {
 
     @SubscribeEvent
     public static void view(EntityViewRenderEvent.CameraSetup event) {
-        if(aerial && camera!=null && event.getEntity()==camera) event.setPitch(tilt);
+        // Take the view straight from the mouse every frame. From the parrot it would jitter: the parrot turns once a
+        // tick and the server keeps writing its own, late, angles over it.
+        Minecraft client = Minecraft.getMinecraft();
+        if (!aerial || camera == null || client.player == null) return;
+        event.setYaw(client.player.rotationYaw + 180F);
+        event.setPitch(client.player.rotationPitch);
+        event.setRoll(0);
     }
 
     @SubscribeEvent
     public static void movement(InputUpdateEvent event) {
         Minecraft client = Minecraft.getMinecraft();
         if (camera == null || event.getEntityPlayer() != client.player) return;
+        inForward = event.getMovementInput().moveForward;
+        inStrafe = event.getMovementInput().moveStrafe;
+        inJump = event.getMovementInput().jump;
+        inSneak = event.getMovementInput().sneak;
         event.getMovementInput().moveForward = 0;
         event.getMovementInput().moveStrafe = 0;
         event.getMovementInput().jump = false;

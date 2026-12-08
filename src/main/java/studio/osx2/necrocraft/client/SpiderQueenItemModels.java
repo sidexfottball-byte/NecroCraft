@@ -82,6 +82,12 @@ public final class SpiderQueenItemModels {
             IBakedModel icon = event.getModelRegistry().getObject(iconKey);
             IBakedModel held = event.getModelRegistry().getObject(heldKey);
             if (icon == null || held == null || icon == missing || held == missing) continue;
+            // The swords are drawn from their Blockbench models; the held JSON still says how they sit in the hand.
+            if (item instanceof ItemSword) {
+                event.getModelRegistry().putObject(iconKey, new RigItemModel(held, icon));
+                WeaponItemRenderer.bind(item);
+                continue;
+            }
             IBakedModel geometry = held;
             if (item instanceof ItemSword) {
                 // The held JSON keeps its vanilla perspectives and stitches the variant's two atlases.

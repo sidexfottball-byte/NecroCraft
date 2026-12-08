@@ -1,11 +1,15 @@
 package studio.osx2.necrocraft.client;
 
 import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GLAllocation;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import org.lwjgl.opengl.GL11;
+
+import java.util.HashMap;
+import java.util.Map;
 
 final class HealingCocoonMesh {
     private static final int SIDES = 32;
@@ -13,7 +17,35 @@ final class HealingCocoonMesh {
     private static final float[] EGG = {.18F, .36F, .49F, .58F, .61F, .57F, .48F, .35F, .20F, .09F};
     private static final float[] HEALING = {.40F, .77F, .94F, 1, .97F, .87F, .74F, .56F, .37F, .17F};
 
+    /** Display lists of finished cocoons. The shape has some thousand quads, so it is built once, not every frame. */
+    private static final Map<Long, Integer> LISTS = new HashMap<>();
+    private static final int MAX_LISTS = 96;
+
     private HealingCocoonMesh() {}
+
+    private static int compiled(boolean healing, int hits, float opening, float anchor, float light, int seed) {
+        // Smooth inputs are rounded to steps nobody can see, so a resting cocoon keeps using the same list.
+        int o = Math.round(Math.max(0, Math.min(1, opening)) * 60);
+        int a = Math.round(Math.min(600, Math.max(0, anchor)) * 100);
+        int l = Math.round(Math.max(0, Math.min(1, light)) * 48);
+        long key = (healing ? 1L : 0) | (long) Math.min(hits, 255) << 1 | (long) (seed & 15) << 9 | (long) o << 13
+                | (long) l << 20 | (long) a << 27;
+        Integer list = LISTS.get(key);
+        if (list != null) return list;
+        if (LISTS.size() >= MAX_LISTS) {
+            for (int old : LISTS.values()) GLAllocation.deleteDisplayLists(old);
+            LISTS.clear();
+        }
+        int id = GLAllocation.generateDisplayLists(1);
+        GL11.glNewList(id, GL11.GL_COMPILE);
+        try {
+            build(healing, hits, o / 60F, a / 100F, l / 48F, seed);
+        } finally {
+            GL11.glEndList();
+        }
+        LISTS.put(key, id);
+        return id;
+    }
 
     static void render(boolean healing, int hits, float opening, float anchor, float light, int seed) {
         GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
@@ -23,6 +55,19 @@ final class HealingCocoonMesh {
         GlStateManager.disableLighting();
         GlStateManager.disableCull();
         try {
+            GL11.glCallList(compiled(healing, hits, opening, anchor, light, seed));
+        } finally {
+            GlStateManager.enableCull();
+            GlStateManager.enableLighting();
+            GlStateManager.enableTexture2D();
+            GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
+            GlStateManager.enableTexture2D();
+            GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
+        }
+    }
+
+    private static void build(boolean healing, int hits, float opening, float anchor, float light, int seed) {
+        {
             Tessellator tessellator = Tessellator.getInstance();
             BufferBuilder buffer = tessellator.getBuffer();
             buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
@@ -85,13 +130,6 @@ final class HealingCocoonMesh {
                 }
             }
             tessellator.draw();
-        } finally {
-            GlStateManager.enableCull();
-            GlStateManager.enableLighting();
-            GlStateManager.enableTexture2D();
-            GlStateManager.setActiveTexture(OpenGlHelper.lightmapTexUnit);
-            GlStateManager.enableTexture2D();
-            GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
         }
     }
 

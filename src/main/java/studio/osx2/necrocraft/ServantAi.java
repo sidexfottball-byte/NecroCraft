@@ -67,14 +67,23 @@ public final class ServantAi {
             servant.targetTasks.removeTask(task.action);
         }
         clearAttack(servant);
-        if (SpiderFieldGuide.of(type.id)!=null) {
+        if (SpiderFieldGuide.of(type.body())!=null) {
             servant.tasks.addTask(0,new EntityAISwimming(servant));
         } else if (!type.legacyAi) {
             VanillaServantBehavior.install(servant);
         } else {
             installLegacyCombat(servant);
         }
-        servant.tasks.addTask(2, new FollowOwner(servant, type.legacyAi || SpiderFieldGuide.of(type.id)!=null));
+        servant.tasks.addTask(2, new FollowOwner(servant, type.legacyAi || SpiderFieldGuide.of(type.body())!=null));
+        if (servant instanceof EntityThief) ((EntityThief) servant).servantTasks();
+        if (servant instanceof EntityIgris) ((EntityIgris) servant).servantTasks();
+        if (servant instanceof EntityBellion) ((EntityBellion) servant).servantTasks();
+        if (servant instanceof EntityGoblinGatherer) ((EntityGoblinGatherer) servant).servantTasks();
+        if (servant instanceof EntityHammerSpider) ((EntityHammerSpider) servant).servantTasks();
+        if (servant instanceof EntityShieldbearerSpider) ((EntityShieldbearerSpider) servant).servantTasks();
+        if (servant instanceof EntityHookSpider) ((EntityHookSpider) servant).servantTasks();
+        if (servant instanceof EntityDrillSpider) ((EntityDrillSpider) servant).servantTasks();
+        if (servant instanceof EntityBoulderSpider) ((EntityBoulderSpider) servant).servantTasks();
         servant.setNoAI(false);
     }
 
@@ -140,7 +149,7 @@ public final class ServantAi {
     }
 
     private static void orderCombat(EntityLiving servant,ServantType type,EntityLivingBase target) {
-        if(!type.legacyAi && SpiderFieldGuide.of(type.id)==null) {
+        if(!type.legacyAi && SpiderFieldGuide.of(type.body())==null) {
             VanillaServantBehavior.order(servant,target);
         } else if(servant.getAttackTarget()!=target) {
             servant.getNavigator().clearPath();
@@ -153,11 +162,22 @@ public final class ServantAi {
                 || world.getEntityFromUuid(servant.getUniqueID()) != servant) {
             return false;
         }
-        if (SpiderFieldGuide.of(type.id)!=null) return true;
+        if (SpiderFieldGuide.of(type.body())!=null) return true;
         if (!type.legacyAi) return VanillaServantBehavior.canAttack(servant);
         return (servant instanceof EntityZombie || servant instanceof EntitySkeleton
                 || servant instanceof net.minecraft.entity.monster.EntitySpider)
                 && !ZombieSkills.isBusy((EntityCreature) servant) && !CaveSpiderSkills.fetching((EntityCreature) servant);
+    }
+
+    /**
+     * The sun does not burn a shadow. Vanilla lights the undead after this event, so putting the fire out here leaves it no
+     * tick to hurt. Real fire and lava still do.
+     */
+    private static void shade(EntityLiving servant) {
+        if (!(servant instanceof EntityZombie || servant instanceof net.minecraft.entity.monster.AbstractSkeleton)) return;
+        if (servant.isBurning() && servant.world.isDaytime()
+                && servant.world.canSeeSky(new net.minecraft.util.math.BlockPos(servant.posX, servant.posY + servant.getEyeHeight(), servant.posZ))
+                && !servant.world.isFlammableWithin(servant.getEntityBoundingBox())) servant.extinguish();
     }
 
     @SubscribeEvent
@@ -171,6 +191,7 @@ public final class ServantAi {
             return;
         }
         EntityLiving servant = (EntityLiving) entity;
+        shade(servant);
         ServantType type = ServantType.of(servant);
         if(ParrotSkills.scouting(servant)) return;
         boolean legacyAi = type.legacyAi;
@@ -200,7 +221,7 @@ public final class ServantAi {
                 || world.getEntityFromUuid(target.getUniqueID()) != target)) {
             clearAttack(servant);
         }
-        if (!legacyAi && SpiderFieldGuide.of(type.id)==null) VanillaServantBehavior.tick(servant, owner);
+        if (!legacyAi && SpiderFieldGuide.of(type.body())==null) VanillaServantBehavior.tick(servant, owner);
         if(owner!=null && !holdingAfterExchange(servant)) PetOrders.guard(servant);
         if (tooFar && (!legacyAi || !CaveSpiderSkills.fetching((EntityCreature) servant))
                 && canFollow(servant) && servant.ticksExisted % 10 == 0) {
@@ -236,7 +257,7 @@ public final class ServantAi {
             event.setCanceled(true);
         }
         if (owner != null && (!isAttackable(target)
-                || target != servant.getAttackTarget() && !skeletonProjectile && !sheepSpark && !creeperBlast && !queenLeap && !caveVenom)) {
+                || target != servant.getAttackTarget() && !skeletonProjectile && !sheepSpark && !creeperBlast && !queenLeap && !caveVenom && !(NamedShadows.sweeping && target instanceof IMob))) {
             event.setCanceled(true);
         }
     }
@@ -244,6 +265,8 @@ public final class ServantAi {
     static boolean isAttackable(EntityLivingBase target) {
         return target instanceof EntityLiving && target.isEntityAlive()
                 && !target.getEntityData().hasUniqueId(BestiaryKills.SERVANT_OWNER_TAG) && !CaveSpiderSkills.isHelper(target)
+                // A trader of the tribe is left to their trade until they turn on someone.
+                && (!(target instanceof EntityGoblinTrader) || ((EntityGoblinTrader) target).getAttackTarget() != null)
                 && (!(target instanceof EntityTameable) || !((EntityTameable) target).isTamed())
                 && (!(target instanceof AbstractHorse) || !((AbstractHorse) target).isTame())
                 && (!(target instanceof IEntityOwnable) || ((IEntityOwnable) target).getOwnerId() == null);

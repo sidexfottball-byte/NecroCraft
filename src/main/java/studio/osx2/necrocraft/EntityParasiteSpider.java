@@ -108,10 +108,12 @@ public final class EntityParasiteSpider extends EntityMob {
     }
     @Override public void onLivingUpdate() {
         EntityLivingBase carrier=host();
-        if(latched()) {noClip=true;setNoGravity(true);if(carrier!=null) anchor(carrier);}
-        else if(world.isRemote) {noClip=false;setNoGravity(false);}
+        boolean attached=carrier!=null && carrier.isEntityAlive();
+        noClip=attached;
+        setNoGravity(attached);
+        if(attached) anchor(carrier);
         super.onLivingUpdate();
-        if(world.isRemote) {if(carrier!=null) anchor(carrier);return;}
+        if(world.isRemote) {if(attached) anchor(carrier);return;}
         if(!isEntityAlive()) return;
         if(phase==LATCH) {
             if(!eligible(carrier) || carrier.isRiding()) {release(false,carrier);return;}
@@ -205,6 +207,7 @@ public final class EntityParasiteSpider extends EntityMob {
     @Override public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
         SpiderMovement.migrateBaseSpeed(this,.33);
-        if(tag.getBoolean("WasLatched")) {setNoGravity(false);cooldown=35;}
+        setNoGravity(false);
+        if(tag.getBoolean("WasLatched")) cooldown=35;
     }
 }

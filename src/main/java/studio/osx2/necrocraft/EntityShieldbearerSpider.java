@@ -54,7 +54,14 @@ public final class EntityShieldbearerSpider extends EntitySpider {
         for (EntityAITasks.EntityAITaskEntry task : new ArrayList<>(tasks.taskEntries)) {
             if (task.action instanceof EntityAIAttackMelee || task.action instanceof EntityAILeapAtTarget) tasks.removeTask(task.action);
         }
-        tasks.addTask(4,new EntityAIAttackMelee(this,1,true) {
+        tasks.addTask(4,swing());
+    }
+
+    /** Called when the spider is raised: its tasks were taken away and its own blow is given back. */
+    void servantTasks() {tasks.addTask(1,swing());}
+
+    private EntityAIAttackMelee swing() {
+        return new EntityAIAttackMelee(this,1,true) {
             @Override public void updateTask() {
                 if (phase()==IDLE) super.updateTask();
             }
@@ -67,8 +74,11 @@ public final class EntityShieldbearerSpider extends EntitySpider {
                     playSound(SoundEvents.BLOCK_STONE_PLACE,.85F,.72F);
                 }
             }
-        });
+        };
     }
+
+    /** A wild spider fights players and servants; a servant only the monster it was sent after. */
+    private boolean foe(EntityLivingBase target) {return SpiderCombat.targetable(this,target);}
 
     public int phase() {return dataManager.get(PHASE);}
     public int phaseAge() {return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
@@ -85,7 +95,7 @@ public final class EntityShieldbearerSpider extends EntitySpider {
         int phase=phase(), age=phaseAge();
         if (phase==IDLE) {
             if (rest>0) rest--;
-            if (ticksExisted%12==0) watchServants();
+            if (ticksExisted%12==0 && Servants.ownerOf(this)==null) watchServants();
             return;
         }
 
@@ -111,7 +121,7 @@ public final class EntityShieldbearerSpider extends EntitySpider {
     }
 
     private boolean validOpponent() {
-        return opponent!=null && opponent.world==world && SpiderCombat.targetable(opponent);
+        return opponent!=null && opponent.world==world && foe(opponent);
     }
 
     private void watchServants() {
@@ -144,7 +154,7 @@ public final class EntityShieldbearerSpider extends EntitySpider {
         if (age!=impact) return;
         final double reach=shove?2.45:3.1;
         for (EntityLivingBase target : world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(reach,1.1,reach),
-                e-> e!=this && SpiderCombat.targetable(e))) {
+                e-> e!=this && foe(e))) {
             if (!strikeCovers(target.posX-posX,target.posZ-posZ,course.x,course.z,reach,target.width*.25,shove)
                     || Math.abs(target.posY-posY)>1.25 || !canEntityBeSeen(target)) continue;
             if (target.attackEntityFrom(DamageSource.causeMobDamage(this),shove?4.5F:6F)) {
@@ -174,7 +184,7 @@ public final class EntityShieldbearerSpider extends EntitySpider {
         Entity attacker=source.getTrueSource();
         if (damage<=0 || attacker==null || attacker==this) return false;
         if (pose==IDLE && attacker instanceof EntityLivingBase
-                && SpiderCombat.targetable((EntityLivingBase)attacker) && getDistanceSq(attacker)<=28
+                && foe((EntityLivingBase)attacker) && getDistanceSq(attacker)<=28
                 && onGround && canEntityBeSeen(attacker)) {
             opponent=(EntityLivingBase)attacker;
             setAttackTarget(opponent);

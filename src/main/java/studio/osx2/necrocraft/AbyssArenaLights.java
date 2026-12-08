@@ -17,7 +17,7 @@ final class AbyssArenaLights {
     private static final int[][] STATIONS={{-17,-15},{17,-15},{17,15},{-17,15}};
     private final BlockPos[] generators=new BlockPos[STATIONS.length];
     private final List<BlockPos> lights=new ArrayList<>();
-    private final List<BlockPos> passageLights, upperLights;
+    private final List<BlockPos> passageLights, upperLights, generatorLights;
     private final EnumFacing forward;
     private int interrupted=-1,nextStation,cursor;
     private long nextFailure;
@@ -25,7 +25,7 @@ final class AbyssArenaLights {
     private boolean quakeRequested;
     private boolean rematchBlackout;
     private long blockedRetry;
-    private int passageCursor, upperCursor;
+    private int passageCursor, upperCursor, generatorCursor;
 
     AbyssArenaLights(QueenDungeons.Site site) {
         forward=site.facing();
@@ -33,6 +33,9 @@ final class AbyssArenaLights {
                 : java.util.Collections.emptyList();
         upperLights = site.wideAbyss() ? QueenDungeonBuilder.abyssPoweredFloor(site.home,forward,true,site.abyssPuzzles!=null)
                 : java.util.Collections.emptyList();
+        generatorLights = site.wideAbyss() ? QueenDungeonBuilder.abyssGeneratorRoomFloor(site.home,forward,site.abyssPuzzles!=null)
+                : java.util.Collections.emptyList();
+        upperLights.removeAll(generatorLights);
         int half=(int)Math.min(site.arena.maxX-site.arena.minX,site.arena.maxZ-site.arena.minZ)/2;
         int inset=Math.min(24,Math.max(8,half-5));
         for (int i=0;i<STATIONS.length;i++) {
@@ -52,6 +55,9 @@ final class AbyssArenaLights {
 
     boolean lit() {return desired;}
 
+    /** True while one of the arena generators is knocked out in a fight. */
+    boolean outage() {return interrupted>=0;}
+
     void restart() {
         interrupted = nextStation;
         nextStation = (nextStation + 1) % generators.length;
@@ -69,8 +75,10 @@ final class AbyssArenaLights {
     void tick(WorldServer world,QueenDungeons.Site site,boolean supplied) {
         long now=world.getTotalWorldTime();
         if (now % 4 == 0) {
-            passageCursor = applyPassage(world, passageLights, passageCursor, supplied, false);
-            upperCursor = applyPassage(world, upperLights, upperCursor, site.defeated, true);
+            passageCursor = applyPassage(world, passageLights, passageCursor, true, true);
+            // Every hall is lit; only the generator hall waits for its generator.
+            upperCursor = applyPassage(world, upperLights, upperCursor, true, true);
+            generatorCursor = applyPassage(world, generatorLights, generatorCursor, supplied || site.defeated, true);
         }
         Entity boss=site.queen==null?null:world.getEntityFromUuid(site.queen);
         boolean fighting=boss instanceof EntitySpiderQueen && boss.isEntityAlive() && ((EntitySpiderQueen)boss).fighting();

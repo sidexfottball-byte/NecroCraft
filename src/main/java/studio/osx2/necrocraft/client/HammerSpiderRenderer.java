@@ -11,7 +11,9 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.opengl.GL11;
 import studio.osx2.necrocraft.EntityHammerSpider;
+import studio.osx2.necrocraft.NamedShadows;
 import studio.osx2.necrocraft.NecroCraft;
+import studio.osx2.necrocraft.ServantType;
 
 final class HammerSpiderRenderer extends RenderLiving<EntityHammerSpider> {
     private static final ResourceLocation TEXTURE=new ResourceLocation(NecroCraft.ID,"textures/entity/hammer_spider.png");
@@ -22,7 +24,14 @@ final class HammerSpiderRenderer extends RenderLiving<EntityHammerSpider> {
         super(manager,new Pose(),.90F);
     }
 
-    @Override protected ResourceLocation getEntityTexture(EntityHammerSpider mob) {return TEXTURE;}
+    private static final ResourceLocation FANG=new ResourceLocation(NecroCraft.ID,"textures/entity/shadow_fang.png");
+
+    @Override protected ResourceLocation getEntityTexture(EntityHammerSpider mob) {
+        return NamedShadows.of(mob)==ServantType.FANG?FANG:TEXTURE;
+    }
+    @Override protected void preRenderCallback(EntityHammerSpider mob,float partial) {
+        if (NamedShadows.of(mob)==ServantType.FANG) net.minecraft.client.renderer.GlStateManager.scale(1.12F,1.12F,1.12F);
+    }
     @Override protected float getDeathMaxRotation(EntityHammerSpider mob) {return 0;}
 
     static void warmMesh() {mesh();}
@@ -44,6 +53,8 @@ final class HammerSpiderRenderer extends RenderLiving<EntityHammerSpider> {
             GL11.glPopAttrib();
         }
     }
+
+    private static FangParts fangs;
 
     private static final class Pose extends ModelBase {
         private final Map<Entity,AnimatedSpiderMesh.Frame> frames=new WeakHashMap<>();
@@ -68,6 +79,10 @@ final class HammerSpiderRenderer extends RenderLiving<EntityHammerSpider> {
             float[] pose=played.sampleFor(entity,data.movement[clip],clip,t,age,blend,clip<2);
             data.draw(pose,scale,24.016F,false);
             if (!spider.isInvisible()) glow(data,pose,scale,24.016F);
+            if (NamedShadows.of(spider)==ServantType.FANG) {
+                if (fangs==null) fangs=new FangParts(data);
+                fangs.draw(data,pose,scale,24.016F);
+            }
         }
     }
 

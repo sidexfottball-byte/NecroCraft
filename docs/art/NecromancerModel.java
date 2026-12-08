@@ -256,6 +256,30 @@ public final class NecromancerModel {
             cube(cloakLow, "tatter" + k, -7.6 + k * 4.1, 0.3 + (k % 2) * 0.9, 4.1, -5.1 + k * 4.1, 2, 5.5, GREEN_DARK);
         }
 
+        // Glowing details: runes on the chest, the back of the cloak and the gauntlets, eyes of the belt skull, horn tips.
+        int rune = 0x4CFFA0;
+        for (int i = 0; i < 5; i++) fill(chest, "north", 3 + i, 1 + Math.abs(i - 2), 1, 1, rune, true);
+        fill(chest, "north", 2, 8, 8, 1, 0x2FBF70, true);
+        fill(chest, "north", 5, 6, 2, 1, rune, true);
+        for (String face : new String[]{"north", "south"}) {
+            for (int x : new int[]{3, 8, 13}) fill(cloakBottom, face, x, 2, 1, cloakBottom.h - 5, 0x2FBF70, true);
+            fill(cloakBottom, face, 2, 2, 12, 1, rune, true);
+            fill(cloakBottom, face, 6, 5, 4, 1, rune, true);
+        }
+        for (Cube gauntlet : new Cube[]{gauntletA, gauntletB}) {
+            fill(gauntlet, "north", 1, 3, gauntlet.w - 2, 1, rune, true);
+            fill(gauntlet, "north", 2, 5, gauntlet.w - 4, 1, 0x2FBF70, true);
+        }
+        pixel(beltSkull, "north", 0, 1, GLOW_GREEN, true);
+        pixel(beltSkull, "north", 2, 1, GLOW_GREEN, true);
+        for (int k = 0; k < 2; k++) {
+            Cube horn = null;
+            for (Cube c : CUBES) if (c.name.equals(k == 0 ? "hornTipA" : "hornTipB")) horn = c;
+            if (horn != null) fill(horn, "north", 0, horn.h - 2, horn.w, 2, 0xB8FFC8, true);
+        }
+        for (Cube c : CUBES) {
+            if (c.name.startsWith("crown")) fill(c, "north", 0, 0, c.w, 1, 0xFFE27A, true);
+        }
         // Soul shards that circle the Necromancer.
         for (int k = 0; k < 6; k++) {
             double a = k * Math.PI / 3, r = 15 + (k % 2) * 3, h = (k % 3) * 4 - 4;
@@ -369,7 +393,47 @@ public final class NecromancerModel {
         rot("armA", t, a(0, 20, 50, 50), null, a(0, -25, -50, -50));
         rot("armB", t, a(0, -20, -50, -50), null, a(0, 25, 50, 50));
         rot("cloak", t, a(0, -10, -4, -4));
-    }
+        // The ritual: he rises off the floor with his arms raised while the shards spin ever faster.
+        begin("ritual", 3.0, "hold");
+        t = a(0, .6, 1.4, 3.0);
+        move("body", t, a(0, 5, 6, 6));
+        rot("body", t, a(0, -10, -12, -12));
+        rot("armA", t, a(0, 170, 175, 175), null, a(0, -35, -45, -45));
+        rot("armB", t, a(0, 170, 175, 175), null, a(0, 35, 45, 45));
+        rot("head", t, a(0, -28, -32, -32));
+        rot("cloak", t, a(-4, -30, -42, -42));
+        rot("cloakLow", t, a(-6, -40, -55, -55));
+        rot("legA", t, a(0, 10, 14, 14));
+        rot("legB", t, a(0, -6, -10, -10));
+        rot("souls", t, null, a(0, 360, 1080, 2520), null);
+        move("souls", t, a(0, 4, 7, 7));
+
+        // Stunned: bent over, arms hanging, swaying a little.
+        begin("stun", 2.5, "hold");
+        t = a(0, .35, 1.0, 1.7, 2.5);
+        rot("body", t, a(0, 28, 24, 30, 26));
+        move("body", t, a(0, -1.5, -1.2, -1.6, -1.4));
+        rot("head", t, a(0, 32, 26, 34, 30), a(0, 0, -10, 8, 0), null);
+        rot("armA", t, a(0, 18, 24, 14, 20), null, a(0, -6, -10, -4, -8));
+        rot("armB", t, a(0, 22, 14, 26, 18), null, a(0, 6, 10, 4, 8));
+        rot("cloak", t, a(-4, 8, 4, 10, 6));
+        rot("legA", t, a(0, -12, -10, -14, -12));
+        rot("legB", t, a(0, 12, 10, 14, 12));
+        rot("souls", t, null, a(0, 40, 90, 130, 180), null);
+        move("souls", t, a(0, -3, -3, -4, -3));
+
+        // The roar of the last phase: head thrown back, arms flung wide, the shards burst outwards.
+        begin("roar", 2.0, "hold");
+        t = a(0, .4, .8, 1.5, 2.0);
+        rot("body", t, a(0, -20, -22, -20, 0));
+        move("body", t, a(0, 1, 2.5, 2, 0));
+        rot("head", t, a(0, -34, -38, -34, 0));
+        rot("armA", t, a(0, 40, 55, 50, 0), null, a(0, -70, -80, -75, 0));
+        rot("armB", t, a(0, 40, 55, 50, 0), null, a(0, 70, 80, 75, 0));
+        rot("cloak", t, a(-4, -36, -48, -40, -4));
+        rot("cloakLow", t, a(-6, -50, -62, -52, -6));
+        rot("souls", t, null, a(0, 400, 900, 1500, 1800), null);
+        move("souls", t, a(0, 6, 9, 7, 0));    }
 
 
     // -------------------------------------------------------------------------------------------------- preview
@@ -500,11 +564,11 @@ public final class NecromancerModel {
     }
 
     static void preview() throws Exception {
-        String[] names = {"idle", "walk", "cast", "summon", "slam", "death"};
-        double[] times = {.75, .25, .8, 1.2, .5, 2.0};
+        String[] names = {"idle", "walk", "cast", "summon", "slam", "death", "ritual", "stun", "roar"};
+        double[] times = {.75, .25, .8, 1.2, .5, 2.0, 1.6, 1.0, .9};
         double zoom = 3.2;
         int cell = 210;
-        BufferedImage sheet = new BufferedImage(cell * 6, cell * 2, BufferedImage.TYPE_INT_RGB);
+        BufferedImage sheet = new BufferedImage(cell * 9, cell * 2, BufferedImage.TYPE_INT_RGB);
         java.awt.Graphics2D g = sheet.createGraphics();
         g.setColor(new Color(0x2A2A32));
         g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());

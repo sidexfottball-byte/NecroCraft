@@ -104,6 +104,8 @@ public final class EntityLairPortal extends Entity {
                 player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair_portal.unlinked"), true);
                 continue;
             }
+            // A portal into a Queen's lair is a gate of rank S.
+            if (outbound && NecroCraftConfig.GATES.lairsNeedRank && !GateSystem.mayEnter(player, GateRules.COUNT - 1)) continue;
             BlockPos destination = null;
             EnumFacing destinationFacing = arrivalFacing;
             String ticketKey = siteEntry == null ? null : world.provider.getDimension() + ":" + siteEntry.toLong();

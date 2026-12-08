@@ -16,7 +16,7 @@ final class NecromancerRenderer extends RenderLiving<EntityNecromancer> {
     private static final ResourceLocation TEXTURE = new ResourceLocation(NecroCraft.ID, "textures/entity/necromancer.png");
     private static final ResourceLocation GLOW = new ResourceLocation(NecroCraft.ID, "textures/entity/necromancer_glow.png");
     private static final ResourceLocation MODEL = new ResourceLocation(NecroCraft.ID, "models/entity/necromancer.bbmodel");
-    private static final String[] POSES = {"idle", "cast", "summon", "slam"};
+    private static final String[] POSES = {"idle", "cast", "summon", "slam", "ritual", "stun", "roar"};
     private static BlockbenchModel model;
     private static boolean failed;
 
@@ -60,7 +60,15 @@ final class NecromancerRenderer extends RenderLiving<EntityNecromancer> {
             GlStateManager.scale(-1, -1, 1);
             GlStateManager.disableCull();
             data.draw(animation, time);
-            if (!entity.isInvisible()) glow(data, animation, time);
+            if (!entity.isInvisible()) {
+                boolean fierce = necromancer.pose() == EntityNecromancer.RITUAL || necromancer.pose() == EntityNecromancer.ROAR
+                        || necromancer.pose() == EntityNecromancer.CAST || necromancer.pose() == EntityNecromancer.SUMMON;
+                // The runes breathe; in the big moves they burn at full strength.
+                float pulse = fierce ? 1F : .62F + .38F * (float) Math.sin(net.minecraft.client.Minecraft.getSystemTime() / 330.0);
+                GlStateManager.color(1, 1, 1, pulse);
+                glow(data, animation, time);
+                GlStateManager.color(1, 1, 1, 1);
+            }
             GlStateManager.enableCull();
         }
 

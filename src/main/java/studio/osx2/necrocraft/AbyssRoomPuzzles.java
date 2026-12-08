@@ -116,7 +116,7 @@ final class AbyssRoomPuzzles {
     static final BlockPos LAMP_TABLET=new BlockPos(0,1,-30);
     /** Hammer slams further than this from a lamp leave it alone. */
     static final double SHOCK_RANGE=2.9;
-    private static final long SHOCK_COOLDOWN=80;
+    private static final long SHOCK_COOLDOWN=600;
 
     private static BlockPos[] lamps() {
         BlockPos[] result=new BlockPos[LAMP_SIDE*LAMP_SIDE];
@@ -137,7 +137,7 @@ final class AbyssRoomPuzzles {
         return mask;
     }
 
-    /** Scrambles the lamps with real moves only, so the board can always be solved. */
+    /** Scrambles the lamps with three real moves, so the board can always be solved in a few presses. */
     static int initialLamps(BlockPos home) {
         int mask=LAMP_ALL;
         for (int attempt=0;attempt<64;attempt++) {
@@ -145,8 +145,9 @@ final class AbyssRoomPuzzles {
             int moves=0;
             mask=LAMP_ALL;
             for (int guard=0;guard<400;guard++) {
-                if (Integer.bitCount(moves)>=7 && Integer.bitCount(mask)>=4 && Integer.bitCount(mask)<=12
-                        && minimumMoves(mask)>=5) return mask;
+                // Two real moves and the moves do not cancel: the board is always solved in exactly two presses.
+                if (Integer.bitCount(moves)>=2 && minimumMoves(mask)==2) return mask;
+                if (Integer.bitCount(moves)>=2) break;
                 state=state*6364136223846793005L+1442695040888963407L;
                 int move=(int)((state>>>33)%(LAMP_SIDE*LAMP_SIDE));
                 if ((moves&1<<move)!=0) continue;
@@ -186,6 +187,19 @@ final class AbyssRoomPuzzles {
             if (state==LAMP_ALL) best=Integer.bitCount(moves);
         }
         return best;
+    }
+
+    /** The first lamp of a shortest solution of the board, or -1 when every lamp already burns. */
+    static int nextPress(int mask) {
+        if (mask==LAMP_ALL) return -1;
+        int best=99, bestMoves=0;
+        for (int moves=0;moves<(1<<(LAMP_SIDE*LAMP_SIDE));moves++) {
+            if (Integer.bitCount(moves)>=best) continue;
+            int state=mask;
+            for (int i=0;i<LAMP_SIDE*LAMP_SIDE;i++) if ((moves>>i&1)!=0) state=flip(state,i);
+            if (state==LAMP_ALL) { best=Integer.bitCount(moves); bestMoves=moves; }
+        }
+        return best==99 ? -1 : Integer.numberOfTrailingZeros(bestMoves);
     }
 
     private final BlockPos opticsOrigin,runeOrigin,foyerOrigin,hammerOrigin;
@@ -259,6 +273,7 @@ final class AbyssRoomPuzzles {
     boolean lampTabletAt(BlockPos pos) {return expanded && pos.equals(at(hammerOrigin,LAMP_TABLET));}
     BlockPos lampPos(int index) {return at(hammerOrigin,LAMPS[index]);}
     int litLamps() {return Integer.bitCount(lampMask);}
+    int nextLamp() {return nextPress(lampMask);}
 
     /** Player move. */
     void pressLamp(int index) {
@@ -271,7 +286,8 @@ final class AbyssRoomPuzzles {
      * Returns the lamp index or -1.
      */
     int shock(Vec3d impact,long now) {
-        if (!expanded || lampsSolved || now<lastShock+SHOCK_COOLDOWN) return -1;
+        // Hammer slams no longer scramble the lamps: the board only changes when the player presses.
+        if (true || !expanded || lampsSolved || now<lastShock+SHOCK_COOLDOWN) return -1;
         int best=-1;
         double distance=SHOCK_RANGE*SHOCK_RANGE;
         for (int i=0;i<LAMPS.length;i++) {
@@ -353,8 +369,9 @@ final class AbyssRoomPuzzles {
     }
 
     void readCipher(EntityPlayer player) {
-        player.sendMessage(new TextComponentTranslation("necrocraft.abyss_puzzles.cipher"));
-        if (expanded) player.sendMessage(new TextComponentTranslation("necrocraft.abyss_puzzles.cipher_reverse"));
+        net.minecraft.util.text.ITextComponent cipher = new TextComponentTranslation("necrocraft.abyss_puzzles.cipher");
+        if (expanded) cipher.appendText(" ").appendSibling(new TextComponentTranslation("necrocraft.abyss_puzzles.cipher_reverse"));
+        BestiaryProgressNetwork.sendTale(player,"necrocraft.notice.cipher",cipher);
     }
 
     private int index(BlockPos pos,BlockPos origin,BlockPos[] spots) {

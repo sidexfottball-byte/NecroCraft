@@ -109,7 +109,7 @@ public final class SpiderQueenHealthOverlay extends Gui {
             GlStateManager.shadeModel(7424); // GL_FLAT
             GlStateManager.enableTexture2D();
         }
-        FontRenderer font=mc.fontRenderer;
+        FontRenderer font=SmoothFont.get();
         String percent=MathHelper.ceil(health*100)+"%";
         int px=x+width-28-font.getStringWidth(percent);
         int labelEnd=phase>0 && width>=152?x+width-84:px-4;

@@ -29,7 +29,7 @@ public final class QueenGripOverlay {
     private static long gripId;
     private static int progress, ticksLeft, duration, age;
     private static float previousFill, fill, tempo, previousTempo;
-    private static boolean steady, expired, taming, tethered;
+    private static boolean steady, expired, taming, tethered, choked, piled;
     private static long lastClick, successAt;
     private static WorldClient gripWorld;
     private static EntityPlayerSP gripPlayer;
@@ -56,6 +56,8 @@ public final class QueenGripOverlay {
                 gripId = id;
                 taming = id < 0;
                 tethered = HookSpiderShot.isEscapeInput(id);
+                choked = studio.osx2.necrocraft.EntityIgris.isChokeInput(id);
+                piled = studio.osx2.necrocraft.GoblinTactics.isPileInput(id);
                 gripWorld = client.world;
                 gripPlayer = client.player;
                 progress = MathHelper.clamp(meter, 0, 100);
@@ -190,12 +192,14 @@ public final class QueenGripOverlay {
             Gui.drawRect(left+7,y+5,right-7,y+48,0xc61e1421);
             RitualGilding.gem(left+10,y+8,2,energy);
             RitualGilding.gem(right-11,y+8,2,energy);
-            String title = tethered ? I18n.format("necrocraft.hook_escape." + (freed ? "free" : "title"))
+            String title = piled ? I18n.format("necrocraft.goblin.pile." + (freed ? "free" : "title"))
+                    : choked ? I18n.format("necrocraft.igris." + (freed ? "hud_free" : "hud"))
+                    : tethered ? I18n.format("necrocraft.hook_escape." + (freed ? "free" : "title"))
                     : taming ? I18n.format("necrocraft.queen.tame." + (freed ? "hud_success" : "hud"))
                     : I18n.format("necrocraft.queen.grab."+(freed?"hud_free":expired?"hud_locked":"hud"));
             centered(client,title,left+width/2,y+8,width-30,freed?energy:0xffffe1c8);
             String percent=progress+"%";
-            client.fontRenderer.drawStringWithShadow(percent,right-13-client.fontRenderer.getStringWidth(percent),y+17,0xffffd9b8);
+            SmoothFont.get().drawStringWithShadow(percent,right-13-SmoothFont.get().getStringWidth(percent),y+17,0xffffd9b8);
             int gap=freed?5+Math.round(finish*6):Math.round(2*press);
             fang(x+6-gap,bar-1,1,energy);
             fang(x+w-6+gap,bar-1,-1,energy);
@@ -218,11 +222,12 @@ public final class QueenGripOverlay {
             }
             if(!freed) {
                 String status=tethered ? I18n.format("necrocraft.hook_escape.press",client.gameSettings.keyBindBack.getDisplayName())
+                        : (choked || piled) && !expired && !steady ? I18n.format(piled ? "necrocraft.goblin.pile.faster" : "necrocraft.igris.hud_faster")
                         : I18n.format("necrocraft.queen.grab."+(expired?"hud_failed":steady?"hud_steady":"hud_faster"));
                 String timer=I18n.format("necrocraft.queen.grab.timer",(ticksLeft+19)/20);
-                int tx=right-12-client.fontRenderer.getStringWidth(timer);
-                client.fontRenderer.drawStringWithShadow(client.fontRenderer.trimStringToWidth(status,Math.max(0,tx-x-4)),x,y+38,energy);
-                client.fontRenderer.drawStringWithShadow(timer,tx,y+38,RitualGilding.mix(0xffffe6c9,0xffff666c,urgency));
+                int tx=right-12-SmoothFont.get().getStringWidth(timer);
+                SmoothFont.get().drawStringWithShadow(SmoothFont.get().trimStringToWidth(status,Math.max(0,tx-x-4)),x,y+38,energy);
+                SmoothFont.get().drawStringWithShadow(timer,tx,y+38,RitualGilding.mix(0xffffe6c9,0xffff666c,urgency));
                 Gui.drawRect(x,y+47,x+w,y+49,0xff4e3543);
                 int remaining=Math.round(w*time/duration);
                 if(remaining>0) Gui.drawRect(x,y+47,x+remaining,y+49,RitualGilding.mix(0xffc9996e,0xffff666c,urgency));
@@ -231,8 +236,8 @@ public final class QueenGripOverlay {
     }
 
     private static void centered(Minecraft mc,String text,int x,int y,int width,int color) {
-        String fits=mc.fontRenderer.trimStringToWidth(text,width);
-        mc.fontRenderer.drawStringWithShadow(fits,x-mc.fontRenderer.getStringWidth(fits)/2F,y,color);
+        String fits=SmoothFont.get().trimStringToWidth(text,width);
+        SmoothFont.get().drawStringWithShadow(fits,x-SmoothFont.get().getStringWidth(fits)/2F,y,color);
     }
 
     private static void fang(int x,int y,int side,int tint) {

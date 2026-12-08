@@ -45,9 +45,8 @@ import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class Servants {
-    public static final int ARMY_LIMIT = SquadRules.LIMIT;
     private static final int SPAWN_RANGE = 8;
-    private static final int DEATH_COOLDOWN = 15 * 20;
+    private static final int DEATH_COOLDOWN = 0;
     private static final Map<UUID, Map<UUID, EntityLiving>> ARMY = new HashMap<>();
 
     private Servants() {}
@@ -57,29 +56,54 @@ public final class Servants {
         if (!player.isEntityAlive() || player.isSpectator() || progress == null) {
             return;
         }
+        String problem = raise(player, progress, type, false);
+        status(player, problem == null ? "summoned" : problem, type.requiredPlayerLevel);
+    }
+
+    /** A summon beside the player instead of at the crosshair; null when the servant rose, else the status key. */
+    @Nullable
+    static String raiseAround(EntityPlayerMP player, ServantType type) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (!player.isEntityAlive() || player.isSpectator() || progress == null) return "locked";
+        return raise(player, progress, type, true);
+    }
+
+    private static boolean placeAround(EntityPlayerMP player, WorldServer world, Entity entity) {
+        if (entity instanceof EntitySquid) return placeAtAim(player, world, entity, SPAWN_RANGE);
+        for (double radius = 2.5; radius <= 7; radius += 1.5) {
+            for (int step = 0; step < 12; step++) {
+                double angle = Math.toRadians(player.rotationYaw) + step * Math.PI / 6;
+                double x = player.posX - Math.sin(angle) * radius, z = player.posZ + Math.cos(angle) * radius;
+                for (int dy = 2; dy >= -3; dy--) {
+                    BlockPos pos = new BlockPos(x, player.posY + dy, z);
+                    if (!world.isBlockLoaded(pos) || !world.getBlockState(pos.down()).getMaterial().blocksMovement()) continue;
+                    entity.setLocationAndAngles(pos.getX() + .5, pos.getY(), pos.getZ() + .5, player.rotationYaw, 0);
+                    if (hasRoom(entity, world, entity.getEntityBoundingBox())) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private static String raise(EntityPlayerMP player, BestiaryProgress progress, ServantType type, boolean around) {
         UUID owner = player.getUniqueID();
         WorldServer world = player.getServerWorld();
         String problem = summonProblem(player, progress, world, type);
-        if (problem != null) {
-            status(player, problem, type.requiredPlayerLevel);
-            return;
-        }
+        if (problem != null) return problem;
 
         EntityLiving servant = type.create(world);
-        if (!type.legacyAi) {
+        if (!type.legacyAi && !type.isNamed()) {
             ServantVariant.apply(servant, progress.variant(type));
             VanillaServantBehavior.configure(servant);
         }
         if (servant instanceof EntitySpiderQueen) ((EntitySpiderQueen) servant).prepareServant();
-        if (!placeAtAim(player, world, servant, SPAWN_RANGE)) {
-            status(player, "bad_position");
-            return;
-        }
+        if (around ? !placeAround(player, world, servant) : !placeAtAim(player, world, servant, SPAWN_RANGE)) return around ? "no_room" : "bad_position";
 
         servant.getEntityData().setUniqueId(BestiaryKills.SERVANT_OWNER_TAG, owner);
         servant.setCanPickUpLoot(false);
         servant.enablePersistence();
-        PetTraining.attributes(servant,progress.soul(type.id));
+        PetTraining.attributes(servant,progress.soul(type.id),ShadowMonarch.is(progress.system));
         servant.setHealth(servant.getMaxHealth());
         if (servant instanceof EntityZombie) {
             servant.getAttributeMap().getAttributeInstanceByName("zombie.spawnReinforcements").setBaseValue(0);
@@ -91,23 +115,27 @@ public final class Servants {
         if (!world.spawnEntity(servant)) {
             if (servant instanceof EntitySpiderQueen) QueenArmyData.get(world).recall(owner);
             untrack(owner, servant);
-            status(player, "bad_position");
-            return;
+            return "bad_position";
         }
-        progress.changeMana(-type.manaCost);
+        progress.changeMana(-ShadowMonarch.cost(ShadowMonarch.is(progress.system), type.manaCost));
+        ShadowArmy.rise(world, servant);
         BestiaryProgressNetwork.sendProgress(player);
-        status(player, "summoned");
+        return null;
     }
 
     @Nullable
     private static String summonProblem(EntityPlayerMP player, BestiaryProgress progress, WorldServer world,
                                         ServantType type) {
+        if (world.provider.getDimension() == PenaltyZone.ID) {
+            return "penalty_zone";
+        }
         if (!type.isEnabled()) {
             return "disabled";
         }
         if (!progress.hasUnlocked(type.id)) {
             return "locked";
         }
+        if (GoblinRaids.away(progress, type)) return type == ServantType.THIEF ? "thief_away" : "goblin_away";
         if (type.isQueen() && !progress.hasTamedQueen(type.queenVariant)) return "queen_untamed";
         if (type.isQueen() && QueenArmyData.get(world).active(player.getUniqueID())) return "queen_active";
         if (type.hostile && world.getDifficulty() == EnumDifficulty.PEACEFUL) {
@@ -119,10 +147,34 @@ public final class Servants {
         if (SoulProgress.levelAt(progress.playerExperience()) < type.requiredPlayerLevel) {
             return "low_level";
         }
-        if (activeCount(player) >= ARMY_LIMIT) {
+        if (activeCount(player) >= SquadRules.limit(ShadowMonarch.is(progress.system))) {
             return "army_full";
         }
-        return progress.mana() < type.manaCost ? "low_mana" : null;
+        return progress.mana() < ShadowMonarch.cost(ShadowMonarch.is(progress.system), type.manaCost) ? "low_mana" : null;
+    }
+
+    /** A raider walks back to its owner, at no cost; null when there is no place or no room for it. */
+    @Nullable
+    static EntityLiving returnRaider(EntityPlayerMP player, ServantType type) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        WorldServer world = player.getServerWorld();
+        if (progress == null || activeCount(player) >= SquadRules.limit(ShadowMonarch.is(progress.system))) return null;
+        EntityLiving servant = type.create(world);
+        VanillaServantBehavior.configure(servant);
+        if (!placeAround(player, world, servant)) return null;
+        UUID owner = player.getUniqueID();
+        servant.getEntityData().setUniqueId(BestiaryKills.SERVANT_OWNER_TAG, owner);
+        servant.setCanPickUpLoot(false);
+        servant.enablePersistence();
+        PetTraining.attributes(servant, progress.soul(type.id), ShadowMonarch.is(progress.system));
+        servant.setHealth(servant.getMaxHealth());
+        ARMY.computeIfAbsent(owner, id -> new HashMap<>()).put(servant.getUniqueID(), servant);
+        if (!world.spawnEntity(servant)) {
+            untrack(owner, servant);
+            return null;
+        }
+        BestiaryProgressNetwork.sendProgress(player);
+        return servant;
     }
 
     static boolean placeAtAim(EntityPlayerMP player, WorldServer world, Entity entity, int range) {
@@ -169,6 +221,7 @@ public final class Servants {
         }
         QueenArmyData queens = QueenArmyData.get(player);
         boolean liveQueen = false;
+        for (EntityLiving old : new java.util.ArrayList<>(servantsOf(player))) fetch(player.getUniqueID(), old.getUniqueID());
         for (EntityLiving servant : servantsOf(player)) {
             if (servant instanceof EntitySpiderQueen && servant.isEntityAlive()) {
                 queens.update(player.getUniqueID(), (EntitySpiderQueen) servant);
@@ -197,7 +250,9 @@ public final class Servants {
         UUID owner=player.getUniqueID(), queen=queens.activeId(owner);
         int moved=0, skipped=0;
         boolean queenSeen=false;
-        for (EntityLiving pet : servantsOf(player)) {
+        for (EntityLiving old : new java.util.ArrayList<>(servantsOf(player))) {
+            EntityLiving loaded = fetch(owner, old.getUniqueID());
+            EntityLiving pet = loaded != null ? loaded : old;
             boolean isQueen=pet instanceof EntitySpiderQueen;
             if (!pet.isEntityAlive() || !owner.equals(ownerOf(pet)) || isQueen && !pet.getUniqueID().equals(queen)) continue;
             queenSeen|=isQueen;
@@ -216,18 +271,54 @@ public final class Servants {
     static EntityLiving recallTarget(EntityPlayerMP player, int entityId) {
         Entity target = player.world.getEntityByID(entityId);
         if (!(target instanceof EntityLiving) || !target.isEntityAlive()
-                || player.getDistanceSq(target) > 36 || !player.canEntityBeSeen(target)
+                
                 || !servantsOf(player).contains(target)) return null;
         return (EntityLiving) target;
     }
 
+    /**
+     * The servant as a living part of its world. One left behind in an unloaded chunk is brought in by loading that
+     * chunk, so that recalling or calling it never works on a stale copy (which could hand out its gear twice).
+     */
+    @Nullable
+    private static EntityLiving fetch(UUID owner, UUID id) {
+        Map<UUID, EntityLiving> army = ARMY.get(owner);
+        EntityLiving servant = army == null ? null : army.get(id);
+        if (servant == null || servant.isDead && servant.getHealth() <= 0 || !(servant.world instanceof WorldServer)) return null;
+        WorldServer world = (WorldServer) servant.world;
+        if (world.getEntityFromUuid(id) == servant) return servant;
+        world.getChunkProvider().loadChunk(servant.chunkCoordX, servant.chunkCoordZ);
+        army = ARMY.get(owner);
+        EntityLiving fresh = army == null ? null : army.get(id);
+        return fresh != null && world.getEntityFromUuid(id) == fresh ? fresh : null;
+    }
+
+    /** Brings one servant to the player, wherever it was left. */
+    static void callOne(EntityPlayerMP player, UUID id) {
+        if (!player.isEntityAlive() || player.isSpectator()) return;
+        EntityLiving servant = fetch(player.getUniqueID(), id);
+        boolean moved = servant != null && servant.world == player.world
+                && ServantAi.callNearOwner(player.getServerWorld(), servant, player);
+        if (moved && servant instanceof EntitySpiderQueen)
+            QueenArmyData.get(player).update(player.getUniqueID(), (EntitySpiderQueen) servant);
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.squad.call_result", moved ? 1 : 0, moved ? 0 : 1), true);
+    }
+
     static void recallOne(EntityPlayerMP player, UUID id) {
         if (!player.isEntityAlive() || player.isSpectator()) return;
-        Map<UUID, EntityLiving> army = ARMY.get(player.getUniqueID());
-        EntityLiving servant = army == null ? null : army.get(id);
-        if (servant == null || servant.world != player.world || !servant.isEntityAlive()
-                || player.world.getEntityByID(servant.getEntityId()) != servant
-                || !untrack(player.getUniqueID(), servant)) {
+        UUID owner = player.getUniqueID();
+        EntityLiving servant = fetch(owner, id);
+        if (servant == null) {
+            // Nothing to be found: free the place. A copy that turns up later is removed on joining and returns its gear.
+            Map<UUID, EntityLiving> army = ARMY.get(owner);
+            boolean tracked = army != null && army.remove(id) != null;
+            QueenArmyData queens = QueenArmyData.get(player);
+            if (id.equals(queens.activeId(owner))) finishRecall(player, Math.max(0, queens.recall(owner)), "recalled_one");
+            else if (tracked) finishRecall(player, 0, "recalled_one");
+            else status(player, "recall_unavailable");
+            return;
+        }
+        if (!untrack(owner, servant)) {
             status(player, "recall_unavailable");
             return;
         }
@@ -314,6 +405,7 @@ public final class Servants {
             progress.changeMana(1);
         }
         if (progress != null) RestorationCircle.tick(player, progress);
+        if (progress != null && player.ticksExisted % 5 == 0) AutoSkills.tick(player, progress);
         if (progress != null && player.ticksExisted % 10 == 0) PersonalSkills.tick(player, progress);
         if (progress != null && player.ticksExisted % 10 == 0)
             for(EntityLiving pet:servantsOf(player)) PetTraining.tick(player,pet,progress);
@@ -358,6 +450,7 @@ public final class Servants {
     public static void onLogout(PlayerLoggedOutEvent event) {
         if (event.player instanceof EntityPlayerMP) {
             dismissArmy(event.player.getUniqueID(), false);
+            AutoSkills.forget(event.player.getUniqueID());
         }
     }
 
@@ -365,6 +458,7 @@ public final class Servants {
     public static void onDimensionChange(PlayerChangedDimensionEvent event) {
         if (event.player instanceof EntityPlayerMP) {
             dismissArmy(event.player.getUniqueID(), false);
+            AutoSkills.forget(event.player.getUniqueID());
         }
     }
 
@@ -470,6 +564,7 @@ public final class Servants {
     }
 
     static void clearSession() {
+        AutoSkills.clear();
         ARMY.clear();
     }
 }

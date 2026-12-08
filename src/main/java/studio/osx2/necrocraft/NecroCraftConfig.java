@@ -10,6 +10,14 @@ public final class NecroCraftConfig {
     @Config.Name("mobs")
     public static final Mobs MOBS = new Mobs();
 
+    @Config.Name("autoSkills")
+    public static final AutoSkillsSettings AUTO_SKILLS = new AutoSkillsSettings();
+
+    public static final class AutoSkillsSettings {
+        @Config.Comment("How often servants use skills on their own, in percent of the default pauses. 100 is default, 200 is twice as rare, 50 twice as often.")
+        @Config.RangeInt(min = 10, max = 1000) public int pausePercent = 100;
+    }
+
     @Config.Name("qa")
     public static final Qa QA = new Qa();
 
@@ -83,12 +91,32 @@ public final class NecroCraftConfig {
         @Config.RangeInt(min = 0, max = 100) public int nightChance = 20;
     }
 
+    @Config.Name("gates")
+    public static final Gates GATES = new Gates();
+
+    public static final class Gates {
+        @Config.Comment("Gates of ranks E to S open by themselves near players.")
+        public boolean naturalSpawn = true;
+        @Config.Comment("Minutes between two gates opening near the same player.")
+        @Config.RangeInt(min = 5, max = 600) public int intervalMinutes = 20;
+        @Config.Comment("The portals of the Queens' lairs are gates of rank S: the same player level is needed to step in.")
+        public boolean lairsNeedRank = true;
+    }
+
+    @Config.Name("soulStars")
+    public static final Meteors METEORS = new Meteors();
+
+    public static final class Meteors {
+        @Config.Comment("Percent chance per night that a star of souls falls near a player. Zero disables the event.")
+        @Config.RangeInt(min = 0, max = 100) public int nightChance = 20;
+    }
+
     @Config.Name("spiderNests")
     public static final Nests NESTS = new Nests();
 
     public static final class Nests {
         @Config.Comment("One spider nest per this many newly generated Overworld chunks on average. Zero disables nests.")
-        @Config.RangeInt(min = 0, max = 100000) public int chunkChance = 90;
+        @Config.RangeInt(min = 0, max = 100000) public int chunkChance = 60;
         @Config.Comment("Health multiplier of the grey spider guarding each nest.")
         @Config.RangeDouble(min = 1, max = 10) public double guardianHealth = 1.6;
     }
@@ -218,8 +246,8 @@ public final class NecroCraftConfig {
     public static final class LairPortals {
         @Config.Comment("Percent chance per check for one natural Overworld portal. Zero disables natural portals.")
         @Config.RangeInt(min = 0, max = 100) public int spawnChancePercent = 100;
-        @Config.RangeInt(min = 1, max = 1440) public int checkIntervalMinutes = 5;
-        @Config.RangeInt(min = 1, max = 1440) public int entranceLifetimeMinutes = 10;
+        @Config.RangeInt(min = 1, max = 1440) public int checkIntervalMinutes = 2;
+        @Config.RangeInt(min = 1, max = 1440) public int entranceLifetimeMinutes = 20;
     }
 
     public static final class CreeperSkills {

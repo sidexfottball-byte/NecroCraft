@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NecroCraft: окно Системы (прототип)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(ellipse at 50% 30%,#12233b,#05080f 70%);min-height:100vh;color:#dcefff;font:14px/1.45 "Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;padding:14px;overflow-x:hidden}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:5}
+.win{width:960px;max-width:100%;background:rgba(9,20,38,.94);border:1px solid #4fc3ff;border-radius:10px;box-shadow:0 0 34px rgba(60,170,255,.35),inset 0 0 40px rgba(40,120,220,.18);animation:open .6s cubic-bezier(.2,1.3,.4,1);position:relative;overflow:hidden}
+.win:after{content:"";position:absolute;left:0;right:0;height:90px;top:-100px;background:linear-gradient(transparent,rgba(110,200,255,.09),transparent);animation:scan 5s linear infinite;pointer-events:none}
+@keyframes open{from{transform:scaleY(.05) scaleX(.7);opacity:0}}
+@keyframes scan{to{top:110%}}
+header{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid #24527e}
+header b{letter-spacing:6px;color:#7fd2ff;text-shadow:0 0 10px #3aa8ff}
+header .sp{flex:1}
+.chip{border:1px solid #2d6597;border-radius:20px;padding:2px 12px;color:#a9d8fa}
+.main{display:grid;grid-template-columns:158px minmax(0,1fr);min-height:500px}
+nav{border-right:1px solid #24527e;padding:10px 8px;position:relative}
+nav button{display:flex;align-items:center;gap:8px;width:100%;margin-bottom:4px;height:40px;position:relative;z-index:1;border-color:transparent;background:none;text-align:left}
+#mark{position:absolute;left:8px;right:8px;height:40px;border-radius:6px;background:linear-gradient(90deg,rgba(60,170,255,.55),rgba(60,170,255,.08));border-left:3px solid #8fe0ff;transition:top .35s cubic-bezier(.3,1.4,.5,1)}
+button{font:inherit;color:#dcefff;background:#10294a;border:1px solid #347bb8;border-radius:6px;padding:5px 12px;cursor:pointer;transition:transform .12s,box-shadow .2s,background .2s}
+button:hover:not(:disabled){box-shadow:0 0 12px rgba(90,190,255,.65);transform:translateY(-1px)}
+button:active:not(:disabled){transform:scale(.93)}
+button:disabled{opacity:.4;cursor:default}
+section{padding:16px;display:none}
+section.on{display:block;animation:in .4s ease-out}
+section.on>*{animation:in .45s ease-out backwards}
+section.on>*:nth-child(2){animation-delay:.07s}
+section.on>*:nth-child(3){animation-delay:.14s}
+@keyframes in{from{opacity:0;transform:translateX(22px)}}
+h2{font-size:15px;font-weight:600;color:#7fd2ff;margin-bottom:10px;letter-spacing:1px}
+.card{background:rgba(18,40,70,.7);border:1px solid #24527e;border-radius:8px;padding:12px}
+.grid{display:grid;gap:12px}
+.two{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bar{height:9px;background:#0a1a31;border-radius:6px;overflow:hidden;margin:3px 0 9px}
+.bar i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#2f7fd8,#8fe8ff);transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.row{display:flex;align-items:center;gap:10px;margin:7px 0}
+.row .n{flex:1}
+.val{min-width:32px;text-align:right;font-size:17px;font-weight:600}
+.pop{animation:pop .45s}
+@keyframes pop{40%{transform:scale(1.5);color:#ffe28a}}
+.muted{color:#8fb3d3;font-size:12px}
+.medal{width:64px;height:64px;background-image:url(@@SKILLS@@);background-size:1024px 128px;margin:0 auto;transition:transform .2s,filter .3s}
+.node{text-align:center;cursor:pointer;position:relative;padding:4px 0}
+.node:hover .medal{transform:scale(1.15) rotate(-4deg)}
+.node.open .medal{filter:drop-shadow(0 0 8px #6fd0ff)}
+.node.fresh .medal{animation:unlock .9s}
+@keyframes unlock{30%{transform:scale(1.6) rotate(14deg);filter:drop-shadow(0 0 22px #fff)}}
+.link{width:3px;height:18px;margin:0 auto;background:#1d3a5c;transition:background .5s,box-shadow .5s}
+.link.lit{background:#7fd2ff;box-shadow:0 0 8px #7fd2ff}
+.steps{display:flex;gap:6px;margin-top:8px}
+.step{flex:1;border:1px solid #6d3340;border-radius:6px;padding:6px;text-align:center;color:#e7a9b2;transition:.4s}
+.step.on{background:#7a1f33;color:#fff;box-shadow:0 0 14px #d2405c}
+.pic{width:100%;border-radius:8px;display:block}
+.shadow{display:flex;gap:10px;align-items:center;margin-bottom:8px;animation:rise .8s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(30px);filter:brightness(3) blur(5px)}}
+.shadow img,.shadow .orb{width:62px;height:62px;border-radius:8px;object-fit:cover;filter:brightness(.62) sepia(1) hue-rotate(190deg) saturate(3);border:1px solid #6a58d8;animation:breathe 3s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 0 18px #7a63ff}}
+.beasts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.beast{padding:3px;background:none}
+.beast img{width:100%;display:block;border-radius:4px;transition:transform .3s}
+.beast:hover img{transform:scale(1.08)}
+.beast.sel{box-shadow:0 0 14px #8fe0ff;border-color:#8fe0ff}
+.gate{text-align:center;cursor:pointer;transition:transform .25s}
+.gate:hover{transform:translateY(-4px)}
+.portal{width:104px;height:104px;margin:4px auto 8px;border-radius:50%;background:conic-gradient(from 0deg,var(--c),transparent 30%,var(--c) 52%,transparent 80%,var(--c));animation:spin 4s linear infinite;position:relative;box-shadow:0 0 22px var(--c)}
+.portal:after{content:"";position:absolute;inset:13px;border-radius:50%;background:radial-gradient(#000 40%,var(--c) 130%)}
+.letter{position:relative;margin-top:-76px;height:68px;font-size:34px;font-weight:700;text-shadow:0 0 12px #000,0 0 6px var(--c)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.gate.sel{box-shadow:0 0 18px var(--c);border-color:var(--c)}
+.gate.broken{animation:shake .5s 3}
+@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.trial{display:flex;gap:10px;align-items:center;padding:9px;border:1px solid #24527e;border-radius:8px;margin-bottom:7px;transition:.4s}
+.trial.done{border-color:#59d98e;background:rgba(40,120,80,.25)}
+.dot{width:26px;height:26px;border-radius:50%;border:2px solid #4fc3ff;display:flex;align-items:center;justify-content:center;flex:none}
+.trial.done .dot{background:#59d98e;border-color:#59d98e;color:#05240f}
+#toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-160%);background:#0b2244;border:1px solid #8fe0ff;border-radius:8px;padding:9px 20px;box-shadow:0 0 26px rgba(90,190,255,.7);transition:transform .45s cubic-bezier(.3,1.4,.5,1);z-index:9;text-align:center;max-width:90%}
+#toast.show{transform:translate(-50%,0)}
+#toast.bad{border-color:#ff6b81;background:#3a0f1a;box-shadow:0 0 26px rgba(255,80,110,.6)}
+@media(max-width:640px){.main{grid-template-columns:1fr}nav{display:flex;flex-wrap:wrap;border:0}#mark{display:none}nav button{width:auto;border-color:#347bb8}.two,.three{grid-template-columns:1fr}.beasts{grid-template-columns:repeat(3,1fr)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div id="toast"></div>
+<div class="win">
+<header><b>СИСТЕМА</b><span class="muted">прототип, числа для примера</span><span class="sp"></span><span class="chip" id="hRank"></span><span class="chip" id="hLevel"></span><button id="sound">Звук: вкл</button></header>
+<div class="main">
+<nav><div id="mark"></div></nav>
+<div>
+<section id="s0">
+ <h2>СТАТУС</h2>
+ <div class="grid two">
+  <div class="card"><div>Класс: <b id="cls"></b></div><div class="muted" style="margin:8px 0 0">Опыт <span id="xpT"></span></div><div class="bar"><i id="xp"></i></div><div class="muted">Здоровье <span id="hpT"></span></div><div class="bar"><i id="hp"></i></div><div class="muted">Мана <span id="mpT"></span></div><div class="bar"><i id="mp"></i></div><canvas id="radar" width="260" height="190" style="width:100%"></canvas></div>
+  <div class="card"><div class="row"><span class="n">Свободные очки</span><span class="val" id="pts"></span></div><div id="stats"></div><button id="lvl" style="width:100%;margin-top:6px">Получить уровень (для демонстрации)</button><div class="muted" style="margin-top:8px">Выносливость растит здоровье, интеллект растит ману. Очки открывают навыки в разделе «Древо».</div></div>
+ </div>
+</section>
+<section id="s1"><h2>ДРЕВО ИГРОКА</h2><div class="muted">Твои нынешние навыки, разложенные по веткам. Ветка открывается очками характеристик.</div><div class="grid three" id="tree" style="margin-top:10px"></div><div class="card" id="skillInfo" style="margin-top:12px">Нажми на навык.</div></section>
+<section id="s2">
+ <h2>ЗАДАНИЯ</h2>
+ <div class="card"><div class="row"><span class="n"><b>Приказ дня: упокоить мёртвых</b></span><span class="muted" id="timer"></span></div><div class="bar"><i id="q"></i></div><div class="row"><span class="n muted" id="qT"></span><button id="kill">Убить нежить +5</button><button id="miss">Провалить приказ</button></div></div>
+ <div class="card" style="margin-top:12px"><b>Лестница штрафов</b> <span class="muted">(уже есть в моде)</span><div class="steps"><div class="step">1. Долг<br><span class="muted">мана вдвое</span></div><div class="step">2. Охотник<br><span class="muted">приходит ночью</span></div><div class="step">3. Штрафная зона<br><span class="muted">выжить 3 минуты</span></div></div></div>
+</section>
+<section id="s3">
+ <h2>АРМИЯ ТЕНЕЙ</h2>
+ <div class="grid two"><div class="card"><img class="pic" id="shadowPic" src="@@SHADOW@@" alt="Извлечение тени"><button id="arise" style="width:100%;margin-top:10px">Восстань</button><div class="muted" style="margin-top:6px">Тень добывается из побеждённого врага, как сейчас в моде.</div></div><div class="card" id="army"></div></div>
+</section>
+<section id="s4"><h2>БЕСТИАРИЙ</h2><div class="muted">Нынешний бестиарий становится разделом Системы.</div><div class="beasts" id="beasts" style="margin:10px 0"></div><div class="card" id="beastInfo"></div></section>
+<section id="s5">
+ <h2>ВРАТА</h2><div class="muted">Выбери врата и зайди. Не успеешь до конца отсчёта, монстры вырвутся наружу.</div>
+ <div class="grid three" id="gates" style="margin:10px 0"></div>
+ <div class="card"><div class="row"><span class="n" id="gateT">Врата не выбраны.</span><button id="clear" disabled>Зачистить</button><button id="burst" disabled>Прозевать</button></div></div>
+</section>
+<section id="s6">
+ <h2>СМЕНА КЛАССА</h2>
+ <div class="grid two"><div class="card" style="text-align:center"><div class="medal" id="crown" style="background-position:-256px -64px;transform:scale(1.7);margin:34px auto"></div><b id="monarch">Монарх теней</b><div class="muted">открывается всеми испытаниями</div></div><div id="trials"></div></div>
+</section>
+</div></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const S={level:24,xp:60,points:3,stats:[14,11,12,19,6],quest:10,offence:0,gatesDone:0,army:[],gate:-1,deadline:372};
+const STAT=['Сила','Ловкость','Выносливость','Интеллект','Удача'];
+const RANKS=['E','D','C','B','A','S'];
+const BEASTS=[['Скорпион-паук','@@B1@@','Хватает клешнями, бьёт жалом.'],['Кислотный паук','@@B2@@','Плюётся кислотой издалека.'],['Кристальный паук','@@B3@@','Стреляет осколками.'],['Инкубатор','@@B4@@','Выпускает выводок.'],['Паук-паразит','@@B5@@','Цепляется к жертве.']];
+const THIEF='@@THIEF@@';
+const SKILLS=[
+ [0,'Сила',[[5,'Разрез тени',12],[7,'Нож из тени',18],[3,'Жажда крови',24]]],
+ [3,'Интеллект',[[0,'Круг восстановления',14],[1,'Печать очищения',20],[4,'Владения монарха',28]]],
+ [1,'Ловкость',[[8,'Теневой шаг',10],[2,'Обмен тенями',16],[6,'Вызов тени',22]]]];
+const RNK=['Солдат','Элита','Рыцарь','Командир','Маршал'];
+
+let muted=false,ac;
+function beep(f,d,type){if(muted)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type||'sine';o.frequency.value=f;g.gain.setValueAtTime(.05,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+$('sound').onclick=e=>{muted=!muted;e.target.textContent='Звук: '+(muted?'выкл':'вкл')};
+document.addEventListener('click',e=>{if(e.target.closest('button,.node,.gate'))beep(620,.08,'triangle')});
+
+const fx=$('fx'),c=fx.getContext('2d');let P=[];
+function size(){fx.width=innerWidth;fx.height=innerHeight}size();addEventListener('resize',size);
+function burst(x,y,color,n){for(let i=0;i<n;i++){const a=Math.random()*6.28,v=1+Math.random()*5;P.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1,l:1,color})}}
+function at(el,color,n){const r=el.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2,color,n)}
+(function draw(){c.clearRect(0,0,fx.width,fx.height);if(Math.random()<.3)P.push({x:Math.random()*fx.width,y:fx.height,vx:0,vy:-.7-Math.random(),l:1,color:'#3f8fd8',slow:1});P=P.filter(p=>p.l>0);for(const p of P){p.x+=p.vx;p.y+=p.vy;if(!p.slow)p.vy+=.09;p.l-=p.slow?.004:.022;c.globalAlpha=Math.max(0,p.l);c.fillStyle=p.color;c.fillRect(p.x,p.y,p.slow?2:3,p.slow?2:3)}requestAnimationFrame(draw)})();
+
+let tt;
+function toast(text,bad){const t=$('toast');t.textContent=text;t.className='show'+(bad?' bad':'');clearTimeout(tt);tt=setTimeout(()=>t.className=bad?'bad':'',2600);if(bad)beep(150,.5,'sawtooth')}
+
+const NAMES=['Статус','Древо','Задания','Тени','Бестиарий','Врата','Смена класса'];
+const nav=document.querySelector('nav');
+NAMES.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>show(i);nav.appendChild(b)});
+function show(i){document.querySelectorAll('section').forEach((s,j)=>s.className=i==j?'on':'');$('mark').style.top=nav.children[i+1].offsetTop+'px';render()}
+
+function level(){S.level++;S.points+=3;toast('Новый уровень: '+S.level+'. Получено 3 очка.');at($('hLevel'),'#ffe28a',70);beep(520,.12);setTimeout(()=>beep(780,.25),110)}
+function gain(x){S.xp+=x;while(S.xp>=100){S.xp-=100;level()}}
+$('lvl').onclick=()=>{level();render()};
+
+STAT.forEach((n,i)=>{const r=document.createElement('div');r.className='row';r.innerHTML='<span class="n">'+n+'</span><span class="val" id="v'+i+'"></span><button id="p'+i+'">+</button>';$('stats').appendChild(r);
+ r.lastChild.onclick=e=>{if(!S.points)return;const before=opened();S.points--;S.stats[i]++;at(e.target,'#8fe0ff',22);const v=$('v'+i);v.classList.remove('pop');void v.offsetWidth;v.classList.add('pop');const fresh=opened().filter(x=>!before.includes(x));render();if(fresh.length){toast('Открыт навык: '+fresh[0]+'. Смотри «Древо».');beep(990,.3)}}});
+
+function opened(){const o=[];SKILLS.forEach(b=>b[2].forEach(s=>{if(S.stats[b[0]]>=s[2])o.push(s[1])}));return o}
+let seen=null;
+function tree(){const t=$('tree'),now=opened();t.innerHTML='';SKILLS.forEach(b=>{const col=document.createElement('div');col.className='card';col.innerHTML='<div style="text-align:center;margin-bottom:6px"><b>'+b[1]+'</b> '+S.stats[b[0]]+'</div>';b[2].forEach(s=>{const ok=S.stats[b[0]]>=s[2];const l=document.createElement('div');l.className='link'+(ok?' lit':'');col.appendChild(l);const n=document.createElement('div');n.className='node'+(ok?' open':'')+(ok&&seen&&!seen.includes(s[1])?' fresh':'');n.innerHTML='<div class="medal" style="background-position:'+(-64*s[0])+'px '+(ok?0:-64)+'px"></div><div class="'+(ok?'':'muted')+'">'+s[1]+'</div>';n.onclick=()=>{$('skillInfo').textContent=s[1]+(ok?': открыт.':': нужно '+s[2]+' очков в ветке «'+b[1]+'», сейчас '+S.stats[b[0]]+'.');if(ok)at(n,'#8fe0ff',30)};col.appendChild(n)});t.appendChild(col)});seen=now}
+
+function radar(){const k=$('radar').getContext('2d');k.clearRect(0,0,260,190);const cx=130,cy=100,R=70;const pt=(i,r)=>[cx+Math.sin(i*1.2566)*r,cy-Math.cos(i*1.2566)*r];
+ for(let ring=1;ring<=3;ring++){k.beginPath();for(let i=0;i<5;i++)k.lineTo(...pt(i,R*ring/3));k.closePath();k.strokeStyle='#24527e';k.stroke()}
+ k.beginPath();S.shown=S.shown||S.stats.map(()=>0);S.shown.forEach((v,i)=>k.lineTo(...pt(i,R*Math.min(1,v/35))));k.closePath();k.fillStyle='rgba(80,190,255,.35)';k.fill();k.strokeStyle='#8fe0ff';k.lineWidth=2;k.stroke();k.lineWidth=1;
+ k.fillStyle='#a9d8fa';k.font='11px Segoe UI';k.textAlign='center';['СИЛ','ЛОВ','ВЫН','ИНТ','УДЧ'].forEach((n,i)=>{const p=pt(i,R+14);k.fillText(n,p[0],p[1]+4)})}
+(function tween(){if(S.shown){S.shown=S.shown.map((v,i)=>v+(S.stats[i]-v)*.12);radar()}requestAnimationFrame(tween)})();
+
+$('kill').onclick=e=>{if(S.quest>=25)return;S.quest=Math.min(25,S.quest+5);gain(8);at(e.target,'#8fe0ff',20);if(S.quest==25){S.offence=0;gain(60);toast('Приказ выполнен. Опыт получен, штрафы сброшены.');at($('q'),'#59d98e',80)}render()};
+$('miss').onclick=()=>{S.offence=Math.min(3,S.offence+1);S.quest=0;toast(['ДОЛГ: мана урезана вдвое.','ОХОТНИК: ночью за тобой придут.','ШТРАФНАЯ ЗОНА: приготовься.'][S.offence-1],true);render()};
+
+function army(){const a=$('army');a.innerHTML='<b>Теней в армии: '+(S.army.length+1)+'</b><div style="height:8px"></div>';[{name:'Вор-бродяга',img:THIEF,xp:2},...S.army].forEach(s=>{const d=document.createElement('div');d.className='shadow';const r=Math.min(4,Math.floor(s.xp/3));d.innerHTML='<img src="'+s.img+'" alt=""><div style="flex:1"><b>'+s.name+'</b><div class="muted">Ранг: '+RNK[r]+'</div><div class="bar"><i style="width:'+(r==4?100:(s.xp%3)*33+8)+'%"></i></div></div><button>В бой</button>';d.querySelector('button').onclick=e=>{s.xp++;at(e.target,'#a58bff',26);if(s.xp%3==0&&s.xp<=12)toast(s.name+' получает ранг «'+RNK[s.xp/3]+'».');army()};a.appendChild(d)})}
+$('arise').onclick=e=>{if(S.army.length>=3){toast('В прототипе хватит четырёх теней.');return}const b=BEASTS[S.army.length];at(e.target,'#a58bff',90);beep(180,.6,'square');S.army.push({name:'Тень: '+b[0],img:b[1],xp:0});toast('Восстань!');render()};
+
+BEASTS.forEach((b,i)=>{const x=document.createElement('button');x.className='beast';x.innerHTML='<img src="'+b[1]+'" alt="'+b[0]+'">';x.onclick=()=>beast(i);$('beasts').appendChild(x)});
+function beast(i){[...$('beasts').children].forEach((x,j)=>x.classList.toggle('sel',i==j));const b=BEASTS[i];$('beastInfo').innerHTML='<div class="row"><span class="n"><b>'+b[0]+'</b><br><span class="muted">'+b[2]+'</span></span><button>К тени</button><button>Где водится: во вратах</button></div>';const btn=$('beastInfo').querySelectorAll('button');btn[0].onclick=()=>show(3);btn[1].onclick=()=>show(5)}
+
+const GC=['#8fd6ff','#6fe39a','#ffe066','#ff9f43','#ff5c6c','#b56bff'];
+RANKS.forEach((r,i)=>{const g=document.createElement('div');g.className='card gate';g.style.setProperty('--c',GC[i]);g.innerHTML='<div class="portal"></div><div class="letter">'+r+'</div><div class="muted">уровень от '+[1,10,20,30,45,60][i]+'</div>';g.onclick=()=>{S.gate=i;S.deadline=[600,540,480,420,360,300][i];[...$('gates').children].forEach((x,j)=>x.classList.toggle('sel',i==j));$('clear').disabled=$('burst').disabled=false;$('gateT').textContent='Врата '+r+' открыты. Идёт отсчёт.';render()};$('gates').appendChild(g)});
+function closeGate(){S.gate=-1;$('clear').disabled=$('burst').disabled=true;[...$('gates').children].forEach(x=>x.classList.remove('sel'));$('gateT').textContent='Врата не выбраны.'}
+$('clear').onclick=e=>{const i=S.gate;if(S.level<[1,10,20,30,45,60][i]){toast('Уровень слишком мал для врат '+RANKS[i]+'.',true);return}S.gatesDone++;at(e.target,GC[i],100);toast('Врата '+RANKS[i]+' зачищены. Тень можно поднять в разделе «Тени».');gain(25*(i+1));closeGate();render()};
+$('burst').onclick=()=>{const g=$('gates').children[S.gate];g.classList.remove('broken');void g.offsetWidth;g.classList.add('broken');at(g,'#ff5c6c',110);toast('ПРОРЫВ! Монстры из врат '+RANKS[S.gate]+' вышли в мир.',true);closeGate()};
+
+const TRIALS=[['Достичь 25 уровня',()=>S.level>=25],['Зачистить трое врат',()=>S.gatesDone>=3],['Собрать армию из 3 теней',()=>S.army.length>=2],['Не иметь штрафов',()=>S.offence==0]];
+let crowned=false;
+function trials(){const t=$('trials');t.innerHTML='';let all=true;TRIALS.forEach((x,i)=>{const ok=x[1]();all&=ok;t.insertAdjacentHTML('beforeend','<div class="trial'+(ok?' done':'')+'"><div class="dot">'+(ok?'✓':i+1)+'</div><div>'+x[0]+'</div></div>')});$('crown').style.backgroundPosition='-256px '+(all?0:-64)+'px';$('monarch').style.color=all?'#ffe28a':'';if(all&&!crowned){crowned=true;setTimeout(()=>{toast('Ты стал Монархом теней.');at($('crown'),'#ffe28a',160)},300)}}
+
+function render(){const mana=100+S.stats[3]*5,hp=20+S.stats[2];$('hLevel').textContent='Уровень '+S.level;$('hRank').textContent='Ранг охотника: '+RANKS[Math.min(5,Math.floor(S.level/12))];$('cls').textContent=crowned?'Монарх теней':'Некромант';
+ $('xp').style.width=S.xp+'%';$('xpT').textContent=S.xp+' / 100';$('hp').style.width=Math.min(100,hp*2)+'%';$('hpT').textContent=hp;const m=S.offence==1?mana/2:mana;$('mp').style.width=(S.offence==1?40:80)+'%';$('mpT').textContent=Math.round(m)+(S.offence==1?' (долг)':'');
+ $('pts').textContent=S.points;S.stats.forEach((v,i)=>{$('v'+i).textContent=v;$('p'+i).disabled=!S.points});if(!S.shown){S.shown=[0,0,0,0,0]}
+ tree();army();trials();$('q').style.width=S.quest*4+'%';$('qT').textContent='Нежить: '+S.quest+' из 25';document.querySelectorAll('.step').forEach((s,i)=>s.className='step'+(i<S.offence?' on':''))}
+setInterval(()=>{const f=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('timer').textContent='До конца дня '+f(Math.max(0,372-Math.floor(performance.now()/1000)));if(S.gate>=0){S.deadline--;$('gateT').textContent='Врата '+RANKS[S.gate]+': прорыв через '+f(S.deadline);if(S.deadline<=0)$('burst').onclick()}},1000);
+const FRAMES=[/*@@FRAMES@@*/];let fr=0;setInterval(()=>{if(FRAMES.length)$('shadowPic').src=FRAMES[fr=(fr+1)%FRAMES.length]},130);
+beast(0);show(0);
+</script>
+</body>
+</html>

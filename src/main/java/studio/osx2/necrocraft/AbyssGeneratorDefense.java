@@ -34,6 +34,8 @@ final class AbyssGeneratorDefense {
     private final Map<BlockPos,AbyssWiring.Cell> cells=new HashMap<>();
     private int bridged;
     boolean running;
+    /** Set by the first blow that lands on the generator. */
+    boolean struck;
     int charge, wave, spawned;
     long pausedUntil;
 
@@ -202,6 +204,7 @@ final class AbyssGeneratorDefense {
     boolean done(boolean empty) {return wave==WAVE_AT.length && spawned==wave && empty && charge==100;}
 
     void strike(WorldServer world) {
+        struck=true;
         pausedUntil=world.getTotalWorldTime()+50;
         BlockPos pos=generator();
         world.playSound(null,pos,SoundEvents.BLOCK_FIRE_EXTINGUISH,SoundCategory.BLOCKS,.75F,.87F);
@@ -224,6 +227,7 @@ final class AbyssGeneratorDefense {
         tag.setInteger("Network",NETWORK_VERSION);
         tag.setInteger("Bridged",bridged);
         tag.setBoolean("Running",running);
+        tag.setBoolean("Struck",struck);
         tag.setInteger("Charge",charge);
         tag.setInteger("Wave",wave);
         tag.setInteger("Spawned",spawned);
@@ -241,6 +245,7 @@ final class AbyssGeneratorDefense {
         }
         if (AbyssWiring.evaluate(bridged).shorted) bridged=0;
         running=repaired() && tag.getBoolean("Running");
+        struck=tag.getBoolean("Struck");
         charge=MathHelper.clamp(tag.getInteger("Charge"),0,100);
         wave=MathHelper.clamp(tag.getInteger("Wave"),0,WAVE_AT.length);
         spawned=MathHelper.clamp(tag.getInteger("Spawned"),0,wave);

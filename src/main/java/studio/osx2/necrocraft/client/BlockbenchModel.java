@@ -77,7 +77,7 @@ final class BlockbenchModel {
     private final Map<String, Animation> animations = new HashMap<>();
     private final double textureWidth, textureHeight;
 
-    private BlockbenchModel(JsonObject json) {
+    private BlockbenchModel(JsonObject json, boolean invertTurns) {
         JsonObject resolution = json.has("resolution") ? json.getAsJsonObject("resolution") : null;
         textureWidth = resolution == null ? 64 : resolution.get("width").getAsDouble();
         textureHeight = resolution == null ? 64 : resolution.get("height").getAsDouble();
@@ -119,6 +119,10 @@ final class BlockbenchModel {
                             JsonObject point = points.get(0).getAsJsonObject();
                             double[] value = {number(point.get("x")), number(point.get("y")), number(point.get("z"))};
                             String channel = key.get("channel").getAsString();
+                            if (invertTurns && "rotation".equals(channel)) {
+                                value[0] = -value[0];
+                                value[1] = -value[1];
+                            }
                             List<Key> list = "position".equals(channel) ? track.position : "scale".equals(channel) ? track.scale : track.rotation;
                             if ("rotation".equals(channel) || "position".equals(channel) || "scale".equals(channel))
                                 list.add(new Key(key.get("time").getAsDouble(), value));
@@ -165,10 +169,17 @@ final class BlockbenchModel {
     }
 
     @Nullable
-    static BlockbenchModel load(ResourceLocation location) {
+    static BlockbenchModel load(ResourceLocation location) { return load(location, false); }
+
+    /**
+     * @param invertTurns for files saved by Blockbench's own animator, which shows x and y keyframe turns negated:
+     *                    the x and y rotation keyframes are flipped so the pose matches what Blockbench displays
+     */
+    @Nullable
+    static BlockbenchModel load(ResourceLocation location, boolean invertTurns) {
         try (IResource resource = Minecraft.getMinecraft().getResourceManager().getResource(location);
              Reader reader = new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8)) {
-            return new BlockbenchModel(new JsonParser().parse(reader).getAsJsonObject());
+            return new BlockbenchModel(new JsonParser().parse(reader).getAsJsonObject(), invertTurns);
         } catch (Exception failure) {
             org.apache.logging.log4j.LogManager.getLogger("NecroCraft").error("Could not load model " + location, failure);
             return null;
@@ -204,24 +215,48 @@ final class BlockbenchModel {
     // ------------------------------------------------------------------------------------------------ drawing
 
     /** Draws the model with the given animation at {@code time} seconds. The texture must already be bound. */
-    void draw(@Nullable Animation animation, double time) {
+    void draw(@Nullable Animation animation, double time) { draw(animation, time, null, 0, 1); }
+
+    /**
+     * Draws a cross-fade: {@code mix} is how far the pose has moved from {@code from} (at {@code fromTime}) to
+     * {@code animation} (at {@code time}); 1 draws only the latter.
+     */
+    void draw(@Nullable Animation animation, double time, @Nullable Animation from, double fromTime, double mix) {
+        this.fade = from;
+        this.fadeTime = fromTime;
+        this.fadeMix = mix;
         for (Group group : root.groups) drawGroup(group, animation, time);
         for (Cube cube : root.cubes) drawCube(cube);
     }
 
+    private Animation fade;
+    private double fadeTime, fadeMix = 1;
+
+    /** Rotation, position and scale of a group in one animation; neutral values when it does not move the group. */
+    private static double[][] pose(@Nullable Animation animation, String group, double time) {
+        double[][] result = {new double[3], new double[3], {1, 1, 1}};
+        if (animation == null) return result;
+        Track track = animation.tracks.get(group);
+        if (track == null) return result;
+        result[0] = sample(track.rotation, time, animation.length, animation.loops, new double[3]);
+        result[1] = sample(track.position, time, animation.length, animation.loops, new double[3]);
+        result[2] = sample(track.scale, time, animation.length, animation.loops, new double[]{1, 1, 1});
+        return result;
+    }
+
     private void drawGroup(Group group, @Nullable Animation animation, double time) {
         double[] rotation = group.rotation.clone(), position = {0, 0, 0}, scale = {1, 1, 1};
-        if (animation != null) {
-            Track track = animation.tracks.get(group.name);
-            if (track != null) {
-                double[] r = sample(track.rotation, time, animation.length, animation.loops, new double[3]);
-                double[] p = sample(track.position, time, animation.length, animation.loops, new double[3]);
-                double[] s = sample(track.scale, time, animation.length, animation.loops, new double[]{1, 1, 1});
-                for (int i = 0; i < 3; i++) {
-                    rotation[i] += r[i];
-                    position[i] = p[i];
-                    scale[i] = s[i];
-                }
+        if (animation != null || fade != null) {
+            double[][] now = pose(animation, group.name, time);
+            if (fade != null && fadeMix < 1) {
+                double[][] before = pose(fade, group.name, fadeTime);
+                for (int part = 0; part < 3; part++)
+                    for (int i = 0; i < 3; i++) now[part][i] = before[part][i] + (now[part][i] - before[part][i]) * fadeMix;
+            }
+            for (int i = 0; i < 3; i++) {
+                rotation[i] += now[0][i];
+                position[i] = now[1][i];
+                scale[i] = now[2][i];
             }
         }
         GlStateManager.pushMatrix();

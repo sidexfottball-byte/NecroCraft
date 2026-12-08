@@ -15,7 +15,11 @@ import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.init.MobEffects;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.NonNullList;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
@@ -56,7 +60,7 @@ public final class LairDecor {
     static final PropertyBool LIT = PropertyBool.create("lit");
     private static final PropertyInteger HEAP_SIZE = PropertyInteger.create("size", 0, 3);
     static final Block RED_TORCH = new RedFixture();
-    static final Block PLAGUE_LAMP = new Fixture("plague_lantern", 1F, new AxisAlignedBB(.20, .08, .20, .80, 1, .80));
+    static final Block PLAGUE_LAMP = new Fixture("plague_lantern", 1F, new AxisAlignedBB(.20, 0, .20, .80, 1, .80));
     static final Block PLAGUE_LIGHT = new Fixture("plague_lightstone", 1F, Block.FULL_BLOCK_AABB);
     static final Block ABYSS_LAMP = new Fixture("abyss_lantern", 0F, new AxisAlignedBB(.19, .08, .19, .81, 1, .81));
     static final Block ABYSS_LIGHT = new AbyssLightstone();
@@ -113,6 +117,10 @@ public final class LairDecor {
     static final Block GREY_COCOON = new Fixture("grey_cocoon",0,new AxisAlignedBB(.18,0,.18,.82,1,.82));
     static final Block GREY_DRIPSTONE = new Fixture("grey_dripstone",0,new AxisAlignedBB(.13,.05,.13,.87,1,.87));
     static final Block GREY_CAGE = new GreyCage();
+    static final Block NECRO_BRAZIER = new Glow("necro_brazier", 1F, new AxisAlignedBB(.1, 0, .1, .9, .95, .9), true);
+    static final Block NECRO_PILLAR = new Glow("necro_pillar", .55F, new AxisAlignedBB(.1, 0, .1, .9, 1, .9), true);
+    static final Block NECRO_CHANDELIER = new Glow("necro_chandelier", 1F, new AxisAlignedBB(.1, .3, .1, .9, 1, .9), false);
+    static final Block NECRO_CRYSTAL = new Glow("necro_crystal", .8F, new AxisAlignedBB(.15, 0, .15, .85, .9, .85), true);
     private static final Block[] BLOCKS = {TORCH, LAMP, CAGE, IDOL, BONES, WALL_TORCH, WALL_WEB,
             BONE_HEAP, CHAIN, CHAINED_SKELETON, RED_TORCH, PLAGUE_LAMP, PLAGUE_LIGHT, PLAGUE_SAC, PLAGUE_ACID,
             PLAGUE_MOSS, PLAGUE_BRICK, PLAGUE_CRACKED, PLAGUE_HUSK, PLAGUE_PIPE,
@@ -120,7 +128,7 @@ public final class LairDecor {
             GLYPH_FANG, GLYPH_PAW, GLYPH_SKULL, GLYPHS[3], GLYPHS[4], GLYPHS[5], OVERFLOW_CHANNEL, OVERFLOW_LATCH,
             CAPTIVE_SLUMP, CAPTIVE_HANG, SEATED_REMAINS, DRIPSTONE, DRIPSTONE_ROOT, HARPOON_ANCHOR,
             GREY_HUSK, GREY_LARGE_HUSK, GREY_SAIL, GREY_CROWN, GREY_TETHER,GREY_COCOON,GREY_DRIPSTONE,GREY_CAGE,
-            ABYSS_LAMP, ABYSS_LIGHT};
+            ABYSS_LAMP, ABYSS_LIGHT, NECRO_BRAZIER, NECRO_PILLAR, NECRO_CHANDELIER, NECRO_CRYSTAL};
 
     static boolean isPumpIndicator(IBlockState state) { return state.getBlock() instanceof PumpIndicator; }
 
@@ -202,6 +210,8 @@ public final class LairDecor {
         return false;
     }
 
+    public static boolean isHeap(IBlockState state) { return state.getBlock() == BONE_HEAP; }
+
     static IBlockState heap(int size) {
         return BONE_HEAP.getDefaultState().withProperty(HEAP_SIZE, size);
     }
@@ -239,8 +249,52 @@ public final class LairDecor {
             setHardness(1.45F);
             setResistance(5);
             setSoundType(SoundType.STONE);
+            // The decorations of spider nests are loose bones and webbing: quick to break, and they give something back.
+            if (id.equals("lair_bones")) { setHardness(.3F); setSoundType(SoundType.GROUND); }
+            else if (id.equals("lair_bone_heap")) { setHardness(1.0F); setSoundType(SoundType.GROUND); }
+            else if (id.equals("grey_cocoon") || id.equals("grey_husk") || id.equals("grey_large_husk")) { setHardness(.5F); setSoundType(SoundType.CLOTH); }
+            else if (id.equals("grey_dripstone")) setHardness(1.1F);
             setLightOpacity(bounds == FULL_BLOCK_AABB ? 255 : 0);
             setLightLevel(light);
+        }
+
+        private boolean loots() {
+            return this == BONES || this == BONE_HEAP || this == GREY_COCOON || this == GREY_DRIPSTONE
+                    || this == GREY_HUSK || this == GREY_LARGE_HUSK;
+        }
+
+        /** Nest decorations can be broken by hand; the rest of the lair furniture keeps its usual rules. */
+        @Override public boolean canHarvestBlock(IBlockAccess world, BlockPos pos, EntityPlayer player) {
+            return loots() || super.canHarvestBlock(world, pos, player);
+        }
+
+        @Override
+        public void getDrops(NonNullList<ItemStack> drops, IBlockAccess world, BlockPos pos, IBlockState state, int fortune) {
+            if (!loots()) {
+                super.getDrops(drops, world, pos, state, fortune);
+                return;
+            }
+            Random random = world instanceof World ? ((World) world).rand : new Random();
+            if (this == BONES) {
+                drops.add(new ItemStack(Items.BONE, 1 + random.nextInt(2)));
+            } else if (this == BONE_HEAP) {
+                // A bigger pile gives more: bones, a few arrows, rarely a skull.
+                int size = state.getPropertyKeys().contains(HEAP_SIZE) ? state.getValue(HEAP_SIZE) : 1;
+                drops.add(new ItemStack(Items.BONE, 2 + size * 2 + random.nextInt(3)));
+                if (random.nextInt(3) == 0) drops.add(new ItemStack(Items.ARROW, 1 + random.nextInt(2 + size)));
+                if (random.nextInt(14) == 0) drops.add(new ItemStack(Items.SKULL, 1, 0));
+                if (random.nextInt(4) == 0) drops.add(new ItemStack(Items.DYE, 1 + random.nextInt(2), 15));
+            } else if (this == GREY_COCOON) {
+                drops.add(new ItemStack(Items.STRING, 2 + random.nextInt(3)));
+                if (random.nextInt(3) == 0) drops.add(new ItemStack(Items.SPIDER_EYE));
+                if (random.nextInt(8) == 0) drops.add(new ItemStack(Item.getItemFromBlock(Blocks.WEB)));
+            } else if (this == GREY_DRIPSTONE) {
+                drops.add(new ItemStack(Item.getItemFromBlock(Blocks.COBBLESTONE), 1 + random.nextInt(2)));
+                if (random.nextInt(3) == 0) drops.add(new ItemStack(Items.FLINT));
+            } else {
+                drops.add(new ItemStack(Items.STRING, 1 + random.nextInt(2)));
+                if (random.nextInt(5) == 0) drops.add(new ItemStack(Items.SPIDER_EYE));
+            }
         }
 
         @Override public boolean isOpaqueCube(IBlockState state) { return isFullCube(state); }
@@ -291,6 +345,48 @@ public final class LairDecor {
         }
     }
 
+    /** The necromancer's glowing furniture: soul fire, runes and crystals, with animated textures and particles. */
+    private static final class Glow extends Fixture {
+        private final AxisAlignedBB shape;
+        private final boolean solid;
+
+        Glow(String id, float light, AxisAlignedBB shape, boolean solid) {
+            super(id, light, shape);
+            this.shape = shape;
+            this.solid = solid;
+            setHardness(2F);
+        }
+
+        @Nullable @Override
+        public AxisAlignedBB getCollisionBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
+            return solid ? shape : NULL_AABB;
+        }
+
+        @SideOnly(Side.CLIENT) @Override
+        public BlockRenderLayer getBlockLayer() { return BlockRenderLayer.CUTOUT; }
+
+        @SideOnly(Side.CLIENT) @Override
+        public void randomDisplayTick(IBlockState state, World world, BlockPos pos, Random random) {
+            double x = pos.getX() + .5, z = pos.getZ() + .5;
+            if (this == NECRO_BRAZIER) {
+                for (int i = 0; i < 2; i++)
+                    world.spawnParticle(EnumParticleTypes.REDSTONE, x + (random.nextDouble() - .5) * .45, pos.getY() + .75 + random.nextDouble() * .4,
+                            z + (random.nextDouble() - .5) * .45, .1, 1, .35);
+                if (random.nextInt(3) == 0) world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, x, pos.getY() + 1.1, z, 0, .04, 0);
+                if (random.nextInt(6) == 0) world.spawnParticle(EnumParticleTypes.SPELL_MOB, x, pos.getY() + 1, z, .2, 1, .45);
+            } else if (this == NECRO_CHANDELIER) {
+                if (random.nextInt(2) == 0) world.spawnParticle(EnumParticleTypes.REDSTONE, x + (random.nextDouble() - .5) * .8, pos.getY() + .65,
+                        z + (random.nextDouble() - .5) * .8, .1, 1, .35);
+                if (random.nextInt(8) == 0) world.spawnParticle(EnumParticleTypes.DRIP_WATER, x + (random.nextDouble() - .5) * .6, pos.getY() + .3, z + (random.nextDouble() - .5) * .6, 0, 0, 0);
+            } else if (this == NECRO_CRYSTAL) {
+                if (random.nextInt(2) == 0) world.spawnParticle(EnumParticleTypes.ENCHANTMENT_TABLE, x, pos.getY() + .7, z,
+                        (random.nextDouble() - .5) * .6, .5 + random.nextDouble() * .4, (random.nextDouble() - .5) * .6);
+            } else if (this == NECRO_PILLAR && random.nextInt(4) == 0) {
+                world.spawnParticle(EnumParticleTypes.SPELL_MOB, x + (random.nextDouble() - .5) * .7, pos.getY() + random.nextDouble(),
+                        z + (random.nextDouble() - .5) * .7, .2, 1, .45);
+            }
+        }
+    }
     private static final class GalleryFixture extends Fixture {
         GalleryFixture(boolean thread) {
             super(thread ? "plague_tether" : "plague_gallery_cocoon", 0,

@@ -59,21 +59,31 @@ public final class EntityHookSpider extends EntitySpider {
             if (task.action instanceof EntityAINearestAttackableTarget) targetTasks.removeTask(task.action);
         }
         targetTasks.addTask(3,new EntityAINearestAttackableTarget<>(this,EntityPlayer.class,10,true,false,SpiderCombat::targetable));
-        tasks.addTask(4,new EntityAIAttackMelee(this,1,true) {
+        tasks.addTask(4,swing());
+    }
+
+    /** Called when the spider is raised: its tasks were taken away and its own blow is given back. */
+    void servantTasks() {tasks.addTask(1,swing());}
+
+    private EntityAIAttackMelee swing() {
+        return new EntityAIAttackMelee(this,1,true) {
             @Override public void updateTask() {
                 if (phase()==IDLE) super.updateTask();
             }
 
             @Override protected void checkAndPerformAttack(EntityLivingBase next,double distance) {
-                if (phase()!=IDLE || rest>0 || !onGround || !SpiderCombat.targetable(next)
+                if (phase()!=IDLE || rest>0 || !onGround || !foe(next)
                         || !canEntityBeSeen(next)) return;
                 if (distance<=8 && Math.abs(next.posY-posY)<1.2) {
                     lock(next,BITE);
                     playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,.95F,.74F);
                 }
             }
-        });
+        };
     }
+
+    /** A wild spider fights players and servants; a servant only the monster it was sent after. */
+    private boolean foe(EntityLivingBase target) {return SpiderCombat.targetable(this,target);}
 
     public int phase() {return dataManager.get(PHASE);}
     public int phaseAge() {return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
@@ -100,8 +110,9 @@ public final class EntityHookSpider extends EntitySpider {
         if (clip==IDLE) {
             if (rest>0) rest--;
             EntityLivingBase next=getAttackTarget();
-            if (ticksExisted%8==0) next=noticeServants(next);
-            if (rest==0 && hookRest==0 && onGround && SpiderCombat.targetable(next)
+            if (ticksExisted%8==0 && Servants.ownerOf(this)==null) next=noticeServants(next);
+            // The tether is for hunting players; a servant only bites.
+            if (Servants.ownerOf(this)==null && rest==0 && hookRest==0 && onGround && foe(next)
                     && validShotRange(getDistanceSq(next),next.posY-posY) && canEntityBeSeen(next)) {
                 lock(next,AIM);
                 playSound(SoundEvents.BLOCK_CLOTH_PLACE,.85F,.72F);
@@ -110,10 +121,10 @@ public final class EntityHookSpider extends EntitySpider {
         }
 
         int age=phaseAge();
-        boolean visibleAim = clip==AIM && SpiderCombat.targetable(target) && canEntityBeSeen(target);
+        boolean visibleAim = clip==AIM && foe(target) && canEntityBeSeen(target);
         if (visibleAim)
             lastVisibleAim=HookSpiderShot.anchor(target,1);
-        if (SpiderCombat.targetable(target) && (visibleAim && age<=7 || clip==BITE && age<=6 || clip==PULL))
+        if (foe(target) && (visibleAim && age<=7 || clip==BITE && age<=6 || clip==PULL))
             attackYaw=SpiderAim.turn(attackYaw,SpiderAim.yaw(posX,posZ,target.getPositionVector()),clip==PULL?8:13);
         brace();
         if (clip==AIM && age>=DURATION[AIM]) {
@@ -138,7 +149,7 @@ public final class EntityHookSpider extends EntitySpider {
     private EntityLivingBase noticeServants(EntityLivingBase current) {
         for (EntityLivingBase ally : world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(12,3,12),
                 candidate->candidate.isEntityAlive() && Servants.ownerOf(candidate)!=null && canEntityBeSeen(candidate))) {
-            if (!SpiderCombat.targetable(current) || getDistanceSq(ally)<getDistanceSq(current)*.82) current=ally;
+            if (!foe(current) || getDistanceSq(ally)<getDistanceSq(current)*.82) current=ally;
         }
         if (getAttackTarget()!=current) setAttackTarget(current);
         return current;
@@ -146,7 +157,7 @@ public final class EntityHookSpider extends EntitySpider {
 
     private void fire() {
         hookRest=43;
-        if (!SpiderCombat.targetable(target) || lastVisibleAim==null || getDistanceSq(target)>13*13) {
+        if (!foe(target) || lastVisibleAim==null || getDistanceSq(target)>13*13) {
             begin(RECOVER);
             return;
         }
@@ -195,7 +206,7 @@ public final class EntityHookSpider extends EntitySpider {
     private void bite(Vec3d forward) {
         playSound(SoundEvents.ENTITY_SPIDER_HURT,.92F,.82F);
         GreySpiderImpact.emit(world,GreySpiderImpact.Style.HOOK_BITE,getPositionVector().add(forward.scale(1.35)),forward);
-        if (!SpiderCombat.targetable(target) || !canEntityBeSeen(target) || Math.abs(target.posY-posY)>1.2
+        if (!foe(target) || !canEntityBeSeen(target) || Math.abs(target.posY-posY)>1.2
                 || !biteLane(target.posX-posX,target.posZ-posZ,forward.x,forward.z,target.width*.25)) return;
         if (attackEntityAsMob(target)) {
             target.addVelocity(forward.x*.28,.14,forward.z*.28);

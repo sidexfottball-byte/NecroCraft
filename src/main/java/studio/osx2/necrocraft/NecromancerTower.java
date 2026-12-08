@@ -89,12 +89,15 @@ public final class NecromancerTower extends WorldSavedData {
     static final Chamber[] FULL = {Chamber.PATH, Chamber.HOURGLASS, Chamber.TRIBUTE, Chamber.WAVES, Chamber.BOSS};
     /** What the three altars of the tribute chamber ask for. */
     static final Item[] OFFERINGS = {Items.BONE, Items.ROTTEN_FLESH, Items.SPIDER_EYE};
-    static final int[] OFFERING_BASE = {6, 6, 4};
+    static final int[] OFFERING_BASE = {8, 8, 6};
     static final int[][] ALTARS = {{5, 0}, {-2, 4}, {-2, -4}};
     static final int[][] BIG_ALTARS = {{8, 0}, {-4, 7}, {-4, -7}};
     static final int[][] LAMPS = {{7, 0}, {-7, 0}, {0, 7}, {5, 5}, {-5, 5}, {5, -5}, {-5, -5}, {0, -7}};
     static final int[][] BIG_LAMPS = {{11, 0}, {-11, 0}, {0, 11}, {8, 8}, {-8, 8}, {8, -8}, {-8, -8}, {0, -11}};
     static final double BIG_INNER = 10.6, BIG_OUTER = 12;
+    /** The boss hall of a tower of the fourth version: a wider, taller crown that overhangs the shaft. */
+    static final double BOSS_INNER = 14.6, BOSS_OUTER = 16;
+    static final int BOSS_HEIGHT = 16;
 
     final List<Tower> towers = new ArrayList<>();
 
@@ -112,8 +115,10 @@ public final class NecromancerTower extends WorldSavedData {
         final Set<UUID> mobs = new LinkedHashSet<>();
         @Nullable UUID boss;
         final Map<UUID, Integer> lastTile = new HashMap<>();
+        /** The tile entered last. In a wide tower only this one glows: the rest of the path has to be remembered. */
+        int lastVisit = -1;
 
-        Tower(BlockPos base, EnumFacing facing) { this(base, facing, 3); }
+        Tower(BlockPos base, EnumFacing facing) { this(base, facing, 4); }
 
         Tower(BlockPos base, EnumFacing facing, int version) {
             this.base = base;
@@ -136,11 +141,14 @@ public final class NecromancerTower extends WorldSavedData {
         }
 
         boolean big() { return version >= 3; }
+        /** Whether the boss hall is the wide crown (four) or the same shaft as the other chambers. */
+        boolean wide() { return version >= 4; }
+        int bossHeight() { return wide() ? BOSS_HEIGHT : CHAMBER; }
         double inner() { return big() ? BIG_INNER : INNER; }
         double outer() { return big() ? BIG_OUTER : OUTER; }
         double disc() { return big() ? BIG_OUTER + .4 : DISC; }
         /** Cells around the middle that the builder visits on each layer. */
-        int reach() { return big() ? 13 : 9; }
+        int reach() { return wide() ? 19 : big() ? 13 : 9; }
         int hole() { return big() ? 10 : 6; }
         int[][] leverSpots() { return big() ? TowerLevers.BIG_POSITIONS : TowerLevers.POSITIONS; }
         int[][] altarSpots() { return big() ? BIG_ALTARS : ALTARS; }
@@ -150,7 +158,7 @@ public final class NecromancerTower extends WorldSavedData {
 
         Chamber[] kinds() { return version >= 2 ? FULL : LEGACY; }
         int chambers() { return kinds().length; }
-        int lastLayer() { return CHAMBER * chambers(); }
+        int lastLayer() { return CHAMBER * (chambers() - 1) + bossHeight(); }
         int layers() { return lastLayer() - FIRST_LAYER + 1; }
         int bossChamber() { return chambers() - 1; }
         BlockPos bossPos() { return pos(0, bossChamber() * CHAMBER, 2); }
@@ -181,8 +189,10 @@ public final class NecromancerTower extends WorldSavedData {
         int chamberOf(net.minecraft.entity.Entity entity) {
             Vec3d p = entity.getPositionVector();
             double lx = localX(p), lz = localZ(p), dy = entity.posY - base.getY();
-            if (lx * lx + lz * lz > (inner() + .4) * (inner() + .4) || dy < -0.5 || dy >= CHAMBER * chambers()) return -1;
-            return Math.max(0, (int) Math.floor(dy / CHAMBER));
+            boolean crown = wide() && dy >= (chambers() - 1) * CHAMBER;
+            double radius = crown ? BOSS_INNER : inner();
+            if (lx * lx + lz * lz > (radius + .4) * (radius + .4) || dy < -0.5 || dy >= lastLayer()) return -1;
+            return Math.min(chambers() - 1, Math.max(0, (int) Math.floor(dy / CHAMBER)));
         }
 
         int tileUnder(net.minecraft.entity.Entity entity) {
@@ -330,9 +340,42 @@ public final class NecromancerTower extends WorldSavedData {
         @Override
         public void generate(Random random, int chunkX, int chunkZ, World world, IChunkGenerator generator, IChunkProvider provider) {
             int chance = NecroCraftConfig.TOWERS.chunkChance;
+            swamp(random, chunkX, chunkZ, world);
             if (world.provider.getDimension() != 0 || !(world instanceof WorldServer) || chance <= 0 || random.nextInt(chance) != 0) return;
             site((WorldServer) world, new BlockPos(chunkX * 16 + 8, 0, chunkZ * 16 + 8), random, false);
         }
+
+        /** Towers also rise in the Infected Swamp, where the usual flat, dry ground test almost never passes. */
+        private static void swamp(Random random, int chunkX, int chunkZ, World world) {
+            if (world.provider.getDimension() != 0 || !(world instanceof WorldServer)) return;
+            int chance = NecroCraftConfig.TOWERS.chunkChance;
+            if (chance <= 0 || random.nextInt(Math.max(1, chance / 4)) != 0) return;
+            BlockPos middle = new BlockPos(chunkX * 16 + 8, 0, chunkZ * 16 + 8);
+            if (world.getBiome(middle) != InfectedSwamp.biome()) return;
+            for (int attempt = 0; attempt < 8; attempt++)
+                if (swampSite((WorldServer) world, middle.add(random.nextInt(11) - 5, 0, random.nextInt(11) - 5), random)) return;
+        }
+    }
+
+    /** A swamp tower stands on a patch of solid ground, away from the Heart of the swamp. */
+    static boolean swampSite(WorldServer world, BlockPos column, Random random) {
+        if (world.getBiome(column) != InfectedSwamp.biome()) return false;
+        NecromancerTower data = get(world);
+        if (data.tooClose(column)) return false;
+        int sea = world.getSeaLevel();
+        BlockPos top = world.getTopSolidOrLiquidBlock(column);
+        BlockPos floor = top.down();
+        IBlockState ground = world.getBlockState(floor);
+        if (floor.getY() < sea - 1 || floor.getY() > sea + 6 || ground.getMaterial().isLiquid()
+                || !(SwampBlocks.soil(ground.getBlock()) || ground.getBlock() == Blocks.STONE || ground.getBlock() == Blocks.SAND)
+                || !world.isAirBlock(top)) return false;
+        for (int cx = -1; cx <= 1; cx++) for (int cz = -1; cz <= 1; cz++) {
+            BlockPos heart = SwampScenery.heartCenter(Math.floorDiv(column.getX() - 16, 96) + cx, Math.floorDiv(column.getZ() - 16, 96) + cz, world.getSeed());
+            if (Math.abs(heart.getX() - column.getX()) < 56 && Math.abs(heart.getZ() - column.getZ()) < 56) return false;
+        }
+        data.towers.add(new Tower(top, EnumFacing.HORIZONTALS[random.nextInt(4)]));
+        data.markDirty();
+        return true;
     }
 
     /** Marks a tower site; returns false when the ground is unsuitable. */
@@ -368,17 +411,21 @@ public final class NecromancerTower extends WorldSavedData {
     /** The tower's wall: a patchwork of old brick, cobblestone, moss, andesite and a few dark stones, for a grim look. */
     static IBlockState brick(int x, int y, int z) {
         int h = (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
-        h = Math.floorMod(h ^ (h >>> 13), 64);
-        if (h < 6) return Blocks.STONEBRICK.getDefaultState().withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.CRACKED);
-        if (h < 13) return Blocks.STONEBRICK.getDefaultState().withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.MOSSY);
-        if (h < 21) return Blocks.COBBLESTONE.getDefaultState();
-        if (h < 27) return Blocks.MOSSY_COBBLESTONE.getDefaultState();
-        if (h < 32) return Blocks.STONE.getDefaultState().withProperty(BlockStone.VARIANT, BlockStone.EnumType.ANDESITE);
-        if (h < 34) return Blocks.COAL_BLOCK.getDefaultState();
-        if (h < 35) return Blocks.OBSIDIAN.getDefaultState();
+        h = Math.floorMod(h ^ (h >>> 13), 100);
+        if (h < 9) return Blocks.STONEBRICK.getDefaultState().withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.CRACKED);
+        if (h < 18) return Blocks.STONEBRICK.getDefaultState().withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.MOSSY);
+        if (h < 25) return Blocks.COBBLESTONE.getDefaultState();
+        if (h < 31) return Blocks.MOSSY_COBBLESTONE.getDefaultState();
+        if (h < 37) return Blocks.STONE.getDefaultState().withProperty(BlockStone.VARIANT, BlockStone.EnumType.ANDESITE);
+        if (h < 43) return Blocks.STONE.getDefaultState().withProperty(BlockStone.VARIANT, BlockStone.EnumType.ANDESITE_SMOOTH);
+        if (h < 47) return Blocks.STONEBRICK.getDefaultState().withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.CHISELED);
+        if (h < 52) return Blocks.NETHER_BRICK.getDefaultState();
+        if (h < 55) return Blocks.RED_NETHER_BRICK.getDefaultState();
+        if (h < 58) return Blocks.BONE_BLOCK.getDefaultState();
+        if (h < 61) return Blocks.COAL_BLOCK.getDefaultState();
+        if (h < 63) return Blocks.OBSIDIAN.getDefaultState();
         return Blocks.STONEBRICK.getDefaultState();
     }
-
     private static void put(WorldServer world, BlockPos pos, IBlockState state) {
         if (!world.getBlockState(pos).equals(state)) world.setBlockState(pos, state, 2);
     }
@@ -391,16 +438,24 @@ public final class NecromancerTower extends WorldSavedData {
     static IBlockState blockAt(Tower tower, int lx, int rel, int lz) {
         double d2 = lx * lx + lz * lz;
         double inner = tower.inner(), outer = tower.outer(), disc = tower.disc();
+        int last = tower.chambers() - 1;
+        // The crown of a wide tower starts one layer lower, with the floor that carries it.
+        if (tower.wide() && rel >= last * CHAMBER - 1) {
+            inner = BOSS_INNER;
+            outer = BOSS_OUTER;
+            disc = BOSS_OUTER + .4;
+        }
         if (d2 > disc * disc) return null;
         BlockPos pos = tower.pos(lx, rel, lz);
         if (rel < 0) return brick(pos.getX(), pos.getY(), pos.getZ());
-        int chamber = rel / CHAMBER, ry = rel % CHAMBER;
+        int chamber = Math.min(rel / CHAMBER, last), ry = rel - chamber * CHAMBER;
+        int height = chamber == last ? tower.bossHeight() : CHAMBER;
         if (rel == tower.lastLayer()) {
             boolean ring = d2 > inner * inner && d2 <= outer * outer && ((lx + lz) & 1) == 0;
             return ring ? brick(pos.getX(), pos.getY(), pos.getZ()) : Blocks.AIR.getDefaultState();
         }
         if (rel > tower.lastLayer()) return null;
-        if (ry == CHAMBER - 1) {
+        if (ry == height - 1) {
             boolean hole = chamber < tower.chambers() - 1 && lx == 0 && lz == tower.holeZ(chamber);
             return hole ? Blocks.IRON_BARS.getDefaultState() : brick(pos.getX(), pos.getY(), pos.getZ());
         }
@@ -440,9 +495,26 @@ public final class NecromancerTower extends WorldSavedData {
         int[][] lamps = tower.lampSpots();
         for (int chamber = 0; chamber < chambers; chamber++)
             for (int[] lamp : lamps) {
+                if (tower.wide() && chamber == chambers - 1) continue;
                 if (chamber == 0 && lamp[1] < 0 && lamp[0] == 0) continue;
                 put(world, tower.pos(lamp[0], chamber * CHAMBER + 6, lamp[1]), Blocks.GLOWSTONE.getDefaultState());
             }
+        if (tower.big()) {
+            // Soul braziers, rune pillars and a bone chandelier in every chamber.
+            int[][] braziers = {{9, 4}, {9, -4}, {-9, 4}, {-9, -4}};
+            int[][] pillars = {{6, 8}, {-6, 8}, {6, -8}, {-6, -8}};
+            for (int chamber = 0; chamber < chambers; chamber++) {
+                if (tower.wide() && chamber == chambers - 1) continue;
+                int floor = chamber * CHAMBER;
+                for (int[] spot : braziers) put(world, tower.pos(spot[0], floor, spot[1]), LairDecor.NECRO_BRAZIER.getDefaultState());
+                for (int[] spot : pillars) {
+                    if (chamber == 0 && spot[1] < 0 && Math.abs(spot[0]) <= 6) continue;
+                    put(world, tower.pos(spot[0], floor, spot[1]), LairDecor.NECRO_PILLAR.getDefaultState());
+                    put(world, tower.pos(spot[0], floor + 1, spot[1]), LairDecor.NECRO_PILLAR.getDefaultState());
+                }
+                put(world, tower.pos(0, floor + CHAMBER - 2, 0), LairDecor.NECRO_CHANDELIER.getDefaultState());
+            }
+        }
         // The path of souls: obsidian pillars on the blocked tiles.
         for (int tile = 0; tile < TowerPath.CELLS; tile++) {
             int x0 = -4 + 2 * TowerPath.x(tile), z0 = -4 + 2 * TowerPath.z(tile);
@@ -466,6 +538,37 @@ public final class NecromancerTower extends WorldSavedData {
                 put(world, tower.altarPlate(altar), AbyssPuzzleFixtures.rune(1 + altar));
             }
         }
+        if (tower.big()) {
+            // A summoning circle inlaid in the floor of the boss chamber: obsidian ring, glowing spokes, coal heart.
+            int rel = tower.bossChamber() * CHAMBER - 1;
+            for (int lx = -10; lx <= 10; lx++) for (int lz = -8; lz <= 12; lz++) {
+                int cz = lz - 2;
+                double d2 = lx * lx + cz * cz;
+                if (d2 > 90) continue;
+                if (d2 >= 72) put(world, tower.pos(lx, rel, lz), Blocks.OBSIDIAN.getDefaultState());
+                else if (d2 <= 9) put(world, tower.pos(lx, rel, lz), Blocks.COAL_BLOCK.getDefaultState());
+                else if (d2 >= 36 && d2 <= 42) put(world, tower.pos(lx, rel, lz), Blocks.MAGMA.getDefaultState());
+            }
+            for (int a = 0; a < 8; a++) {
+                double angle = a * Math.PI / 4;
+                put(world, tower.pos((int) Math.round(Math.cos(angle) * 9), rel, (int) Math.round(Math.sin(angle) * 9) + 2), Blocks.SEA_LANTERN.getDefaultState());
+            }
+            decorateOutside(world, tower);
+        }
+        if (tower.wide()) {
+            // The crown: eight lit niches in the wall, eight braziers on the floor, four pillars and a great chandelier.
+            int floor = tower.bossChamber() * CHAMBER;
+            for (int a = 0; a < 8; a++) {
+                double angle = a * Math.PI / 4 + Math.PI / 8;
+                put(world, tower.pos((int) Math.round(Math.cos(angle) * (BOSS_INNER + .9)), floor + 6, (int) Math.round(Math.sin(angle) * (BOSS_INNER + .9))), Blocks.GLOWSTONE.getDefaultState());
+                put(world, tower.pos((int) Math.round(Math.cos(angle) * 12.5), floor, (int) Math.round(Math.sin(angle) * 12.5)), LairDecor.NECRO_BRAZIER.getDefaultState());
+            }
+            for (int a = 0; a < 4; a++) {
+                double angle = a * Math.PI / 2 + Math.PI / 4;
+                for (int h = 0; h < 3; h++) put(world, tower.pos((int) Math.round(Math.cos(angle) * 11), floor + h, (int) Math.round(Math.sin(angle) * 11)), LairDecor.NECRO_PILLAR.getDefaultState());
+            }
+            put(world, tower.pos(0, floor + BOSS_HEIGHT - 2, 0), LairDecor.NECRO_CHANDELIER.getDefaultState());
+        }
         // The boss chamber: a ring of bones.
         for (int a = 0; a < 8; a++) {
             double angle = a * Math.PI / 4;
@@ -474,6 +577,43 @@ public final class NecromancerTower extends WorldSavedData {
         }
     }
 
+    /** Braziers by the door, a worn path and a few graves round the tower. Only loaded ground is touched. */
+    private static void decorateOutside(WorldServer world, Tower tower) {
+        Random random = new Random(tower.base.toLong());
+        for (int side = -1; side <= 1; side += 2) {
+            BlockPos brazier = tower.pos(3 * side, 0, -13);
+            if (world.isBlockLoaded(brazier) && world.getBlockState(brazier).getBlock().isReplaceable(world, brazier))
+                put(world, brazier, LairDecor.NECRO_BRAZIER.getDefaultState());
+        }
+        for (int lz = -13; lz >= -21; lz--) {
+            for (int lx = -1; lx <= 1; lx++) {
+                BlockPos column = tower.pos(lx, 0, lz);
+                if (!world.isBlockLoaded(column) || random.nextInt(4) == 0) continue;
+                BlockPos ground = world.getTopSolidOrLiquidBlock(column).down();
+                if (world.getBlockState(ground).getMaterial().isLiquid()) continue;
+                put(world, ground, random.nextBoolean() ? Blocks.GRAVEL.getDefaultState() : Blocks.COBBLESTONE.getDefaultState());
+            }
+        }
+        for (int i = 0; i < 14; i++) {
+            double angle = random.nextDouble() * Math.PI * 2, radius = 14.5 + random.nextDouble() * 5;
+            if (Math.abs(Math.sin(angle) + 1) < .12 && Math.abs(Math.cos(angle)) < .25) continue;
+            BlockPos column = tower.pos((int) Math.round(Math.cos(angle) * radius), 0, (int) Math.round(Math.sin(angle) * radius));
+            if (!world.isBlockLoaded(column)) continue;
+            BlockPos top = world.getTopSolidOrLiquidBlock(column);
+            if (world.getBlockState(top.down()).getMaterial().isLiquid() || !world.isAirBlock(top)) continue;
+            int roll = random.nextInt(4);
+            if (roll == 0) {
+                put(world, top, Blocks.COBBLESTONE_WALL.getDefaultState());
+                put(world, top.up(), Blocks.COBBLESTONE_WALL.getDefaultState());
+            } else if (roll == 1) {
+                put(world, top, Blocks.BONE_BLOCK.getDefaultState());
+            } else if (roll == 2) {
+                put(world, top, Blocks.WEB.getDefaultState());
+            } else {
+                put(world, top, LairDecor.BONES.getDefaultState());
+            }
+        }
+    }
     /** Brings the ladders and the path floor in line with the saved state. */
     private static void apply(WorldServer world, Tower tower, List<EntityPlayer> inside) {
         for (int chamber = 0; chamber < tower.chambers() - 1; chamber++) {
@@ -486,17 +626,19 @@ public final class NecromancerTower extends WorldSavedData {
             if (tower.path.isBlocked(tile)) continue;
             int x0 = -4 + 2 * TowerPath.x(tile), z0 = -4 + 2 * TowerPath.z(tile);
             boolean visited = tower.path.isVisited(tile);
+            // In a wide tower the walked tiles go dark again; only the last one and, once solved, all of them glow.
+            boolean shown = visited && (!tower.big() || tower.pathSolved || tile == tower.lastVisit);
             boolean occupied = false;
             for (EntityPlayer player : inside) {
                 double lx = tower.localX(player.getPositionVector()), lz = tower.localZ(player.getPositionVector());
                 if (lx > x0 - .45 && lx < x0 + 2.45 && lz > z0 - .45 && lz < z0 + 2.45) occupied = true;
             }
             for (int dx = 0; dx < 2; dx++) for (int dz = 0; dz < 2; dz++) {
-                IBlockState floor = visited ? Blocks.GLOWSTONE.getDefaultState()
+                IBlockState floor = shown ? Blocks.GLOWSTONE.getDefaultState()
                         : tile == tower.path.start ? Blocks.SEA_LANTERN.getDefaultState()
                         : brick(tower.pos(x0 + dx, -1, z0 + dz).getX(), 0, tower.pos(x0 + dx, -1, z0 + dz).getZ());
                 put(world, tower.pos(x0 + dx, -1, z0 + dz), floor);
-                boolean pillar = visited && !occupied && !tower.pathSolved;
+                boolean pillar = visited && !occupied && !tower.pathSolved && !tower.big();
                 for (int ry = 0; ry < 2; ry++) {
                     BlockPos pos = tower.pos(x0 + dx, ry, z0 + dz);
                     Block there = world.getBlockState(pos).getBlock();
@@ -613,6 +755,7 @@ public final class NecromancerTower extends WorldSavedData {
             switch (tower.path.enter(tile)) {
                 case NEW:
                     changed = true;
+                    tower.lastVisit = tile;
                     world.playSound(null, at, SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.BLOCKS, .8F, .6F + Integer.bitCount(tower.path.visited()) * .06F);
                     if (tower.path.complete()) {
                         tower.pathSolved = true;
@@ -629,6 +772,7 @@ public final class NecromancerTower extends WorldSavedData {
                     break;
                 case REVISIT:
                     tower.path.reset();
+                    tower.lastVisit = -1;
                     changed = true;
                     world.playSound(null, at, SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.BLOCKS, .8F, .6F);
                     player.sendStatusMessage(new TextComponentTranslation("necrocraft.tower.path_fault"), true);
@@ -773,6 +917,9 @@ public final class NecromancerTower extends WorldSavedData {
 
     private static EntityLiving mob(WorldServer world, int wave, int slot) {
         EntityLiving mob;
+        // The tribe serves the Necromancer too: a spear in the first two waves, a trap maker in the second.
+        if (wave < 2 && slot == 1) return new EntityGoblinWarrior(world);
+        if (wave == 1 && slot == 2) return new EntityGoblinTrapper(world);
         if (wave == 0 || wave == 1 && slot >= 3) {
             EntityZombie zombie = new EntityZombie(world);
             zombie.setItemStackToSlot(EntityEquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
@@ -915,6 +1062,7 @@ public final class NecromancerTower extends WorldSavedData {
             return;
         }
         tower.path.reset();
+        tower.lastVisit = -1;
         tower.lastTile.clear();
         data.markDirty();
         event.getWorld().playSound(null, event.getPos(), SoundEvents.BLOCK_STONE_BREAK, SoundCategory.BLOCKS, .8F, .7F);

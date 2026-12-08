@@ -27,6 +27,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraft.world.EnumDifficulty;
 
 import javax.annotation.Nullable;
+import java.util.Random;
 
 public final class QueenMarker extends Entity {
     public static final int HEALING_HITS = 5;
@@ -238,23 +239,27 @@ public final class QueenMarker extends Entity {
 
     private void dropLoot() {
         entityDropItem(new ItemStack(Items.BONE, 1 + rand.nextInt(4)), .24F);
-        int roll = rand.nextInt(100);
+        entityDropItem(rollCocoonLoot(rand), .26F);
+    }
+
+    static ItemStack rollCocoonLoot(Random random) {
+        int roll = random.nextInt(100);
         ItemStack prize;
         if (roll < 12) {
-            prize = new ItemStack(rand.nextBoolean() ? Items.DIAMOND : Items.EMERALD, 1 + rand.nextInt(2));
+            prize = new ItemStack(random.nextBoolean() ? Items.DIAMOND : Items.EMERALD, 1 + random.nextInt(2));
         } else if (roll < 42) {
             net.minecraft.item.Item[] armor = {Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS};
-            prize = new ItemStack(armor[rand.nextInt(armor.length)]);
-            prize.setItemDamage(prize.getMaxDamage() / 4 + rand.nextInt(prize.getMaxDamage() / 3));
+            prize = new ItemStack(armor[random.nextInt(armor.length)]);
+            prize.setItemDamage(prize.getMaxDamage() / 4 + random.nextInt(prize.getMaxDamage() / 3));
         } else if (roll < 64) {
-            prize = new ItemStack(rand.nextBoolean() ? Items.GOLD_INGOT : Items.IRON_INGOT, 2 + rand.nextInt(4));
+            prize = new ItemStack(random.nextBoolean() ? Items.GOLD_INGOT : Items.IRON_INGOT, 2 + random.nextInt(4));
         } else if (roll < 82) {
             prize = PotionUtils.addPotionToItemStack(new ItemStack(Items.POTIONITEM),
-                    rand.nextBoolean() ? PotionTypes.HEALING : PotionTypes.REGENERATION);
+                    random.nextBoolean() ? PotionTypes.HEALING : PotionTypes.REGENERATION);
         } else {
-            prize = new ItemStack(rand.nextBoolean() ? Items.GOLDEN_APPLE : Items.EXPERIENCE_BOTTLE, 1 + rand.nextInt(2));
+            prize = new ItemStack(random.nextBoolean() ? Items.GOLDEN_APPLE : Items.EXPERIENCE_BOTTLE, 1 + random.nextInt(2));
         }
-        entityDropItem(prize, .26F);
+        return prize;
     }
 
     private void trackThread() {

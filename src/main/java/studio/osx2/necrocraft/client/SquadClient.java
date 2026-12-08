@@ -142,11 +142,11 @@ public final class SquadClient extends Gui {
     }
 
     static void portrait(Minecraft mc,Row row,int cx,int cy,int size,float yaw) {
-        RitualGilding.gem(cx,cy,size/2+2,0xffa7805d);
-        RitualGilding.gem(cx,cy,size/2+1,row.far()?0xff312a35:0xff43313e);
+        RitualGilding.gem(cx,cy,size/2+2,0xff347bb8);
+        RitualGilding.gem(cx,cy,size/2+1,row.far()?0xff1a2537:0xff10294a);
         ServantType type=row.type();
         if(type==null) {
-            mc.fontRenderer.drawString("?",cx-3,cy-4,0xffd4b9a2);
+            SmoothFont.get().drawString("?",cx-3,cy-4,0xffd4b9a2);
             return;
         }
         PetPanel.modelInFrame(preview(mc,row),cx,cy-size/2+4,size-8,size-8,yaw);
@@ -256,7 +256,7 @@ public final class SquadClient extends Gui {
             int portraitX=front ? CARD_WIDTH/2 : CARD_WIDTH/2-3;
             EntityLiving portrait=preview(mc,row);
             float turn=(float)(12+Math.sin(time*1.25+row.number)*15);
-            if(portrait==null) mc.fontRenderer.drawStringWithShadow("?",portraitX-3,18,0xffffdda7);
+            if(portrait==null) SmoothFont.get().drawStringWithShadow("?",portraitX-3,18,0xffffdda7);
             else PetPanel.modelInFrame(portrait,portraitX,7,front?22:21,27,turn);
             int barLeft=front ? 7 : 6;
             int barWidth=front ? 22 : 17;

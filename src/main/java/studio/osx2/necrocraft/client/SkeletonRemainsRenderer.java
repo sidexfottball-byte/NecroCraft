@@ -11,6 +11,7 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import studio.osx2.necrocraft.LairDecor;
 import studio.osx2.necrocraft.NecroCraft;
+import studio.osx2.necrocraft.InfectedSwamp;
 
 import java.util.Random;
 
@@ -23,6 +24,7 @@ final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.
     private static final int[] SKULLS = {8, 8, 7, 7, 6, 6, 5, 4, 3};
     private final ModelSkeleton fragments = new ModelSkeleton();
     private final ModelSkeleton captive = new ModelSkeleton();
+    private final ModelSkeleton webbound = new ModelSkeleton();
     private final ModelSkeleton slumped = new ModelSkeleton(), hanging = new ModelSkeleton(), seated = new ModelSkeleton();
     private final ModelPlayer trousers = new ModelPlayer(0,false);
     private final ModelRenderer shackles;
@@ -39,6 +41,13 @@ final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.
         captive.bipedRightLeg.rotateAngleZ = .13F;
         captive.bipedLeftLeg.rotateAngleZ = -.20F;
         captive.bipedRightLeg.rotateAngleX = -.22F;
+        webbound.bipedHead.rotateAngleX=.29F;
+        webbound.bipedHead.rotateAngleZ=-.18F;
+        webbound.bipedRightArm.rotateAngleX=-.36F;
+        webbound.bipedRightArm.rotateAngleZ=.31F;
+        webbound.bipedLeftArm.rotateAngleZ=-.48F;
+        webbound.bipedLeftLeg.rotateAngleX=-.27F;
+        webbound.bipedRightLeg.rotateAngleZ=.18F;
         slumped.bipedHead.rotateAngleX=.53F;
         slumped.bipedHead.rotateAngleZ=.26F;
         slumped.bipedRightArm.rotateAngleZ=.58F;
@@ -86,6 +95,9 @@ final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.
 
     @Override
     public void render(LairDecor.Remains tile, double x, double y, double z, float partial, int destroyStage, float alpha) {
+        if(tile.getWorld()==null || tile.isInvalid()) return;
+        net.minecraft.block.state.IBlockState state=tile.getWorld().getBlockState(tile.getPos());
+        if(!state.getBlock().hasTileEntity(state) || !tile.heap() && !state.getPropertyKeys().contains(BlockHorizontal.FACING)) return;
         GlStateManager.pushMatrix();
         try {
             GlStateManager.translate(x + .5, y, z + .5);
@@ -93,8 +105,9 @@ final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.
             bindTexture(SKELETON);
             if (tile.heap()) heap(tile.getPos().toLong(), tile.heapSize());
             else {
-                EnumFacing face = tile.getWorld().getBlockState(tile.getPos()).getValue(BlockHorizontal.FACING);
-                captive(face,tile.pose());
+                EnumFacing face = state.getValue(BlockHorizontal.FACING);
+                boolean web=tile.pose()==0 && tile.getWorld().getBiome(tile.getPos()) instanceof InfectedSwamp;
+                captive(face,tile.pose(),web);
             }
         } finally {
             GlStateManager.popMatrix();
@@ -146,7 +159,7 @@ final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.
         model.bipedLeftArm.render(UNIT);
     }
 
-    private void captive(EnumFacing face,int pose) {
+    private void captive(EnumFacing face,int pose,boolean web) {
         GlStateManager.rotate(180F - face.getHorizontalAngle(), 0, 1, 0);
         if (pose==3) {
             GlStateManager.translate(0,.90,.29);
@@ -161,10 +174,11 @@ final class SkeletonRemainsRenderer extends TileEntitySpecialRenderer<LairDecor.
         }
         GlStateManager.translate(0,pose==1 ? 1.23 : 1.48,pose==0 ? .27 : .19);
         GlStateManager.scale(-.91F, -.91F, .91F);
-        ModelSkeleton model=pose==1 ? slumped : pose==2 ? hanging : captive;
+        ModelSkeleton model=web ? webbound : pose==1 ? slumped : pose==2 ? hanging : captive;
         torso(model);
         model.bipedRightLeg.render(UNIT);
         model.bipedLeftLeg.render(UNIT);
+        if(web) return;
         bindTexture(FIXTURES);
         (pose==1 ? lowCuffs : pose==2 ? raisedCuffs : shackles).render(UNIT);
     }

@@ -45,7 +45,7 @@ public final class BestiaryKeyConflicts {
         boolean necroCraft = isNecroCraft(binding);
         for (KeyBinding other : settings.keyBindings) {
             int otherCode = other.getKeyCode();
-            if (other == binding || otherCode == Keyboard.KEY_NONE || !necroCraft && !isNecroCraft(other)
+            if (other == binding || otherCode == Keyboard.KEY_NONE || !necroCraft || !isNecroCraft(other)
                     || repair && binding == RitualWheel.KEY && isNecroCraft(other)) continue;
             KeyModifier otherModifier = other.getKeyModifier();
             // NecroCraft uses Forge's universal context. In-game an unmodified binding reserves its base key.
@@ -162,7 +162,7 @@ public final class BestiaryKeyConflicts {
         if (rejectedScreen != null) {
             GuiScreen screen = event.getGui();
             GuiScreen.drawRect(0, screen.height - 52, screen.width, screen.height - 30, 0xe0202020);
-            Minecraft.getMinecraft().fontRenderer.drawSplitString(rejection, 5, screen.height - 50, screen.width - 10, 0xffffa794);
+            SmoothFont.get().drawSplitString(rejection, 5, screen.height - 50, screen.width - 10, 0xffffa794);
         }
     }
 }

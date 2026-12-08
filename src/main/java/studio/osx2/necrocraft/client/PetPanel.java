@@ -18,6 +18,11 @@ import org.lwjgl.opengl.GL13;
 import studio.osx2.necrocraft.ServantType;
 
 abstract class PetPanel extends GuiScreen {
+    @Override public void setWorldAndResolution(net.minecraft.client.Minecraft client, int width, int height) {
+        super.setWorldAndResolution(client, width, height);
+        fontRenderer = SmoothFont.get();
+    }
+
     private static final FloatBuffer TRANSFORM=BufferUtils.createFloatBuffer(16);
     private static final IntBuffer SCISSOR=BufferUtils.createIntBuffer(16);
     private final long born=System.nanoTime();
@@ -25,7 +30,7 @@ abstract class PetPanel extends GuiScreen {
     long pulsed;
     private float scale=1,ox,oy,dt;
     private int mx,my,hot=-1,held=-1,heldButton=-1;
-    private final float[] glow=new float[20];
+    private final float[] glow=new float[32];
     static String text(String key,Object... values) {return I18n.format("necrocraft.pet."+key,values);}
     double age() {return WheelMotion.seconds(System.nanoTime()-born);}
     void start(int x,int y) {
@@ -35,8 +40,21 @@ abstract class PetPanel extends GuiScreen {
         ox=(width-552*scale)/2;oy=(height-270*scale)/2+(float)((1-WheelMotion.ease(age()/.24))*10*scale);
         mx=(int)Math.floor((x-ox)/scale);my=(int)Math.floor((y-oy)/scale);hot=-1;
         GlStateManager.pushMatrix();GlStateManager.translate(ox,oy,0);GlStateManager.scale(scale,scale,1);
-        RitualGilding.panel(mc,0,0,552,270);
+        frame(0,0,552,270,0xf0091426,0xff4fc3ff);
+        for(int ring=1;ring<=3;ring++) frame(-ring,-ring,552+ring*2,270+ring*2,0,(40-ring*10)<<24|0x4fc3ff);
+        for(int i=0;i<24;i++) {
+            int px=i*97%548+2;
+            int py=268-(int)((age()*(6+i%5*3)+i*41)%266);
+            drawRect(px,py,px+1,py+1,0x66509fe0);
+        }
     }
+    /** A flat panel of the System: a fill and a thin edge. */
+    static void frame(int x,int y,int w,int h,int fill,int edge) {
+        drawRect(x,y,x+w,y+h,fill);
+        drawRect(x,y,x+w,y+1,edge);drawRect(x,y+h-1,x+w,y+h,edge);
+        drawRect(x,y,x+1,y+h,edge);drawRect(x+w-1,y,x+w,y+h,edge);
+    }
+    static final int PAPER=0xffe4f3ff,MUTED=0xff86a9c8,CYAN=0xff7fd2ff,LINE=0xff24527e;
     void end() {GlStateManager.popMatrix();}
     int hoveredButton() {return hot;}
     void clearClick() {hot=held=heldButton=-1;}
@@ -51,14 +69,16 @@ abstract class PetPanel extends GuiScreen {
         if(over) hot=id;
         glow[id]=RitualGilding.ease(glow[id],over?1:selected?.55F:0,dt,15);
         int dy=held==id&&over?1:0;
-        RitualGilding.button(mc,x,y+dy,w,h,glow[id],enabled);
-        label(value,x+w/2,y+dy+(h-8)/2,w-8,enabled?BestiaryStyle.PAPER:BestiaryStyle.MUTED);
-        if(selected) RitualGilding.gem(x+5,y+h/2+dy,2,0xffffcf85);
+        if(enabled && glow[id]>.05F) frame(x-2,y+dy-2,w+4,h+4,0,(int)(glow[id]*150)<<24|0x5ab4ff);
+        frame(x,y+dy,w,h,!enabled?0xff0d1c30:selected?0xff1d4a7d:over?0xff1a406c:0xff10294a,
+                !enabled?0xff22384f:selected?0xff8fe0ff:0xff347bb8);
+        label(value,x+w/2,y+dy+(h-8)/2,w-8,enabled?PAPER:0xff4d6784);
+        if(selected) drawRect(x+3,y+dy+h-3,x+w-3,y+dy+h-2,0xff8fe0ff);
     }
     static void floor(int x,int y,int radius,double phase,int color) {
         for(int i=0;i<32;i++) {
             double a=i*Math.PI/16;
-            int light=RitualGilding.mix(0xff694c40,color,(float)(.50+.48*Math.cos(a-phase*2)));
+            int light=RitualGilding.mix(0xff1d3a5c,color,(float)(.50+.48*Math.cos(a-phase*2)));
             RitualGilding.gem(x+(int)(Math.cos(a)*radius),y+(int)(Math.sin(a)*radius*.25),i%4==0?2:1,light);
         }
     }

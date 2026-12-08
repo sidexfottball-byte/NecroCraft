@@ -1,0 +1,539 @@
+package studio.osx2.necrocraft;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.MobEffects;
+import net.minecraft.init.SoundEvents;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.potion.PotionEffect;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.SoundCategory;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.world.BossInfo;
+import net.minecraft.world.BossInfoServer;
+import net.minecraft.world.DimensionType;
+import net.minecraft.world.EnumDifficulty;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.DimensionManager;
+import net.minecraftforge.event.entity.living.EnderTeleportEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.world.BlockEvent;
+import net.minecraftforge.event.world.ExplosionEvent;
+import net.minecraftforge.fml.common.FMLCommonHandler;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.PlayerEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+
+/**
+ * Gates of ranks E to S. They open near players; behind each is a lobby, halls with doors and a boss. A gate that is not
+ * closed in time breaks and lets its monsters out into the world.
+ */
+@Mod.EventBusSubscriber(modid = NecroCraft.ID)
+public final class GateSystem {
+    static final int ID = 7742;
+    private static final int STEP = 5, LIMIT = 6;
+    private static final String COOLDOWN = "NecroCraftGateCooldown", INSIDE = "NecroCraftGateInside";
+    static DimensionType type;
+
+    /** Living entities and bars of the open gates; rebuilt from the records whenever needed. */
+    private static final Map<String, EntityGate> TEARS = new HashMap<>();
+    private static final Map<Integer, BossInfoServer> BARS = new HashMap<>();
+    private static final Map<Integer, Integer> CALM = new HashMap<>();
+
+    private GateSystem() {}
+
+    static void register() {
+        type = DimensionType.register("necro_gate", "_gate", ID, GateDimension.class, false);
+        DimensionManager.registerDimension(ID, type);
+    }
+
+    static void clearSession() {
+        TEARS.clear();
+        BARS.clear();
+        CALM.clear();
+    }
+
+    // ------------------------------------------------------------------------------------------------ opening
+
+    /**
+     * A tear on solid ground; null when the column offers none. The surface is used unless it is far above nearY: that is
+     * the roof of a lair hanging in the sky, and then the spot is looked for around nearY instead.
+     */
+    static BlockPos ground(WorldServer world, int x, int z, int nearY) {
+        BlockPos column = new BlockPos(x, 64, z);
+        if (!world.isBlockLoaded(column)) return null;
+        BlockPos top = world.getTopSolidOrLiquidBlock(column);
+        if (top.getY() - nearY <= 64) return fits(world, top) ? top : null;
+        for (int y = nearY + 24; y >= Math.max(2, nearY - 24); y--) {
+            BlockPos pos = new BlockPos(x, y, z);
+            if (fits(world, pos)) return pos;
+        }
+        return null;
+    }
+
+    /** Whether the block belongs to one of the lairs, its roof included. */
+    static boolean lair(WorldServer world, BlockPos pos) {
+        return QueenDungeons.contains(world, pos) || SpiderLairCommand.contains(LairEntranceData.get(world), pos);
+    }
+
+    private static boolean fits(WorldServer world, BlockPos pos) {
+        if (pos.getY() < 2 || !world.getBlockState(pos.down()).getMaterial().blocksMovement()) return false;
+        for (int dy = 0; dy < 4; dy++)
+            if (world.getBlockState(pos.up(dy)).getMaterial().blocksMovement() || world.getBlockState(pos.up(dy)).getMaterial().isLiquid()) return false;
+        return true;
+    }
+
+    static GateData.Gate open(WorldServer world, BlockPos pos, int rank) {
+        GateData.Gate gate = GateData.get(world).open(pos, rank, world.getTotalWorldTime());
+        for (EntityPlayerMP player : world.getMinecraftServer().getPlayerList().getPlayers()) {
+            if (player.dimension != 0 || player.getDistanceSq(pos) > 200 * 200) continue;
+            PenaltySystem.announce(player, "necrocraft.gate.opened", GateRules.LETTERS[gate.rank], pos.getX(), pos.getY(), pos.getZ(),
+                    GateRules.MINUTES[gate.rank]);
+            player.world.playSound(null, player.getPosition(), NecroSounds.OPEN, SoundCategory.AMBIENT, .8F, 1F);
+        }
+        return gate;
+    }
+
+    private static void maybeOpen(EntityPlayerMP player, GateData data, WorldServer world) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress == null || player.dimension != 0 || !player.isEntityAlive() || player.isSpectator() || player.isCreative()) return;
+        NBTTagCompound book = progress.system;
+        long now = world.getTotalWorldTime(), interval = NecroCraftConfig.GATES.intervalMinutes * 1200L;
+        long due = book.getLong("GateNext");
+        if (due == 0 || due - now > interval) {
+            book.setLong("GateNext", now + Math.min(interval, 6000));
+            return;
+        }
+        if (now < due || data.gates.size() >= LIMIT || book.getInteger("ZoneTicks") > 0) return;
+        // No gate opens inside a lair.
+        if (lair(world, player.getPosition())) return;
+        for (GateData.Gate gate : data.gates.values()) if (gate.pos.distanceSq(player.getPosition()) < 160 * 160) return;
+        double angle = world.rand.nextDouble() * Math.PI * 2, range = 28 + world.rand.nextInt(25);
+        BlockPos pos = ground(world, (int) Math.floor(player.posX + Math.cos(angle) * range), (int) Math.floor(player.posZ + Math.sin(angle) * range),
+                (int) player.posY);
+        // A bad spot is simply tried again at the next check.
+        if (pos == null) return;
+        book.setLong("GateNext", now + interval);
+        open(world, pos, GateRules.roll(SoulProgress.levelAt(progress.playerExperience()), world.rand.nextInt(100)));
+    }
+
+    // ------------------------------------------------------------------------------------------------ the tick
+
+    @SubscribeEvent
+    public static void tick(TickEvent.ServerTickEvent event) {
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (event.phase != TickEvent.Phase.END || server == null || server.getTickCounter() % STEP != 0) return;
+        WorldServer overworld = server.getWorld(0);
+        if (overworld == null) return;
+        GateData data = GateData.get(overworld);
+        if (server.getTickCounter() % 100 == 0 && NecroCraftConfig.GATES.naturalSpawn && overworld.getDifficulty() != EnumDifficulty.PEACEFUL)
+            for (EntityPlayerMP player : new ArrayList<>(server.getPlayerList().getPlayers())) maybeOpen(player, data, overworld);
+        for (GateData.Gate gate : new ArrayList<>(data.gates.values())) update(server, overworld, data, gate);
+    }
+
+    private static List<EntityPlayerMP> inside(MinecraftServer server, int id) {
+        List<EntityPlayerMP> players = new ArrayList<>();
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers())
+            if (player.dimension == ID && GateRules.instanceAt(player.posX) == id) players.add(player);
+        return players;
+    }
+
+    private static void update(MinecraftServer server, WorldServer overworld, GateData data, GateData.Gate gate) {
+        List<EntityPlayerMP> players = inside(server, gate.id);
+        long now = overworld.getTotalWorldTime();
+        if (!gate.cleared) {
+            // The countdown stands while somebody is fighting inside.
+            if (!players.isEmpty()) gate.deadline += STEP;
+            else if (now >= gate.deadline) gate.broken = true;
+            data.markDirty();
+        }
+        if (gate.broken) {
+            // A trial that was not taken simply closes; it never lets anything out.
+            if (gate.private_()) close(data, gate);
+            else if (overworld.isBlockLoaded(gate.pos)) {
+                breakOut(server, overworld, gate);
+                close(data, gate);
+            }
+            return;
+        }
+        if (gate.cleared && players.isEmpty()) {
+            close(data, gate);
+            return;
+        }
+        tear(overworld, "out" + gate.id, gate.pos, gate, false);
+        if (players.isEmpty()) {
+            hideBar(gate.id);
+            return;
+        }
+        WorldServer world = server.getWorld(ID);
+        tear(world, "in" + gate.id, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, 1), gate, true);
+        int[][] rooms = gate.rooms();
+        if (gate.cleared) {
+            // In the throne hall the far end is taken by the dais: the way out opens before it.
+            tear(world, "end" + gate.id, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, rooms[rooms.length - 1][1] - (gate.royal() || gate.goblin() ? 14 : 2)), gate, true);
+            return;
+        }
+        fight(world, data, gate, rooms, players);
+    }
+
+    private static void tear(WorldServer world, String key, BlockPos pos, GateData.Gate gate, boolean exit) {
+        if (!world.isBlockLoaded(pos)) return;
+        EntityGate tear = TEARS.get(key);
+        if (tear != null && !tear.isDead && tear.world == world && world.getEntityByID(tear.getEntityId()) == tear) return;
+        tear = new EntityGate(world);
+        tear.prepare(gate.id, gate.rank, exit);
+        tear.setPosition(pos.getX() + .5, pos.getY(), pos.getZ() + .5);
+        if (world.spawnEntity(tear)) TEARS.put(key, tear);
+    }
+
+    private static void hideBar(int id) {
+        BossInfoServer bar = BARS.remove(id);
+        if (bar != null) for (EntityPlayerMP player : new ArrayList<>(bar.getPlayers())) bar.removePlayer(player);
+    }
+
+    private static void close(GateData data, GateData.Gate gate) {
+        for (String key : new String[]{"out" + gate.id, "in" + gate.id, "end" + gate.id}) {
+            EntityGate tear = TEARS.remove(key);
+            if (tear != null) tear.setDead();
+        }
+        hideBar(gate.id);
+        CALM.remove(gate.id);
+        data.gates.remove(gate.id);
+        data.markDirty();
+    }
+
+    private static void fight(WorldServer world, GateData data, GateData.Gate gate, int[][] rooms, List<EntityPlayerMP> players) {
+        for (EntityPlayerMP player : players)
+            if (player.posZ > rooms[0][1] - 2 && GateDungeon.openDoor(world, gate.id, rooms[0][1] + 1)) door(world, gate.id, rooms[0][1] + 1);
+        int stage = Math.min(gate.stage, rooms.length - 1);
+        int[] room = rooms[stage];
+        boolean last = stage == rooms.length - 1;
+        if (!gate.spawned) {
+            for (EntityPlayerMP player : players) {
+                if (player.posZ < room[0] + 1 || player.posZ > room[1] + 1) continue;
+                populate(world, gate, room, last, player);
+                gate.spawned = true;
+                CALM.put(gate.id, 0);
+                data.markDirty();
+                break;
+            }
+            return;
+        }
+        List<EntityLiving> alive = new ArrayList<>();
+        for (Entity entity : world.loadedEntityList)
+            if (entity instanceof EntityLiving && entity.isEntityAlive() && entity.getEntityData().getInteger(GateDungeon.TAG) == gate.id)
+                alive.add((EntityLiving) entity);
+        if (!alive.isEmpty()) {
+            CALM.put(gate.id, 0);
+            for (EntityPlayerMP player : players) NecroSounds.fighting(player);
+            EntityLiving boss = null;
+            for (EntityLiving mob : alive) {
+                if (gate.trial && mob.getEntityData().getBoolean("NecroCraftGateBoss")) keeper(world, gate, mob, alive.size(), players);
+                if (mob.getEntityData().getBoolean("NecroCraftGateBoss")) boss = mob;
+                if (mob.getAttackTarget() == null && !waiting(mob)) mob.setAttackTarget(players.get(world.rand.nextInt(players.size())));
+            }
+            if (boss != null) {
+                BossInfoServer bar = BARS.computeIfAbsent(gate.id, id -> new BossInfoServer(
+                        gate.marshal ? new TextComponentTranslation("necrocraft.bellion.name")
+                                : gate.trial ? new TextComponentTranslation("necrocraft.monarch.keeper")
+                                : gate.goblin() ? new TextComponentTranslation("entity.goblin_king.name")
+                                : new TextComponentTranslation("necrocraft.gate.boss", GateRules.LETTERS[gate.rank]),
+                        BossInfo.Color.PURPLE, BossInfo.Overlay.NOTCHED_10));
+                bar.setPercent(boss.getHealth() / boss.getMaxHealth());
+                for (EntityPlayerMP player : players) bar.addPlayer(player);
+            }
+            return;
+        }
+        // Two quiet seconds, so that entities still loading are not taken for dead ones.
+        int calm = CALM.getOrDefault(gate.id, 0) + STEP;
+        CALM.put(gate.id, calm);
+        if (calm < 40) return;
+        CALM.put(gate.id, 0);
+        gate.spawned = false;
+        data.markDirty();
+        if (!last) {
+            gate.stage = stage + 1;
+            GateDungeon.openDoor(world, gate.id, room[1] + 1);
+            door(world, gate.id, room[1] + 1);
+            for (EntityPlayerMP player : players) player.sendStatusMessage(new TextComponentTranslation("necrocraft.gate.door"), true);
+            return;
+        }
+        gate.cleared = true;
+        hideBar(gate.id);
+        GateDungeon.reward(world, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, (room[0] + room[1]) / 2), gate.rank);
+        for (EntityPlayerMP player : players) {
+            if (gate.marshal) {
+                reward(player, gate.rank);
+                if (player.getUniqueID().equals(gate.owner)) ShadowMonarch.beaten(player);
+            } else if (!gate.trial) {
+                reward(player, gate.rank);
+                NamedShadows.offer(player, gate.rank, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, room[1] - 5));
+            } else if (player.getUniqueID().equals(gate.owner)) ShadowMonarch.crown(player);
+        }
+    }
+
+    /** The Keeper raises shadows now and then, and quickens when half its life is gone. */
+    private static void keeper(WorldServer world, GateData.Gate gate, EntityLiving keeper, int alive, List<EntityPlayerMP> players) {
+        if (keeper.getHealth() < keeper.getMaxHealth() / 2)
+            keeper.addPotionEffect(new PotionEffect(MobEffects.SPEED, 40, 1));
+        if (keeper.ticksExisted % 300 >= STEP || alive > 4) return;
+        for (int i = 0; i < 2; i++) {
+            EntityLiving shadow = GateDungeon.keeperShadow(world);
+            shadow.setLocationAndAngles(keeper.posX + (i == 0 ? 2 : -2), keeper.posY, keeper.posZ, 180, 0);
+            shadow.getEntityData().setInteger(GateDungeon.TAG, gate.id);
+            shadow.enablePersistence();
+            if (world.spawnEntity(shadow)) shadow.setAttackTarget(players.get(world.rand.nextInt(players.size())));
+            world.spawnParticle(EnumParticleTypes.DRAGON_BREATH, shadow.posX, shadow.posY + 1, shadow.posZ, 30, .3, .7, .3, .01D);
+        }
+        world.playSound(null, keeper.getPosition(), SoundEvents.ENTITY_WITHER_AMBIENT, SoundCategory.HOSTILE, 1F, .5F);
+    }
+
+    private static void door(WorldServer world, int id, int z) {
+        world.playSound(null, GateDungeon.at(id, 0, GateRules.FLOOR + 2, z), SoundEvents.BLOCK_IRON_DOOR_OPEN, SoundCategory.BLOCKS, 1.5F, .6F);
+    }
+
+    /** A place on the floor with room for a big monster: nobody is put inside a column, a rail or a ruin. */
+    private static BlockPos freeSpot(WorldServer world, int id, int[] room) {
+        int half = room[2] - 7;
+        for (int tries = 0; tries < 60; tries++) {
+            BlockPos spot = GateDungeon.at(id, world.rand.nextInt(half * 2 + 1) - half, GateRules.FLOOR + 1,
+                    room[0] + 8 + world.rand.nextInt(room[1] - room[0] - 12));
+            boolean free = true;
+            for (BlockPos pos : BlockPos.getAllInBox(spot.add(-1, 0, -1), spot.add(1, 2, 1)))
+                if (!world.isAirBlock(pos)) {
+                    free = false;
+                    break;
+                }
+            if (free) return spot;
+        }
+        return GateDungeon.at(id, 0, GateRules.FLOOR + 1, (room[0] + room[1]) / 2);
+    }
+
+    /** The master of a hall who has not yet taken notice of anybody. */
+    private static boolean waiting(EntityLiving mob) {
+        // the goblin king sits until somebody comes up to the throne
+        if (mob instanceof EntityGoblinKing)
+            return ((EntityGoblinKing) mob).seated() && mob.world.getClosestPlayerToEntity(mob, 14) == null;
+        return mob instanceof EntityIgris && ((EntityIgris) mob).enthroned() || mob instanceof EntityBellion && ((EntityBellion) mob).kneeling();
+    }
+
+    private static void populate(WorldServer world, GateData.Gate gate, int[] room, boolean boss, EntityPlayerMP target) {
+        // Igris receives his guests alone.
+        // The goblin king sits among his guard.
+        int count = boss && gate.royal() ? 1 : boss && gate.goblin() ? 5 : boss ? 1 + gate.rank / 2 : 5 + gate.rank;
+        for (int i = 0; i < count; i++) {
+            boolean chief = boss && i == 0;
+            EntityLiving mob = !chief ? GateDungeon.minion(world, gate.rank) : gate.marshal ? GateDungeon.bellion(world)
+                    : gate.trial ? GateDungeon.keeper(world)
+                    : GateDungeon.boss(world, gate.rank);
+            BlockPos spot = chief ? GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, room[1] - 7) : freeSpot(world, gate.id, room);
+            double x = spot.getX() + .5, z = spot.getZ() + .5;
+            mob.setLocationAndAngles(x, GateRules.FLOOR + 1, z, 180, 0);
+            if (chief && mob instanceof EntityIgris && gate.royal()) {
+                z = room[1] - GateHall.SEAT + .5;
+                mob.setLocationAndAngles(x, GateRules.FLOOR + 1 + GateHall.DAIS, z, 180, 0);
+                ((EntityIgris) mob).enthrone();
+            }
+            if (chief && mob instanceof EntityGoblinKing) {
+                BlockPos seat = GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, room[1] - GoblinHold.SEAT);
+                z = seat.getZ() + .15;
+                mob.setLocationAndAngles(x, GateRules.FLOOR + 1, z, 180, 0);
+                ((EntityGoblinKing) mob).enthrone(seat, 180);
+            }
+            if (chief && mob instanceof EntityBellion) {
+                // He kneels on the floor before the steps of the throne.
+                z = room[1] - 14 + .5;
+                mob.setLocationAndAngles(x, GateRules.FLOOR + 1, z, 0, 0);
+                ((EntityBellion) mob).kneel();
+            }
+            mob.getEntityData().setInteger(GateDungeon.TAG, gate.id);
+            if (chief) mob.getEntityData().setBoolean("NecroCraftGateBoss", true);
+            mob.enablePersistence();
+            if (world.spawnEntity(mob) && !waiting(mob)) mob.setAttackTarget(target);
+            world.spawnParticle(EnumParticleTypes.SMOKE_LARGE, x, GateRules.FLOOR + 1.5, z, 20, .4, .6, .4, .02D);
+        }
+        world.playSound(null, target.getPosition(), boss ? SoundEvents.ENTITY_ENDERDRAGON_GROWL : SoundEvents.ENTITY_ENDERMEN_STARE,
+                SoundCategory.HOSTILE, .7F, .6F);
+    }
+
+    private static void reward(EntityPlayerMP player, int rank) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress == null) return;
+        NBTTagCompound book = progress.system;
+        book.setInteger("GatesCleared" + rank, book.getInteger("GatesCleared" + rank) + 1);
+        progress.gainPlayerExperience(GateRules.EXPERIENCE[rank]);
+        SystemShop.earn(player, SystemShop.GATE * (rank + 1));
+        RuneItem.drop(player, rank);
+        // The race: four minutes for the lowest gate, half a minute more for each rank above it.
+        long entered = book.getLong("GateEnteredAt") - 1;
+        if (entered >= 0 && player.getServer().getWorld(0).getTotalWorldTime() - entered <= 4800 + 600L * rank)
+            SystemQuests.event(player, SystemQuests.Kind.GATE_RACE, 1);
+        book.removeTag("GateEnteredAt");
+        PenaltySystem.announce(player, "necrocraft.gate.cleared", GateRules.LETTERS[rank], GateRules.EXPERIENCE[rank]);
+        player.world.playSound(null, player.getPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 1F, 1F);
+        BestiaryProgressNetwork.sendProgress(player);
+    }
+
+    /** The break: the monsters come out where the gate stood. */
+    private static void breakOut(MinecraftServer server, WorldServer world, GateData.Gate gate) {
+        BlockPos pos = gate.pos;
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers())
+            PenaltySystem.announce(player, "necrocraft.gate.break", GateRules.LETTERS[gate.rank], pos.getX(), pos.getY(), pos.getZ());
+        world.playSound(null, pos, SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.HOSTILE, 1.5F, .8F);
+        world.spawnParticle(EnumParticleTypes.EXPLOSION_HUGE, pos.getX() + .5, pos.getY() + 1.5, pos.getZ() + .5, 3, 1, .5, 1, 0D);
+        if (world.getDifficulty() == EnumDifficulty.PEACEFUL) return;
+        int count = 4 + gate.rank * 2;
+        for (int i = 0; i <= count; i++) {
+            EntityLiving mob = i == 0 ? GateDungeon.boss(world, gate.rank) : GateDungeon.minion(world, gate.rank);
+            BlockPos at = null;
+            for (int tries = 0; tries < 12 && at == null; tries++)
+                at = ground(world, pos.getX() + world.rand.nextInt(13) - 6, pos.getZ() + world.rand.nextInt(13) - 6, pos.getY());
+            if (at == null) at = pos;
+            mob.setLocationAndAngles(at.getX() + .5, at.getY(), at.getZ() + .5, world.rand.nextFloat() * 360, 0);
+            if (i == 0) mob.enablePersistence();
+            world.spawnEntity(mob);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ going in and out
+
+    static void touch(EntityPlayerMP player, EntityGate tear) {
+        long now = Servants.worldTime(player);
+        if (player.getEntityData().getLong(COOLDOWN) > now) return;
+        player.getEntityData().setLong(COOLDOWN, now + 60);
+        if (tear.exit()) {
+            leave(player);
+            return;
+        }
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        WorldServer overworld = player.getServer().getWorld(0);
+        GateData data = GateData.get(overworld);
+        GateData.Gate gate = data.gates.get(tear.gateId);
+        if (progress == null || gate == null || gate.broken) return;
+        if (!player.isCreative() && !(gate.private_() && player.getUniqueID().equals(gate.owner))
+                && SoulProgress.levelAt(progress.playerExperience()) < GateRules.LEVELS[gate.rank]) {
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.gate.low_level", GateRules.LETTERS[gate.rank],
+                    GateRules.LEVELS[gate.rank]), true);
+            return;
+        }
+        if (progress.system.getInteger("ZoneTicks") > 0) return;
+        WorldServer world = player.getServer().getWorld(ID);
+        if (!gate.built) {
+            GateDungeon.build(world, gate.id, gate.rank, gate.rooms(), gate.royal(), gate.marshal);
+            gate.built = true;
+            data.markDirty();
+        }
+        // Remember a spot a little away from the tear, so that coming out does not send the player straight back.
+        double dx = player.posX - tear.posX, dz = player.posZ - tear.posZ, length = Math.max(.01, Math.sqrt(dx * dx + dz * dz));
+        NBTTagCompound book = progress.system;
+        book.setDouble("GateReturnX", tear.posX + dx / length * 2.5);
+        book.setDouble("GateReturnY", tear.posY + .2);
+        book.setDouble("GateReturnZ", tear.posZ + dz / length * 2.5);
+        book.setLong("GateEnteredAt", player.getServer().getWorld(0).getTotalWorldTime() + 1);
+        player.getEntityData().setBoolean(INSIDE, true);
+        PenaltyZone.move(player, ID, gate.id * GateRules.SPACING + .5, GateRules.FLOOR + 1, 4.5);
+        // Facing the first door.
+        player.connection.setPlayerLocation(player.posX, player.posY, player.posZ, 0, 0);
+        PenaltySystem.announce(player, "necrocraft.gate.entered", GateRules.LETTERS[gate.rank]);
+        if (gate.goblin()) player.sendMessage(new TextComponentTranslation("necrocraft.gate.goblins"));
+    }
+
+    /** Whether the player is strong enough for a gate of this rank; says so if not. Creative walks anywhere. */
+    static boolean mayEnter(EntityPlayerMP player, int rank) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (player.isCreative() || progress != null && SoulProgress.levelAt(progress.playerExperience()) >= GateRules.LEVELS[rank])
+            return true;
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.gate.low_level", GateRules.LETTERS[rank], GateRules.LEVELS[rank]), true);
+        return false;
+    }
+
+    /** A Queen beaten in her lair closes a gate of rank S: the System counts and pays it like any other. */
+    static void lairCleared(EntityPlayerMP player) {
+        reward(player, GateRules.COUNT - 1);
+    }
+
+    private static void leave(EntityPlayerMP player) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        for (BossInfoServer bar : BARS.values()) bar.removePlayer(player);
+        player.getEntityData().setLong(COOLDOWN, Servants.worldTime(player) + 60);
+        if (progress != null && progress.system.hasKey("GateReturnY")) {
+            NBTTagCompound book = progress.system;
+            PenaltyZone.move(player, 0, book.getDouble("GateReturnX"), book.getDouble("GateReturnY"), book.getDouble("GateReturnZ"));
+        } else {
+            BlockPos spawn = player.getServer().getWorld(0).getSpawnPoint();
+            PenaltyZone.move(player, 0, spawn.getX() + .5, spawn.getY() + 1, spawn.getZ() + .5);
+        }
+    }
+
+    @SubscribeEvent
+    public static void player(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof EntityPlayerMP)) return;
+        EntityPlayerMP player = (EntityPlayerMP) event.player;
+        if (player.dimension != ID || !player.isEntityAlive() || player.ticksExisted % 10 != 0) return;
+        if (player.getEntityData().getBoolean("NecroCraftGateFailed")) {
+            player.getEntityData().setBoolean("NecroCraftGateFailed", false);
+            leave(player);
+            player.addPotionEffect(new PotionEffect(MobEffects.WEAKNESS, 1200, 0));
+            PenaltySystem.announce(player, "necrocraft.gate.defeated");
+            return;
+        }
+        if (player.isCreative() || player.isSpectator()) return;
+        GateData data = GateData.get(player.getServer().getWorld(0));
+        if (!data.gates.containsKey(GateRules.instanceAt(player.posX)) || player.posY < GateRules.FLOOR - 4) leave(player);
+    }
+
+    /** Falling in a gate throws the player out, with the inventory kept. */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void death(LivingDeathEvent event) {
+        EntityLivingBase dead = event.getEntityLiving();
+        if (!(dead instanceof EntityPlayerMP) || dead.dimension != ID) return;
+        event.setCanceled(true);
+        dead.setHealth(dead.getMaxHealth() / 2);
+        dead.extinguish();
+        dead.clearActivePotions();
+        // The move home happens on a later tick, outside the damage code.
+        dead.getEntityData().setBoolean("NecroCraftGateFailed", true);
+        dead.addPotionEffect(new PotionEffect(MobEffects.RESISTANCE, 40, 4));
+    }
+
+    private static boolean protectedFrom(net.minecraft.world.World world, EntityPlayer player) {
+        return world.provider.getDimension() == ID && !player.isCreative();
+    }
+
+    @SubscribeEvent
+    public static void breaking(BlockEvent.BreakEvent event) {
+        if (protectedFrom(event.getWorld(), event.getPlayer())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void placing(BlockEvent.PlaceEvent event) {
+        if (protectedFrom(event.getWorld(), event.getPlayer())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void blast(ExplosionEvent.Detonate event) {
+        if (event.getWorld().provider.getDimension() == ID) event.getAffectedBlocks().clear();
+    }
+
+    @SubscribeEvent
+    public static void pearl(EnderTeleportEvent event) {
+        if (event.getEntityLiving() instanceof EntityPlayer && event.getEntityLiving().dimension == ID) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.player instanceof EntityPlayerMP)
+            for (BossInfoServer bar : BARS.values()) bar.removePlayer((EntityPlayerMP) event.player);
+    }
+}

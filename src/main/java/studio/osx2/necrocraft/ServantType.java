@@ -114,7 +114,20 @@ public enum ServantType {
     INCUBATOR(SpiderFieldGuide.INCUBATOR.id,Category.MONSTER,70,1,1,false,EntityIncubator::new,null),
     ACID_SPIDER(SpiderFieldGuide.ACID.id,Category.MONSTER,45,1,1,false,EntityAcidSpider::new,null),
     CRYSTAL_SPIDER(SpiderFieldGuide.CRYSTAL.id,Category.MONSTER,55,1,1,false,EntityCrystalSpider::new,null),
-    SCORPION_SPIDER(SpiderFieldGuide.SCORPION.id,Category.MONSTER,65,1,1,false,EntityScorpionSpider::new,null);
+    SCORPION_SPIDER(SpiderFieldGuide.SCORPION.id,Category.MONSTER,65,1,1,false,EntityScorpionSpider::new,null),
+    SHIELDBEARER_SPIDER(SpiderFieldGuide.SHIELDBEARER.id,Category.MONSTER,55,1,1,false,EntityShieldbearerSpider::new,null),
+    HOOK_SPIDER(SpiderFieldGuide.HOOK.id,Category.MONSTER,50,1,1,false,EntityHookSpider::new,null),
+    DRILL_SPIDER(SpiderFieldGuide.DRILL.id,Category.MONSTER,60,1,1,false,EntityDrillSpider::new,null),
+    HAMMER_SPIDER(SpiderFieldGuide.HAMMER.id,Category.MONSTER,70,1,1,false,EntityHammerSpider::new,null),
+    BOULDER_SPIDER(SpiderFieldGuide.BOULDER.id,Category.MONSTER,75,1,1,false,EntityBoulderSpider::new,null),
+    THIEF(EntityThief.ID,Category.MONSTER,40,1,1,false,EntityThief::new,null),
+    // Named shadows stay at the end: saved summon slots count from the start of this list.
+    FANG("shadow_fang","hammer_spider",80,EntityHammerSpider::new),
+    IGRIS("shadow_igris","minecraft:wither_skeleton",120,EntityIgris::new),
+    BELLION("shadow_bellion","minecraft:wither_skeleton",160,EntityBellion::new),
+    // Added after the named shadows for the same reason: earlier numbers must not move. This is the 64th and last that
+    // fits into the long of available souls.
+    GOBLIN(EntityGoblinGatherer.ID,Category.MONSTER,40,1,1,false,EntityGoblinGatherer::new,null);
 
     public enum Category {
         ANIMAL(10, 1, 1, false), COMPANION(10, 1, 1, false), UNDEAD(20, 1, 1, true),
@@ -152,6 +165,18 @@ public enum ServantType {
     final boolean hostile;
     final boolean legacyAi;
     private final Function<World, EntityLiving> factory;
+    /** The creature whose body a named shadow wears; null for everyone else. */
+    @Nullable private ResourceLocation body;
+
+    ServantType(String name, String body, int manaCost, Function<World, EntityLiving> factory) {
+        this(new ResourceLocation(NecroCraft.ID, name), Category.BOSS, manaCost, 1, 1, false, factory, null);
+        this.body = body.indexOf(':') < 0 ? new ResourceLocation(NecroCraft.ID, body) : new ResourceLocation(body);
+    }
+
+    public boolean isNamed() { return body != null; }
+
+    /** The entity id that decides how it moves and fights. */
+    ResourceLocation body() { return body != null ? body : id; }
 
     ServantType(QueenVariant variant) {
         this(variant.soulId, Category.BOSS, NecroCraftConfig.SPIDER_QUEEN.servantMana,
@@ -192,6 +217,7 @@ public enum ServantType {
     public EntityLiving create(World world) {
         EntityLiving entity = factory.apply(world);
         if (queenVariant != null) ((EntitySpiderQueen) entity).setVariant(queenVariant);
+        if (isNamed()) NamedShadows.dress(this, entity);
         return entity;
     }
 
@@ -204,11 +230,26 @@ public enum ServantType {
     }
 
     public boolean hasSkills() {
-        return legacyAi;
+        return legacyAi || this == THIEF;
+    }
+
+    /**
+     * Peaceful creatures give no shadow; of them only the parrot and the bat serve. The constants stay in the list, so
+     * old saves and the numbers of the summon places still mean the same.
+     */
+    public boolean isRemoved() {
+        switch (this) {
+            case COW: case MOOSHROOM: case CHICKEN: case SHEEP: case PIG: case RABBIT: case SQUID:
+            case HORSE: case DONKEY: case MULE: case SKELETON_HORSE: case ZOMBIE_HORSE: case LLAMA: case OCELOT:
+            case VILLAGER:
+                return true;
+            default:
+                return false;
+        }
     }
 
     boolean isEnabled() {
-        return this != ILLUSIONER || NecroCraftConfig.MOBS.enableIllusioner;
+        return !isRemoved() && (this != ILLUSIONER || NecroCraftConfig.MOBS.enableIllusioner);
     }
 
     @Nullable
@@ -223,6 +264,8 @@ public enum ServantType {
 
     @Nullable
     public static ServantType of(Entity entity) {
+        ServantType named = NamedShadows.of(entity);
+        if (named != null) return named;
         return entity instanceof EntitySpiderQueen ? forQueen(((EntitySpiderQueen) entity).variant())
                 : byId(EntityList.getKey(entity));
     }

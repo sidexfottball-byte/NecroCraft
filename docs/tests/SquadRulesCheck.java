@@ -6,7 +6,7 @@ public final class SquadRulesCheck {
             boolean valid=action>=0 && action<=4 && (flags==3 || flags==7) && (action!=2 || flags==7);
             if(SquadRules.permitted(action,flags)!=valid) throw new AssertionError(flags+":"+action);
         }
-        if(SquadRules.LIMIT!=5 || SquadRules.RANGE!=6 || !SquadRules.within(0) || !SquadRules.within(36)
+        if(SquadRules.BASE!=5 || SquadRules.LIMIT!=7 || SquadRules.limit(false)!=5 || SquadRules.limit(true)!=7 || SquadRules.RANGE!=6 || !SquadRules.within(0) || !SquadRules.within(36)
                 || SquadRules.within(Math.nextUp(36.0)) || SquadRules.within(-1) || SquadRules.within(Double.NaN)
                 || SquadRules.within(Double.POSITIVE_INFINITY)) throw new AssertionError("range");
         for(int size=1;size<=SquadRules.LIMIT;size++) {

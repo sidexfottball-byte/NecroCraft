@@ -21,7 +21,7 @@ public enum LairPortalKind {
         this.color = color;
     }
 
-    String nameKey() {
+    public String nameKey() {
         return variant == null ? "necrocraft.lair_portal.standard" : variant.nameKey();
     }
 

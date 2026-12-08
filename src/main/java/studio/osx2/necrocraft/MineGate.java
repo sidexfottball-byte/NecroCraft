@@ -173,6 +173,12 @@ final class MineGate {
             text.signText[3] = new TextComponentString("");
             tile.markDirty();
         }
+        for (int side = -1; side <= 1; side += 2) {
+            BlockPos brazier = at(base, facing, right, 3 * side, 0, FRONT);
+            if (world.getBlockState(brazier).getBlock().isReplaceable(world, brazier)) world.setBlockState(brazier, LairDecor.NECRO_BRAZIER.getDefaultState(), 2);
+            BlockPos crystal = at(base, facing, right, 2 * side, 0, 0);
+            if (world.isAirBlock(crystal)) world.setBlockState(crystal, LairDecor.NECRO_CRYSTAL.getDefaultState(), 2);
+        }
         BlockPos cart = at(base, facing, right, 0, 0, -4);
         EntityMinecartEmpty minecart = new EntityMinecartEmpty(world, cart.getX() + .5, cart.getY() + .0625, cart.getZ() + .5);
         world.spawnEntity(minecart);

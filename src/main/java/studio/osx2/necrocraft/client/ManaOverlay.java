@@ -57,13 +57,13 @@ public final class ManaOverlay {
         int maxMana = BestiaryClient.hudMaxMana();
         BestiaryClient.MANA_GAUGE.draw(x, y, width, HEIGHT, false);
         String label = I18n.format("necrocraft.hud.mana", mana, maxMana);
-        int labelWidth = client.fontRenderer.getStringWidth(label);
+        int labelWidth = SmoothFont.get().getStringWidth(label);
         float labelScale = Math.min(1.0F, (float) width / Math.max(1, labelWidth));
         GlStateManager.pushMatrix();
         try {
             GlStateManager.translate(x + width / 2.0F, y - 10, 0);
             GlStateManager.scale(labelScale, labelScale, 1);
-            client.fontRenderer.drawStringWithShadow(label, -labelWidth / 2.0F, 0, 0xffc8e9ff);
+            SmoothFont.get().drawStringWithShadow(label, -labelWidth / 2.0F, 0, 0xffc8e9ff);
         } finally {
             GlStateManager.popMatrix();
         }

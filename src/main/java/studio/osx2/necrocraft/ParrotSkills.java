@@ -1,4 +1,6 @@
 package studio.osx2.necrocraft;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.MathHelper;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityCreature;
@@ -134,8 +136,48 @@ public final class ParrotSkills {
         EntityPlayerMP owner = (EntityPlayerMP) event.player;
         ScoutView view = VIEWS.get(owner.getUniqueID());
         if(view==null) return;
-        if(!active(owner,view.parrot,CONFIG.scoutRange) || Servants.worldTime(owner)>=view.until) endScout(owner);
-        else if(view.aerial && owner.ticksExisted%20==0) view.survey(owner.getServerWorld());
+        if(!active(owner,view.parrot,view.aerial?AERIAL_RANGE:CONFIG.scoutRange) || Servants.worldTime(owner)>=view.until) endScout(owner);
+        else {
+            if(view.aerial) fly(owner,view.parrot);
+            if(owner.ticksExisted%10==0) Challenges.scout(owner,view.parrot);
+        }
+    }
+
+    /** How far the owner may send the parrot while flying it. */
+    private static final int AERIAL_RANGE = 96;
+    /** The parrot cannot be flown farther than this: past the client's tracking range the view would snap back. */
+    private static final int LEASH = 64;
+    private static final Map<UUID, float[]> FLY = new HashMap<>();
+    private static final Map<UUID, Long> FLY_AT = new HashMap<>();
+
+    /** The flight input of the owner: forward, strafe, vertical, yaw, pitch. */
+    static void steer(EntityPlayerMP owner, float forward, float strafe, float vertical, float yaw, float pitch) {
+        if (!VIEWS.containsKey(owner.getUniqueID())) return;
+        FLY.put(owner.getUniqueID(), new float[]{MathHelper.clamp(forward, -1, 1), MathHelper.clamp(strafe, -1, 1), MathHelper.clamp(vertical, -1, 1), yaw, MathHelper.clamp(pitch, -90, 90)});
+        FLY_AT.put(owner.getUniqueID(), owner.world.getTotalWorldTime());
+    }
+
+    /** The owner has the parrot's body: it goes where the owner steers, through the air, blocked by walls. */
+    private static void fly(EntityPlayerMP owner, EntityParrot parrot) {
+        float[] in = FLY.get(owner.getUniqueID());
+        Long at = FLY_AT.get(owner.getUniqueID());
+        parrot.getNavigator().clearPath();
+        parrot.setNoGravity(true);
+        parrot.motionX = parrot.motionY = parrot.motionZ = 0;
+        parrot.fallDistance = 0;
+        if (in == null || at == null || owner.world.getTotalWorldTime() - at > 6) return;
+        double yaw = Math.toRadians(in[3]);
+        Vec3d look = Vec3d.fromPitchYaw(in[4], in[3]);
+        Vec3d left = new Vec3d(Math.cos(yaw), 0, Math.sin(yaw));
+        Vec3d move = look.scale(in[0]).add(left.scale(in[1])).addVector(0, in[2], 0);
+        if (move.lengthVector() > 1) move = move.normalize();
+        move = move.scale(.42);
+        double ahead = owner.getDistanceSq(parrot.posX + move.x, parrot.posY + move.y, parrot.posZ + move.z);
+        if (ahead > (double) LEASH * LEASH && ahead > owner.getDistanceSq(parrot)) move = Vec3d.ZERO;
+        parrot.move(net.minecraft.entity.MoverType.SELF, move.x, move.y, move.z);
+        parrot.motionX = parrot.motionY = parrot.motionZ = 0;
+        parrot.rotationYaw = parrot.rotationYawHead = parrot.renderYawOffset = in[3];
+        parrot.rotationPitch = in[4];
     }
 
     @SubscribeEvent
@@ -156,7 +198,12 @@ public final class ParrotSkills {
 
     private static void endScout(EntityPlayerMP player) {
         ScoutView view=VIEWS.remove(player.getUniqueID());
-        if(view!=null && view.aerial) view.parrot.getNavigator().clearPath();
+        if(view!=null && view.aerial) {
+            view.parrot.getNavigator().clearPath();
+            view.parrot.setNoGravity(false);
+        }
+        FLY.remove(player.getUniqueID());
+        FLY_AT.remove(player.getUniqueID());
         BestiaryProgressNetwork.sendParrotScout(player, -1, 0);
     }
 
@@ -269,22 +316,10 @@ public final class ParrotSkills {
         }
         static boolean start(EntityPlayerMP owner,EntityParrot parrot,int rank,boolean aerial) {
             double altitude=parrot.posY;
-            if(aerial) {
-                if(parrot.getLeashed() || parrot.isRiding() || parrot.isBeingRidden()) return false;
-                int height=0;
-                WorldServer world=owner.getServerWorld();
-                for(int i=1;i<=Math.min(10,CONFIG.scoutRange/2);i++) {
-                    net.minecraft.util.math.AxisAlignedBB box=parrot.getEntityBoundingBox().offset(0,i,0);
-                    if(!Servants.hasRoom(parrot,world,box)) break;
-                    height=i;
-                }
-                altitude+=height;
-                if(height<3 || !parrot.getNavigator().tryMoveToXYZ(parrot.posX,altitude,parrot.posZ,1.15)) {
-                    owner.sendStatusMessage(new TextComponentTranslation("necrocraft.pet.scout_blocked"),true);
-                    return false;
-                }
-            }
+            if(aerial && (parrot.getLeashed() || parrot.isRiding() || parrot.isBeingRidden())) return false;
             int duration = (int)Math.min(Short.MAX_VALUE,ServantSkills.durationTicks(CONFIG.scoutFirstSeconds, CONFIG.scoutLastSeconds, rank));
+            // Flying the parrot yourself lasts a minute and a half, longer than a plain look through its eyes.
+            if(aerial) duration=Math.max(duration,20*90);
             VIEWS.put(owner.getUniqueID(), new ScoutView(parrot, Servants.worldTime(owner) + duration,aerial,altitude));
             BestiaryProgressNetwork.sendParrotScout(owner, parrot.getEntityId(), aerial?-duration:duration);
             status(owner, "scout");

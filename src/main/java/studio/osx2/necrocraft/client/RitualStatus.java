@@ -33,10 +33,10 @@ final class RitualStatus {
     }
 
     private static void badge(Minecraft mc,String label,int x,int y,int color) {
-        int w = mc.fontRenderer.getStringWidth(label);
+        int w = SmoothFont.get().getStringWidth(label);
         int left = x-w/2;
         Gui.drawRect(left-2,y-1,left+w+2,y+8,0xdd211620);
-        mc.fontRenderer.drawStringWithShadow(label,left,y,color);
+        SmoothFont.get().drawStringWithShadow(label,left,y,color);
     }
 
     private static void arc(int x,int y,double radius,int thickness,float progress,int color) {

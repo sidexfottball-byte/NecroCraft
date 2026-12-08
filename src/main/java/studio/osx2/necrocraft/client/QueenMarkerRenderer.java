@@ -13,10 +13,12 @@ import net.minecraft.util.math.MathHelper;
 import studio.osx2.necrocraft.QueenMarker;
 
 final class QueenMarkerRenderer extends Render<QueenMarker> {
+    static final float LOOT_HEIGHT = 2.04F, LOOT_WIDTH = 1.32F;
+    static final float BROOD_HEIGHT = 1.13F, BROOD_WIDTH = .66F;
     private static final ResourceLocation HATCHLING_TEXTURE = new ResourceLocation("textures/entity/spider/cave_spider.png");
     private static final ResourceLocation SPIDER_TEXTURE = new ResourceLocation("textures/entity/spider/spider.png");
+    private static final ModelSkeleton REMAINS = new ModelSkeleton();
     private final ModelSpider hatchling = new ModelSpider();
-    private final ModelSkeleton remains = new ModelSkeleton();
 
     QueenMarkerRenderer(RenderManager manager) { super(manager); }
 
@@ -55,14 +57,10 @@ final class QueenMarkerRenderer extends Render<QueenMarker> {
             GlStateManager.translate(x, y, z);
             GlStateManager.rotate((marker.getEntityId() & 15) * 22.5F, 0, 1, 0);
             if (!healing && marker.canHatch() && emergence > 0) renderHatchling(marker, age, emergence);
-            if (loot) {
-                bindTexture(SkeletonRemainsRenderer.SKELETON);
-                SkeletonRemainsRenderer.drawFragment(remains.bipedHead, .41, .50, -.58, 26, 32, .86F);
-                SkeletonRemainsRenderer.drawFragment(remains.bipedRightArm, -.50, .39, .05, -34, 54, .82F);
-            }
+            if (loot) drawBones();
             GlStateManager.translate(tremor * .06F, 0, 0);
-            float height = healing ? 5.28F : loot ? 2.04F : 1.13F;
-            float width = healing ? 3.04F : loot ? 1.32F : .66F;
+            float height = healing ? 5.28F : loot ? LOOT_HEIGHT : BROOD_HEIGHT;
+            float width = healing ? 3.04F : loot ? LOOT_WIDTH : BROOD_WIDTH;
             GlStateManager.scale(width, height, width);
             float light = .63F + .37F * marker.getBrightness();
             HealingCocoonMesh.render(healing, marker.hitsTaken(), split, marker.anchorHeight() / height,
@@ -70,6 +68,12 @@ final class QueenMarkerRenderer extends Render<QueenMarker> {
         } finally {
             GlStateManager.popMatrix();
         }
+    }
+
+    static void drawBones() {
+        Minecraft.getMinecraft().getTextureManager().bindTexture(SkeletonRemainsRenderer.SKELETON);
+        SkeletonRemainsRenderer.drawFragment(REMAINS.bipedHead, .41, .50, -.58, 26, 32, .86F);
+        SkeletonRemainsRenderer.drawFragment(REMAINS.bipedRightArm, -.50, .39, .05, -34, 54, .82F);
     }
 
     private void renderHatchling(QueenMarker marker, float age, float emergence) {

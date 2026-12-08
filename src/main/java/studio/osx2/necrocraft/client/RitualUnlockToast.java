@@ -42,12 +42,12 @@ final class RitualUnlockToast implements IToast {
     }
 
     private static void label(Minecraft mc,String text,int x,int y,int color) {
-        float scale=Math.min(1,114F/Math.max(1,mc.fontRenderer.getStringWidth(text)));
+        float scale=Math.min(1,114F/Math.max(1,SmoothFont.get().getStringWidth(text)));
         GlStateManager.pushMatrix();
         try {
             GlStateManager.translate(x,y,0);
             GlStateManager.scale(scale,scale,1);
-            mc.fontRenderer.drawStringWithShadow(text,0,0,color);
+            SmoothFont.get().drawStringWithShadow(text,0,0,color);
         } finally { GlStateManager.popMatrix(); }
     }
 }

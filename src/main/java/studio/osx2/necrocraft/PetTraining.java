@@ -21,8 +21,9 @@ public final class PetTraining {
     private static final String HURT="NecroRecentlyHurt";
     private PetTraining() {}
 
-    static void attributes(EntityLiving pet,SoulProgress soul) {
-        modifier(pet.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH),HEART,"soul health",soul.rank(SoulProgress.VITALITY)*.08);
+    static void attributes(EntityLiving pet,SoulProgress soul,boolean monarch) {
+        modifier(pet.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH),HEART,"soul health",soul.rank(SoulProgress.VITALITY)*.08+ShadowArmy.healthPercent(ShadowArmy.grade(soul.level()))*.01
+                +(monarch?ShadowMonarch.POWER_PERCENT*.01:0));
         double speed=soul.rank(SoulProgress.AGILITY)*.035;
         modifier(pet.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED),QUICK,"soul agility",speed);
         modifier(pet.getEntityAttribute(SharedMonsterAttributes.FLYING_SPEED),QUICK,"soul agility",speed);
@@ -41,7 +42,9 @@ public final class PetTraining {
         ServantType type=ServantType.of(pet);
         if(type==null || !pet.isEntityAlive() || pet.world!=owner.world || pet.world.getEntityByID(pet.getEntityId())!=pet) return;
         SoulProgress soul=progress.soul(type.id);
-        attributes(pet,soul);
+        attributes(pet,soul,ShadowMonarch.is(progress.system));
+        ShadowArmy.aura(pet,ShadowArmy.grade(soul.level()));
+        if(type.isNamed()) NamedShadows.tick(owner,pet,type);
         if(PetOrders.automatic(pet)) breathe(owner,pet,soul,true);
     }
 
@@ -64,12 +67,20 @@ public final class PetTraining {
         Entity target=event.getEntityLiving(), source=event.getSource().getTrueSource();
         if(target.world.isRemote || event.getAmount()<=0) return;
         SoulProgress attacker=soul(source), victim=soul(target);
-        if(attacker!=null) event.setAmount(event.getAmount()*(1+.05F*attacker.rank(SoulProgress.POWER)));
+        if(attacker!=null) event.setAmount(event.getAmount()*(1+.05F*attacker.rank(SoulProgress.POWER))
+                *(1+.01F*ShadowArmy.damagePercent(ShadowArmy.grade(attacker.level())))
+                *(monarchs(source)?1+.01F*ShadowMonarch.POWER_PERCENT:1));
         if(victim!=null) {
             event.setAmount(event.getAmount()*(1-.04F*victim.rank(SoulProgress.WARD)));
             if(source instanceof net.minecraft.entity.monster.IMob && Servants.ownerOf(source)==null)
                 target.getEntityData().setLong(HURT,((WorldServer)target.world).getMinecraftServer().getWorld(0).getTotalWorldTime()+100);
         }
+    }
+
+    private static boolean monarchs(Entity servant) {
+        EntityPlayerMP owner=servant.getServer().getPlayerList().getPlayerByUUID(Servants.ownerOf(servant));
+        BestiaryProgress progress=owner==null?null:BestiaryProgress.get(owner);
+        return progress!=null && ShadowMonarch.is(progress.system);
     }
 
     private static SoulProgress soul(Entity entity) {

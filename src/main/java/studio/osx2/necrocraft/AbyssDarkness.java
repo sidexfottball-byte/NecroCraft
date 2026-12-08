@@ -35,11 +35,9 @@ public final class AbyssDarkness {
         }
         long now = player.world.getTotalWorldTime();
         boolean attack = applied != null && now < applied.attackUntil;
-        if (!attack && !QueenDungeons.insideAbyss(player.getServerWorld(), player.getPosition())) {
-            if (applied != null) clear(player, applied);
-            return;
-        }
-        if (QueenDungeons.abyssLitPuzzle(player.getServerWorld(), player)) {
+        // The Queen's blinding blow still works when she fights outside her lair.
+        if (!QueenDungeons.abyssDarkAt(player.getServerWorld(), player)
+                && !(attack && !QueenDungeons.insideAbyss(player.getServerWorld(), player.getPosition()))) {
             if (applied != null) clear(player, applied);
             return;
         }

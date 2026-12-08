@@ -90,7 +90,9 @@ public final class QueenDungeons extends WorldSavedData {
             QueenDungeonBuilder.Room room = plan.rooms[i];
             rooms[i] = new RoomEncounter(i + 1, room.bounds, room.gate, room.spawns);
         }
-        Site site = new Site(plan.variant, plan.entry, plan.home, plan.rematch, plan.bounds, plan.arena, rooms);
+        Site site = new Site(plan.variant, plan.entry, plan.home, plan.rematch,
+                plan.lobbyBounds == null ? plan.bounds : plan.bounds.union(plan.lobbyBounds), plan.arena, rooms);
+        site.lobby = plan.lobby;
         site.echoEntry=plan.echoEntry;
         site.echoCenter=plan.echoCenter;
         site.pump = plan.pump;
@@ -140,7 +142,7 @@ public final class QueenDungeons extends WorldSavedData {
     }
 
     static boolean hasRoomsAt(WorldServer world, BlockPos entry) {
-        for (Site site : sites(world)) if (site.hasRooms() && site.entry.equals(entry)) return true;
+        for (Site site : sites(world)) if (site.hasRooms() && site.arrival().equals(entry)) return true;
         return false;
     }
 
@@ -150,6 +152,8 @@ public final class QueenDungeons extends WorldSavedData {
         double distance = Double.POSITIVE_INFINITY;
         for (Site site : sites(world)) {
             if (site.variant != variant || expandedOnly && !site.hasRooms()) continue;
+            // New portals no longer lead to the old lairs that hang in the sky.
+            if (expandedOnly && QueenDungeonBuilder.buries(world) && site.lobby == null) continue;
             double candidate = player.getDistanceSqToCenter(site.entry);
             if (candidate < distance) {
                 distance = candidate;
@@ -214,7 +218,7 @@ public final class QueenDungeons extends WorldSavedData {
         }
         if (site.ossuary != null && site.rooms[2].gate.equals(gateRoot) && !site.ossuary.complete()) {
             if (get(world).readRiddles.computeIfAbsent(player.getUniqueID(),id->new HashSet<>()).add(gateRoot)) {
-                player.sendMessage(site.ossuary.riddle());
+                BestiaryProgressNetwork.sendTale(player,"necrocraft.notice.inscription",site.ossuary.riddle());
             }
             return false;
         }
@@ -481,19 +485,16 @@ public final class QueenDungeons extends WorldSavedData {
         return false;
     }
 
-    static boolean abyssLitPuzzle(WorldServer world, EntityPlayer player) {
+    /**
+     * The Grey lair is lit everywhere. The black fog belongs to one place only, the generator hall until its generator
+     * runs; the Queen's own power cuts during the fight bring it into the arena for as long as they last.
+     */
+    static boolean abyssDarkAt(WorldServer world, EntityPlayer player) {
         for (Site site : sites(world)) {
-            if (site.variant != QueenVariant.ABYSS) continue;
-            if (site.defeated && contains(site.bounds, player)) return true;
-            if (site.arenaLights!=null && contains(site.arena,player)) return site.arenaLights.lit();
-            if (site.boulders != null && !site.boulders.dark() && contains(site.boulderEncounter().bounds, player)) return true;
-            if (site.abyssLight != null && site.abyssLight.complete() && contains(site.bounds, player)) {
-                BlockPos origin = site.abyssLight.center;
-                EnumFacing facing = site.facing();
-                double depth = (player.posX - origin.getX() - .5) * facing.getFrontOffsetX()
-                        + (player.posZ - origin.getZ() - .5) * facing.getFrontOffsetZ();
-                if (contains(site.finalRoom().bounds, player) || depth >= -1) return true;
-            }
+            if (site.variant != QueenVariant.ABYSS || site.defeated) continue;
+            if (site.arenaLights != null && site.arenaLights.outage() && contains(site.arena, player)) return true;
+            if (site.abyssLight != null && !site.abyssLight.complete() && site.rooms.length > 0
+                    && contains(site.finalRoom().bounds, player)) return true;
         }
         return false;
     }
@@ -667,7 +668,7 @@ public final class QueenDungeons extends WorldSavedData {
         }
         // Offset wave arrivals from the tick that updates puzzles and creates special guardians.
         long tick = world.getTotalWorldTime();
-        if (tick % 6 == 3) data.spawnNextWaveMember(world);
+        if (tick % 4 == 1) data.spawnNextWaveMember(world);
         if (tick % 20 != 0) return;
         data.showPuzzleHints(world);
         for (Site site : data.byHome.values()) {
@@ -787,9 +788,8 @@ public final class QueenDungeons extends WorldSavedData {
                     if (puzzle == null) continue;
                     if (hintedRooms.computeIfAbsent(id,key->new HashSet<>()).add(room.gate)) {
                         BestiaryProgressNetwork.puzzleHint(player,puzzle,site.variant==QueenVariant.PLAGUE);
-                        player.sendMessage(new TextComponentTranslation("necrocraft.puzzle."+puzzle+".hint"));
                         if ("ossuary".equals(puzzle) && readRiddles.computeIfAbsent(id,key->new HashSet<>()).add(room.gate))
-                            player.sendMessage(site.ossuary.riddle());
+                            BestiaryProgressNetwork.sendTale(player,"necrocraft.notice.inscription",site.ossuary.riddle());
                     }
                     break;
                 }
@@ -1049,7 +1049,15 @@ public final class QueenDungeons extends WorldSavedData {
                     AbyssRoomPuzzles.say(player,"guards");
                     return;
                 }
+                // The gallery remembers when this hunter first touched a mirror here.
+                BestiaryProgress hunter=BestiaryProgress.get(player);
+                String began="Mirrors"+site.rooms[AbyssRoomPuzzles.MIRROR_HALL].gate.toLong();
+                if (hunter!=null && !hunter.system.hasKey(began)) hunter.system.setLong(began,world.getTotalWorldTime());
+                boolean unsolved=!puzzle.beamSolved;
                 if (puzzle.turn(world,player,at)) {
+                    if (unsolved && puzzle.beamSolved && hunter!=null && player instanceof EntityPlayerMP
+                            && world.getTotalWorldTime()-hunter.system.getLong(began)<=3600)
+                        SystemQuests.hidden((EntityPlayerMP)player,SystemQuests.Quest.SHARP_EYE);
                     if (puzzle.beamSolved && world.getDifficulty()==EnumDifficulty.PEACEFUL)
                         site.rooms[AbyssRoomPuzzles.MIRROR_HALL].clear(world,data);
                     data.markDirty();
@@ -1105,7 +1113,16 @@ public final class QueenDungeons extends WorldSavedData {
             event.setCanceled(true);
             if (player.isSpectator()) return;
             if (tablet) {
-                AbyssRoomPuzzles.say(player, "lamps_hint");
+                int next = puzzle.nextLamp();
+                if (player.isSneaking() || next < 0) {
+                    AbyssRoomPuzzles.say(player, "lamps_hint");
+                } else {
+                    // The slab shows the lamp to press with a column of white sparks over it.
+                    BlockPos lampPos = puzzle.lampPos(next);
+                    world.spawnParticle(net.minecraft.util.EnumParticleTypes.END_ROD, lampPos.getX() + .5, lampPos.getY() + .6, lampPos.getZ() + .5, 40, .15, .2, .15, .06);
+                    world.playSound(null, at, SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.BLOCKS, .6F, 1.6F);
+                    AbyssRoomPuzzles.say(player, "lamps_next");
+                }
                 return;
             }
             RoomEncounter room = site.rooms[AbyssRoomPuzzles.LAMP_HALL];
@@ -1194,7 +1211,7 @@ public final class QueenDungeons extends WorldSavedData {
                 return;
             }
             if (player.isSneaking()) {
-                player.sendMessage(new TextComponentTranslation(lights.engraving(generator)));
+                BestiaryProgressNetwork.sendTale(player,"necrocraft.notice.engraving",new TextComponentTranslation(lights.engraving(generator)));
                 return;
             }
             if (site.finalRoom().guardian != null && !site.finalRoom().cleared
@@ -1376,6 +1393,7 @@ public final class QueenDungeons extends WorldSavedData {
             Site site = new Site(variant, BlockPos.fromLong(row.getLong("Entry")), BlockPos.fromLong(row.getLong("Home")),
                     BlockPos.fromLong(row.getLong("Rematch")), bounds, arena, readRooms(row, variant));
             site.defeated = row.getBoolean("Defeated");
+            if (row.hasKey("Lobby")) site.lobby = BlockPos.fromLong(row.getLong("Lobby"));
             if (variant == QueenVariant.ABYSS && site.rooms.length == ROOM_COUNT
                     && row.hasKey("AbyssLight", Constants.NBT.TAG_INT)) {
                 site.abyssLight = new AbyssLightRoom(site.finalRoom().gate, site.facing(), row.getInteger("AbyssLight"), site.wideAbyss());
@@ -1468,6 +1486,7 @@ public final class QueenDungeons extends WorldSavedData {
             row.setTag("Bounds", box(site.bounds));
             row.setTag("Arena", box(site.arena));
             row.setBoolean("Defeated", site.defeated);
+            if (site.lobby != null) row.setLong("Lobby", site.lobby.toLong());
             if (site.abyssLight != null) {
                 row.setInteger("AbyssLight", site.abyssLight.powered);
                 if (site.abyssLight.defense!=null) row.setTag("GeneratorDefense",site.abyssLight.defense.save());
@@ -1768,7 +1787,11 @@ public final class QueenDungeons extends WorldSavedData {
             lights.defense.install(world);
             lights.apply(world);
             for (EntityPlayer player:world.playerEntities)
-                if (canFight(player) && contains(bounds,player)) AbyssGeneratorDefense.notice(player,"complete");
+                if (canFight(player) && contains(bounds,player)) {
+                    AbyssGeneratorDefense.notice(player,"complete");
+                    if (!lights.defense.struck && player instanceof EntityPlayerMP)
+                        SystemQuests.hidden((EntityPlayerMP)player,SystemQuests.Quest.CLEAN_CURRENT);
+                }
         }
 
         private EntityPlayer nearestTarget(WorldServer world, EntitySpider spider, EntityPlayer first) {
@@ -1899,7 +1922,8 @@ public final class QueenDungeons extends WorldSavedData {
             for (EntityPlayer player : world.playerEntities) {
                 if (!canFight(player) || !contains(nearby, player)) continue;
                 if (message == null) message = new TextComponentTranslation(ROOM + key, number);
-                player.sendMessage(message);
+                if (player instanceof EntityPlayerMP) BestiaryProgressNetwork.sendNotice((EntityPlayerMP) player, "cleared".equals(key) ? 2 : 1,
+                        new TextComponentTranslation(ROOM + ("cleared".equals(key) ? "cleared.title" : "started.title"), number), message);
             }
         }
 
@@ -1974,6 +1998,9 @@ public final class QueenDungeons extends WorldSavedData {
         final QueenVariant variant;
         final BlockPos entry, home, rematch;
         final AxisAlignedBB bounds, arena;
+        /** The lobby where visitors arrive, when the lair has one. */
+        @Nullable BlockPos lobby;
+        BlockPos arrival() { return lobby != null ? lobby : entry; }
         private final RoomEncounter[] rooms;
         @Nullable UUID queen;
         boolean defeated;

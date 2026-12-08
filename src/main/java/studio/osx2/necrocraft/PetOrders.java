@@ -20,7 +20,7 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class PetOrders {
     public static final int FOLLOW=0, STAY=1, GUARD=2, PASSIVE=3, RECALL=4, MODE=5, BREATH=6, SCOUT=7, EQUIP=8, REMOVE=9;
-    public static final int INSPECT=10;
+    public static final int INSPECT=10, GOBLIN=11;
     private static final String ORDER="NecroPetOrder", HOME="NecroGuardPost", AUTO="NecroPetAuto";
     private PetOrders() {}
 
@@ -67,6 +67,10 @@ public final class PetOrders {
         }
         BestiaryProgress progress=BestiaryProgress.get(owner);
         if(progress==null) return;
+        if(action==GOBLIN) {
+            GoblinRaids.order(owner,pet,slot);
+            return;
+        }
         switch(action) {
             case FOLLOW: case STAY: case GUARD: case PASSIVE:
                 if(action==GUARD && !canGuard(pet)) return;

@@ -230,8 +230,12 @@ public final class BestiaryProgress {
     }
 
     int maxMana() {
-        return maxManaAtLevel(SoulProgress.levelAt(playerExperience))
+        int full = maxManaAtLevel(SoulProgress.levelAt(playerExperience))
+                + PlayerStats.read(system)[PlayerStats.INTELLECT] * PlayerStats.MANA_PER_INTELLECT
                 + PlayerUpgrade.RESERVE.manaBonus(upgradeRank(PlayerUpgrade.RESERVE));
+        if (ShadowMonarch.is(system)) full += full * ShadowMonarch.MANA_PERCENT / 100;
+        // A debt to the System takes half of the reserve until it is worked off.
+        return system.getInteger("Debt") > 0 ? full / 2 : full;
     }
 
     void changeMana(int amount) {
@@ -294,13 +298,19 @@ public final class BestiaryProgress {
         return true;
     }
 
+    /** Kills no longer open a creature: shadow extraction does. Old saves keep what they had counted. */
     boolean recordKill(ResourceLocation mob) {
-        int previous = counts.getOrDefault(mob, 0);
-        if (previous >= BestiaryKills.requiredKills(mob)) {
-            return false;
-        }
-        counts.put(mob, previous + 1);
-        return true;
+        return false;
+    }
+
+    /** A successful extraction opens the creature for good. */
+    /** Takes a shadow back out of the book; what it has learned is kept for when it is won again. */
+    void forget(ResourceLocation mob) {
+        counts.remove(mob);
+    }
+
+    void extract(ResourceLocation mob) {
+        counts.put(mob, BestiaryKills.requiredKills(mob));
     }
 
     private static final class QueenTaming {
@@ -409,7 +419,7 @@ public final class BestiaryProgress {
             java.util.Arrays.fill(progress.summonSlots,0);
             NBTTagCompound shortcuts = data.getCompoundTag("SummonShortcuts");
             for (int i=0;i<SummonLayout.SLOTS;i++) for (ServantType servant:ServantType.values()) {
-                if (servant.id.toString().equals(shortcuts.getString(Integer.toString(i)))) {
+                if (!servant.isRemoved() && servant.id.toString().equals(shortcuts.getString(Integer.toString(i)))) {
                     SummonLayout.assign(progress.summonSlots,i,servant.ordinal()+1);
                     break;
                 }
@@ -469,8 +479,9 @@ public final class BestiaryProgress {
             for (String key : counts.getKeySet()) {
                 ResourceLocation mob = new ResourceLocation(key);
                 if (!counts.hasKey(key, NBT.TAG_INT)) continue;
-                if (QueenVariant.fromSoul(mob) == null) {
-                    if (!"minecraft".equals(mob.getResourceDomain()) && SpiderFieldGuide.of(mob)==null) continue;
+                ServantType named = ServantType.byId(mob);
+                if (QueenVariant.fromSoul(mob) == null && (named == null || !named.isNamed())) {
+                    if (!"minecraft".equals(mob.getResourceDomain()) && SpiderFieldGuide.of(mob)==null && !EntityThief.ID.equals(mob) && !EntityGoblinGatherer.ID.equals(mob)) continue;
                     Class<? extends Entity> entity = EntityList.getClass(mob);
                     if (entity == null || !EntityLiving.class.isAssignableFrom(entity)) continue;
                 }

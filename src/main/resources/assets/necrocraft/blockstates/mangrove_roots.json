@@ -1,0 +1,11 @@
+{
+  "multipart": [
+    { "apply": { "model": "necrocraft:mangrove_limb_joint" } },
+    { "when": { "down": "true" }, "apply": { "model": "necrocraft:mangrove_limb_down" } },
+    { "when": { "up": "true" }, "apply": { "model": "necrocraft:mangrove_limb_up" } },
+    { "when": { "north": "true" }, "apply": { "model": "necrocraft:mangrove_limb_north" } },
+    { "when": { "south": "true" }, "apply": { "model": "necrocraft:mangrove_limb_south" } },
+    { "when": { "west": "true" }, "apply": { "model": "necrocraft:mangrove_limb_west" } },
+    { "when": { "east": "true" }, "apply": { "model": "necrocraft:mangrove_limb_east" } }
+  ]
+}

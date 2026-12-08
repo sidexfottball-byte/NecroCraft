@@ -63,7 +63,14 @@ public final class EntityDrillSpider extends EntitySpider {
             if (task.action instanceof EntityAINearestAttackableTarget) targetTasks.removeTask(task.action);
         }
         targetTasks.addTask(3,new EntityAINearestAttackableTarget<>(this,EntityPlayer.class,10,true,false,SpiderCombat::targetable));
-        tasks.addTask(4,new EntityAIAttackMelee(this,1,true) {
+        tasks.addTask(4,swing());
+    }
+
+    /** Called when the spider is raised: its tasks were taken away and its own blow is given back. */
+    void servantTasks() {tasks.addTask(1,swing());}
+
+    private EntityAIAttackMelee swing() {
+        return new EntityAIAttackMelee(this,1,true) {
             @Override public boolean shouldExecute() {return !seekingGenerator() && super.shouldExecute();}
             @Override public boolean shouldContinueExecuting() {return !seekingGenerator() && super.shouldContinueExecuting();}
 
@@ -73,13 +80,16 @@ public final class EntityDrillSpider extends EntitySpider {
 
             @Override protected void checkAndPerformAttack(EntityLivingBase target,double distance) {
                 if (!seekingGenerator() && phase()==IDLE && rest==0 && onGround && distance<=9.6 && Math.abs(target.posY-posY)<1.15
-                        && SpiderCombat.targetable(target) && canEntityBeSeen(target)) {
+                        && foe(target) && canEntityBeSeen(target)) {
                     select(target,PINCH);
                     playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,.95F,.62F);
                 }
             }
-        });
+        };
     }
+
+    /** A wild spider fights players and servants; a servant only the monster it was sent after. */
+    private boolean foe(EntityLivingBase target) {return SpiderCombat.targetable(this,target);}
 
     public int phase() {return dataManager.get(PHASE);}
     public int phaseAge() {return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
@@ -99,7 +109,7 @@ public final class EntityDrillSpider extends EntitySpider {
     void assaultGenerator(BlockPos pos,EntityPlayer defender) {
         if (pos.equals(generator)) return;
         generator=pos;
-        if (SpiderCombat.targetable(defender)) {
+        if (foe(defender)) {
             setAttackTarget(defender);
             retaliateUntil=world.getTotalWorldTime()+65;
         }
@@ -107,7 +117,7 @@ public final class EntityDrillSpider extends EntitySpider {
 
     private boolean seekingGenerator() {
         EntityLivingBase target=getAttackTarget();
-        return generator!=null && (!SpiderCombat.targetable(target) || world.getTotalWorldTime()>=retaliateUntil);
+        return generator!=null && (!foe(target) || world.getTotalWorldTime()>=retaliateUntil);
     }
 
     private void approachGenerator() {
@@ -144,7 +154,7 @@ public final class EntityDrillSpider extends EntitySpider {
             return;
         }
         int age=phaseAge();
-        if ((clip==PINCH && age<=5 || clip==TUNNEL) && SpiderCombat.targetable(intended))
+        if ((clip==PINCH && age<=5 || clip==TUNNEL) && foe(intended))
             attackYaw=SpiderAim.turn(attackYaw,SpiderAim.yaw(posX,posZ,intended.getPositionVector()),clip==TUNNEL?14:11);
         brace();
         if (clip==TUNNEL) {
@@ -164,7 +174,7 @@ public final class EntityDrillSpider extends EntitySpider {
                 if (generatorStrike!=null && getDistanceSqToCenter(generatorStrike)<=7) {
                     QueenDungeons.hitAbyssGenerator(this,generatorStrike);
                     EntityPlayer player=world.getClosestPlayerToEntity(this,18);
-                    if (SpiderCombat.targetable(player)) {
+                    if (foe(player)) {
                         setAttackTarget(player);
                         retaliateUntil=world.getTotalWorldTime()+65;
                     }
@@ -190,20 +200,21 @@ public final class EntityDrillSpider extends EntitySpider {
             return;
         }
         EntityLivingBase target=getAttackTarget();
-        if (ticksExisted%12==0) {
+        if (ticksExisted%12==0 && Servants.ownerOf(this)==null) {
             for (EntityLivingBase ally : world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(12,3,12),
                     rival->Servants.ownerOf(rival)!=null && rival.isEntityAlive() && canEntityBeSeen(rival))) {
-                if (!SpiderCombat.targetable(target) || getDistanceSq(ally)<getDistanceSq(target)*.82) target=ally;
+                if (!foe(target) || getDistanceSq(ally)<getDistanceSq(target)*.82) target=ally;
             }
             if (target!=getAttackTarget()) setAttackTarget(target);
         }
-        if (rest==0 && tunnelRest==0 && onGround && SpiderCombat.targetable(target)
+        // A servant stays above the ground and fights with its pincers.
+        if (Servants.ownerOf(this)==null && rest==0 && tunnelRest==0 && onGround && foe(target)
                 && burrowRange(getDistanceSq(target),target.posY-posY) && canEntityBeSeen(target)
                 && validSurface(posX,posZ)) select(target,DIG);
     }
 
     private void tunnel(int age) {
-        if (age>=DURATION[TUNNEL] || !SpiderCombat.targetable(intended) || Math.abs(intended.posY-posY)>1.65
+        if (age>=DURATION[TUNNEL] || !foe(intended) || Math.abs(intended.posY-posY)>1.65
                 || age>=4 && getDistanceSq(intended)<1.48*1.48) {
             enter(ERUPT);
             return;
@@ -242,7 +253,7 @@ public final class EntityDrillSpider extends EntitySpider {
     private void erupt() {
         Vec3d point=getPositionVector();
         for (EntityLivingBase target : world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(1.5,1.3,1.5),
-                e-> e!=this && SpiderCombat.targetable(e))) {
+                e-> e!=this && foe(e))) {
             if (!insideEruption(target.posX-posX,target.posY-posY,target.posZ-posZ,target.width*.25) || !canEntityBeSeen(target)) continue;
             if (target.attackEntityFrom(DamageSource.causeMobDamage(this),5F)) {
                 Vec3d radial=new Vec3d(target.posX-posX,0,target.posZ-posZ).normalize();
@@ -257,7 +268,7 @@ public final class EntityDrillSpider extends EntitySpider {
 
     private void pinch(Vec3d forward) {
         for (EntityLivingBase target : world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(2.4,.8,2.4),
-                e-> e!=this && SpiderCombat.targetable(e))) {
+                e-> e!=this && foe(e))) {
             if (Math.abs(target.posY-posY)>1.15 || !pinchLane(target.posX-posX,target.posZ-posZ,forward.x,forward.z,target.width*.25)
                     || !canEntityBeSeen(target)) continue;
             if (attackEntityAsMob(target)) {
@@ -307,7 +318,7 @@ public final class EntityDrillSpider extends EntitySpider {
         float applied=plated?damage*.63F:damage;
         boolean landed=super.attackEntityFrom(source,applied);
         if (landed && generator!=null && world.getTotalWorldTime()<retaliateUntil && source.getTrueSource() instanceof EntityLivingBase
-                && SpiderCombat.targetable((EntityLivingBase)source.getTrueSource())) {
+                && foe((EntityLivingBase)source.getTrueSource())) {
             setAttackTarget((EntityLivingBase)source.getTrueSource());
         }
         if (landed && plated) playSound(SoundEvents.BLOCK_STONE_HIT,.85F,1.04F);

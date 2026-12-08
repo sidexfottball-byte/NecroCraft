@@ -23,6 +23,11 @@ import studio.osx2.necrocraft.PersonalSkill;
 
 /** Hold to select; release to remember. Tap to cast. Never replays buffered servant inputs. */
 final class RitualWheel extends GuiScreen {
+    @Override public void setWorldAndResolution(net.minecraft.client.Minecraft client, int width, int height) {
+        super.setWorldAndResolution(client, width, height);
+        fontRenderer = SmoothFont.get();
+    }
+
     static final KeyBinding KEY = new KeyBinding("key.necrocraft.ritual_wheel", Keyboard.KEY_X, "key.categories.necrocraft");
     private static final long HOLD = 230_000_000L;
     private static final int SLOTS = PersonalSkill.SLOTS;
@@ -86,7 +91,7 @@ final class RitualWheel extends GuiScreen {
                             | (keys.keyBindLeft.isKeyDown() ? 4 : 0) | (keys.keyBindRight.isKeyDown() ? 8 : 0);
                     BestiaryProgressNetwork.requestPersonalSkill(selected,movement);
                 }
-                else mc.player.sendStatusMessage(new TextComponentTranslation("necrocraft.ritual.pick_first", KEY.getDisplayName()), true);
+                else SmoothLines.show("necrocraft.ritual.pick_first", new TextComponentTranslation("necrocraft.ritual.pick_first", KEY.getDisplayName()).getFormattedText());
             }
         } else if (elapsed >= HOLD) {
             pressedAt = 0;

@@ -26,7 +26,7 @@ public final class PersonalSkills {
 
     static long clock(EntityPlayerMP p) { return p.getServerWorld().getMinecraftServer().getWorld(0).getTotalWorldTime(); }
     static int unlocked(BestiaryProgress p) {
-        return p.personalUnlocked | (p.hasUnlocked(RestorationCircle.CHALLENGE_MOB) ? PersonalSkill.CIRCLE.bit() : 0)
+        return p.personalUnlocked | PlayerStats.skillMask(p.system) | (p.hasUnlocked(RestorationCircle.CHALLENGE_MOB) ? PersonalSkill.CIRCLE.bit() : 0)
                 | (p.hasUnlocked(SKELETON) ? PersonalSkill.BLOOD.bit() : 0);
     }
     static void unlock(EntityPlayerMP player, PersonalSkill skill) {

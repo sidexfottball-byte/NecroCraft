@@ -32,7 +32,7 @@ final class BestiaryPreview {
         entries.add(new BestiaryPreview("elder_guardian", EntityElderGuardian::new));
         entries.add(new BestiaryPreview("ender_dragon", EntityDragon::new));
         for (ServantType type : ServantType.values()) {
-            if (type.isQueen()) entries.add(new BestiaryPreview(type, type::create));
+            if (type.isQueen() || type.isNamed()) entries.add(new BestiaryPreview(type, type::create));
         }
         return entries;
     }
@@ -50,7 +50,7 @@ final class BestiaryPreview {
         List<BestiaryPreview> entries = new ArrayList<>();
         for (ServantType type : ServantType.values()) {
             // The server controls unlocks, including the optional Illusioner.
-            if (type.category == category) entries.add(new BestiaryPreview(type, null));
+            if (type.category == category && !type.isNamed() && !type.isRemoved()) entries.add(new BestiaryPreview(type, null));
         }
         if(category==Category.MONSTER) for(SpiderFieldGuide guide:SpiderFieldGuide.values()) {
             if(ServantType.byId(guide.id)==null) entries.add(new BestiaryPreview(guide.id,null,null));

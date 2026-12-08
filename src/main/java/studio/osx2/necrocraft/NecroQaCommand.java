@@ -40,13 +40,13 @@ final class NecroQaCommand extends CommandBase {
     private static final String[] GATES = {"status", "open", "close"};
     private static final String[] MODES = {"manual", "auto"};
     private static final String[] MOB_COMMANDS = {"spawn", "clear"};
-    private static final String[] ROOT = {"help", "room", "boss", "gate", "mob", "heal"};
+    private static final String[] ROOT = {"help", "room", "boss", "gate", "mob", "heal", "skills"};
 
     @Override
     public String getName() { return "necro_qa"; }
 
     @Override
-    public String getUsage(ICommandSender sender) { return "/necro_qa help"; }
+    public String getUsage(ICommandSender sender) { return "/necro_qa <room|boss|gate|mob|heal|skills> ... (help lists them; skills <max|now>)"; }
 
     @Override
     public int getRequiredPermissionLevel() { return 2; }
@@ -59,6 +59,7 @@ final class NecroQaCommand extends CommandBase {
             reply(sender, "/necro_qa boss phase <1|2|3> | mode <manual|auto>");
             reply(sender, ACT_USAGE + " — Tab lists the attacks; special runs the current phase's signature move.");
             reply(sender, "/necro_qa mob spawn <id> [count] | mob clear | heal [player]");
+            reply(sender, "/necro_qa skills max (all servant skills to top rank, no cooldowns) | skills now (every ready skill goes off)");
             return;
         }
         switch (args[0]) {
@@ -80,6 +81,10 @@ final class NecroQaCommand extends CommandBase {
             case "mob":
                 mob(player(sender), args);
                 return;
+            case "skills": {
+                skills(sender, args[1 < args.length ? 1 : 0]);
+                return;
+            }
             case "heal": {
                 require(args.length <= 2, "/necro_qa heal [player]");
                 EntityPlayerMP player = args.length == 2 ? getPlayer(server, sender, args[1]) : player(sender);
@@ -271,6 +276,33 @@ final class NecroQaCommand extends CommandBase {
     }
 
     private static String coordinates(BlockPos pos) { return pos.getX() + " " + pos.getY() + " " + pos.getZ(); }
+
+    /** Shared with /necro_skills, which exists even when the QA commands are switched off. */
+    static void skills(ICommandSender sender, String mode) throws CommandException {
+        require(mode.equals("max") || mode.equals("now"), "/necro_skills <max|now>");
+        EntityPlayerMP player = player(sender);
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress == null) throw new CommandException("No bestiary progress for this player yet.");
+        if (mode.equals("now")) {
+            reply(sender, "Started " + AutoSkills.force(player, progress) + " skills.");
+            return;
+        }
+        int types = 0;
+        for (ServantType type : ServantType.values()) {
+            if (!type.hasSkills()) continue;
+            progress.extract(type.id);
+            progress.gainSoulExperience(type.id, Integer.MAX_VALUE / 2);
+            boolean raised;
+            do {
+                raised = false;
+                for (int skill = 0; skill < SoulProgress.SKILL_COUNT; skill++) raised |= progress.raiseRank(type.id, skill);
+            } while (raised);
+            for (int slot = 0; slot < SoulProgress.NODE_COUNT; slot++) progress.setSkillReadyAt(type, slot, 0);
+            types++;
+        }
+        BestiaryProgressNetwork.sendProgress(player);
+        reply(sender, "Raised the skills of " + types + " mobs to the top rank.");
+    }
 
     private static void require(boolean condition, String usage) throws WrongUsageException {
         if (!condition) throw new WrongUsageException(usage);

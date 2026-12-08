@@ -1,0 +1,21 @@
+{
+  "parent": "block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "silk": "minecraft:blocks/wool_colored_silver",
+    "particle": "minecraft:blocks/wool_colored_silver"
+  },
+  "elements": [
+    {
+      "from": [7.77, 0, 7.77],
+      "to": [8.23, 16, 8.23],
+      "shade": false,
+      "faces": {
+        "north": { "uv": [0, 0, 1, 16], "texture": "#silk" },
+        "south": { "uv": [0, 0, 1, 16], "texture": "#silk" },
+        "west": { "uv": [0, 0, 1, 16], "texture": "#silk" },
+        "east": { "uv": [0, 0, 1, 16], "texture": "#silk" }
+      }
+    }
+  ]
+}

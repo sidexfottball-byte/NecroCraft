@@ -149,7 +149,7 @@ public final class EntityEchoVault extends Entity {
             p.connection.setPlayerLocation(destination.x,destination.y,destination.z,p.rotationYaw,p.rotationPitch);
             p.fallDistance=0;
             blink(w,destination);
-            if (role==ENTRY) p.sendMessage(new TextComponentTranslation("necrocraft.echo.riddle"));
+            if (role==ENTRY) BestiaryProgressNetwork.sendTale(p,"necrocraft.notice.inscription",new TextComponentTranslation("necrocraft.echo.riddle"));
         } else if (world.getTotalWorldTime()-site.echoPulse>=8 || site.echoPulse==0) {
             int before=site.echoStep;
             QueenDungeons.pressEcho(w,site,p,role);

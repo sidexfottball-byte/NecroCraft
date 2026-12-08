@@ -80,6 +80,50 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(GreySpiderImpact.Handler.class,GreySpiderImpact.class,42,Side.CLIENT);
         CHANNEL.registerMessage(SystemStateHandler.class,SystemState.class,43,Side.CLIENT);
         CHANNEL.registerMessage(SystemActionHandler.class,SystemAction.class,44,Side.SERVER);
+        CHANNEL.registerMessage(BoostRequestHandler.class,BoostRequest.class,45,Side.SERVER);
+        CHANNEL.registerMessage(ModeRequestHandler.class,ModeRequest.class,46,Side.SERVER);
+        CHANNEL.registerMessage(UseSkillHandler.class,UseSkill.class,47,Side.SERVER);
+        CHANNEL.registerMessage(SmashHeapHandler.class,SmashHeap.class,48,Side.SERVER);
+        CHANNEL.registerMessage(ParrotFlyHandler.class,ParrotFly.class,49,Side.SERVER);
+        CHANNEL.registerMessage(ShadowFxHandler.class,ShadowFx.class,50,Side.CLIENT);
+        CHANNEL.registerMessage(SpendStatHandler.class,SpendStat.class,51,Side.SERVER);
+        CHANNEL.registerMessage(ShadowOrderHandler.class,ShadowOrder.class,52,Side.SERVER);
+        CHANNEL.registerMessage(GateRequestHandler.class,GateRequest.class,53,Side.SERVER);
+        CHANNEL.registerMessage(GateListHandler.class,GateList.class,54,Side.CLIENT);
+        CHANNEL.registerMessage(ResetStatsHandler.class,ResetStats.class,55,Side.SERVER);
+        CHANNEL.registerMessage(NoticeHandler.class,Notice.class,56,Side.CLIENT);
+    }
+
+    /** phase 0: the shadow rises, 1: extraction succeeded, 2: it is gone, 3: a try failed and others are left. */
+    static void sendShadow(EntityPlayerMP player, int phase, int id, int tries, boolean corpse, String mob,
+                           double x, double y, double z, float yaw) {
+        ShadowFx message = new ShadowFx();
+        message.phase = phase; message.id = id; message.tries = tries; message.corpse = corpse; message.mob = mob; message.x = x; message.y = y; message.z = z; message.yaw = yaw;
+        CHANNEL.sendTo(message, player);
+    }
+
+    public static final class ShadowFx implements IMessage {
+        private int phase, id, tries;
+        private boolean corpse;
+        private String mob = "";
+        private double x, y, z;
+        private float yaw;
+        @Override public void toBytes(ByteBuf b) {
+            b.writeByte(phase); b.writeInt(id); b.writeByte(tries); b.writeBoolean(corpse); ByteBufUtils.writeUTF8String(b, mob);
+            b.writeDouble(x); b.writeDouble(y); b.writeDouble(z); b.writeFloat(yaw);
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            phase = b.readUnsignedByte(); id = b.readInt(); tries = b.readUnsignedByte(); corpse = b.readBoolean(); mob = ByteBufUtils.readUTF8String(b);
+            x = b.readDouble(); y = b.readDouble(); z = b.readDouble(); yaw = b.readFloat();
+        }
+    }
+
+    public static final class ShadowFxHandler implements IMessageHandler<ShadowFx, IMessage> {
+        @Override public IMessage onMessage(ShadowFx m, MessageContext context) {
+            if (Double.isFinite(m.x) && Double.isFinite(m.y) && Double.isFinite(m.z))
+                studio.osx2.necrocraft.client.ShadowGhosts.receive(context.netHandler, m.phase, m.id, m.tries, m.corpse, m.mob, m.x, m.y, m.z, m.yaw);
+            return null;
+        }
     }
 
     static void puzzleHint(EntityPlayerMP player, String puzzle, boolean plague) {
@@ -265,7 +309,7 @@ public final class BestiaryProgressNetwork {
     }
     public static final class SquadOrderHandler implements IMessageHandler<SquadOrder,IMessage> {
         @Override public IMessage onMessage(SquadOrder m,MessageContext ctx) {
-            if(m.id!=null && m.action<=PetOrders.RECALL) onServer(ctx,p->SquadStatus.order(p,m.id,m.action));
+            if(m.id!=null && m.action<=SquadStatus.CALL) onServer(ctx,p->SquadStatus.order(p,m.id,m.action));
             return null;
         }
     }
@@ -433,28 +477,52 @@ public final class BestiaryProgressNetwork {
         if (data == null) return;
         long day = SystemQuests.day(player);
         SystemQuests.refresh(data.system, day);
-        java.util.List<SystemQuests.Quest> offers = SystemQuests.offers(data.system, day, SystemQuests.salt(player));
+        SystemQuests.penalize(player, data.system);
+        data.system.setBoolean("CanThief", data.hasUnlocked(ServantType.THIEF.id));
+        data.system.setBoolean("CanParrot", data.hasUnlocked(ServantType.PARROT.id));
+        int tamed = 0;
+        for (QueenVariant variant : QueenVariant.values()) if (data.hasTamedQueen(variant)) tamed++;
+        SystemQuests.chain(player, SystemQuests.Quest.CROWNS, tamed);
+        if (tamed > 0 && SystemQuests.wants(player, SystemQuests.Quest.TRIAL_MASTER)) {
+            SystemQuests.progress(data.system, SystemQuests.Kind.TAME, 1);
+            sendNotice(player, 2, new net.minecraft.util.text.TextComponentTranslation("necrocraft.system.complete"),
+                    new net.minecraft.util.text.TextComponentTranslation("necrocraft.system.quest.trial_master.name"));
+        }
+        java.util.List<SystemQuests.Quest> offers = new java.util.ArrayList<>(SystemQuests.offers(data.system, day, SystemQuests.salt(player)));
+        // A contract taken today stays on the page even if the rotation would no longer offer it.
+        offers.addAll(SystemQuests.lasting(SystemQuests.Type.CHAIN));
+        offers.addAll(SystemQuests.lasting(SystemQuests.Type.HIDDEN));
         SystemState message = new SystemState();
         message.rank = SystemQuests.rank(data.system);
         message.health = SystemQuests.RANK_HEALTH[message.rank];
+        // Everyone has the whole squad; mana is what holds it back.
+        message.slots = SquadRules.limit(ShadowMonarch.is(data.system));
+        message.debt = data.system.getInteger("Debt");
+        message.stats = PlayerStats.read(data.system);
+        message.experience = data.playerExperience();
+        message.monarch = ShadowMonarch.is(data.system);
+        message.gatesClosed = Math.min(999, ShadowMonarch.gatesClosed(data.system));
+        message.elites = ShadowMonarch.eliteShadows(data);
+        message.clean = ShadowMonarch.clean(data.system);
         message.refresh = (int) (24000L - player.world.getTotalWorldTime() % 24000L);
         int n = offers.size();
         message.ids = new String[n];
         message.target = new int[n]; message.progress = new int[n]; message.status = new int[n];
         message.exp = new int[n]; message.levels = new int[n]; message.rankGain = new int[n]; message.upgrade = new int[n];
-        message.trial = new boolean[n];
+        message.kind = new int[n];
         for (int i = 0; i < n; i++) {
             SystemQuests.Quest q = offers.get(i);
             message.ids[i] = q.id;
             message.target[i] = q.target;
             message.progress[i] = SystemQuests.progressOf(data.system, q);
-            boolean done = q.daily() ? SystemQuests.doneToday(data.system, q) : SystemQuests.doneForever(data.system, q);
-            message.status[i] = done ? 3 : SystemQuests.ready(data.system, q) ? 2 : SystemQuests.isActive(data.system, q) ? 1 : 0;
+            boolean done = q.repeating() ? SystemQuests.doneToday(data.system, q) : SystemQuests.doneForever(data.system, q);
+            message.status[i] = done ? 3 : SystemQuests.ready(data.system, q) ? 2 : q.lasting() ? 1
+                    : !SystemQuests.isActive(data.system, q) ? 0 : q.staged() && !Challenges.running(player, q) ? 4 : 1;
             message.exp[i] = q.reward.experience;
             message.levels[i] = q.reward.levels;
             message.rankGain[i] = q.reward.rank;
             message.upgrade[i] = q.reward.upgrade == null ? -1 : q.reward.upgrade.ordinal();
-            message.trial[i] = !q.daily();
+            message.kind[i] = q.type == SystemQuests.Type.CHAIN ? 3 : q.type == SystemQuests.Type.HIDDEN ? 4 : q.mandate() ? 2 : q.daily() ? 0 : 1;
         }
         CHANNEL.sendTo(message, player);
     }
@@ -513,6 +581,163 @@ public final class BestiaryProgressNetwork {
                     sendProgress(player);
                 } else if (msg.action==1 && type!=null && p.summonSlots[msg.slotOrEntity]==msg.code) Servants.summon(player,type);
             });
+            return null;
+        }
+    }
+
+    /** "Arise", a single shadow, or a shadow's place in the squad. */
+    public static void shadowOrder(int action, @Nullable ServantType type) {
+        CHANNEL.sendToServer(new ShadowOrder(action, type == null ? 0 : type.ordinal() + 1));
+    }
+
+    public static final class ShadowOrder implements IMessage {
+        private int action, code;
+        public ShadowOrder() {}
+        ShadowOrder(int action, int code) { this.action = action; this.code = code; }
+        @Override public void fromBytes(ByteBuf buffer) { action = buffer.readUnsignedByte(); code = buffer.readUnsignedByte(); }
+        @Override public void toBytes(ByteBuf buffer) { buffer.writeByte(action); buffer.writeByte(code); }
+    }
+
+    public static final class ShadowOrderHandler implements IMessageHandler<ShadowOrder, IMessage> {
+        @Override public IMessage onMessage(ShadowOrder message, MessageContext context) {
+            onServer(context, player -> ShadowArmy.act(player, message.action, message.code));
+            return null;
+        }
+    }
+
+    public static void requestGates() { CHANNEL.sendToServer(new GateRequest()); }
+
+    public static final class GateRequest implements IMessage {
+        @Override public void fromBytes(ByteBuf buffer) {}
+        @Override public void toBytes(ByteBuf buffer) {}
+    }
+
+    public static final class GateRequestHandler implements IMessageHandler<GateRequest, IMessage> {
+        @Override public IMessage onMessage(GateRequest message, MessageContext context) {
+            onServer(context, BestiaryProgressNetwork::sendGates);
+            return null;
+        }
+    }
+
+    /** The open gates near the player and how many of each rank this player has closed. */
+    private static void sendGates(EntityPlayerMP player) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress == null) return;
+        net.minecraft.world.WorldServer overworld = player.getServer().getWorld(0);
+        GateList list = new GateList();
+        java.util.List<GateData.Gate> open = new java.util.ArrayList<>();
+        for (GateData.Gate gate : GateData.get(overworld).gates.values()) if (!gate.cleared) open.add(gate);
+        open.sort(java.util.Comparator.comparingDouble(gate -> gate.pos.distanceSq(player.getPosition())));
+        int count = Math.min(open.size(), 6);
+        list.gates = new int[count * 5];
+        for (int i = 0; i < count; i++) {
+            GateData.Gate gate = open.get(i);
+            int[] fields = {gate.rank, gate.pos.getX(), gate.pos.getY(), gate.pos.getZ(),
+                    (int) Math.max(0, (gate.deadline - overworld.getTotalWorldTime()) / 20)};
+            System.arraycopy(fields, 0, list.gates, i * 5, 5);
+        }
+        for (int rank = 0; rank < GateRules.COUNT; rank++) list.cleared[rank] = progress.system.getInteger("GatesCleared" + rank);
+        CHANNEL.sendTo(list, player);
+    }
+
+    public static final class GateList implements IMessage {
+        int[] gates = new int[0], cleared = new int[GateRules.COUNT];
+        @Override public void fromBytes(ByteBuf buffer) {
+            gates = new int[Math.min(30, buffer.readUnsignedByte())];
+            for (int i = 0; i < gates.length; i++) gates[i] = buffer.readInt();
+            for (int i = 0; i < cleared.length; i++) cleared[i] = buffer.readInt();
+        }
+        @Override public void toBytes(ByteBuf buffer) {
+            buffer.writeByte(gates.length);
+            for (int value : gates) buffer.writeInt(value);
+            for (int value : cleared) buffer.writeInt(value);
+        }
+    }
+
+    public static final class GateListHandler implements IMessageHandler<GateList, IMessage> {
+        @Override public IMessage onMessage(GateList message, MessageContext context) {
+            studio.osx2.necrocraft.client.GateClient.receive(context.netHandler, message.gates, message.cleared);
+            return null;
+        }
+    }
+
+    public static void requestStat(int stat) { CHANNEL.sendToServer(new SpendStat(stat)); }
+
+    public static void requestStatReset() { CHANNEL.sendToServer(new ResetStats()); }
+
+    static void sendNotice(EntityPlayerMP player, int kind, net.minecraft.util.text.ITextComponent title,
+                           net.minecraft.util.text.ITextComponent body) {
+        sendNotice(player, kind, title, body, false);
+    }
+
+    /** An inscription or a rule: shown in the System's window and kept in the chat to be read again. */
+    static void sendTale(net.minecraft.entity.player.EntityPlayer player, String titleKey, net.minecraft.util.text.ITextComponent body) {
+        if (player instanceof EntityPlayerMP)
+            sendNotice((EntityPlayerMP) player, 0, new net.minecraft.util.text.TextComponentTranslation(titleKey), body, true);
+    }
+
+    private static void sendNotice(EntityPlayerMP player, int kind, net.minecraft.util.text.ITextComponent title,
+                                   net.minecraft.util.text.ITextComponent body, boolean keep) {
+        Notice message = new Notice();
+        message.keep = keep;
+        message.kind = kind;
+        message.title = net.minecraft.util.text.ITextComponent.Serializer.componentToJson(title);
+        message.body = net.minecraft.util.text.ITextComponent.Serializer.componentToJson(body);
+        CHANNEL.sendTo(message, player);
+    }
+
+    public static final class Notice implements IMessage {
+        private int kind;
+        private boolean keep;
+        private String title = "", body = "";
+        public Notice() {}
+        @Override public void fromBytes(ByteBuf buffer) {
+            kind = buffer.readUnsignedByte();
+            keep = buffer.readBoolean();
+            title = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buffer);
+            body = net.minecraftforge.fml.common.network.ByteBufUtils.readUTF8String(buffer);
+        }
+        @Override public void toBytes(ByteBuf buffer) {
+            buffer.writeByte(kind);
+            buffer.writeBoolean(keep);
+            net.minecraftforge.fml.common.network.ByteBufUtils.writeUTF8String(buffer, title);
+            net.minecraftforge.fml.common.network.ByteBufUtils.writeUTF8String(buffer, body);
+        }
+    }
+
+    public static final class NoticeHandler implements IMessageHandler<Notice, IMessage> {
+        @Override public IMessage onMessage(Notice message, MessageContext context) {
+            studio.osx2.necrocraft.client.SystemNotice.receive(context.netHandler, message.kind,
+                    net.minecraft.util.text.ITextComponent.Serializer.jsonToComponent(message.title),
+                    net.minecraft.util.text.ITextComponent.Serializer.jsonToComponent(message.body), message.keep);
+            return null;
+        }
+    }
+
+    public static final class ResetStats implements IMessage {
+        public ResetStats() {}
+        @Override public void fromBytes(ByteBuf buffer) {}
+        @Override public void toBytes(ByteBuf buffer) {}
+    }
+
+    public static final class ResetStatsHandler implements IMessageHandler<ResetStats, IMessage> {
+        @Override public IMessage onMessage(ResetStats message, MessageContext context) {
+            onServer(context, PlayerStats::reset);
+            return null;
+        }
+    }
+
+    public static final class SpendStat implements IMessage {
+        private int stat;
+        public SpendStat() {}
+        SpendStat(int stat) { this.stat = stat; }
+        @Override public void fromBytes(ByteBuf buffer) { stat = buffer.readUnsignedByte(); }
+        @Override public void toBytes(ByteBuf buffer) { buffer.writeByte(stat); }
+    }
+
+    public static final class SpendStatHandler implements IMessageHandler<SpendStat, IMessage> {
+        @Override public IMessage onMessage(SpendStat message, MessageContext context) {
+            onServer(context, player -> PlayerStats.spend(player, message.stat));
             return null;
         }
     }
@@ -993,7 +1218,9 @@ public final class BestiaryProgressNetwork {
         @Override public IMessage onMessage(QueenGripClick message, MessageContext context) {
             onServer(context, player -> {
                 if (message.gripId < 0) SpiderQueenTaming.click(player, message.gripId);
+                else if (EntityIgris.isChokeInput(message.gripId)) EntityIgris.click(player, message.gripId);
                 else if (HookSpiderShot.isEscapeInput(message.gripId)) HookSpiderShot.clickEscape(player, message.gripId);
+                else if (GoblinTactics.isPileInput(message.gripId)) GoblinTactics.click(player, message.gripId);
                 else QueenGrapple.click(player, message.gripId);
             });
             return null;
@@ -1159,6 +1386,119 @@ public final class BestiaryProgressNetwork {
         @Override
         public IMessage onMessage(DecoyRequest message, MessageContext context) {
             onServer(context, ServantSkills::activateDecoyEgg);
+            return null;
+        }
+    }
+
+    public static void requestBoost() { CHANNEL.sendToServer(new BoostRequest()); }
+
+    public static void requestMode() { CHANNEL.sendToServer(new ModeRequest()); }
+
+    /** The Use button of a servant's skill: the player picks the skill by hand instead of waiting for the servant. */
+    public static void requestUseSkill(ResourceLocation mob, int slot) { CHANNEL.sendToServer(new UseSkill(mob, slot)); }
+
+    public static final class UseSkill implements IMessage {
+        private ResourceLocation mob;
+        private int slot;
+
+        public UseSkill() {}
+        private UseSkill(ResourceLocation mob, int slot) { this.mob = mob; this.slot = slot; }
+
+        @Override public void fromBytes(ByteBuf buffer) {
+            mob = new ResourceLocation(ByteBufUtils.readUTF8String(buffer));
+            slot = buffer.readUnsignedByte();
+        }
+
+        @Override public void toBytes(ByteBuf buffer) {
+            ByteBufUtils.writeUTF8String(buffer, mob.toString());
+            buffer.writeByte(slot);
+        }
+    }
+
+    public static final class UseSkillHandler implements IMessageHandler<UseSkill, IMessage> {
+        @Override public IMessage onMessage(UseSkill message, MessageContext context) {
+            onServer(context, player -> AutoSkills.use(player, ServantType.byId(message.mob), message.slot));
+            return null;
+        }
+    }
+
+    /** A swing at a pile of bones whose wide model reaches past its own block, where the vanilla ray never finds it. */
+    public static void requestSmashHeap(net.minecraft.util.math.BlockPos pos) { CHANNEL.sendToServer(new SmashHeap(pos)); }
+
+    public static final class SmashHeap implements IMessage {
+        private long pos;
+
+        public SmashHeap() {}
+        private SmashHeap(net.minecraft.util.math.BlockPos pos) { this.pos = pos.toLong(); }
+
+        @Override public void fromBytes(ByteBuf buffer) { pos = buffer.readLong(); }
+
+        @Override public void toBytes(ByteBuf buffer) { buffer.writeLong(pos); }
+    }
+
+    public static final class SmashHeapHandler implements IMessageHandler<SmashHeap, IMessage> {
+        @Override public IMessage onMessage(SmashHeap message, MessageContext context) {
+            onServer(context, player -> {
+                net.minecraft.util.math.BlockPos at = net.minecraft.util.math.BlockPos.fromLong(message.pos);
+                if (!player.isEntityAlive() || player.isSpectator() || player.getDistanceSq(at) > 100 || !player.world.isBlockLoaded(at)
+                        || !LairDecor.isHeap(player.world.getBlockState(at))) return;
+                player.world.destroyBlock(at, !player.isCreative());
+            });
+            return null;
+        }
+    }
+
+    /** Every tick while the parrot is flown: the keys and the view direction of the owner. */
+    public static void sendParrotFly(float forward, float strafe, float vertical, float yaw, float pitch) {
+        CHANNEL.sendToServer(new ParrotFly(forward, strafe, vertical, yaw, pitch));
+    }
+
+    public static final class ParrotFly implements IMessage {
+        private float forward, strafe, vertical, yaw, pitch;
+
+        public ParrotFly() {}
+        private ParrotFly(float forward, float strafe, float vertical, float yaw, float pitch) {
+            this.forward = forward; this.strafe = strafe; this.vertical = vertical; this.yaw = yaw; this.pitch = pitch;
+        }
+
+        @Override public void fromBytes(ByteBuf buffer) {
+            forward = buffer.readFloat(); strafe = buffer.readFloat(); vertical = buffer.readFloat(); yaw = buffer.readFloat(); pitch = buffer.readFloat();
+        }
+
+        @Override public void toBytes(ByteBuf buffer) {
+            buffer.writeFloat(forward); buffer.writeFloat(strafe); buffer.writeFloat(vertical); buffer.writeFloat(yaw); buffer.writeFloat(pitch);
+        }
+    }
+
+    public static final class ParrotFlyHandler implements IMessageHandler<ParrotFly, IMessage> {
+        @Override public IMessage onMessage(ParrotFly message, MessageContext context) {
+            onServer(context, player -> ParrotSkills.steer(player, message.forward, message.strafe, message.vertical, message.yaw, message.pitch));
+            return null;
+        }
+    }
+
+    public static final class BoostRequest implements IMessage {
+        @Override public void fromBytes(ByteBuf buffer) {}
+
+        @Override public void toBytes(ByteBuf buffer) {}
+    }
+
+    public static final class BoostRequestHandler implements IMessageHandler<BoostRequest, IMessage> {
+        @Override public IMessage onMessage(BoostRequest message, MessageContext context) {
+            onServer(context, AutoSkills::boost);
+            return null;
+        }
+    }
+
+    public static final class ModeRequest implements IMessage {
+        @Override public void fromBytes(ByteBuf buffer) {}
+
+        @Override public void toBytes(ByteBuf buffer) {}
+    }
+
+    public static final class ModeRequestHandler implements IMessageHandler<ModeRequest, IMessage> {
+        @Override public IMessage onMessage(ModeRequest message, MessageContext context) {
+            onServer(context, AutoSkills::cycleMode);
             return null;
         }
     }
@@ -1455,18 +1795,29 @@ public final class BestiaryProgressNetwork {
     }
 
     public static final class SystemState implements IMessage {
-        int rank, health, refresh;
+        int rank, health, refresh, slots = 1, debt, experience;
+        int[] stats = new int[PlayerStats.COUNT];
+        boolean monarch, clean;
+        int gatesClosed, elites;
         String[] ids = new String[0];
         int[] target = new int[0], progress = new int[0], status = new int[0], exp = new int[0], levels = new int[0], rankGain = new int[0], upgrade = new int[0];
-        boolean[] trial = new boolean[0];
+        int[] kind = new int[0];
 
         @Override public void fromBytes(ByteBuf buffer) {
             rank = buffer.readUnsignedByte();
             health = buffer.readUnsignedByte();
+            slots = buffer.readUnsignedByte();
+            debt = buffer.readUnsignedByte();
+            experience = buffer.readInt();
+            monarch = buffer.readBoolean();
+            clean = buffer.readBoolean();
+            gatesClosed = buffer.readUnsignedShort();
+            elites = buffer.readUnsignedByte();
+            for (int i = 0; i < PlayerStats.COUNT; i++) stats[i] = buffer.readUnsignedByte();
             refresh = buffer.readInt();
             int n = buffer.readUnsignedByte();
             ids = new String[n]; target = new int[n]; progress = new int[n]; status = new int[n];
-            exp = new int[n]; levels = new int[n]; rankGain = new int[n]; upgrade = new int[n]; trial = new boolean[n];
+            exp = new int[n]; levels = new int[n]; rankGain = new int[n]; upgrade = new int[n]; kind = new int[n];
             for (int i = 0; i < n; i++) {
                 ids[i] = ByteBufUtils.readUTF8String(buffer);
                 target[i] = buffer.readUnsignedShort();
@@ -1476,13 +1827,21 @@ public final class BestiaryProgressNetwork {
                 levels[i] = buffer.readUnsignedByte();
                 rankGain[i] = buffer.readUnsignedByte();
                 upgrade[i] = buffer.readByte();
-                trial[i] = buffer.readBoolean();
+                kind[i] = buffer.readUnsignedByte();
             }
         }
 
         @Override public void toBytes(ByteBuf buffer) {
             buffer.writeByte(rank);
             buffer.writeByte(health);
+            buffer.writeByte(slots);
+            buffer.writeByte(debt);
+            buffer.writeInt(experience);
+            buffer.writeBoolean(monarch);
+            buffer.writeBoolean(clean);
+            buffer.writeShort(gatesClosed);
+            buffer.writeByte(elites);
+            for (int i = 0; i < PlayerStats.COUNT; i++) buffer.writeByte(stats[i]);
             buffer.writeInt(refresh);
             buffer.writeByte(ids.length);
             for (int i = 0; i < ids.length; i++) {
@@ -1494,15 +1853,16 @@ public final class BestiaryProgressNetwork {
                 buffer.writeByte(levels[i]);
                 buffer.writeByte(rankGain[i]);
                 buffer.writeByte(upgrade[i]);
-                buffer.writeBoolean(trial[i]);
+                buffer.writeByte(kind[i]);
             }
         }
     }
 
     public static final class SystemStateHandler implements IMessageHandler<SystemState, IMessage> {
         @Override public IMessage onMessage(SystemState m, MessageContext context) {
-            studio.osx2.necrocraft.client.SystemClient.receive(context.netHandler, m.rank, m.health, m.refresh, m.ids, m.target, m.progress,
-                    m.status, m.exp, m.levels, m.rankGain, m.upgrade, m.trial);
+            studio.osx2.necrocraft.client.SystemClient.receiveClass(context.netHandler, m.monarch, m.clean, m.gatesClosed, m.elites);
+            studio.osx2.necrocraft.client.SystemClient.receive(context.netHandler, m.stats, m.experience, m.debt, m.rank, m.health, m.slots, m.refresh, m.ids, m.target, m.progress,
+                    m.status, m.exp, m.levels, m.rankGain, m.upgrade, m.kind);
             return null;
         }
     }

@@ -8,6 +8,7 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.network.INetHandler;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
@@ -55,15 +56,10 @@ public final class PuzzleNotice {
 
     public static void receive(INetHandler connection,String puzzle,boolean plague) {
         Minecraft mc=Minecraft.getMinecraft();
-        mc.addScheduledTask(()-> {
-            if (mc.getConnection()!=connection || mc.world==null) return;
-            String key="necrocraft.puzzle."+puzzle;
-            title=I18n.format(key+".title");
-            hint=I18n.format(key+".short");
-            accent=plague?0x9CC866:0x9FC9E4;
-            scene=mc.world;
-            started=System.nanoTime();
-        });
+        String key="necrocraft.puzzle."+puzzle;
+        // The rules of a room are told once, in the System's own window.
+        SystemNotice.receive(connection,plague?2:0,new TextComponentTranslation(key+".title"),
+                new TextComponentTranslation(key+(I18n.hasKey(key+".hint")?".hint":".short")),true);
     }
 
     public static void arenaPower(INetHandler connection,BlockPos target) {
@@ -101,7 +97,7 @@ public final class PuzzleNotice {
             GlStateManager.rotate(-camera.playerViewY,0,1,0);
             GlStateManager.rotate(camera.playerViewX,1,0,0);
             GlStateManager.scale(-.075F,-.075F,.075F);
-            mc.fontRenderer.drawString("!",-2,0,0xFFFFB756,true);
+            SmoothFont.get().drawString("!",-2,0,0xFFFFB756,true);
         } finally {
             GL11.glPopAttrib();
             GlStateManager.popMatrix();
@@ -117,7 +113,7 @@ public final class PuzzleNotice {
         float slide=ease(age/.42F);
         float alpha=slide*ease((DURATION-age)/.72F);
         if (alpha<.025F) return;
-        FontRenderer font=mc.fontRenderer;
+        FontRenderer font=SmoothFont.get();
         int width=Math.max(font.getStringWidth(title),font.getStringWidth(hint))+38;
         int left=(event.getResolution().getScaledWidth()-width)/2;
         int top=26-Math.round(18*(1-slide));

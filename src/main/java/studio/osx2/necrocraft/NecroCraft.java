@@ -30,9 +30,12 @@ public final class NecroCraft {
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         BestiaryProgress.register();
+        PenaltyZone.register();
+        GateSystem.register();
         CloudFleeceBlock.registerTile();
         SpiderGate.registerTile();
         LairDecor.registerTile();
+        SwampCocoons.registerTile();
         AbyssBoulderRoom.registerTile();
         AbyssPuzzleFixtures.registerTile();
         EntityRegistry.registerModEntity(new ResourceLocation(ID, "decoy_egg"), EntityDecoyEgg.class,
@@ -89,8 +92,28 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"drill_spider"),EntityDrillSpider.class,
                 "drill_spider",29,this,64,2,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"necromancer"),EntityNecromancer.class,"necromancer",30,this,64,2,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"thief"),EntityThief.class,"thief",31,this,64,2,true,0x2b2a33,0xb08a3a);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"pebble"),EntityPebble.class,"pebble",32,this,64,10,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"gate"),EntityGate.class,"gate",33,this,96,20,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"sand_worm"),EntitySandWorm.class,"sand_worm",34,this,160,1,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"worm_growth"),EntityWormGrowth.class,"worm_growth",35,this,128,3,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"weapon_skill"),EntityWeaponSkill.class,"weapon_skill",36,this,64,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"igris"),EntityIgris.class,"igris",37,this,80,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_gatherer"),EntityGoblinGatherer.class,"goblin_gatherer",38,this,64,2,true,0x6f9c3f,0x8f2f33);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_trapper"),EntityGoblinTrapper.class,"goblin_trapper",39,this,64,2,true,0x6f9c3f,0xe0aa3c);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_warrior"),EntityGoblinWarrior.class,"goblin_warrior",40,this,64,2,true,0x6f9c3f,0xddd3b0);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_trap"),EntityGoblinTrap.class,"goblin_trap",41,this,48,10,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_spear"),EntityGoblinSpear.class,"goblin_spear",42,this,64,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_prop"),EntityGoblinProp.class,"goblin_prop",43,this,80,100,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_king"),EntityGoblinKing.class,"goblin_king",46,this,64,2,true,0x6f9c3f,0xe0aa3c);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_defender"),EntityGoblinDefender.class,"goblin_defender",47,this,64,2,true,0x6f9c3f,0xb7bdc6);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_shaman"),EntityGoblinShaman.class,"goblin_shaman",48,this,64,2,true,0x6f9c3f,0x7fd8e0);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_trader"),EntityGoblinTrader.class,"goblin_trader",49,this,64,2,true,0x6f9c3f,0x85562f);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"bellion"),EntityBellion.class,"bellion",44,this,80,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"bellion_spike"),EntityBellionSpike.class,"bellion_spike",45,this,64,10,false);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new NecromancerTower.Generator(), 21);
+        net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new NinjaLair.Generator(), 22);
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerEntityRenderers();
         }
@@ -98,7 +121,13 @@ public final class NecroCraft {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
+        InfectedSwamp.enableGeneration();
+        GoblinWilds.enableGeneration();
         BestiaryProgressNetwork.register();
+        SystemShop.register();
+        RuneItem.register();
+        NecroSounds.network();
+        ItemVenomDagger.register();
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerKey();
         }
@@ -110,10 +139,19 @@ public final class NecroCraft {
         event.registerServerCommand(new LairPortalCommand());
         event.registerServerCommand(new QueenDungeonCommand());
         event.registerServerCommand(new NestCommand());
+        event.registerServerCommand(new NinjaCommand());
         event.registerServerCommand(new TowerCommand());
+        event.registerServerCommand(new SwampCommand());
         event.registerServerCommand(new SystemCommand());
+        event.registerServerCommand(new PenaltyCommand());
+        GateSystem.clearSession();
+        event.registerServerCommand(new GateCommand());
         event.registerServerCommand(new RaidCommand());
         if (NecroCraftConfig.QA.enableCommands) event.registerServerCommand(new NecroQaCommand());
+        event.registerServerCommand(new NecroSkillsCommand());
+        event.registerServerCommand(new IgrisCommand());
+        event.registerServerCommand(new BellionCommand());
+        event.registerServerCommand(new GoblinCommand());
     }
 
     @Mod.EventHandler
@@ -136,5 +174,6 @@ public final class NecroCraft {
         MooshroomSkills.clearSession();
         CreeperSkills.clearSession();
         ParrotSkills.clearSession();
+        Challenges.clearSession();
     }
 }

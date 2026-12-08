@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=y": {
+      "model": "necrocraft:mangrove_log"
+    },
+    "axis=x": {
+      "model": "necrocraft:mangrove_log",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z": {
+      "model": "necrocraft:mangrove_log",
+      "x": 90
+    }
+  }
+}

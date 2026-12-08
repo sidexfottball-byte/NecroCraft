@@ -1,0 +1,41 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "bark": "necrocraft:blocks/mangrove_bark",
+    "particle": "necrocraft:blocks/mangrove_bark"
+  },
+  "elements": [
+    {
+      "from": [
+        6.5,
+        6.5,
+        8
+      ],
+      "to": [
+        9.5,
+        9.5,
+        16
+      ],
+      "faces": {
+        "down": {
+          "texture": "#bark"
+        },
+        "up": {
+          "texture": "#bark"
+        },
+        "north": {
+          "texture": "#bark"
+        },
+        "south": {
+          "texture": "#bark"
+        },
+        "west": {
+          "texture": "#bark"
+        },
+        "east": {
+          "texture": "#bark"
+        }
+      }
+    }
+  ]
+}

@@ -63,22 +63,32 @@ public final class EntityHammerSpider extends EntitySpider {
             if (task.action instanceof EntityAINearestAttackableTarget) targetTasks.removeTask(task.action);
         }
         targetTasks.addTask(3,new EntityAINearestAttackableTarget<>(this,EntityPlayer.class,10,true,false,SpiderCombat::targetable));
-        tasks.addTask(4,new EntityAIAttackMelee(this,1,true) {
+        tasks.addTask(4,swing());
+    }
+
+    /** A summoned one loses every task of the wild spider; the hammer is given back, behind swimming. */
+    void servantTasks() { tasks.addTask(1,swing()); }
+
+    private EntityAIAttackMelee swing() {
+        return new EntityAIAttackMelee(this,1,true) {
             @Override public void updateTask() {
                 if (phase()==IDLE) super.updateTask();
             }
 
             @Override protected void checkAndPerformAttack(EntityLivingBase target,double distance) {
                 if (phase()==IDLE && rest==0 && onGround && distance<=14.45 && Math.abs(target.posY-posY)<1.25
-                        && SpiderCombat.targetable(target) && canEntityBeSeen(target)) {
+                        && foe(target) && canEntityBeSeen(target)) {
                     swingTarget=target;
                     setStrikeYaw(target);
                     enter(SLAM);
                     playSound(SoundEvents.BLOCK_STONE_PLACE,.98F,.62F);
                 }
             }
-        });
+        };
     }
+
+    /** Wild: players and their servants. Summoned: only the monster it was sent against. */
+    private boolean foe(EntityLivingBase target) { return SpiderCombat.targetable(this,target); }
 
     public int phase() {return dataManager.get(PHASE);}
     public int phaseAge() {return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
@@ -96,12 +106,12 @@ public final class EntityHammerSpider extends EntitySpider {
         int clip=phase();
         if (clip==IDLE) {
             if (rest>0) rest--;
-            if (ticksExisted%12==0) watchServants();
+            if (ticksExisted%12==0 && Servants.ownerOf(this)==null) watchServants();
             return;
         }
 
         int age=phaseAge();
-        if (clip==SLAM && age<=10 && SpiderCombat.targetable(swingTarget)) setStrikeYaw(swingTarget);
+        if (clip==SLAM && age<=10 && swingTarget!=null && foe(swingTarget)) setStrikeYaw(swingTarget);
         brace();
         if ((clip==RECOVER || clip==STUCK) && age<=6 && age%2==0 && wave!=null) {
             spreadWave(age);
@@ -165,7 +175,7 @@ public final class EntityHammerSpider extends EntitySpider {
             direct=true;
             if (attackEntityAsMob(target)) kick(target,forward,.64,.20);
         }
-        if (!direct && world instanceof WorldServer) {
+        if (!direct && world instanceof WorldServer && Servants.ownerOf(this)==null) {
             Vec3d probe=Vec3d.fromPitchYaw(0,puzzleYaw);
             RayTraceResult slab=world.rayTraceBlocks(shoulder,shoulder.add(probe.scale(4.65)),false,true,false);
             if (slab!=null && slab.typeOfHit==RayTraceResult.Type.BLOCK)
@@ -174,14 +184,14 @@ public final class EntityHammerSpider extends EntitySpider {
                 QueenDungeons.breakHammerSlab((WorldServer)world,this,wall.getBlockPos());
         }
         playSound(SoundEvents.ENTITY_IRONGOLEM_ATTACK,1.26F,.55F);
-        if (world instanceof WorldServer) QueenDungeons.hammerShock((WorldServer)world,this,wave);
+        if (world instanceof WorldServer && Servants.ownerOf(this)==null) QueenDungeons.hammerShock((WorldServer)world,this,wave);
         GreySpiderImpact.emit(world,GreySpiderImpact.Style.HAMMER,wave,forward);
         return direct;
     }
 
     private java.util.List<EntityLivingBase> nearWave(double radius) {
         AxisAlignedBB box=new AxisAlignedBB(wave.x,wave.y,wave.z,wave.x,wave.y,wave.z).grow(radius+.5,1.2,radius+.5);
-        return world.getEntitiesWithinAABB(EntityLivingBase.class,box,target->target!=this && SpiderCombat.targetable(target)
+        return world.getEntitiesWithinAABB(EntityLivingBase.class,box,target->target!=this && foe(target)
                 && insideWave(target.posX-wave.x,target.posY-wave.y,target.posZ-wave.z,radius,target.width*.36)
                 && world.rayTraceBlocks(wave.addVector(0,.33,0),target.getPositionVector().addVector(0,.33,0),
                                         false,true,false)==null);

@@ -30,6 +30,11 @@ final class SpiderQueenTaming {
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.tame.already"), true);
             return false;
         }
+        // The saddle-and-clicks taming is gone: a defeated Queen offers her shadow for extraction.
+        if (true) {
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.tame.guide"), true);
+            return false;
+        }
 
         int cost = NecroCraftConfig.SPIDER_QUEEN.tameEssences;
         Item essence = SpiderQueenLoot.essence(variant);

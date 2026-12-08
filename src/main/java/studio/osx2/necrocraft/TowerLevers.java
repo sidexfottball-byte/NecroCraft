@@ -10,7 +10,7 @@ final class TowerLevers {
     /** Ticks a pulled lever holds. */
     static final int HOLD = 150;
     /** Hold time in the wide tower, where the levers are further apart. */
-    static final int BIG_HOLD = 215;
+    static final int BIG_HOLD = 200;
     /** Ticks taken off the opposite lever when a lever is pulled while it is on. */
     static final int PENALTY = 55;
     /** Local positions (x, z) of the levers on the walls of the chamber. */

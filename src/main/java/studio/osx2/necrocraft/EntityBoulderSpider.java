@@ -59,21 +59,31 @@ public final class EntityBoulderSpider extends EntitySpider {
         for (EntityAITasks.EntityAITaskEntry task : new ArrayList<>(tasks.taskEntries)) {
             if (task.action instanceof EntityAIAttackMelee || task.action instanceof EntityAILeapAtTarget) tasks.removeTask(task.action);
         }
-        tasks.addTask(4,new EntityAIAttackMelee(this,1,true) {
+        tasks.addTask(4,swing());
+    }
+
+    /** Called when the spider is raised: its tasks were taken away and its own blow is given back. */
+    void servantTasks() {tasks.addTask(1,swing());}
+
+    private EntityAIAttackMelee swing() {
+        return new EntityAIAttackMelee(this,1,true) {
             @Override public void updateTask() {
                 if (phase()==IDLE) super.updateTask();
             }
 
             @Override protected void checkAndPerformAttack(EntityLivingBase target,double distance) {
                 if (phase()!=IDLE || rest>0 || !onGround || distance>21 || Math.abs(target.posY-posY)>1.25
-                        || !canEntityBeSeen(target)) return;
+                        || !canEntityBeSeen(target) || Servants.ownerOf(EntityBoulderSpider.this)!=null && !foe(target)) return;
                 lockedTarget=target;
                 attackYaw=SpiderAim.yaw(posX,posZ,target.getPositionVector());
                 begin(distance<=6.5?SLAM:RAM);
                 playSound(SoundEvents.BLOCK_STONE_HIT,.9F,.59F);
             }
-        });
+        };
     }
+
+    /** A wild spider fights players and servants; a servant only the monster it was sent after. */
+    private boolean foe(EntityLivingBase target) {return SpiderCombat.targetable(this,target);}
 
     public int phase() {return dataManager.get(PHASE);}
     public int phaseAge() {return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
@@ -147,7 +157,7 @@ public final class EntityBoulderSpider extends EntitySpider {
         if (!contacted && step>=1 && travel>.045) {
             EntityLivingBase hit=null;
             for (EntityLivingBase target : world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(1.7,.45,1.7),
-                    e->e!=this && SpiderCombat.targetable(e))) {
+                    e->e!=this && foe(e))) {
                 if (Math.abs(target.posY-posY)>1.25 || !canEntityBeSeen(target)
                         || !inStrikeLane(target.posX-from.x,target.posZ-from.z,direction.x,direction.z,travel,target.width*.5)) continue;
                 if (hit==null || getDistanceSq(target)<getDistanceSq(hit)) hit=target;
@@ -181,7 +191,7 @@ public final class EntityBoulderSpider extends EntitySpider {
     private void slam() {
         Vec3d direction=course();
         for (EntityLivingBase target : world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(3,.8,3),
-                e->e!=this && SpiderCombat.targetable(e))) {
+                e->e!=this && foe(e))) {
             if (Math.abs(target.posY-posY)>1.15 || !canEntityBeSeen(target)
                     || !inSlam(target.posX-posX,target.posZ-posZ,direction.x,direction.z,target.width*.4)) continue;
             if (target.attackEntityFrom(DamageSource.causeMobDamage(this),5F)) {
@@ -198,7 +208,8 @@ public final class EntityBoulderSpider extends EntitySpider {
     }
 
     private boolean tryShell() {
-        if (shellUsed || phase()==UNFOLD || getHealth()>getMaxHealth()*SHELL_THRESHOLD) return false;
+        // The shell has to be broken with a pickaxe, so a servant never closes it.
+        if (Servants.ownerOf(this)!=null || shellUsed || phase()==UNFOLD || getHealth()>getMaxHealth()*SHELL_THRESHOLD) return false;
         shellUsed=true;
         shellLeft=SHELL_HITS;
         attackYaw=renderYawOffset;

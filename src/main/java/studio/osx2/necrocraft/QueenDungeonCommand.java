@@ -41,7 +41,7 @@ final class QueenDungeonCommand extends CommandBase {
             for (QueenDungeons.Site site : QueenDungeons.sites(world)) {
                 found = true;
                 sender.sendMessage(new TextComponentTranslation(TEXT + "site", new TextComponentTranslation(site.variant.nameKey()),
-                        coordinates(site.entry), new TextComponentTranslation(TEXT + (site.defeated ? "cleared" : "ready"))));
+                        coordinates(site.arrival()), new TextComponentTranslation(TEXT + (site.defeated ? "cleared" : "ready"))));
             }
             if (!found) sender.sendMessage(new TextComponentTranslation(TEXT + "empty"));
             return;
@@ -79,7 +79,7 @@ final class QueenDungeonCommand extends CommandBase {
         LairBuildWork work = QueenDungeonBuilder.prepare(player, kind.variant, player.getPosition().offset(forward, 5),
                 forward, plan -> {
                     QueenDungeons.record(world, plan);
-                    player.sendMessage(new TextComponentTranslation(TEXT + "built", title, coordinates(plan.entry)));
+                    player.sendMessage(new TextComponentTranslation(TEXT + "built", title, coordinates(plan.lobby != null ? plan.lobby : plan.entry)));
                 });
         AutomaticLairPortals.queue(world, work, player, null);
     }

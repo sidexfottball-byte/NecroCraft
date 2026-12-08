@@ -80,6 +80,8 @@ public final class UndeadRaid {
 
     static boolean start(WorldServer world, EntityPlayer player) {
         if (current != null || world.getDifficulty() == EnumDifficulty.PEACEFUL) return false;
+        // The army does not come to someone inside a lair or standing on its roof.
+        if (GateSystem.lair(world, player.getPosition()) || GateSystem.lair(world, player.getPosition().down())) return false;
         current = new Raid(player.getUniqueID(), player.getPosition(), world.getTotalWorldTime());
         for (EntityPlayer p : world.playerEntities)
             p.sendMessage(new TextComponentTranslation("necrocraft.raid.start", player.getDisplayName()));
@@ -212,7 +214,10 @@ public final class UndeadRaid {
             BlockPos column = new BlockPos(target.posX + Math.cos(angle) * radius, 0, target.posZ + Math.sin(angle) * radius);
             if (!world.isBlockLoaded(column)) continue;
             BlockPos top = world.getTopSolidOrLiquidBlock(column);
-            if (world.getBlockState(top.down()).getMaterial().isLiquid() || Math.abs(top.getY() - target.posY) > 14) continue;
+            // Under a lair hanging in the sky the ground is looked for next to the player, not on its roof.
+            if (top.getY() - target.posY > 64) top = GateSystem.ground(world, column.getX(), column.getZ(), (int) target.posY);
+            if (top == null || world.getBlockState(top.down()).getMaterial().isLiquid() || Math.abs(top.getY() - target.posY) > 14
+                    || GateSystem.lair(world, top.down())) continue;
             mob.setPosition(top.getX() + .5, top.getY(), top.getZ() + .5);
             return true;
         }

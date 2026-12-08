@@ -7,8 +7,6 @@ import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
-import net.minecraft.init.Items;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
@@ -22,12 +20,10 @@ import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
-import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraft.world.gen.IChunkGenerator;
 import net.minecraft.world.storage.MapStorage;
 import net.minecraft.world.storage.WorldSavedData;
-import net.minecraftforge.common.BiomeDictionary;
 import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -53,7 +49,7 @@ public final class SpiderNests extends WorldSavedData {
     static final String NAME = "necrocraft_spider_nests";
     static final String GUARDIAN_TAG = "necrocraft.nest_guardian";
     static final int KINDS = 7;
-    static final int SPACING = 96;
+    static final int SPACING = 96, SWAMP_SPACING = 60;
     private static final int WAKE_RANGE = 40, HUNT_RANGE = 24;
 
     final List<Nest> nests = new ArrayList<>();
@@ -62,6 +58,8 @@ public final class SpiderNests extends WorldSavedData {
         final BlockPos chest;
         final int kind;
         boolean cleared;
+        boolean improvedLoot;
+        String mine="";
         @Nullable UUID guardian;
         int missing;
 
@@ -91,11 +89,18 @@ public final class SpiderNests extends WorldSavedData {
         return null;
     }
 
-    boolean tooClose(BlockPos pos) {
+    boolean tooClose(BlockPos pos) { return tooClose(pos, SPACING); }
+
+    boolean tooClose(BlockPos pos, int spacing) {
         for (Nest nest : nests) {
             double dx = nest.chest.getX() - pos.getX(), dz = nest.chest.getZ() - pos.getZ();
-            if (dx * dx + dz * dz < (double) SPACING * SPACING) return true;
+            if (dx * dx + dz * dz < (double) spacing * spacing) return true;
         }
+        return false;
+    }
+
+    boolean mineOccupied(String mine) {
+        for(Nest nest:nests) if(mine.equals(nest.mine)) return true;
         return false;
     }
 
@@ -107,6 +112,8 @@ public final class SpiderNests extends WorldSavedData {
             NBTTagCompound row = list.getCompoundTagAt(i);
             Nest nest = new Nest(BlockPos.fromLong(row.getLong("Chest")), Math.floorMod(row.getInteger("Kind"), KINDS));
             nest.cleared = row.getBoolean("Cleared");
+            nest.improvedLoot = row.getBoolean("ImprovedLoot");
+            nest.mine = row.getString("Mine");
             if (row.hasUniqueId("Guardian")) nest.guardian = row.getUniqueId("Guardian");
             nests.add(nest);
         }
@@ -120,6 +127,8 @@ public final class SpiderNests extends WorldSavedData {
             row.setLong("Chest", nest.chest.toLong());
             row.setInteger("Kind", nest.kind);
             row.setBoolean("Cleared", nest.cleared);
+            row.setBoolean("ImprovedLoot", nest.improvedLoot);
+            if(!nest.mine.isEmpty()) row.setString("Mine",nest.mine);
             if (nest.guardian != null) row.setUniqueId("Guardian", nest.guardian);
             list.appendTag(row);
         }
@@ -132,58 +141,76 @@ public final class SpiderNests extends WorldSavedData {
         @Override
         public void generate(Random random, int chunkX, int chunkZ, World world, IChunkGenerator generator, IChunkProvider provider) {
             NecroCraftConfig.Nests config = NecroCraftConfig.NESTS;
-            if (world.provider.getDimension() != 0 || !(world instanceof WorldServer)
-                    || config.chunkChance <= 0 || random.nextInt(config.chunkChance) != 0) return;
-            place((WorldServer) world, new BlockPos(chunkX * 16 + 8, 0, chunkZ * 16 + 8), random, false);
+            if (world.provider.getDimension() != 0 || !(world instanceof WorldServer) || config.chunkChance <= 0) return;
+            WorldServer server=(WorldServer)world;
+            BlockPos column=new BlockPos(chunkX*16+8,0,chunkZ*16+8);
+            SpiderNests data=get(world);
+            if(world.getBiome(column)==InfectedSwamp.biome()
+                    && (nearHeartIsland(world,column) || random.nextInt(Math.max(1,config.chunkChance/3))==0)) {
+                // The swamp is mostly water and roots, so one spot per chunk often fails: try several.
+                for(int attempt=0;attempt<6;attempt++) {
+                    BlockPos spot=attempt==0?column:column.add(random.nextInt(11)-5,0,random.nextInt(11)-5);
+                    if(data.tooClose(spot,SWAMP_SPACING)) break;
+                    if(nearHeart(world,spot)) continue;
+                    if(place(server,spot,random,false)) return;
+                }
+            }
+            if(random.nextInt(Math.max(1,config.chunkChance/8))==0) {
+                NestSites site=NestSites.mine(server,column,true,data);
+                if(site!=null) place(server,site,random,data);
+            }
         }
     }
 
-    /** Builds a nest on the surface above {@code column}. Returns false when the site is unsuitable. */
+    /** Keeps nests off the Heart clearing itself (the deliberate island nest sits 24 blocks to the side). */
+    private static boolean nearHeart(World world,BlockPos spot) {
+        for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) {
+            BlockPos heart=SwampScenery.heartCenter(Math.floorDiv(spot.getX()-16,96)+dx,Math.floorDiv(spot.getZ()-16,96)+dz,world.getSeed());
+            int ox=spot.getX()-heart.getX(), oz=spot.getZ()-heart.getZ();
+            boolean island=Math.abs(ox-24)<=8 && Math.abs(oz)<=8;
+            if(!island && Math.abs(ox)<=19 && Math.abs(oz)<=19) return true;
+        }
+        return false;
+    }
+
+    private static boolean nearHeartIsland(World world,BlockPos column) {
+        BlockPos heart=SwampScenery.heartCenter(Math.floorDiv(column.getX()-16,96),
+                Math.floorDiv(column.getZ()-16,96),world.getSeed());
+        return Math.abs(column.getX()-heart.getX()-24)<=8 && Math.abs(column.getZ()-heart.getZ())<=8
+                && SwampScenery.zone(heart,p->world.getBiomeProvider().getBiome(p)==InfectedSwamp.biome())==SwampScenery.Zone.DEEP;
+    }
+
     static boolean place(WorldServer world, BlockPos column, Random random, boolean force) {
         SpiderNests data = get(world);
-        if (!force && data.tooClose(column)) return false;
-        BlockPos top = world.getTopSolidOrLiquidBlock(column);
-        BlockPos floor = top.down();
-        IBlockState ground = world.getBlockState(floor);
-        if (floor.getY() < 50 || floor.getY() > 200 || !ground.isSideSolid(world, floor, EnumFacing.UP)
-                || ground.getMaterial().isLiquid() || ground.getBlock() == Blocks.ICE || ground.getBlock() == Blocks.PACKED_ICE
-                || ground.getBlock() == Blocks.LEAVES || ground.getBlock() == Blocks.LEAVES2) return false;
-        if (!force) {
-            Biome biome = world.getBiome(floor);
-            if (BiomeDictionary.hasType(biome, BiomeDictionary.Type.OCEAN) || BiomeDictionary.hasType(biome, BiomeDictionary.Type.RIVER)
-                    || BiomeDictionary.hasType(biome, BiomeDictionary.Type.BEACH) || BiomeDictionary.hasType(biome, BiomeDictionary.Type.MUSHROOM))
-                return false;
-            for (int[] corner : new int[][]{{4, 4}, {-4, 4}, {4, -4}, {-4, -4}}) {
-                BlockPos edge = world.getTopSolidOrLiquidBlock(column.add(corner[0], 0, corner[1]));
-                if (Math.abs(edge.getY() - top.getY()) > 3 || world.getBlockState(edge.down()).getMaterial().isLiquid()) return false;
-            }
-        }
-        build(world, floor, random);
-        BlockPos chest = floor.up();
+        if(world.getBiome(column)!=InfectedSwamp.biome() || (!force && data.tooClose(column,SWAMP_SPACING))) return false;
+        NestSites site=NestSites.swamp(world,column,random);
+        return site!=null && place(world,site,random,data);
+    }
+
+    static boolean place(WorldServer world,NestSites site,Random random,SpiderNests data) {
+        BlockPos chest=site.floor.up();
+        if(data.at(chest)!=null) return false;
+        site.blocks.forEach((p,state)->world.setBlockState(p,state,2));
+        build(world,site,random);
         Nest nest = new Nest(chest, random.nextInt(KINDS));
+        nest.improvedLoot=true;
+        nest.mine=site.mine;
         data.nests.add(nest);
         data.markDirty();
         return true;
     }
 
-    private static void build(WorldServer world, BlockPos floor, Random random) {
+    private static void build(WorldServer world, NestSites site, Random random) {
+        BlockPos floor=site.floor;
         IBlockState web = Blocks.WEB.getDefaultState();
         for (int dx = -4; dx <= 4; dx++) {
             for (int dz = -4; dz <= 4; dz++) {
                 double distance = Math.sqrt(dx * dx + dz * dz);
-                if (distance > 4.4) continue;
-                BlockPos base = world.getTopSolidOrLiquidBlock(floor.add(dx, 0, dz)).down();
+                if (distance > 4.4 || dx * site.entrance.getFrontOffsetX() + dz * site.entrance.getFrontOffsetZ() > 0
+                        && Math.abs(dx * site.entrance.getFrontOffsetZ() - dz * site.entrance.getFrontOffsetX())<=1) continue;
+                BlockPos base = floor.add(dx,0,dz);
                 BlockPos at = base.up();
                 if (world.getBlockState(base).getMaterial().isLiquid()) continue;
-                if (distance <= 2.6) {
-                    world.setBlockState(base, random.nextInt(3) == 0 ? Blocks.MOSSY_COBBLESTONE.getDefaultState()
-                            : Blocks.COBBLESTONE.getDefaultState(), 2);
-                }
-                for (int up = 1; up <= 3; up++) {
-                    BlockPos clear = base.up(up);
-                    if (distance <= 3.2 && world.getBlockState(clear).getBlock().isReplaceable(world, clear)
-                            && !world.isAirBlock(clear)) world.setBlockToAir(clear);
-                }
                 if (!world.isAirBlock(at)) continue;
                 if (dx == 0 && dz == 0) continue;
                 int roll = random.nextInt(100);
@@ -202,12 +229,67 @@ public final class SpiderNests extends WorldSavedData {
             BlockPos canopy = floor.add(dx, 4, dz);
             if (Math.abs(dx) + Math.abs(dz) <= 3 && world.isAirBlock(canopy) && random.nextInt(3) != 0) world.setBlockState(canopy, web, 2);
         }
-        weaveTrees(world, floor, random, web);
+        dress(world, site, random, web);
+        if(site.mine.isEmpty()) weaveTrees(world, floor, random, web);
+        else {
+            BlockPos alcove=floor.offset(site.entrance,3).offset(site.entrance.rotateY(),2);
+            if(world.isAirBlock(alcove.up())) world.setBlockState(alcove.up(),LairDecor.PLAGUE_LAMP.getDefaultState(),2);
+        }
         BlockPos chestPos = floor.up();
-        EnumFacing facing = EnumFacing.HORIZONTALS[random.nextInt(4)];
+        EnumFacing facing = site.entrance;
         world.setBlockState(chestPos, Blocks.CHEST.getDefaultState().withProperty(BlockChest.FACING, facing), 2);
         TileEntity tile = world.getTileEntity(chestPos);
-        if (tile instanceof TileEntityChest) fill((TileEntityChest) tile, random);
+        if (tile instanceof TileEntityChest) SwampLoot.fill((TileEntityChest) tile, random,false);
+    }
+
+    /**
+     * The composition of a nest: pillars of stone drip ring the chest and one of them carries a green lantern, cocoons
+     * hang from the web canopy on silk, and a trail of bones leads in from the entrance.
+     */
+    private static void dress(WorldServer world, NestSites site, Random random, IBlockState web) {
+        BlockPos floor = site.floor;
+        IBlockState drip = LairDecor.GREY_DRIPSTONE.getDefaultState();
+        boolean lamp = true;
+        double turn = random.nextDouble() * Math.PI / 2;
+        for (int k = 0; k < 4; k++) {
+            double angle = turn + k * Math.PI / 2 + (random.nextDouble() - .5) * .5;
+            BlockPos base = floor.add(Math.round(Math.cos(angle) * 3.7), 1, Math.round(Math.sin(angle) * 3.7));
+            if (world.getBlockState(base.down()).getMaterial().isLiquid() || !world.isAirBlock(base)) continue;
+            int height = 2 + random.nextInt(2);
+            boolean clear = true;
+            for (int y = 0; y < height + 1; y++) clear &= world.isAirBlock(base.up(y)) || world.getBlockState(base.up(y)).getBlock() == Blocks.WEB;
+            if (!clear) continue;
+            for (int y = 0; y < height; y++) world.setBlockState(base.up(y), drip, 2);
+            if (lamp && site.mine.isEmpty()) {
+                world.setBlockState(base.up(height), LairDecor.PLAGUE_LAMP.getDefaultState(), 2);
+                lamp = false;
+            } else {
+                world.setBlockState(base.up(height), web, 2);
+            }
+        }
+        // Cocoons on silk strands, high enough to walk under.
+        int cocoons = 0;
+        for (int attempt = 0; attempt < 24 && cocoons < 4; attempt++) {
+            double angle = random.nextDouble() * Math.PI * 2, radius = 1.6 + random.nextDouble() * 2.2;
+            BlockPos column = floor.add(Math.round(Math.cos(angle) * radius), 0, Math.round(Math.sin(angle) * radius));
+            if (column.equals(floor)) continue;
+            BlockPos cocoon = column.up(3);
+            boolean clear = true;
+            for (int y = 3; y <= 6; y++) clear &= world.isAirBlock(column.up(y)) || world.getBlockState(column.up(y)).getBlock() == Blocks.WEB;
+            if (!clear) continue;
+            world.setBlockState(column.up(6), web, 2);
+            world.setBlockState(column.up(5), SwampCocoons.SILK.getDefaultState(), 2);
+            world.setBlockState(column.up(4), SwampCocoons.SILK.getDefaultState(), 2);
+            world.setBlockState(cocoon, SwampCocoons.at(cocoon), 2);
+            cocoons++;
+        }
+        // Bones along the way in.
+        for (int step = 2; step <= 6; step++) {
+            BlockPos at = floor.offset(site.entrance, step).up();
+            if (world.isAirBlock(at) && !world.getBlockState(at.down()).getMaterial().isLiquid() && random.nextInt(100) < 55) {
+                world.setBlockState(at, LairDecor.BONES.getDefaultState(), 2);
+            }
+        }
     }
 
     /** Cobwebs hang from the trees around the nest, so the place can be spotted from afar. Only loaded chunks are touched. */
@@ -215,15 +297,16 @@ public final class SpiderNests extends WorldSavedData {
         for (int attempt = 0; attempt < 70; attempt++) {
             double angle = random.nextDouble() * Math.PI * 2, radius = 5 + random.nextDouble() * 9;
             BlockPos column = floor.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-            if (!world.isBlockLoaded(column)) continue;
+            if (!world.isBlockLoaded(column,false)) continue;
             BlockPos top = world.getTopSolidOrLiquidBlock(column);
             for (int y = 0; y <= 9; y++) {
                 BlockPos at = top.up(y);
                 if (!world.isAirBlock(at)) continue;
                 boolean hangs = false;
                 for (EnumFacing side : EnumFacing.values()) {
+                    if(!world.isBlockLoaded(at.offset(side),false)) continue;
                     net.minecraft.block.Block next = world.getBlockState(at.offset(side)).getBlock();
-                    if (next == Blocks.LOG || next == Blocks.LOG2 || next == Blocks.LEAVES || next == Blocks.LEAVES2) hangs = true;
+                    if (next == SwampBlocks.LOG || next == SwampBlocks.LEAVES || next == SwampBlocks.TWIG) hangs = true;
                 }
                 if (hangs) {
                     world.setBlockState(at, web, 2);
@@ -233,21 +316,15 @@ public final class SpiderNests extends WorldSavedData {
         }
     }
 
-    static void fill(TileEntityChest chest, Random random) {
-        List<ItemStack> loot = new ArrayList<>();
-        loot.add(new ItemStack(Items.STRING, 6 + random.nextInt(7)));
-        loot.add(new ItemStack(Items.SPIDER_EYE, 2 + random.nextInt(4)));
-        loot.add(new ItemStack(Items.BONE, 4 + random.nextInt(6)));
-        loot.add(new ItemStack(Items.IRON_INGOT, 1 + random.nextInt(4)));
-        loot.add(new ItemStack(SpiderQueenLoot.Items.SILK, 1 + random.nextInt(2)));
-        if (random.nextInt(100) < 45) loot.add(new ItemStack(Items.FERMENTED_SPIDER_EYE, 1 + random.nextInt(2)));
-        if (random.nextInt(100) < 35) loot.add(new ItemStack(Items.GOLD_INGOT, 1 + random.nextInt(3)));
-        if (random.nextInt(100) < 12) loot.add(new ItemStack(Items.DIAMOND, 1));
-        if (random.nextInt(100) < 8) loot.add(new ItemStack(SpiderQueenLoot.Items.ESSENCE, 1));
-        List<Integer> slots = new ArrayList<>();
-        for (int i = 0; i < chest.getSizeInventory(); i++) slots.add(i);
-        java.util.Collections.shuffle(slots, random);
-        for (int i = 0; i < loot.size() && i < slots.size(); i++) chest.setInventorySlotContents(slots.get(i), loot.get(i));
+    private static void upgradeSealedLoot(World world,Nest nest) {
+        if(nest.improvedLoot || nest.cleared || !world.isBlockLoaded(nest.chest,false)) return;
+        TileEntity tile=world.getTileEntity(nest.chest);
+        if(tile instanceof TileEntityChest) {
+            TileEntityChest chest=(TileEntityChest)tile;
+            chest.clear();
+            SwampLoot.fill(chest,world.rand,false);
+        }
+        nest.improvedLoot=true;
     }
 
     static EntityLiving guardian(World world, int kind) {
@@ -297,6 +374,7 @@ public final class SpiderNests extends WorldSavedData {
             EntityPlayer near = nearest(world, nest.chest, WAKE_RANGE);
             if (near == null || !world.isBlockLoaded(nest.chest)) continue;
             if (peaceful) {
+                upgradeSealedLoot(world,nest);
                 nest.cleared = true;
                 data.markDirty();
                 continue;
@@ -338,6 +416,7 @@ public final class SpiderNests extends WorldSavedData {
         SpiderNests data = get(world);
         Nest nest = data.at(BlockPos.fromLong(event.getEntity().getEntityData().getLong(GUARDIAN_TAG)));
         if (nest == null || nest.cleared) return;
+        upgradeSealedLoot(world,nest);
         nest.cleared = true;
         nest.guardian = null;
         data.markDirty();

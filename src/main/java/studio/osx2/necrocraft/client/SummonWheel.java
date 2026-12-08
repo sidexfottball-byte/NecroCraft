@@ -17,6 +17,11 @@ import studio.osx2.necrocraft.ServantType;
 import studio.osx2.necrocraft.SummonLayout;
 
 final class SummonWheel extends GuiScreen {
+    @Override public void setWorldAndResolution(net.minecraft.client.Minecraft client, int width, int height) {
+        super.setWorldAndResolution(client, width, height);
+        fontRenderer = SmoothFont.get();
+    }
+
     // Keep the old binding ID so customized R bindings survive the update.
     static final KeyBinding KEY=new KeyBinding("key.necrocraft.recall",Keyboard.KEY_R,"key.categories.necrocraft");
     private static final int SLOTS=SummonLayout.SLOTS;
@@ -53,7 +58,7 @@ final class SummonWheel extends GuiScreen {
             if(elapsed<HOLD) {
                 ServantType t=at(selected);
                 if(known(t)) BestiaryProgressNetwork.castSummonSlot(selected,t);
-                else mc.player.sendStatusMessage(new TextComponentTranslation("necrocraft.summon.choose_first",KEY.getDisplayName()),true);
+                else SmoothLines.show("necrocraft.summon.choose_first", new TextComponentTranslation("necrocraft.summon.choose_first", KEY.getDisplayName()).getFormattedText());
             }
         } else if(elapsed>=HOLD) {
             pressedAt=0;
@@ -125,8 +130,13 @@ final class SummonWheel extends GuiScreen {
         else if(key==Keyboard.KEY_LEFT || key==Keyboard.KEY_UP) step(-1);
     }
     private void label(String text,int x,int y,int max,int color) {
-        if(fontRenderer.getStringWidth(text)>max) text=fontRenderer.trimStringToWidth(text,max-fontRenderer.getStringWidth("…"))+"…";
-        drawCenteredString(fontRenderer,text,x,y,color);
+        // A long line shrinks to its card instead of losing its end.
+        float fit=Math.min(1F,max/(float)Math.max(1,fontRenderer.getStringWidth(text)));
+        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        net.minecraft.client.renderer.GlStateManager.translate(x,y,0);
+        net.minecraft.client.renderer.GlStateManager.scale(fit,fit,1);
+        drawCenteredString(fontRenderer,text,0,0,color);
+        net.minecraft.client.renderer.GlStateManager.popMatrix();
     }
     @Override public void drawScreen(int x,int y,float partial) {
         long now=System.nanoTime();
@@ -168,7 +178,7 @@ final class SummonWheel extends GuiScreen {
         label(target==null?text("wheel"):name(target),0,-105,176,target==null?BestiaryStyle.PAPER:color(target.category));
         RitualGilding.button(mc,-131,89,262,43,.22F,true);
         ServantType focus=at(hovered);
-        label(focus==null?text("empty"):name(focus)+"  ·  "+text("mana",focus.manaCost),0,94,247,BestiaryStyle.PAPER);
+        label(focus==null?text("empty"):name(focus)+"  ·  "+text("mana",studio.osx2.necrocraft.ShadowMonarch.cost(SystemClient.monarch,focus.manaCost)),0,94,247,BestiaryStyle.PAPER);
         label(text("wheel_hint",KEY.getDisplayName()),0,106,247,BestiaryStyle.BODY_TEXT);
         label(target==null?text("aim_hint"):text("target_controls"),0,118,247,target==null?BestiaryStyle.MUTED:color(target.category));
         GlStateManager.popMatrix();

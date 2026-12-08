@@ -23,17 +23,46 @@ final class TrialHall {
         for(int i=0;i<lanes.length;i++) lanes[i]=new Lane(i,origin.add(TrialHallLayout.x(i),0,TrialHallLayout.z(i)));
     }
 
+    /** Underground the two halls hang over the Queen's lair, one above the other. */
+    private static final int BURIED_MIRROR=34, BURIED_SELECTION=46;
+
     static TrialHall build(WorldServer w,BlockPos base,boolean mirror) {
-        BlockPos c=new BlockPos(base.getX(),mirror?223:242,base.getZ());
+        boolean buried=QueenDungeonBuilder.buries(w);
+        int y=buried?mirror?BURIED_MIRROR:BURIED_SELECTION:mirror?223:242;
+        // Underground another lair may be in the way, so the places beside it are tried as well.
+        int[][] shifts=buried?new int[][]{{0,0},{96,0},{-96,0},{0,96},{0,-96},{96,96},{-96,-96}}:new int[][]{{0,0}};
+        for(int[] shift:shifts) {
+            BlockPos c=new BlockPos(base.getX()+shift[0],y,base.getZ()+shift[1]);
+            if(free(w,c,buried)) return fill(w,c,mirror,buried);
+        }
+        return null;
+    }
+
+    private static boolean free(WorldServer w,BlockPos c,boolean buried) {
+        int r=TrialHallLayout.HALF,h=TrialHallLayout.HEIGHT,skin=buried?1:0;
+        BlockPos min=c.add(-r-skin,-1-skin,-r-skin),max=c.add(r-1+skin,h+skin,r-1+skin);
+        if(max.getY()>=w.getActualHeight() || !w.getWorldBorder().contains(min) || !w.getWorldBorder().contains(max)) return false;
+        if(QueenDungeons.intersectsExisting(w,new AxisAlignedBB(min,max.add(1,1,1)))) return false;
+        if(buried && !w.getEntitiesWithinAABB(net.minecraft.entity.player.EntityPlayer.class,new AxisAlignedBB(min,max.add(1,1,1))).isEmpty()) return false;
+        for(BlockPos p:BlockPos.getAllInBoxMutable(min,max))
+            if(buried?QueenDungeonBuilder.lived(w,p,w.getBlockState(p)):!w.isAirBlock(p)) return false;
+        return true;
+    }
+
+    private static TrialHall fill(WorldServer w,BlockPos c,boolean mirror,boolean buried) {
         int r=TrialHallLayout.HALF,h=TrialHallLayout.HEIGHT;
-        BlockPos min=c.add(-r,-1,-r),max=c.add(r-1,h,r-1);
-        if(max.getY()>=w.getActualHeight() || !w.getWorldBorder().contains(min) || !w.getWorldBorder().contains(max)) return null;
-        if(QueenDungeons.intersectsExisting(w,new AxisAlignedBB(min,max.add(1,1,1)))) return null;
-        for(BlockPos p:BlockPos.getAllInBoxMutable(min,max)) if(!w.isAirBlock(p)) return null;
+        if(buried) {
+            IBlockState rock=Blocks.STONE.getDefaultState(),air=Blocks.AIR.getDefaultState();
+            for(int x=-r-1;x<=r;x++) for(int z=-r-1;z<=r;z++) for(int y=-2;y<=h+1;y++) {
+                boolean skin=x<-r || x>=r || z<-r || z>=r || y<-1 || y>h;
+                if(skin || y>=0 && y<h) w.setBlockState(c.add(x,y,z),skin?rock:air,2);
+            }
+        }
         for(int x=-r;x<r;x++) for(int z=-r;z<r;z++) {
-            boolean wall=TrialHallLayout.divider(x,z);
+            boolean wall=TrialHallLayout.divider(x,z) || buried && (x==-r || x==r-1 || z==-r || z==r-1);
             w.setBlockState(c.add(x,-1,z),wall?TRIM:x%6==2 && z%6==2 || x%6==-4 && z%6==-4?LIGHT:FLOOR,2);
-            w.setBlockState(c.add(x,h,z),wall?TRIM:ROOF,2);
+            // No sky to look at underground, so the glass roof gives way to lamps set in stone.
+            w.setBlockState(c.add(x,h,z),wall?TRIM:!buried?ROOF:x%8==0 && z%8==0?LIGHT:FLOOR,2);
             if(wall) for(int y=0;y<h;y++) w.setBlockState(c.add(x,y,z),y==3 && (x+z)%5==0?LIGHT:TRIM,2);
         }
         return new TrialHall(c,mirror);

@@ -180,6 +180,139 @@ public final class PlagueVaultCheck {
         System.out.println("Harpoon motion: rapid start, continuous deceleration, exact endpoint and synchronized path packet verified");
     }
 
+    private static void checkInfectedSwamp() {
+        InfectedSwamp biome=new InfectedSwamp();
+        require("necrocraft:infected_swamp".equals(biome.getRegistryName().toString()));
+        require(biome.getBaseHeight()<0 && biome.getWaterColorMultiplier()==0x629433);
+        require(SwampBlocks.LOG.getDefaultState()==SwampBlocks.log(EnumFacing.Axis.Y));
+        for(EnumFacing.Axis axis:EnumFacing.Axis.values()) {
+            IBlockState state=SwampBlocks.log(axis);
+            require(SwampBlocks.LOG.getStateFromMeta(SwampBlocks.LOG.getMetaFromState(state))==state);
+            require(SwampBlocks.LOG.damageDropped(state)==0);
+        }
+        BlockPos base=new BlockPos(-32,63,48);
+        net.minecraft.world.chunk.storage.ExtendedBlockStorage[] sections =
+                new net.minecraft.world.chunk.storage.ExtendedBlockStorage[16];
+        sections[3]=new net.minecraft.world.chunk.storage.ExtendedBlockStorage(48,true);
+        sections[4]=new net.minecraft.world.chunk.storage.ExtendedBlockStorage(64,true);
+        IBlockState sideways=SwampBlocks.log(EnumFacing.Axis.X);
+        sections[3].set(4,14,4,SwampBlocks.ROOTS.getDefaultState());
+        for(int y=63;y<=69;y++) sections[y>>4].set(4,y&15,4,sideways);
+        sections[4].set(5,3,4,sideways);
+        sections[4].set(6,3,4,sideways);
+        byte[] biomes=new byte[256];
+        java.util.Arrays.fill(biomes,(byte)47);
+        require(SwampBlocks.repairTrunks(sections,biomes,(byte)47,63));
+        require(sections[3].get(4,15,4)==SwampBlocks.LOG.getDefaultState());
+        require(sections[4].get(4,5,4)==SwampBlocks.LOG.getDefaultState());
+        require(sections[4].get(5,3,4)==sideways && sections[4].get(6,3,4)==sideways);
+        require(!SwampBlocks.repairTrunks(sections,biomes,(byte)47,63));
+        java.util.function.Function<BlockPos,IBlockState> pool=p->p.getY()>=63?Blocks.AIR.getDefaultState():
+                p.getY()>=60?Blocks.WATER.getDefaultState():Blocks.DIRT.getDefaultState();
+        int lootCocoons=0, broodCocoons=0, lamps=0, hangingLamps=0, vines=0;
+        java.util.Set<Integer> cocoonLevels=new java.util.HashSet<>();
+        boolean staggeredPair=false;
+        for(int seed=0;seed<64;seed++) {
+            java.util.Map<BlockPos,IBlockState> plan=InfectedSwamp.grove(pool,p->true,base,new java.util.Random(seed));
+            require(plan.equals(InfectedSwamp.grove(pool,p->true,base,new java.util.Random(seed))));
+            require(plan.get(base).getBlock()==SwampBlocks.LOG && plan.get(base.down()).getBlock()==SwampBlocks.LOG);
+            require(SwampBlocks.ROOTS.getItemDropped(SwampBlocks.ROOTS.getDefaultState(),new java.util.Random(seed),0)
+                    ==net.minecraft.init.Items.STICK);
+            require(plan.get(base.up()).getBlock()==SwampBlocks.LOG);
+            for(EnumFacing dir:EnumFacing.HORIZONTALS)
+                require(plan.get(base.down().offset(dir,2)).getBlock()==SwampBlocks.MUDDY_ROOTS);
+            require(!plan.containsKey(base.down(4)) && !plan.containsKey(base.add(5,-1,0)));
+            java.util.Set<Integer> levelsOnTree=new java.util.HashSet<>();
+            for(java.util.Map.Entry<BlockPos,IBlockState> entry:plan.entrySet()) {
+                Block block=entry.getValue().getBlock();
+                if(SwampCocoons.isCocoon(block)) {
+                    levelsOnTree.add(entry.getKey().getY()-base.getY());
+                    BlockPos anchor=entry.getKey().up();
+                    require(plan.get(anchor).getBlock()==SwampCocoons.SILK);
+                    while(plan.containsKey(anchor) && plan.get(anchor).getBlock()==SwampCocoons.SILK)
+                        anchor=anchor.up();
+                    require(plan.get(anchor).getBlock()==SwampBlocks.LOG);
+                    require(!block.getTickRandomly());
+                    if(block==SwampCocoons.LOOT) lootCocoons++;
+                    else broodCocoons++;
+                }
+                if(block==LairDecor.PLAGUE_LAMP) {
+                    IBlockState above=plan.get(entry.getKey().up());
+                    if(above!=null && above.getBlock()==LairDecor.CHAIN) {
+                        require(plan.get(entry.getKey().up(2)).getBlock()==SwampBlocks.LOG);
+                        hangingLamps++;
+                    } else {
+                        require(plan.get(entry.getKey().down()).getBlock()==SwampBlocks.LOG);
+                    }
+                    require(entry.getValue().getLightValue()>0);
+                    lamps++;
+                }
+                if(block==Blocks.VINE) vines++;
+            }
+            cocoonLevels.addAll(levelsOnTree);
+            staggeredPair|=levelsOnTree.size()>1;
+        }
+        require(lootCocoons+broodCocoons>32 && lootCocoons>0 && broodCocoons>0 && lamps>16 && lamps<64);
+        require(hangingLamps>0 && lamps>hangingLamps && vines>0);
+        require(cocoonLevels.containsAll(java.util.Arrays.asList(2,3,4)) && staggeredPair);
+        require(InfectedSwamp.grove(pool,p->p.getX()<=base.getX(),base,new java.util.Random(1)).isEmpty());
+        require(InfectedSwamp.grove(p->p.equals(base.up())?Blocks.STONE.getDefaultState():pool.apply(p),
+                p->true,base,new java.util.Random(1)).isEmpty());
+        System.out.println("Swamp: 64 grove seeds, waterline islets, hanging cocoons, light and boundary checks verified.");
+        require(SwampScenery.zone(base,p->true)==SwampScenery.Zone.DEEP);
+        require(SwampScenery.zone(base,p->Math.abs(p.getX()-base.getX())<40)==SwampScenery.Zone.THICKET);
+        require(SwampScenery.zone(base,p->p.getX()<=base.getX())==SwampScenery.Zone.EDGE);
+        java.util.Map<BlockPos,IBlockState> heart=SwampScenery.heart(pool,p->true,base,new java.util.Random(17));
+        require(heart.get(base.up(24)).getBlock()==SwampBlocks.TWIG);
+        require(heart.get(base.up().offset(EnumFacing.EAST,2)).getBlock()==SwampBlocks.LOG);
+        require(heart.values().stream().anyMatch(s->s.getBlock()==SwampBlocks.LEAVES));
+        require(heart.get(base.down(3)).getBlock()==Blocks.COBBLESTONE);
+        require(heart.values().stream().filter(s->SwampCocoons.isCocoon(s.getBlock())).count()==4);
+        require(heart.entrySet().stream().filter(e->SwampCocoons.isCocoon(e.getValue().getBlock()))
+                .map(e->e.getKey().getY()).distinct().count()==3);
+        require(heart.values().stream().filter(s->s.getBlock()==LairDecor.PLAGUE_LAMP).count()==4);
+        require(heart.values().stream().anyMatch(s->s.getBlock()==Blocks.STONEBRICK));
+        require(heart.values().stream().anyMatch(s->s.getBlock()==LairDecor.CHAINED_SKELETON));
+        require(SwampScenery.heart(pool,p->p.getZ()<=base.getZ(),base,new java.util.Random(17)).isEmpty());
+        for(int z=-96;z<96;z++) {
+            int lane=0;
+            for(int x=-18;x<18;x++) if(SwampScenery.path(x,z,41L)) lane++;
+            require(lane>=4);
+        }
+        for(int cx=-2;cx<=2;cx++) for(int cz=-2;cz<=2;cz++) {
+            int candidates=0;
+            for(int x=0;x<6;x++) for(int z=0;z<6;z++)
+                if(SwampScenery.heartCandidate(6*cx+x,6*cz+z,41L)) candidates++;
+            require(candidates==1);
+        }
+        InfectedSwamp.register(new net.minecraftforge.event.RegistryEvent.Register<>(
+                new net.minecraft.util.ResourceLocation("minecraft","biomes"), ForgeRegistries.BIOMES));
+        int id=net.minecraft.world.biome.Biome.getIdForBiome(InfectedSwamp.biome());
+        require(id>0);
+        net.minecraftforge.common.BiomeManager.BiomeEntry oldRate=new net.minecraftforge.common.BiomeManager.BiomeEntry(InfectedSwamp.biome(),5);
+        net.minecraftforge.common.BiomeManager.addBiome(net.minecraftforge.common.BiomeManager.BiomeType.WARM,oldRate);
+        int[] before=swampMapSize(id);
+        net.minecraftforge.common.BiomeManager.removeBiome(net.minecraftforge.common.BiomeManager.BiomeType.WARM,oldRate);
+        InfectedSwamp.enableGeneration();
+        int[] after=swampMapSize(id);
+        require(after[0]>before[0] && after[1]>before[1]);
+        System.out.println("Swamp: map coverage "+before[0]+" -> "+after[0]+", interior "+before[1]+" -> "+after[1]
+                +"; paths, zones and Heart layout verified.");
+    }
+
+    private static int[] swampMapSize(int id) {
+        net.minecraft.world.gen.layer.IntCache.resetIntCache();
+        int[] area=net.minecraft.world.gen.layer.GenLayer.initializeAllBiomeGenerators(
+                58276331L,net.minecraft.world.WorldType.DEFAULT,null)[0].getInts(-384,-384,768,768);
+        int swamp=0, interior=0;
+        for(int z=12;z<756;z++) for(int x=12;x<756;x++) if(area[z*768+x]==id) {
+            swamp++;
+            if(area[z*768+x-12]==id && area[z*768+x+12]==id
+                    && area[(z-12)*768+x]==id && area[(z+12)*768+x]==id) interior++;
+        }
+        return new int[]{swamp,interior};
+    }
+
     public static void main(String[] args) throws Exception {
         require(PlagueLightTint.color(15 << 20) == 0xFFFFFF);
         for (int level = 3; level <= 15; level++) {
@@ -189,6 +322,7 @@ public final class PlagueVaultCheck {
         }
         Bootstrap.register();
         LairDecor.registerTile();
+        checkInfectedSwamp();
         checkGreyDecor();
         checkTamedQueenUnlock();
         checkStoneQueenApproach();
@@ -203,6 +337,7 @@ public final class PlagueVaultCheck {
         checkNecromancerModel();
         checkTower();
         checkSystem();
+        checkBuried();
         require(!EntityShieldbearerSpider.shieldsOpen(EntityShieldbearerSpider.GUARD,8));
         require(!EntityShieldbearerSpider.shieldsOpen(EntityShieldbearerSpider.CLAW,5));
         require(EntityShieldbearerSpider.shieldsOpen(EntityShieldbearerSpider.CLAW,6));
@@ -721,7 +856,7 @@ public final class PlagueVaultCheck {
         for (int n=0;n<400;n++) {
             BlockPos at=home.add(n*7,n%5,n*13);
             int mask=AbyssRoomPuzzles.initialLamps(at);
-            require(mask!=AbyssRoomPuzzles.LAMP_ALL && Integer.bitCount(mask)>=4 && Integer.bitCount(mask)<=12);
+            require(mask!=AbyssRoomPuzzles.LAMP_ALL && Integer.bitCount(mask)>=6 && Integer.bitCount(mask)<=14);
             int best=99;
             for (int moves=0;moves<65536;moves++) {
                 int state=mask;
@@ -729,7 +864,7 @@ public final class PlagueVaultCheck {
                 if (state==AbyssRoomPuzzles.LAMP_ALL) best=Math.min(best,Integer.bitCount(moves));
             }
             if (best==99) unsolvable++;
-            else require(best>=5 && best==AbyssRoomPuzzles.minimumMoves(mask));
+            else require(best>=2 && best<=4 && best==AbyssRoomPuzzles.minimumMoves(mask));
             // a slam is a real move, so the board stays solvable
             int shocked=AbyssRoomPuzzles.flip(mask,n%16);
             boolean fine=false;
@@ -741,6 +876,18 @@ public final class PlagueVaultCheck {
             require(fine);
         }
         require(unsolvable==0);
+        // The hint walks the board to the solved state in the fewest presses.
+        for (int n=0;n<60;n++) {
+            int hinted=AbyssRoomPuzzles.initialLamps(home.add(n*11,0,n*3));
+            int presses=0;
+            while (hinted!=AbyssRoomPuzzles.LAMP_ALL) {
+                int next=AbyssRoomPuzzles.nextPress(hinted);
+                require(next>=0 && next<16 && AbyssRoomPuzzles.minimumMoves(AbyssRoomPuzzles.flip(hinted,next))<AbyssRoomPuzzles.minimumMoves(hinted));
+                hinted=AbyssRoomPuzzles.flip(hinted,next);
+                require(++presses<=4);
+            }
+        }
+        require(AbyssRoomPuzzles.nextPress(AbyssRoomPuzzles.LAMP_ALL)==-1);
         BlockPos gate=new BlockPos(0,70,0);
         AbyssRoomPuzzles puzzle=new AbyssRoomPuzzles(home,EnumFacing.NORTH,gate,gate,gate,gate);
         require(puzzle.hasLamps() && !puzzle.lampsDone());
@@ -751,12 +898,11 @@ public final class PlagueVaultCheck {
         net.minecraft.nbt.NBTTagCompound old=new net.minecraft.nbt.NBTTagCompound();
         loaded.load(old);
         require(!loaded.expanded() && loaded.lampsDone() && !loaded.hasLamps() && loaded.optics()==AbyssRoomPuzzles.LEGACY);
-        // shocks: nearest lamp within range, then a cooldown
+        // hammer slams no longer change the lamps
         net.minecraft.util.math.Vec3d impact=new net.minecraft.util.math.Vec3d(
                 puzzle.lampPos(5).getX()+.5,puzzle.lampPos(5).getY(),puzzle.lampPos(5).getZ()+.5);
         int before=puzzle.lampMask();
-        require(puzzle.shock(impact,1000)==5 && puzzle.lampMask()==AbyssRoomPuzzles.flip(before,5));
-        require(puzzle.shock(impact,1010)==-1 && puzzle.shock(impact.addVector(40,0,0),5000)==-1);
+        require(puzzle.shock(impact,1000)==-1 && puzzle.lampMask()==before);
         // walking the board to the solved state
         int mask=puzzle.lampMask();
         for (int moves=0;moves<65536;moves++) {
@@ -885,10 +1031,74 @@ public final class PlagueVaultCheck {
     private static void checkIntegratedWaves(QueenDungeonBuilder.Plan plan,IBlockState[] cells) {
         int[] origins={-150,-128,-102,-76,-50};
         PlagueSpiderWave.Kind[] kinds=PlagueSpiderWave.Kind.values();
-        int[] counts={4,4,5,4,5};
         require(kinds.length==5);
         for(int i=0;i<kinds.length;i++) {
-            require(kinds[i].count==counts[i] && kinds[i].afterPuzzle==(i!=0));
+            require(kinds[i].afterPuzzle==(i!=0));
+            PlagueSpiderWave wave=new PlagueSpiderWave(kinds[i],BlockPos.ORIGIN,EnumFacing.SOUTH,plan.arena);
+            if(kinds[i]==PlagueSpiderWave.Kind.GALLERY) {
+                require(wave.done() && wave.roundLimit(3)==0 && wave.nextSpawnRound(1,0,false)==0);
+                java.util.UUID oldEnemy=java.util.UUID.randomUUID(), trap=java.util.UUID.randomUUID();
+                NBTTagCompound old=new NBTTagCompound(), enemyRow=new NBTTagCompound(), trapRow=new NBTTagCompound();
+                old.setInteger("Issued",6);
+                old.setInteger("Round",3);
+                enemyRow.setUniqueId("Id",oldEnemy);
+                trapRow.setUniqueId("Id",trap);
+                trapRow.setBoolean("Trap",true);
+                NBTTagList living=new NBTTagList();
+                living.appendTag(enemyRow);
+                living.appendTag(trapRow);
+                old.setTag("Living",living);
+                wave.read(old);
+                require(wave.done() && !wave.tracks(oldEnemy) && wave.tracks(trap));
+                wave.read(wave.write());
+                require(wave.done() && wave.tracks(trap));
+                continue;
+            }
+            boolean overflow=kinds[i]==PlagueSpiderWave.Kind.OVERFLOW;
+            int[] limits=overflow?new int[]{2,4,7}:new int[]{1,3,6};
+            PlagueSpiderWave.Kind[] order=overflow?new PlagueSpiderWave.Kind[]{kinds[0],kinds[2],kinds[1],kinds[3],kinds[4],kinds[4],kinds[4]}:null;
+            int slot=0;
+            for(int round=1;round<=3;round++) {
+                int limit=limits[round-1];
+                require(wave.roundLimit(round)==limit);
+                for(;slot<limit;slot++) {
+                    require(wave.nextSpawnRound(round,slot,true)==round);
+                    require(wave.memberKind(slot)==(overflow?order[slot]:kinds[i]));
+                }
+                require(wave.nextSpawnRound(round,limit,true)==0);
+                require(wave.nextSpawnRound(round,limit,false)==(round==3?0:round+1));
+            }
+            NBTTagCompound old=new NBTTagCompound();
+            old.setBoolean("CurrentKinds",true);
+            old.setBoolean("MixedOverflow",true);
+            old.setInteger("Issued",kinds[i].oldCount);
+            wave.read(old);
+            require(wave.done() && wave.write().getInteger("Issued")==limits[2]);
+            java.util.UUID survivor=java.util.UUID.randomUUID();
+            NBTTagCompound member=new NBTTagCompound();
+            member.setUniqueId("Id",survivor);
+            NBTTagList living=new NBTTagList();
+            living.appendTag(member);
+            old.setTag("Living",living);
+            wave.read(old);
+            require(!wave.done() && wave.tracks(survivor) && wave.write().getInteger("Round")==3);
+            NBTTagCompound active=wave.write();
+            active.setLong("NextArrival",123L);
+            wave.read(active);
+            require(wave.tracks(survivor) && wave.write().equals(active));
+            if(overflow) {
+                require(wave.roundLimit(3)==6 && wave.memberKind(5)==kinds[4]);
+                NBTTagCompound finale=new NBTTagCompound();
+                finale.setBoolean("MixedOverflow",true);
+                finale.setBoolean("ScorpionFinale",true);
+                finale.setInteger("Issued",6);
+                finale.setInteger("Round",3);
+                wave.read(finale);
+                require(!wave.done() && wave.memberKind(6)==kinds[4]);
+                finale.setInteger("Issued",7);
+                wave.read(finale);
+                require(wave.done());
+            }
             int clear=0;
             for(int[] pad:i==4?PlagueSpiderWave.OVERFLOW_PADS:PlagueSpiderWave.PADS) {
                 int x=pad[0],z=origins[i]+pad[1];
@@ -898,7 +1108,7 @@ public final class PlagueVaultCheck {
                     safe &= get(cells,x+dx,y,z+dz)==null;
                 if(safe) clear++;
             }
-            if(clear<kinds[i].count) throw new AssertionError(kinds[i]+" clear pads: "+clear);
+            if(clear<PlagueSpiderWave.ROUNDS) throw new AssertionError(kinds[i]+" clear pads: "+clear);
         }
     }
 
@@ -1366,9 +1576,9 @@ public final class PlagueVaultCheck {
                 }
             }
         }
-        require(clips.containsAll(java.util.Arrays.asList("idle","walk","cast","summon","slam","death")));
+        require(clips.containsAll(java.util.Arrays.asList("idle","walk","cast","summon","slam","death","ritual","stun","roar")));
         for (int i=0;i<EntityNecromancer.DURATION.length;i++) {
-            String name=new String[]{"idle","cast","summon","slam"}[i];
+            String name=new String[]{"idle","cast","summon","slam","ritual","stun","roar"}[i];
             for (com.google.gson.JsonElement element:json.getAsJsonArray("animations")) {
                 com.google.gson.JsonObject clip=element.getAsJsonObject();
                 if (clip.get("name").getAsString().equals(name) && i>0)
@@ -1380,14 +1590,74 @@ public final class PlagueVaultCheck {
         require(EntityNecromancer.RITUALS.length==2 && EntityNecromancer.RITUALS[0]>EntityNecromancer.RITUALS[1] && EntityNecromancer.RITUALS[1]>0F && EntityNecromancer.RITUALS[0]<1F);
         System.out.println("Necromancer: 69 cubes, 11 bones, 6 animations, ritual thresholds and textures verified.");
     }
+    /** Every lair underground: under the surface, hollowed out, and entered through a closed lobby with a door. */
+    private static void checkBuried() throws Exception {
+        Class<QueenDungeonBuilder> type = QueenDungeonBuilder.class;
+        Method shape = type.getDeclaredMethod("shape", QueenVariant.class, BlockPos.class, EnumFacing.class);
+        shape.setAccessible(true);
+        Method work = type.getDeclaredMethod("work", net.minecraft.world.WorldServer.class,
+                net.minecraft.entity.player.EntityPlayerMP.class, LairBuildWork.Finish.class);
+        work.setAccessible(true);
+        Method addLobby = type.getDeclaredMethod("addLobby", QueenVariant.class, QueenDungeonBuilder.Plan.class);
+        addLobby.setAccessible(true);
+        Field buried = type.getDeclaredField("buried");
+        buried.setAccessible(true);
+        Field writing = LairBuildWork.class.getDeclaredField("writing");
+        writing.setAccessible(true);
+        for (QueenVariant variant : QueenVariant.values()) for (EnumFacing facing : EnumFacing.HORIZONTALS) {
+            BlockPos floor = new BlockPos(7, QueenDungeonBuilder.BURIED_FLOOR, -13);
+            net.minecraft.util.math.AxisAlignedBB area = QueenDungeonBuilder.footprint(variant, floor, facing);
+            require(area.minY >= 5 && area.maxY <= 50);
+            Object builder = shape.invoke(null, variant, floor, facing);
+            Method layout = variant == QueenVariant.VOID ? type.getDeclaredMethod("voidRuin", boolean.class)
+                    : type.getDeclaredMethod(variant.name().toLowerCase(java.util.Locale.ROOT));
+            layout.setAccessible(true);
+            QueenDungeonBuilder.Plan plan = (QueenDungeonBuilder.Plan) (variant == QueenVariant.VOID ? layout.invoke(builder, false)
+                    : layout.invoke(builder));
+            buried.setBoolean(builder, true);
+            addLobby.invoke(builder, variant, plan);
+            LairBuildWork.Cursor cursor = (LairBuildWork.Cursor) writing.get(work.invoke(builder, null, null, null));
+            java.util.Map<BlockPos, IBlockState> map = new java.util.HashMap<>();
+            while (cursor.advance()) require(map.put(cursor.position().toImmutable(), cursor.state()) == null);
+            for (BlockPos pos : map.keySet()) require(area.contains(new net.minecraft.util.math.Vec3d(pos).addVector(.5, .5, .5)));
+            BlockPos at = plan.lobby;
+            require(map.get(at).getBlock() == net.minecraft.init.Blocks.AIR && map.get(at.up()).getBlock() == net.minecraft.init.Blocks.AIR);
+            require(map.get(at.down()).getBlock() != net.minecraft.init.Blocks.AIR);
+            // The door stands seven blocks ahead of the arrival point, with the first hall behind it.
+            require(map.get(at.offset(facing, 7)).getBlock() == net.minecraft.init.Blocks.DARK_OAK_DOOR);
+            require(map.get(plan.entry).getBlock() == net.minecraft.init.Blocks.AIR);
+            // Walking about the lobby never leaves it except through that door.
+            java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
+            java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+            queue.add(at);
+            seen.add(at);
+            while (!queue.isEmpty()) {
+                BlockPos next = queue.remove();
+                require(plan.lobbyBounds.contains(new net.minecraft.util.math.Vec3d(next).addVector(.5, .5, .5)));
+                for (EnumFacing side : EnumFacing.VALUES) {
+                    BlockPos to = next.offset(side);
+                    IBlockState state = map.get(to);
+                    require(state != null);
+                    if (state.getBlock() == net.minecraft.init.Blocks.AIR && seen.add(to)) queue.add(to);
+                }
+            }
+        }
+        System.out.println("Buried lairs: depth, skin, lobby seal and door verified for four variants and facings.");
+    }
+
     private static void checkSystem() {
+        // New kinds are only appended (saved slots count from the start of the list) and stay within the client's 64-bit mask.
+        // The goblin takes the last free bit: one more kind needs a wider mask first.
+        require(ServantType.values().length<=64 && ServantType.GOBLIN.ordinal()==ServantType.values().length-1);
+        require(ServantType.GOBLIN.ordinal()==ServantType.BELLION.ordinal()+1 && !ServantType.GOBLIN.isNamed());
+        require(ServantType.FANG.ordinal()==ServantType.THIEF.ordinal()+1 && ServantType.IGRIS.isNamed() && !ServantType.THIEF.isNamed());
         net.minecraft.nbt.NBTTagCompound book=new net.minecraft.nbt.NBTTagCompound();
         require(SystemQuests.rank(book)==0 && SystemQuests.activeCount(book)==0);
         for (long day=0;day<60;day++) for (int salt=0;salt<5;salt++) {
             java.util.List<SystemQuests.Quest> offers=SystemQuests.offers(book,day,salt);
-            require(offers.size()==SystemQuests.DAILY_OFFERS+1 && new java.util.HashSet<>(offers).size()==offers.size());
+            require(offers.size()==SystemQuests.DAILY_OFFERS+2 && offers.get(0)==SystemQuests.mandateFor(day) && new java.util.HashSet<>(offers).size()==offers.size());
             int trials=0;
-            for (SystemQuests.Quest q:offers) if (!q.daily()) { trials++; require(q==SystemQuests.Quest.TRIAL_ADEPT); }
+            for (SystemQuests.Quest q:offers) if (!q.daily() && !q.mandate()) { trials++; require(q==SystemQuests.Quest.TRIAL_ADEPT); }
             require(trials==1);
         }
         java.util.Set<SystemQuests.Quest> seen=new java.util.HashSet<>();
@@ -1402,16 +1672,37 @@ public final class PlagueVaultCheck {
         java.util.List<SystemQuests.Quest> finished=new java.util.ArrayList<>();
         for (int n=0;n<hunt.target+5;n++) finished.addAll(SystemQuests.progress(book,hunt.kind,1));
         require(finished.size()==1 && finished.get(0)==hunt && SystemQuests.ready(book,hunt) && SystemQuests.progressOf(book,hunt)==hunt.target);
-        require(SystemQuests.progress(book,net.minecraft.entity.player.EntityPlayer.class==null?null:SystemQuests.Kind.RAID,5).isEmpty());
+        require(SystemQuests.progress(book,SystemQuests.Kind.RAID,5).isEmpty());
         SystemQuests.Reward reward=SystemQuests.claim(book,hunt);
         require(reward!=null && reward.experience>0 && !SystemQuests.isActive(book,hunt) && SystemQuests.doneToday(book,hunt));
         require(!SystemQuests.accept(book,hunt,day,0));
         SystemQuests.refresh(book,day+1);
         require(!SystemQuests.doneToday(book,hunt));
-        SystemQuests.Quest tomorrow=SystemQuests.offers(book,day+1,0).get(0);
+        SystemQuests.Quest tomorrow=SystemQuests.offers(book,day+1,0).get(1);
         require(SystemQuests.accept(book,tomorrow,day+1,0));
         SystemQuests.refresh(book,day+2);
-        require(!SystemQuests.isActive(book,tomorrow));
+        require(!SystemQuests.isActive(book,tomorrow) && book.getInteger("Penalty")==2);
+        // Contracts that need a servant wait for one.
+        net.minecraft.nbt.NBTTagCompound fresh=new net.minecraft.nbt.NBTTagCompound();
+        for (long d=0;d<30;d++) require(!SystemQuests.offers(fresh,d,0).contains(SystemQuests.Quest.BURGLAR) && !SystemQuests.offers(fresh,d,0).contains(SystemQuests.Quest.SKY_EYES));
+        fresh.setBoolean("CanThief",true); fresh.setBoolean("CanParrot",true);
+        java.util.Set<SystemQuests.Quest> every=new java.util.HashSet<>();
+        for (long d=0;d<30;d++) every.addAll(SystemQuests.offers(fresh,d,0));
+        for (SystemQuests.Quest q:SystemQuests.Quest.values()) if (q.repeating()) require(every.contains(q));
+        // A chain counts only forward and pays once; a hidden deed is found once.
+        require(!SystemQuests.advance(fresh,SystemQuests.Quest.CROWNS,3) && !SystemQuests.advance(fresh,SystemQuests.Quest.CROWNS,1));
+        require(SystemQuests.progressOf(fresh,SystemQuests.Quest.CROWNS)==3 && SystemQuests.advance(fresh,SystemQuests.Quest.CROWNS,4));
+        require(SystemQuests.claim(fresh,SystemQuests.Quest.CROWNS)!=null && SystemQuests.claim(fresh,SystemQuests.Quest.CROWNS)==null);
+        require(SystemQuests.discover(fresh,SystemQuests.Quest.SHARP_EYE) && !SystemQuests.discover(fresh,SystemQuests.Quest.SHARP_EYE));
+        require(SystemQuests.Quest.values().length<=31);
+        // An old book keeps its rank and drops the old quests without a penalty.
+        net.minecraft.nbt.NBTTagCompound before=new net.minecraft.nbt.NBTTagCompound();
+        before.setInteger("Rank",2); before.setLong("Day",1); before.setInteger("Trials",1<<9|1<<10);
+        SystemQuests.refresh(before,5);
+        require(SystemQuests.rank(before)==2 && before.getInteger("Penalty")==0 && SystemQuests.activeCount(before)==1
+                && !SystemQuests.doneForever(before,SystemQuests.Quest.CROWNS));
+        // The penalty ladder: debt, hunter, zone, and no further.
+        require(PenaltySystem.stage(0,1)==1 && PenaltySystem.stage(1,1)==2 && PenaltySystem.stage(2,1)==3 && PenaltySystem.stage(3,1)==3);
         // The trials lead up the ranks one at a time.
         SystemQuests.Quest[] trials={SystemQuests.Quest.TRIAL_ADEPT,SystemQuests.Quest.TRIAL_MASTER,SystemQuests.Quest.TRIAL_LORD};
         for (int rank=0;rank<3;rank++) {
@@ -1422,14 +1713,39 @@ public final class PlagueVaultCheck {
             require(SystemQuests.claim(book,trials[rank])!=null && SystemQuests.rank(book)==rank+1);
             require(!SystemQuests.accept(book,trials[rank],day+2,0));
         }
-        require(SystemQuests.rank(book)==3 && SystemQuests.offers(book,day,0).size()==SystemQuests.DAILY_OFFERS);
+        require(SystemQuests.rank(book)==3 && SystemQuests.offers(book,day,0).size()==SystemQuests.DAILY_OFFERS+1);
         require(SystemQuests.RANK_HEALTH.length==4 && SystemQuests.RANK_HEALTH[3]>SystemQuests.RANK_HEALTH[1]);
         net.minecraft.nbt.NBTTagCompound copy=book.copy();
         require(SystemQuests.rank(copy)==3 && SystemQuests.doneForever(copy,SystemQuests.Quest.TRIAL_LORD));
         // The book survives being stored in the progress capability.
         SystemQuests.Quest[] all=SystemQuests.Quest.values();
         for (SystemQuests.Quest q:all) require(SystemQuests.Quest.byId(q.id)==q && q.target>0);
-        System.out.println("System: ranks, daily contracts, trials and rewards verified.");
+        require(SystemQuests.RANK_ARMOR.length==SystemQuests.MAX_RANK+1 && SystemQuests.RANK_SPEED.length==4 && SystemQuests.RANK_TOUGHNESS.length==4 && SystemQuests.RANK_DAMAGE.length==4);
+        for (int r=1;r<=SystemQuests.MAX_RANK;r++) require(SystemQuests.RANK_ARMOR[r]>=SystemQuests.RANK_ARMOR[r-1] && SystemQuests.RANK_SPEED[r]>=SystemQuests.RANK_SPEED[r-1]
+                && SystemQuests.RANK_TOUGHNESS[r]>=SystemQuests.RANK_TOUGHNESS[r-1] && SystemQuests.RANK_DAMAGE[r]>=SystemQuests.RANK_DAMAGE[r-1] && SystemQuests.RANK_HEALTH[r]>SystemQuests.RANK_HEALTH[r-1]);
+        require(RankSkills.COST.length==RankSkills.COUNT && RankSkills.COOLDOWN.length==RankSkills.COUNT && !RankSkills.unlocked(0,0) && RankSkills.unlocked(1,0) && !RankSkills.unlocked(1,1)
+                && RankSkills.unlocked(2,1) && RankSkills.unlocked(3,2) && !RankSkills.unlocked(3,3));
+        net.minecraft.nbt.NBTTagCompound stats=new net.minecraft.nbt.NBTTagCompound();
+        require(!PlayerStats.raise(stats,1,PlayerStats.STRENGTH) && PlayerStats.free(3,PlayerStats.read(stats))==6 && PlayerStats.skillMask(stats)==0);
+        for (int n=0;n<5;n++) require(PlayerStats.raise(stats,3,PlayerStats.STRENGTH));
+        require(PlayerStats.skillMask(stats)==PersonalSkill.SLASH.bit() && PlayerStats.free(3,PlayerStats.read(stats))==1);
+        require(PlayerStats.raise(stats,3,PlayerStats.LUCK) && !PlayerStats.raise(stats,3,PlayerStats.LUCK) && !PlayerStats.raise(stats,30,PlayerStats.COUNT));
+        require(ShadowArmy.grade(1)==ShadowArmy.SOLDIER && ShadowArmy.grade(4)==ShadowArmy.SOLDIER && ShadowArmy.grade(5)==ShadowArmy.ELITE);
+        require(ShadowArmy.grade(10)==ShadowArmy.KNIGHT && ShadowArmy.grade(18)==ShadowArmy.COMMANDER && ShadowArmy.grade(SoulProgress.MAX_LEVEL)==ShadowArmy.MARSHAL);
+        require(ShadowArmy.nextLevel(1)==5 && ShadowArmy.nextLevel(30)==0);
+        require(GateRules.highest(1)==0 && GateRules.highest(5)==1 && GateRules.highest(30)==5 && GateRules.roll(1,99)==0 && GateRules.roll(30,0)==5);
+        for (int gateRank=0;gateRank<GateRules.COUNT;gateRank++) {
+            int[][] rooms=GateRules.rooms(gateRank);
+            require(rooms.length>=3 && rooms[rooms.length-1][2]==30 && rooms[rooms.length-1][1]<GateRules.SPACING/2);
+            for (int i=1;i<rooms.length;i++) require(rooms[i][0]==rooms[i-1][1]+2);
+        }
+        require(GateRules.instanceAt(0)==0 && GateRules.instanceAt(3*GateRules.SPACING-9)==3 && GateRules.instanceAt(3*GateRules.SPACING+9)==3);
+        net.minecraft.nbt.NBTTagCompound crown=new net.minecraft.nbt.NBTTagCompound();
+        require(!ShadowMonarch.is(crown) && ShadowMonarch.clean(crown) && ShadowMonarch.gatesClosed(crown)==0);
+        crown.setInteger("GatesCleared0",2); crown.setInteger("GatesCleared5",1); crown.setInteger("Debt",3);
+        require(ShadowMonarch.gatesClosed(crown)==ShadowMonarch.GATES && !ShadowMonarch.clean(crown));
+        require(ShadowMonarch.cost(false,35)==35 && ShadowMonarch.cost(true,35)==18 && ShadowMonarch.cost(true,10)==5);
+        System.out.println("System: ranks, daily contracts, trials, rank perks, active skills and rewards verified.");
     }
     private static void checkTower() {
         int seeds=0;
@@ -1482,32 +1798,37 @@ public final class PlagueVaultCheck {
         for (EnumFacing facing:new EnumFacing[]{EnumFacing.NORTH,EnumFacing.WEST}) {
             NecromancerTower.Tower tower=new NecromancerTower.Tower(new BlockPos(0,64,0),facing);
             double inner=tower.inner(), outer=tower.outer();
+            int last=tower.chambers()-1;
             for (int rel=NecromancerTower.FIRST_LAYER;rel<=tower.lastLayer();rel++) {
+                // The crown of a wide tower is broader than the shaft and starts with the floor that carries it.
+                boolean crown=tower.wide() && rel>=last*NecromancerTower.CHAMBER-1;
+                double in=crown ? NecromancerTower.BOSS_INNER : inner, out=crown ? NecromancerTower.BOSS_OUTER : outer;
+                double disc=crown ? NecromancerTower.BOSS_OUTER+.4 : tower.disc();
+                int chamber=Math.min(rel/NecromancerTower.CHAMBER,last), ry=rel-chamber*NecromancerTower.CHAMBER;
+                boolean floor=ry==(chamber==last ? tower.bossHeight() : NecromancerTower.CHAMBER)-1;
                 int openRing=0, slab=0;
                 for (int lx=-tower.reach();lx<=tower.reach();lx++) for (int lz=-tower.reach();lz<=tower.reach();lz++) {
                     IBlockState s=NecromancerTower.blockAt(tower,lx,rel,lz);
                     double d2=lx*lx+lz*lz;
-                    if (d2>tower.disc()*tower.disc()) { require(s==null); continue; }
+                    if (d2>disc*disc) { require(s==null); continue; }
                     boolean air=s!=null && s.getBlock()==Blocks.AIR;
                     if (rel<0) { require(s!=null && !air); continue; }
-                    int chamber=rel/NecromancerTower.CHAMBER, ry=rel%NecromancerTower.CHAMBER;
                     if (rel==tower.lastLayer()) continue;
-                    if (ry==NecromancerTower.CHAMBER-1) {
+                    if (floor) {
                         slab++;
-                        boolean hole=chamber<tower.chambers()-1 && lx==0 && lz==tower.holeZ(chamber);
+                        boolean hole=chamber<last && lx==0 && lz==tower.holeZ(chamber);
                         require(s!=null && (hole ? s.getBlock()==Blocks.IRON_BARS : !air));
-                    } else if (d2<=inner*inner) {
+                    } else if (d2<=in*in) {
                         require(air);
-                    } else if (d2<=outer*outer) {
+                    } else if (d2<=out*out) {
                         if (air || s.getBlock()==Blocks.IRON_BARS) openRing++;
                     }
                 }
-                if (rel>=0 && rel!=tower.lastLayer() && rel%NecromancerTower.CHAMBER!=NecromancerTower.CHAMBER-1) {
+                if (rel>=0 && rel!=tower.lastLayer() && !floor) {
                     // Only the doorway of the ground chamber and the barred slits of the upper ones open the wall.
-                    int ry=rel%NecromancerTower.CHAMBER, chamber=rel/NecromancerTower.CHAMBER;
-                    int expected=chamber==0 ? (ry<=2 ? 4 : 0) : ((ry==4 || ry==5) ? 4 : 0);
-                    require(openRing==expected);
-                } else if (rel>=0 && rel%NecromancerTower.CHAMBER==NecromancerTower.CHAMBER-1) require(slab>100);
+                    if (chamber==0) require(ry<=2 ? openRing>0 : openRing==0);
+                    else require((ry==4 || ry==5) ? openRing>0 : openRing==0);
+                } else if (rel>=0 && floor && rel!=tower.lastLayer()) require(slab>100);
             }
             // The doorway reaches the floor chamber from outside and the ladders stand inside against a wall.
             for (int z=-tower.reach();z<=-(int)Math.floor(tower.inner());z++) for (int x=-1;x<=1;x++) for (int rel=0;rel<=2;rel++) {
@@ -1545,7 +1866,7 @@ public final class PlagueVaultCheck {
         loaded.readFromNBT(data.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
         NecromancerTower.Tower la=loaded.at(a.base), lb=loaded.at(b.base);
         require(loaded.towers.size()==2 && la!=null && lb!=null && la.facing==EnumFacing.EAST);
-        require(la.built==la.layers() && la.version==3 && la.decorated && la.pathSolved && !la.wavesCleared && la.wave==2);
+        require(la.built==la.layers() && la.version==a.version && a.version==4 && la.decorated && la.pathSolved && !la.wavesCleared && la.wave==2);
         require(la.mobs.contains(new java.util.UUID(1,2)) && new java.util.UUID(3,4).equals(la.boss));
         require(la.path.visited()==a.path.visited() && la.path.blocked==a.path.blocked && la.path.start==a.path.start);
         require(lb.bossDead && lb.wavesCleared && !lb.pathSolved && lb.boss==null);
@@ -1584,7 +1905,7 @@ public final class PlagueVaultCheck {
                 require(five.need(altar)>=NecromancerTower.OFFERING_BASE[altar] && five.need(altar)<NecromancerTower.OFFERING_BASE[altar]+3);
             }
             require(five.holeZ(0)==10 && five.holeZ(1)==-10 && five.holeZ(2)==10 && five.holeZ(3)==-10);
-            require(five.lastLayer()==50 && five.bossPos().getY()==64+40);
+            require(five.lastLayer()==40+five.bossHeight() && five.bossPos().getY()==64+40);
         }
         NecromancerTower.Tower five=new NecromancerTower.Tower(new BlockPos(5,64,5),EnumFacing.SOUTH);
         five.built=five.layers(); five.pathSolved=true; five.hourglassSolved=true; five.given[0]=3; five.given[2]=1;
@@ -1596,7 +1917,7 @@ public final class PlagueVaultCheck {
         NecromancerTower reread=new NecromancerTower("necrocraft_necromancer_towers");
         reread.readFromNBT(fresh.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
         NecromancerTower.Tower r5=reread.at(five.base), rl=reread.at(legacy.base);
-        require(r5.version==3 && r5.hourglassSolved && !r5.tributeSolved && r5.given[0]==Math.min(3,r5.need(0)) && r5.given[2]==1 && r5.levers.active(1,501));
+        require(r5.version==five.version && r5.hourglassSolved && !r5.tributeSolved && r5.given[0]==Math.min(3,r5.need(0)) && r5.given[2]==1 && r5.levers.active(1,501));
         require(rl.version==1 && rl.chambers()==3);
         net.minecraft.nbt.NBTTagCompound oldSave=fresh.writeToNBT(new net.minecraft.nbt.NBTTagCompound());
         net.minecraft.nbt.NBTTagList oldList=oldSave.getTagList("Towers",10);
@@ -1606,6 +1927,10 @@ public final class PlagueVaultCheck {
         old.readFromNBT(oldSave);
         require(old.at(legacy.base).version==1 && old.at(legacy.base).built==Math.min(35,legacy.built));
         checkMineGate();
+        {
+            java.util.Random shape=new java.util.Random(5);
+            require(SoulMeteor.crater(0,shape).getBlock()==Blocks.OBSIDIAN && SoulMeteor.crater(SoulMeteor.RADIUS+1,shape)==null && SoulMeteor.crater(2,shape)!=null && SoulMeteor.crater(3,shape)!=null);
+        }
         System.out.println("Tower: 400 solvable path boards, geometry and saved state verified.");
     }
     private static void checkMineGate() {

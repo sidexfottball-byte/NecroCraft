@@ -66,6 +66,9 @@ final class LairPortalRenderer extends Render<EntityLairPortal> {
             GlStateManager.popMatrix();
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, lightX, lightY);
         }
+        // The mark of the System: what rank the gate is and whose lair it leads to.
+        renderLivingLabel(portal, net.minecraft.client.resources.I18n.format("necrocraft.gate.lair_label",
+                net.minecraft.client.resources.I18n.format(portal.kind().nameKey())), x, y - .2, z, 40);
     }
 
     private void disk(double time) {

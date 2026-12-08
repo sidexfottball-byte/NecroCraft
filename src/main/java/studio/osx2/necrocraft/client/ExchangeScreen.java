@@ -12,6 +12,11 @@ import studio.osx2.necrocraft.BestiaryProgressNetwork;
 import static studio.osx2.necrocraft.EquivalentExchange.*;
 
 public final class ExchangeScreen extends GuiScreen {
+    @Override public void setWorldAndResolution(net.minecraft.client.Minecraft client, int width, int height) {
+        super.setWorldAndResolution(client, width, height);
+        fontRenderer = SmoothFont.get();
+    }
+
     private static final int W=326,H=181,CARD=94;
     private static final String PREFIX="necrocraft.echo.exchange.";
     private final long token;

@@ -64,17 +64,35 @@ final class SpiderLairCommand extends CommandBase {
         AutomaticLairPortals.requireIdle(world);
         EnumFacing forward = player.getHorizontalFacing();
         BlockPos floor = player.getPosition().offset(forward, 5);
-        BlockPos entrance = floor.up();
+        BlockPos entrance = (QueenDungeonBuilder.buries(world)
+                ? new BlockPos(floor.getX(), QueenDungeonBuilder.BURIED_FLOOR, floor.getZ()) : floor).up();
         LairBuildWork work = prepare(world, player, floor, forward, false, () ->
                 player.sendMessage(new TextComponentTranslation(TEXT + "built",
                         entrance.getX(), entrance.getY(), entrance.getZ())));
         AutomaticLairPortals.queue(world, work, player, null);
     }
 
-    static LairBuildWork prepare(WorldServer world, EntityPlayerMP player, BlockPos floor, EnumFacing forward,
+    /** Everything the lair writes when it is buried, its stone skin included. */
+    static AxisAlignedBB footprint(BlockPos floor, EnumFacing forward) {
+        int half = PLAN.arena.right + 2, roof = PLAN.arena.roof + 1;
+        BlockPos a = SpiderLairLayout.at(floor, forward, -half - 1, -1, -1);
+        BlockPos b = SpiderLairLayout.at(floor, forward, half, roof, PLAN.arena.end + 1);
+        return new AxisAlignedBB(Math.min(a.getX(), b.getX()), a.getY(), Math.min(a.getZ(), b.getZ()),
+                Math.max(a.getX(), b.getX()) + 1, b.getY() + 1, Math.max(a.getZ(), b.getZ()) + 1);
+    }
+
+    static LairBuildWork prepare(WorldServer world, EntityPlayerMP player, BlockPos asked, EnumFacing forward,
                                  boolean automatic, LairBuildWork.Finish finish) throws CommandException {
+        // Like the Queens' lairs it goes underground; only a flat world keeps the height asked for.
+        boolean buried = QueenDungeonBuilder.buries(world);
+        BlockPos floor = buried ? new BlockPos(asked.getX(), QueenDungeonBuilder.BURIED_FLOOR, asked.getZ()) : asked;
         Layout layout = new Layout(floor, forward);
-        if (automatic) {
+        if (buried) {
+            for (Section section : PLAN.sections) checkBounds(world, layout, section);
+            layout.build();
+            layout.bury();
+            checkGround(world, player, layout, footprint(floor, forward));
+        } else if (automatic) {
             AxisAlignedBB[] sections = new AxisAlignedBB[PLAN.sections.size()];
             for (int i = 0; i < sections.length; i++) {
                 sections[i] = checkBounds(world, layout, PLAN.sections.get(i));
@@ -104,7 +122,7 @@ final class SpiderLairCommand extends CommandBase {
             @Override public BlockPos position() { return block.getKey(); }
             @Override public IBlockState state() { return block.getValue(); }
         }, pos -> {
-            if (!world.isBlockModifiable(player, pos) || world.getBlockState(pos).getBlock() != Blocks.AIR) {
+            if (!world.isBlockModifiable(player, pos) || !buried && world.getBlockState(pos).getBlock() != Blocks.AIR) {
                 throw new CommandException(TEXT + "obstructed", pos.getX(), pos.getY(), pos.getZ());
             }
         }, () -> {
@@ -112,9 +130,32 @@ final class SpiderLairCommand extends CommandBase {
                 linkGate(world, layout.gateRoot(PLAN.gates[stage], false), forward, stage, false, false);
             }
             linkGate(world, layout.gateRoot(PLAN.arena.start, PLAN.grand), forward, SpiderLairLayout.QUEEN_STAGE, PLAN.grand, false);
+            if (buried) QueenDungeonBuilder.clearCreatures(world, footprint(floor, forward));
             LairEntranceData.get(world).record(floor.up(), forward, PLAN);
             finish.run();
-        }, TEXT + "obstructed");
+        }, TEXT + "obstructed", buried ? Blocks.STONE.getDefaultState() : Blocks.AIR.getDefaultState());
+    }
+
+    /** Underground anything but another lair or somebody's home may be dug through. */
+    private static void checkGround(WorldServer world, EntityPlayerMP player, Layout layout, AxisAlignedBB volume)
+            throws CommandException {
+        if (QueenDungeons.intersectsThemed(world, volume)) throw new CommandException("necrocraft.queen_dungeon.overlap");
+        for (BlockPos pos : layout.blocks.keySet()) {
+            if (!world.isBlockModifiable(player, pos)) throw new CommandException(TEXT + "obstructed", pos.getX(), pos.getY(), pos.getZ());
+        }
+        BlockPos min = new BlockPos(volume.minX, volume.minY, volume.minZ);
+        BlockPos max = new BlockPos(volume.maxX - 1, volume.maxY - 1, volume.maxZ - 1);
+        for (int x = min.getX() >> 4; x <= max.getX() >> 4; x++) {
+            for (int z = min.getZ() >> 4; z <= max.getZ() >> 4; z++) world.getChunkFromChunkCoords(x, z);
+        }
+        if (!world.getEntitiesWithinAABB(net.minecraft.entity.player.EntityPlayer.class, volume).isEmpty()) {
+            throw new CommandException(TEXT + "occupied");
+        }
+        for (BlockPos pos : layout.blocks.keySet()) {
+            if (QueenDungeonBuilder.lived(world, pos, world.getBlockState(pos))) {
+                throw new CommandException(TEXT + "obstructed", pos.getX(), pos.getY(), pos.getZ());
+            }
+        }
     }
 
     static void linkGate(WorldServer world, BlockPos root, EnumFacing forward, int stage, boolean grand, boolean qa)
@@ -217,6 +258,39 @@ final class SpiderLairCommand extends CommandBase {
                 put(torch.x, torch.height + 1, torch.depth, LairDecor.onWall(LairDecor.RED_TORCH, torch.face(forward)));
             }
             if (adorn) greyDecor();
+        }
+
+        /**
+         * Digs the lair out of the rock: a stone skin first, then the empty insides, then the lair's own blocks, so
+         * that nothing hanging is placed before what holds it. The open front gets a wall.
+         */
+        void bury() {
+            Map<BlockPos, IBlockState> own = new LinkedHashMap<>(blocks);
+            blocks.clear();
+            IBlockState rock = Blocks.STONE.getDefaultState(), air = Blocks.AIR.getDefaultState();
+            for (Section s : PLAN.sections)
+                for (int z = s.start - 1; z <= s.end + 1; z++)
+                    for (int y = -1; y <= s.roof + 1; y++)
+                        for (int x = s.left - 1; x <= s.right + 1; x++)
+                            if (!within(x, y, z)) blocks.put(at(x, y, z), rock);
+            for (Section s : PLAN.sections)
+                for (int z = s.start; z <= s.end; z++)
+                    for (int y = 0; y <= s.roof; y++)
+                        for (int x = s.left; x <= s.right; x++) blocks.put(at(x, y, z), air);
+            for (Map.Entry<BlockPos, IBlockState> block : own.entrySet()) {
+                blocks.remove(block.getKey());
+                blocks.put(block.getKey(), block.getValue());
+            }
+            Section first = PLAN.sections.get(0);
+            for (int x = first.left; x <= first.right; x++)
+                for (int y = 1; y < first.roof; y++)
+                    if (blocks.get(at(x, y, first.start)) == air) blocks.put(at(x, y, first.start), brick);
+        }
+
+        private boolean within(int x, int y, int z) {
+            for (Section s : PLAN.sections)
+                if (x >= s.left && x <= s.right && y >= 0 && y <= s.roof && z >= s.start && z <= s.end) return true;
+            return false;
         }
 
         private void greyDecor() {

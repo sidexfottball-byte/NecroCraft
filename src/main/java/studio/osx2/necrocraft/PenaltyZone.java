@@ -52,6 +52,7 @@ public final class PenaltyZone {
         EntitySandWorm worm;
         boolean gutReady;
         int portalFor;
+        EntityGate portal;
         /** Ticks until the player's position can be trusted again after being moved. */
         int settle = 100;
     }
@@ -318,6 +319,14 @@ public final class PenaltyZone {
         if (!worm.portalOpen()) return;
         run.portalFor++;
         Vec3d portal = worm.portal();
+        // The way home is a gate like those of the System, standing flat on the sand where the worm's portal was.
+        if (run.portal == null || run.portal.isDead) {
+            EntityGate gate = new EntityGate(world);
+            gate.preparePenalty();
+            gate.getEntityData().setString(MOB_TAG, player.getUniqueID().toString());
+            gate.setPosition(portal.x, PenaltyDimension.surface((int) Math.floor(portal.x), (int) Math.floor(portal.z)) + 1, portal.z);
+            if (world.spawnEntity(gate)) run.portal = gate;
+        }
         world.spawnParticle(EnumParticleTypes.PORTAL, portal.x, player.posY + 1.5, portal.z, 12, .8, 1.4, .8, .3);
         if (run.portalFor > 600 || Math.hypot(player.posX - portal.x, player.posZ - portal.z) < 2.6) {
             win(player, progress, "necrocraft.penalty.zone_freed", 0);
@@ -381,6 +390,15 @@ public final class PenaltyZone {
             wormSlain(player);
         }
     }
+    /** Somebody walked into the way home that opens when the worm is dead. */
+    static void portalTouched(EntityPlayerMP player) {
+        Run run = RUNS.get(player.getUniqueID());
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (run == null || progress == null || player.dimension != ID || !progress.system.getBoolean("WormSlain")
+                || run.worm == null || !run.worm.portalOpen()) return;
+        win(player, progress, "necrocraft.penalty.zone_freed", 0);
+    }
+
     static boolean isZoneMob(Entity entity) { return entity.getEntityData().hasKey(MOB_TAG); }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)

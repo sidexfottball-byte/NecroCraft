@@ -110,7 +110,7 @@ final class BlockbenchModel {
                 if (object.has("animators")) {
                     for (Map.Entry<String, JsonElement> animator : object.getAsJsonObject("animators").entrySet()) {
                         JsonObject data = animator.getValue().getAsJsonObject();
-                        if (!data.has("name") || !data.has("keyframes")) continue;
+                        if (!data.has("name") || !data.has("keyframes") || data.getAsJsonArray("keyframes").size() == 0) continue;
                         Track track = animation.tracks.computeIfAbsent(data.get("name").getAsString(), k -> new Track());
                         for (JsonElement frame : data.getAsJsonArray("keyframes")) {
                             JsonObject key = frame.getAsJsonObject();
@@ -244,14 +244,26 @@ final class BlockbenchModel {
         return result;
     }
 
+    /** Effect groups (names starting with fx_) are only drawn while the playing animation has a track for them. */
+    private boolean effectHidden(Group group, @Nullable Animation animation) {
+        if (!group.name.startsWith("fx_")) return false;
+        if (animation != null && animation.tracks.containsKey(group.name)) return false;
+        return !(fade != null && fadeMix < 1 && fade.tracks.containsKey(group.name));
+    }
+
     private void drawGroup(Group group, @Nullable Animation animation, double time) {
+        if (effectHidden(group, animation)) return;
         double[] rotation = group.rotation.clone(), position = {0, 0, 0}, scale = {1, 1, 1};
         if (animation != null || fade != null) {
             double[][] now = pose(animation, group.name, time);
             if (fade != null && fadeMix < 1) {
                 double[][] before = pose(fade, group.name, fadeTime);
                 for (int part = 0; part < 3; part++)
-                    for (int i = 0; i < 3; i++) now[part][i] = before[part][i] + (now[part][i] - before[part][i]) * fadeMix;
+                    for (int i = 0; i < 3; i++) {
+                        double delta = now[part][i] - before[part][i];
+                        if (part == 0) delta -= 360 * Math.rint(delta / 360); // turn the short way round
+                        now[part][i] = before[part][i] + delta * fadeMix;
+                    }
             }
             for (int i = 0; i < 3; i++) {
                 rotation[i] += now[0][i];

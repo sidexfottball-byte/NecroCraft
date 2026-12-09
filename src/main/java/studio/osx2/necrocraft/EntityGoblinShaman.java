@@ -15,7 +15,7 @@ import net.minecraft.world.WorldServer;
 /** Heals the wounded, beats the drum so that all run faster, and keeps well back from the enemy. */
 public final class EntityGoblinShaman extends EntityGoblin {
     private int nextHeal = 40, nextDrum = 20;
-    private EntityGoblin patient;
+    private net.minecraft.entity.EntityLivingBase patient;
 
     public EntityGoblinShaman(World world) { super(world); }
 
@@ -46,7 +46,7 @@ public final class EntityGoblinShaman extends EntityGoblin {
                             posY + 1.6 + (patient.posY + 1 - posY - 1.6) * i / 10, posZ + (patient.posZ - posZ) * i / 10, 1, .05, .05, .05, 0D);
             }
             if (tick == 20) {
-                patient.heal(10);
+                patient.heal(Servants.ownerOf(this) == null ? 10 : 6);
                 playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, 1F, 1.4F);
                 server().spawnParticle(EnumParticleTypes.HEART, patient.posX, patient.posY + patient.height + .3, patient.posZ, 5, .3, .2, .3, 0D);
             }
@@ -56,8 +56,8 @@ public final class EntityGoblinShaman extends EntityGoblin {
                 server().spawnParticle(EnumParticleTypes.NOTE, posX, posY + 1.8, posZ, 1, .4, .2, .4, 1D);
             }
             if (tick != 28) return;
-            for (EntityGoblin kin : world.getEntitiesWithinAABB(EntityGoblin.class, getEntityBoundingBox().grow(20, 6, 20),
-                    g -> g.isEntityAlive() && Servants.ownerOf(g) == null)) {
+            for (EntityLivingBase kin : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(20, 6, 20),
+                    g -> g.isEntityAlive() && friend(g))) {
                 kin.addPotionEffect(new PotionEffect(MobEffects.SPEED, 160, 1));
                 server().spawnParticle(EnumParticleTypes.NOTE, kin.posX, kin.posY + kin.height + .3, kin.posZ, 2, .2, .1, .2, 1D);
             }
@@ -71,8 +71,8 @@ public final class EntityGoblinShaman extends EntityGoblin {
             if (move() == HEAL) return true;
             if (ticksExisted < nextHeal || busy() || held() || !onGround) return false;
             patient = null;
-            for (EntityGoblin kin : world.getEntitiesWithinAABB(EntityGoblin.class, getEntityBoundingBox().grow(12, 4, 12),
-                    g -> g.isEntityAlive() && Servants.ownerOf(g) == null && g.getHealth() < g.getMaxHealth() * .7F))
+            for (EntityLivingBase kin : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(12, 4, 12),
+                    g -> g.isEntityAlive() && friend(g) && g.getHealth() < g.getMaxHealth() * .7F))
                 if (getEntitySenses().canSee(kin) && (patient == null || kin.getHealth() / kin.getMaxHealth() < patient.getHealth() / patient.getMaxHealth()))
                     patient = kin;
             return patient != null;
@@ -80,7 +80,7 @@ public final class EntityGoblinShaman extends EntityGoblin {
 
         @Override public void startExecuting() {
             if (busy()) return;
-            nextHeal = ticksExisted + 120;
+            nextHeal = ticksExisted + (Servants.ownerOf(EntityGoblinShaman.this) == null ? 120 : 200);
             getNavigator().clearPath();
             perform(HEAL);
         }

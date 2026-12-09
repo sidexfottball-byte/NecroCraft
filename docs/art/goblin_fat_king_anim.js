@@ -13,7 +13,43 @@ const NONE = { 'snack*': [-1, -1, -1] }, HELD = { 'snack*': [0, 0, 0] };
 const open = a => ({ jaw: [-a, 0, 0] });
 const squat = (deep) => add({ 'root@': [0, -deep, 0] }, both('thigh', 11 * deep), both('shin', -20 * deep), both('foot', 9 * deep));
 
+const sat = () => add({ 'root@': [0, -1.5, 1], torso: [12, 0, 0], weapon: [-8, -20, 0] }, both('thigh', 78), both('shin', -66), both('foot', -8));
+
 const clips = {
+  // the fork swung right round in front
+  sweep: once(1.4, [[0, {}],
+    [.45, add({ torso: [8, -55, 0], head: [-4, 45, 0], arm_right: [62, -50, 40], forearm_right: [-10, 0, 0], arm_left: [20, 0, -40], weapon: [-120, 0, 60], 'root@': [0, -1, 2] }, squat(1.5), open(24), ears(20))],
+    [.7, add({ torso: [-12, 15, 0], head: [8, -12, 0], arm_right: [74, 5, 0], forearm_right: [-20, 0, 0], arm_left: [-20, 0, -50], weapon: [-122, 0, 46], 'root@': [0, -2, -3] }, squat(1.5), open(40), ears(-26))],
+    [.92, add({ torso: [-10, 62, 0], head: [8, -50, 0], arm_right: [68, 45, -25], forearm_right: [-18, 0, 0], arm_left: [-26, 0, -54], weapon: [-122, 0, 28], 'root@': [0, -2, -3] }, squat(1.5), open(34), ears(-24))], [1.4, {}]]),
+  // one of his own stands in the way: a boot sends it at the enemy
+  kick: once(1.3, [[0, {}],
+    [.4, add({ torso: [-10, 0, 0], head: [-10, 0, 0], thigh_right: [-48, 0, 0], shin_right: [-60, 0, 0] }, both('arm', 10, 0, 40), open(16), ears(18))],
+    [.65, add({ torso: [18, 0, 0], head: [-8, 0, 0], thigh_right: [88, 0, 0], shin_right: [-4, 0, 0], foot_right: [20, 0, 0], 'root@': [0, 0, -3] }, both('arm', -24, 0, 54), open(44), ears(-28))],
+    [.85, add({ torso: [16, 0, 0], thigh_right: [80, 0, 0], shin_right: [-10, 0, 0], 'root@': [0, 0, -3] }, both('arm', -18, 0, 50), open(34))], [1.3, {}]]),
+  // takes one by the legs and beats the enemy with it, three blows, then throws it away
+  club: once(2.8, [[0, {}],
+    [.45, add({ torso: [-30, 20, 0], head: [20, -16, 0], arm_left: [40, 30, 40], forearm_left: [-10, 0, 0] }, squat(2), open(20))],
+    [.55, add({ torso: [-24, 20, 0], arm_left: [40, 30, 40], forearm_left: [-10, 0, 0], snack: [-60, 0, 40] }, squat(2), HELD, open(24))],
+    [.9, add({ torso: [6, 30, 0], head: [0, -26, 0], arm_left: [115, 0, 60], snack: [-100, 0, 60] }, HELD, open(44), ears(24))],
+    [1.05, add({ torso: [-16, -38, 0], head: [10, 32, 0], arm_left: [40, 30, 40], forearm_left: [-10, 0, 0], snack: [-60, 0, 40], 'root@': [0, -2, -3] }, HELD, open(40), ears(-24))],
+    [1.35, add({ torso: [8, 30, 0], head: [0, -26, 0], arm_left: [115, 0, 60], snack: [-100, 0, 60] }, HELD, open(36))],
+    [1.55, add({ torso: [-30, -6, 0], head: [20, 6, 0], arm_left: [55, 10, 0], forearm_left: [-10, 0, 0], 'root@': [0, -3, -4] }, HELD, open(46), ears(-30))],
+    [1.85, add({ torso: [16, 8, 0], head: [-8, 0, 0], arm_left: [100, 20, 40], forearm_left: [-20, 0, 0], snack: [-133, 36, 47] }, HELD, open(52), ears(30))],
+    [2.05, add({ torso: [-34, -20, 0], head: [22, 16, 0], arm_left: [40, 30, 40], forearm_left: [-10, 0, 0], snack: [-60, 0, 40], 'root@': [0, -3.5, -4] }, HELD, open(48), ears(-34))],
+    [2.35, add({ torso: [6, 34, 0], head: [-4, -28, 0], arm_left: [115, 0, 60], snack: [-100, 0, 60] }, HELD, open(30))],
+    [2.4, add({ torso: [4, 36, 0], arm_left: [110, 10, 62], snack: [-100, 0, 60] }, NONE, open(28))], [2.8, {}]]),
+  // a foot up high, and down on a subject
+  stomp: once(1.8, [[0, {}],
+    [.55, add({ torso: [14, 0, 8], head: [-14, 0, -8], thigh_right: [86, 0, -8], shin_right: [-96, 0, 0], 'root@': [1.5, 0, 0] }, both('arm', 70, 0, 46), open(40), ears(28))],
+    [.85, add({ torso: [18, 0, 10], head: [-18, 0, -8], thigh_right: [98, 0, -10], shin_right: [-104, 0, 0], 'root@': [1.8, 1, 0] }, both('arm', 96, 0, 50), open(50), ears(32))],
+    [1, add({ torso: [-22, 0, 0], head: [-10, 0, 0], thigh_right: [34, 0, 0], shin_right: [-40, 0, 0], thigh_left: [24, 0, 0], shin_left: [-40, 0, 0], foot_left: [16, 0, 0], 'root@': [0, -4, -2] }, both('arm', 10, 0, 40), open(20), ears(-34))],
+    [1.2, add({ torso: [-18, 12, 0], head: [-6, 0, 0], thigh_right: [34, 14, 0], shin_right: [-40, 0, 0], thigh_left: [24, 0, 0], shin_left: [-40, 0, 0], 'root@': [0, -4, -2] }, both('arm', 10, 0, 36), open(30))],
+    [1.35, add({ torso: [-18, -12, 0], thigh_right: [34, -14, 0], shin_right: [-40, 0, 0], thigh_left: [24, 0, 0], shin_left: [-40, 0, 0], 'root@': [0, -4, -2] }, both('arm', 10, 0, 36), open(38))], [1.8, {}]]),
+  // without getting up: the back of the hand to whoever stands too near the throne
+  smack: once(1.2, [[0, sat()],
+    [.4, add(sat(), { torso: [0, 38, 0], head: [-4, -30, 0], arm_left: [100, -45, -55], forearm_left: [40, 0, 0] }, open(26), ears(16))],
+    [.6, add(sat(), { torso: [-6, -36, 0], head: [6, 28, 0], arm_left: [66, 45, 50], forearm_left: [-16, 0, 0] }, open(44), ears(-24))],
+    [.85, add(sat(), { torso: [-4, -30, 0], arm_left: [62, 40, 48] }, open(20))], [1.2, sat()]]),
   // breathing with the whole belly, now and then licking his lips
   idle: wave(3.2, 12, (p) => add({ torso: [-2 * Math.sin(p), 0, 0], head: [2 * Math.sin(p - .6), 10 * Math.sin(p), 0], 'root@': [0, .3 * Math.cos(p) - .3, 0],
     'torso*': [.025 * Math.sin(p * 2), .015 * Math.sin(p * 2), .04 * Math.sin(p * 2)] }, open(4 + 4 * Math.sin(p * 2)), both('arm', 2 * Math.sin(p), 0, 2 * Math.sin(p)),

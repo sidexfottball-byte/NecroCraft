@@ -3,7 +3,7 @@
   "ambientocclusion": true,
   "textures": {
     "silk": "necrocraft:blocks/plague_silk",
-    "particle": "#silk"
+    "particle": "necrocraft:blocks/plague_silk"
   },
   "elements": [
     {

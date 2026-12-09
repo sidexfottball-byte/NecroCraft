@@ -12,8 +12,8 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 /**
- * The big shield of the tribe: next to nothing gets through from the front, except that an axe knocks the shield aside
- * for a few seconds. Stands between the enemy and the king, shaman or spearmen, shoulder to shoulder with the other
+ * The big shield of the tribe: it stops one blow from the front and then needs a few seconds before it can stop another;
+ * an axe knocks it aside at once. Stands between the enemy and the king, shaman or spearmen, shoulder to shoulder with the other
  * defenders, and kneels for a comrade to spring off the shield.
  */
 public final class EntityGoblinDefender extends EntityGoblin {
@@ -26,10 +26,10 @@ public final class EntityGoblinDefender extends EntityGoblin {
 
     @Override protected void applyEntityAttributes() {
         super.applyEntityAttributes();
-        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(36);
+        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(28);
         getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.25);
         getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(3);
-        getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(8);
+        getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(4);
         getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.6);
     }
 
@@ -63,6 +63,8 @@ public final class EntityGoblinDefender extends EntityGoblin {
                     if (!busy()) perform(BLOCK);
                     playSound(SoundEvents.ITEM_SHIELD_BLOCK, 1F, .8F);
                     hurtResistantTime = maxHurtResistantTime;
+                    // The shield needs a moment to come up again: the next three seconds are the attacker's.
+                    open = 60;
                     return false;
                 }
             }
@@ -71,7 +73,13 @@ public final class EntityGoblinDefender extends EntityGoblin {
     }
 
     /** Whom the shield is for: the king first, then the shaman, then a spearman. */
-    private EntityGoblin ward() {
+    private EntityLivingBase ward() {
+        java.util.UUID master = Servants.ownerOf(this);
+        if (master != null) {
+            // In service the shield is for the master.
+            EntityLivingBase owner = world.getPlayerEntityByUUID(master);
+            return owner != null && owner.isEntityAlive() && getDistanceSq(owner) < 14 * 14 ? owner : null;
+        }
         EntityGoblin best = null;
         int rank = 0;
         for (EntityGoblin kin : world.getEntitiesWithinAABB(EntityGoblin.class, getEntityBoundingBox().grow(14, 4, 14),
@@ -88,13 +96,13 @@ public final class EntityGoblinDefender extends EntityGoblin {
 
     /** The place in the line before the ward, facing the enemy; null when there is nobody to cover. */
     private Vec3d post(EntityLivingBase target) {
-        EntityGoblin ward = ward();
+        EntityLivingBase ward = ward();
         if (ward == null) return null;
         Vec3d way = new Vec3d(target.posX - ward.posX, 0, target.posZ - ward.posZ);
         if (way.lengthSquared() < 9) return null;
         way = way.normalize();
         List<EntityGoblinDefender> line = world.getEntitiesWithinAABB(EntityGoblinDefender.class, ward.getEntityBoundingBox().grow(14, 4, 14),
-                g -> g.isEntityAlive() && Servants.ownerOf(g) == null);
+                g -> g.isEntityAlive() && sameSide(g));
         line.sort((a, b) -> Integer.compare(a.getEntityId(), b.getEntityId()));
         double side = (line.indexOf(this) - (line.size() - 1) / 2.0) * 1.1;
         return new Vec3d(ward.posX + way.x * 2.5 - way.z * side, ward.posY, ward.posZ + way.z * 2.5 + way.x * side);

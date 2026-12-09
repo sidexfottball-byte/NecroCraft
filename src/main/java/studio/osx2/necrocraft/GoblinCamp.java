@@ -1,5 +1,8 @@
 package studio.osx2.necrocraft;
 
+import java.util.List;
+import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Random;
 import net.minecraft.block.BlockColored;
 import net.minecraft.block.BlockDirt;
@@ -36,7 +39,7 @@ final class GoblinCamp {
     static boolean owns(TileEntity chest) { return chest.getTileData().getBoolean(MARK); }
 
     /** The height of the ground at a column: below trees, plants and snow. */
-    private static int floor(World world, int x, int z) {
+    static int floor(World world, int x, int z) {
         BlockPos pos = world.getHeight(new BlockPos(x, 0, z));
         while (pos.getY() > 1) {
             IBlockState state = world.getBlockState(pos.down());
@@ -73,8 +76,8 @@ final class GoblinCamp {
                 for (int y = 0; y <= 18; y++) set(world, at.up(y), Blocks.AIR.getDefaultState());
                 for (int y = -2; y >= -9 && !world.getBlockState(at.up(y)).getMaterial().blocksMovement(); y--) set(world, at.up(y), Blocks.DIRT.getDefaultState());
                 int far = x * x + z * z;
-                set(world, at.down(), far < 120 || random.nextInt(3) == 0 ? dirt
-                        : random.nextInt(6) == 0 ? Blocks.GRAVEL.getDefaultState() : Blocks.GRASS.getDefaultState());
+                set(world, at.down(), far < 60 || far < 150 && random.nextInt(3) == 0 ? dirt
+                        : random.nextInt(14) == 0 ? dirt : Blocks.GRASS.getDefaultState());
             }
         // the fire
         set(world, middle.down(), Blocks.NETHERRACK.getDefaultState());
@@ -163,7 +166,7 @@ final class GoblinCamp {
     }
 
     /** A platform on four logs with a rail, a ladder up one of them and a roof of hide. */
-    private static void tower(World world, BlockPos at) {
+    static void tower(World world, BlockPos at) {
         IBlockState red = Blocks.WOOL.getDefaultState().withProperty(BlockColored.COLOR, EnumDyeColor.RED);
         IBlockState hide = Blocks.WOOL.getDefaultState().withProperty(BlockColored.COLOR, EnumDyeColor.BROWN);
         for (int x = -2; x <= 2; x++)
@@ -273,7 +276,7 @@ final class GoblinCamp {
         set(world, at.add(6, 0, -1), Blocks.CAULDRON.getDefaultState());
     }
 
-    private static void captive(World world, BlockPos at, EntityLiving mob, Random random) {
+    static void captive(World world, BlockPos at, EntityLiving mob, Random random) {
         mob.setLocationAndAngles(at.getX() + .5, at.getY(), at.getZ() + .5, random.nextFloat() * 360, 0);
         mob.enablePersistence();
         world.spawnEntity(mob);
@@ -298,11 +301,18 @@ final class GoblinCamp {
         set(world, at.offset(across), Blocks.CARPET.getDefaultState().withProperty(net.minecraft.block.BlockCarpet.COLOR, EnumDyeColor.RED));
     }
 
-    private static void chest(World world, BlockPos pos, Random random) {
+    static void chest(World world, BlockPos pos, Random random) { chest(world, pos, random, false); }
+
+    /** A chest of the goblins; the hoard of a mine is richer than the purse of a camp. */
+    static void chest(World world, BlockPos pos, Random random, boolean mine) {
         world.setBlockState(pos, Blocks.CHEST.getDefaultState(), 2);
         TileEntity tile = world.getTileEntity(pos);
         if (!(tile instanceof TileEntityChest)) return;
         tile.getTileData().setBoolean(MARK, true);
+        if (mine || pos.getY() < 200) {
+            GoblinLoot.fill((TileEntityChest) tile, random, mine);
+            return;
+        }
         ItemStack[] loot = {new ItemStack(Items.EMERALD, 1 + random.nextInt(4)), new ItemStack(Items.IRON_INGOT, 1 + random.nextInt(4)),
                 new ItemStack(Items.GOLD_NUGGET, 3 + random.nextInt(9)), new ItemStack(Items.LEATHER, 2 + random.nextInt(5)),
                 new ItemStack(Items.BREAD, 1 + random.nextInt(3)), new ItemStack(Items.STRING, random.nextInt(5))};
@@ -311,15 +321,27 @@ final class GoblinCamp {
 
     private static void people(World world, BlockPos middle, Random random) {
         EntityGoblinKing king = new EntityGoblinKing(world);
-        EntityGoblin[] tribe = {new EntityGoblinWarrior(world), new EntityGoblinWarrior(world), new EntityGoblinWarrior(world),
-                new EntityGoblinGatherer(world), new EntityGoblinGatherer(world), new EntityGoblinGatherer(world),
-                new EntityGoblinTrapper(world), new EntityGoblinTrapper(world),
-                king, new EntityGoblinDefender(world), new EntityGoblinDefender(world), new EntityGoblinShaman(world), new EntityGoblinTrader(world),
-                // on the towers and at the main gate
-                new EntityGoblinWarrior(world), new EntityGoblinWarrior(world), new EntityGoblinDefender(world), new EntityGoblinTrapper(world)};
-        // The king is on the throne in the great hall, with a defender on each side of the way to it.
-        int[][] spots = {{0, -12}, {7, 4}, {-7, 3}, {-2, 3}, {3, 4}, {0, 8}, {-5, -3}, {5, -1}, {0, 14}, {-3, 9}, {3, 9}, {-6, 8}, {6, -7},
-                {-16, -16}, {16, -16}, {2, -17}, {-3, -12}};
+        // A small tribe; every other player who has come to the camp brings two more warriors, up to six.
+        List<EntityGoblin> people = new ArrayList<>(Arrays.asList(new EntityGoblinWarrior(world), new EntityGoblinWarrior(world),
+                new EntityGoblinGatherer(world), new EntityGoblinGatherer(world), new EntityGoblinTrapper(world), king,
+                new EntityGoblinDefender(world), new EntityGoblinShaman(world),
+                // on a tower
+                new EntityGoblinWarrior(world)));
+        // The king is on the throne in the great hall, with a defender by the way to it.
+        List<int[]> places = new ArrayList<>(Arrays.asList(new int[]{0, -12}, new int[]{7, 4}, new int[]{-2, 3}, new int[]{3, 4},
+                new int[]{-5, -3}, new int[]{0, 14}, new int[]{-3, 9}, new int[]{-6, 8}, new int[]{-16, -16}));
+        int near = 0;
+        for (net.minecraft.entity.player.EntityPlayer player : world.playerEntities)
+            if (!player.isSpectator() && Math.abs(player.posX - middle.getX()) <= GoblinCamps.SIGHT
+                    && Math.abs(player.posZ - middle.getZ()) <= GoblinCamps.SIGHT) near++;
+        int extra = Math.min(6, 2 * Math.max(0, near - 1));
+        int[][] more = {{-7, 3}, {0, 8}, {5, -1}, {3, 9}, {2, -17}, {-3, -12}};
+        for (int i = 0; i < extra; i++) {
+            people.add(new EntityGoblinWarrior(world));
+            places.add(more[i]);
+        }
+        EntityGoblin[] tribe = people.toArray(new EntityGoblin[0]);
+        int[][] spots = places.toArray(new int[0][]);
         for (int i = 0; i < tribe.length; i++) {
             boolean up = Math.abs(spots[i][0]) == 16;
             BlockPos at = middle.add(spots[i][0], up ? 5 : 0, spots[i][1]);
@@ -332,3 +354,4 @@ final class GoblinCamp {
         }
     }
 }
+

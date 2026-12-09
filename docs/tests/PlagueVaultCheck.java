@@ -856,21 +856,21 @@ public final class PlagueVaultCheck {
         for (int n=0;n<400;n++) {
             BlockPos at=home.add(n*7,n%5,n*13);
             int mask=AbyssRoomPuzzles.initialLamps(at);
-            require(mask!=AbyssRoomPuzzles.LAMP_ALL && Integer.bitCount(mask)>=6 && Integer.bitCount(mask)<=14);
+            require(mask!=AbyssRoomPuzzles.LAMP_ALL && Integer.bitCount(mask)>=1 && Integer.bitCount(mask)<=7);
             int best=99;
-            for (int moves=0;moves<65536;moves++) {
+            for (int moves=0;moves<512;moves++) {
                 int state=mask;
-                for (int i=0;i<16;i++) if ((moves>>i&1)!=0) state=AbyssRoomPuzzles.flip(state,i);
+                for (int i=0;i<9;i++) if ((moves>>i&1)!=0) state=AbyssRoomPuzzles.flip(state,i);
                 if (state==AbyssRoomPuzzles.LAMP_ALL) best=Math.min(best,Integer.bitCount(moves));
             }
             if (best==99) unsolvable++;
-            else require(best>=2 && best<=4 && best==AbyssRoomPuzzles.minimumMoves(mask));
+            else require(best==2 && best==AbyssRoomPuzzles.minimumMoves(mask));
             // a slam is a real move, so the board stays solvable
-            int shocked=AbyssRoomPuzzles.flip(mask,n%16);
+            int shocked=AbyssRoomPuzzles.flip(mask,n%9);
             boolean fine=false;
-            for (int moves=0;moves<65536 && !fine;moves++) {
+            for (int moves=0;moves<512 && !fine;moves++) {
                 int state=shocked;
-                for (int i=0;i<16;i++) if ((moves>>i&1)!=0) state=AbyssRoomPuzzles.flip(state,i);
+                for (int i=0;i<9;i++) if ((moves>>i&1)!=0) state=AbyssRoomPuzzles.flip(state,i);
                 fine=state==AbyssRoomPuzzles.LAMP_ALL;
             }
             require(fine);
@@ -882,7 +882,7 @@ public final class PlagueVaultCheck {
             int presses=0;
             while (hinted!=AbyssRoomPuzzles.LAMP_ALL) {
                 int next=AbyssRoomPuzzles.nextPress(hinted);
-                require(next>=0 && next<16 && AbyssRoomPuzzles.minimumMoves(AbyssRoomPuzzles.flip(hinted,next))<AbyssRoomPuzzles.minimumMoves(hinted));
+                require(next>=0 && next<9 && AbyssRoomPuzzles.minimumMoves(AbyssRoomPuzzles.flip(hinted,next))<AbyssRoomPuzzles.minimumMoves(hinted));
                 hinted=AbyssRoomPuzzles.flip(hinted,next);
                 require(++presses<=4);
             }
@@ -905,11 +905,11 @@ public final class PlagueVaultCheck {
         require(puzzle.shock(impact,1000)==-1 && puzzle.lampMask()==before);
         // walking the board to the solved state
         int mask=puzzle.lampMask();
-        for (int moves=0;moves<65536;moves++) {
+        for (int moves=0;moves<512;moves++) {
             int state=mask;
-            for (int i=0;i<16;i++) if ((moves>>i&1)!=0) state=AbyssRoomPuzzles.flip(state,i);
+            for (int i=0;i<9;i++) if ((moves>>i&1)!=0) state=AbyssRoomPuzzles.flip(state,i);
             if (state!=AbyssRoomPuzzles.LAMP_ALL) continue;
-            for (int i=0;i<16;i++) if ((moves>>i&1)!=0) puzzle.pressLamp(i);
+            for (int i=0;i<9;i++) if ((moves>>i&1)!=0) puzzle.pressLamp(i);
             break;
         }
         require(puzzle.lampsDone() && puzzle.lampMask()==AbyssRoomPuzzles.LAMP_ALL);
@@ -1646,9 +1646,9 @@ public final class PlagueVaultCheck {
     }
 
     private static void checkSystem() {
-        // New kinds are only appended (saved slots count from the start of the list) and stay within the client's 64-bit mask.
-        // The goblin takes the last free bit: one more kind needs a wider mask first.
-        require(ServantType.values().length<=64 && ServantType.GOBLIN.ordinal()==ServantType.values().length-1);
+        // New kinds are only appended (saved slots count from the start of the list); the client's mask is two longs wide.
+        require(ServantType.values().length<=128 && ServantType.GOBLIN.ordinal()==63
+                && ServantType.GOBLIN_SHAMAN.ordinal()==ServantType.values().length-1);
         require(ServantType.GOBLIN.ordinal()==ServantType.BELLION.ordinal()+1 && !ServantType.GOBLIN.isNamed());
         require(ServantType.FANG.ordinal()==ServantType.THIEF.ordinal()+1 && ServantType.IGRIS.isNamed() && !ServantType.THIEF.isNamed());
         net.minecraft.nbt.NBTTagCompound book=new net.minecraft.nbt.NBTTagCompound();
@@ -1926,42 +1926,12 @@ public final class PlagueVaultCheck {
         NecromancerTower old=new NecromancerTower("necrocraft_necromancer_towers");
         old.readFromNBT(oldSave);
         require(old.at(legacy.base).version==1 && old.at(legacy.base).built==Math.min(35,legacy.built));
-        checkMineGate();
         {
             java.util.Random shape=new java.util.Random(5);
             require(SoulMeteor.crater(0,shape).getBlock()==Blocks.OBSIDIAN && SoulMeteor.crater(SoulMeteor.RADIUS+1,shape)==null && SoulMeteor.crater(2,shape)!=null && SoulMeteor.crater(3,shape)!=null);
         }
         System.out.println("Tower: 400 solvable path boards, geometry and saved state verified.");
     }
-    private static void checkMineGate() {
-        for (LairPortalKind kind:LairPortalKind.values()) {
-            for (boolean eastWest:new boolean[]{false,true}) {
-                for (int salt=0;salt<12;salt++) {
-                    // The gate stands in clear air, the visitor lands inside the tunnel and the way in is open.
-                    for (int lx=-1;lx<=1;lx++) for (int y=0;y<=3;y++) {
-                        IBlockState s=MineGate.blockAt(kind,lx,y,0,eastWest,salt);
-                        require(s!=null && s.getBlock()==Blocks.AIR);
-                    }
-                    for (int lz=-7;lz<=-1;lz++) for (int y=1;y<=2;y++) {
-                        IBlockState s=MineGate.blockAt(kind,0,y,lz,eastWest,salt);
-                        require(s!=null && s.getBlock()==Blocks.AIR);
-                    }
-                    require(MineGate.blockAt(kind,0,0,-2,eastWest,salt).getBlock()==Blocks.RAIL);
-                    require(MineGate.blockAt(kind,0,-1,-2,eastWest,salt).getBlock()!=Blocks.AIR);
-                    for (int lx=-1;lx<=1;lx++) for (int y=0;y<=3;y++) require(MineGate.blockAt(kind,lx,y,1,eastWest,salt).getBlock()!=Blocks.AIR);
-                    for (int y=0;y<=3;y++) require(MineGate.blockAt(kind,3,y,-3,eastWest,salt).getBlock()!=Blocks.AIR && MineGate.blockAt(kind,-3,y,-3,eastWest,salt).getBlock()!=Blocks.AIR);
-                    require(MineGate.blockAt(kind,2,1,-5,eastWest,salt).getBlock()==Blocks.OAK_FENCE
-                            || MineGate.blockAt(kind,2,1,-5,eastWest,salt).getBlock()==Blocks.DARK_OAK_FENCE
-                            || MineGate.blockAt(kind,2,1,-5,eastWest,salt).getBlock()==Blocks.JUNGLE_FENCE
-                            || MineGate.blockAt(kind,2,1,-5,eastWest,salt).getBlock()==Blocks.SPRUCE_FENCE);
-                    require(MineGate.blockAt(kind,0,3,-7,eastWest,salt).getBlock()==Blocks.PLANKS);
-                    require(MineGate.blockAt(kind,9,0,0,eastWest,salt)==null && MineGate.blockAt(kind,0,0,-9,eastWest,salt)==null && MineGate.blockAt(kind,0,0,3,eastWest,salt)==null);
-                }
-            }
-        }
-        System.out.println("Mine gate: tunnel, frames and walls verified for every lair kind.");
-    }
-
     private static void checkNests() {
         SpiderNests data=new SpiderNests("necrocraft_spider_nests");
         SpiderNests.Nest a=new SpiderNests.Nest(new BlockPos(100,70,100),3);

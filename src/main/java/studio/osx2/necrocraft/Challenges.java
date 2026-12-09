@@ -109,6 +109,12 @@ public final class Challenges {
         run.bar = new BossInfoServer(name(quest), quest == SystemQuests.Quest.BASTION ? BossInfo.Color.BLUE : BossInfo.Color.PURPLE,
                 BossInfo.Overlay.PROGRESS);
         run.bar.addPlayer(player);
+        // Teammates standing by see the bar and are told what has begun.
+        for (EntityPlayerMP mate : HunterTeam.nearMates(player)) {
+            run.bar.addPlayer(mate);
+            BestiaryProgressNetwork.sendNotice(mate, 1, name(quest),
+                    new TextComponentTranslation("necrocraft.team.helping", player.getName()));
+        }
         RUNS.put(player.getUniqueID(), run);
         BestiaryProgressNetwork.sendNotice(player, 1, name(quest),
                 new TextComponentTranslation("necrocraft.challenge." + quest.id + ".begin"));

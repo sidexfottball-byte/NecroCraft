@@ -18,6 +18,9 @@ import javax.imageio.ImageIO;
  * Generates the Necromancer Overlord for Blockbench: models/blockbench/necromancer.bbmodel (editable, with animations),
  * the colour texture and the glow texture used by the game.
  *
+ * WARNING (2026-12-09): the model was then edited by hand in Blockbench (fx_beam, fx_charge, fx_sigil, fx_wave, fx_spikes
+ * effect groups and their keyframes). Running this generator again overwrites that work; use it only for a fresh start.
+ *
  * Run from the project root:  javac -d build/art docs/art/NecromancerModel.java && java -cp build/art NecromancerModel
  *
  * Conventions: Y up, one block = 16 units, the front of the model looks towards -Z (Blockbench "north"). Rotations are
@@ -132,21 +135,28 @@ public final class NecromancerModel {
 
     static Group root;
 
+    static void glowCube(Cube c, int rgb) {
+        for (String face : new String[]{"north", "east", "south", "west", "up", "down"}) {
+            int[] r = faceRect(c, face);
+            fill(c, face, 0, 0, r[2] - r[0], r[3] - r[1], rgb, true);
+        }
+    }
+
     static void build() {
         root = group("root", 0, 0, 0);
-        Group body = group("body", 0, 16, 0);
-        Group head = group("head", 0, 32, 0);
-        Group armA = group("armA", -9, 31, 0);
-        Group armB = group("armB", 9, 31, 0);
-        Group staff = group("staff", -9.5, 13.5, 0);
-        Group cloak = group("cloak", 0, 33, 4.5);
-        Group cloakLow = group("cloakLow", 0, 16, 5);
-        Group legA = group("legA", -3, 15, 0);
-        Group legB = group("legB", 3, 15, 0);
+        Group body = group("body", 0, 17, 0);
+        Group head = group("head", 0, 34, 0);
+        Group armA = group("armA", -10, 33, 0);
+        Group armB = group("armB", 10, 33, 0);
+        Group staff = group("staff", -11, 14, -1);   // the greatsword (keeps the old group name)
+        Group cloak = group("cloak", 0, 35, 4.5);
+        Group cloakLow = group("cloakLow", 0, 17, 5);
+        Group legA = group("legA", -3.5, 16, 0);
+        Group legB = group("legB", 3.5, 16, 0);
+        Group souls = group("souls", 0, 28, 0);
         root.children.add(body);
         root.children.add(legA);
         root.children.add(legB);
-        Group souls = group("souls", 0, 28, 0);
         root.children.add(souls);
         body.children.add(head);
         body.children.add(armA);
@@ -155,139 +165,136 @@ public final class NecromancerModel {
         armA.children.add(staff);
         cloak.children.add(cloakLow);
 
-        Cube chest = cube(body, "chest", -6, 21, -3.5, 6, 32, 3.5, METAL);
-        fill(chest, "north", 4, 3, 4, 4, GOLD, false);
-        fill(chest, "north", 5, 4, 2, 2, BLACK, false);
-        fill(chest, "north", 3, 9, 6, 1, GOLD, false);
-        Cube belly = cube(body, "belly", -5, 16, -3, 5, 21, 3, METAL_DARK);
-        fill(belly, "north", 1, 2, 8, 1, GOLD, false);
-        Cube belt = cube(body, "belt", -5.5, 15, -3.4, 5.5, 17, 3.4, BLACK);
-        fill(belt, "north", 4, 0, 3, 2, GOLD, false);
-        Cube tabard = cube(body, "tabard", -3, 4, -3.8, 3, 16, -3.5, GREEN);
-        fill(tabard, "north", 0, 10, 6, 2, GOLD, false);
-        fill(tabard, "north", 2, 2, 2, 5, GREEN_DARK, false);
-        cube(body, "collar", -7, 30, -4.5, 7, 34, 4.5, METAL_DARK);
-        Cube padA = cube(body, "padA", -12, 29, -4.5, -6, 34, 4.5, METAL);
-        Cube padB = cube(body, "padB", 6, 29, -4.5, 12, 34, 4.5, METAL);
-        for (Cube p : new Cube[]{padA, padB}) fill(p, "up", 0, 0, p.w, 1, GOLD, false);
-        cube(body, "spikeA", -11, 34, -1, -9, 38.5, 1, METAL_DARK);
-        cube(body, "spikeB", 9, 34, -1, 11, 38.5, 1, METAL_DARK);
+        // --- Torso: black plate over a bare, glowing ribcage.
+        Cube chest = cube(body, "chest", -6.5, 22, -4, 6.5, 34, 4, METAL_DARK);
+        fill(chest, "north", 1, 1, 11, 1, GOLD, false);
+        fill(chest, "north", 5, 3, 3, 6, BLACK, false);
+        fill(chest, "north", 1, 10, 11, 1, GOLD, false);
+        for (int k = 0; k < 3; k++) {
+            fill(chest, "north", 2, 3 + k * 2, 3, 1, BONE, false);
+            fill(chest, "north", 8, 3 + k * 2, 3, 1, BONE, false);
+        }
+        Cube core = cube(body, "soulCore", -2, 25.5, -4.6, 2, 30.5, -3.8, GLOW_GREEN);
+        glowCube(core, GLOW_GREEN);
+        Cube cuirassA = cube(body, "ribPlateA", -7, 21, -4.5, -2.5, 23.5, 4.5, METAL);
+        Cube cuirassB = cube(body, "ribPlateB", 2.5, 21, -4.5, 7, 23.5, 4.5, METAL);
+        fill(cuirassA, "north", 0, 0, cuirassA.w, 1, GOLD, false);
+        fill(cuirassB, "north", 0, 0, cuirassB.w, 1, GOLD, false);
+        Cube waist = cube(body, "waist", -4.5, 17, -3, 4.5, 22, 3, BLACK);
+        for (int k = 0; k < 3; k++) fill(waist, "north", 1 + k * 3, 1, 1, 4, GLOW_GREEN, true);
+        Cube belt = cube(body, "belt", -6, 15.5, -3.8, 6, 17.5, 3.8, METAL);
+        fill(belt, "north", 5, 0, 2, 2, GOLD, false);
+        // Fauld: hanging plate skirt.
+        for (int k = 0; k < 5; k++) {
+            Cube plate = cube(body, "fauld" + k, -6 + k * 2.4 - (k == 2 ? 0 : 0), 8, -4.5, -3.8 + k * 2.4, 15.5, -3.7, k % 2 == 0 ? METAL_DARK : METAL);
+            fill(plate, "north", 0, plate.h - 1, plate.w, 1, GOLD, false);
+        }
+        cube(body, "gorget", -5, 34, -4, 5, 37, 4, METAL_DARK);
 
-        cube(head, "hood", -5, 33, -5, 5, 43, 5, GREEN_DARK);
-        Cube mask = cube(head, "mask", -3.5, 34, -5.4, 3.5, 41, -4.9, METAL);
-        fill(mask, "north", 1, 2, 2, 1, GLOW_GREEN, true);
-        fill(mask, "north", 4, 2, 2, 1, GLOW_GREEN, true);
-        fill(mask, "north", 3, 3, 1, 3, METAL_DARK, false);
-        fill(mask, "north", 2, 5, 3, 1, BLACK, false);
-        pixel(mask, "north", 0, 0, GOLD, false);
-        pixel(mask, "north", 6, 0, GOLD, false);
-        cube(head, "brow", -4, 40, -5.6, 4, 41.5, -4.6, METAL_DARK);
-        cube(head, "hoodBack", -4, 36, 5, 4, 44, 7, GREEN);
-        Cube crest = cube(head, "crest", -1, 43, -4, 1, 45, 5, GOLD);
-        fill(crest, "up", 0, 0, 2, 9, GOLD, false);
-
-        Cube upperA = cube(armA, "upperA", -12, 23, -2.5, -7, 31, 2.5, GREEN);
-        fill(upperA, "north", 0, 6, 5, 2, GOLD, false);
-        Cube gauntletA = cube(armA, "gauntletA", -12.5, 15, -3, -6.5, 23, 3, METAL);
-        fill(gauntletA, "north", 0, 0, 6, 1, GOLD, false);
-        cube(armA, "handA", -11.5, 12, -2.5, -7.5, 15, 2.5, METAL_DARK);
-        cube(staff, "pole", -10, 2, -0.5, -9, 50, 0.5, 0x4B3A28);
-        Cube skull = cube(staff, "skullTop", -11.5, 50, -2, -7.5, 54, 2, BONE);
-        fill(skull, "north", 0, 1, 1, 1, BLACK, false);
-        fill(skull, "north", 3, 1, 1, 1, BLACK, false);
-        fill(skull, "north", 1, 3, 2, 1, BLACK, false);
-        cube(staff, "ring", -11, 47, -1.5, -8, 48.5, 1.5, GOLD);
-        Cube orb = cube(staff, "orb", -10.3, 54.2, -0.8, -8.7, 55.8, 0.8, GLOW_GREEN);
-        for (String face : new String[]{"north", "east", "south", "west", "up", "down"}) {
-            int[] r = faceRect(orb, face);
-            fill(orb, face, 0, 0, r[2] - r[0], r[3] - r[1], GLOW_GREEN, true);
+        // --- Huge spiked pauldrons.
+        for (int side = -1; side <= 1; side += 2) {
+            String s = side < 0 ? "A" : "B";
+            double sx = side;
+            Cube pauld = cube(body, "pauldron" + s, sx > 0 ? 6.5 : -14.5, 31, -5.5, sx > 0 ? 14.5 : -6.5, 36, 5.5, METAL_DARK);
+            fill(pauld, "up", 0, 0, pauld.w, 1, GOLD, false);
+            cube(body, "pauldronTop" + s, sx > 0 ? 8 : -13, 36, -4, sx > 0 ? 13 : -8, 38, 4, METAL);
+            for (int k = 0; k < 3; k++)
+                cube(body, "shoulderSpike" + s + k, (sx > 0 ? 8.5 : -12.5) + k * 1.6 * sx - (sx < 0 ? 0 : 0), 38, -3 + k * 3, (sx > 0 ? 9.7 : -11.3) + k * 1.6 * sx, 42 + (k == 1 ? 3 : 0), -1.8 + k * 3, BONE);
+            Cube skullPad = cube(body, "shoulderSkull" + s, sx > 0 ? 12 : -15.4, 31.5, -2, sx > 0 ? 15.4 : -12, 35, 2, BONE);
         }
 
-        Cube upperB = cube(armB, "upperB", 7, 23, -2.5, 12, 31, 2.5, GREEN);
-        fill(upperB, "north", 0, 6, 5, 2, GOLD, false);
-        Cube gauntletB = cube(armB, "gauntletB", 6.5, 15, -3, 12.5, 23, 3, METAL);
-        fill(gauntletB, "north", 0, 0, 6, 1, GOLD, false);
-        cube(armB, "handB", 7.5, 12, -2.5, 11.5, 15, 2.5, METAL_DARK);
+        // --- Head: a bone skull under an iron crown.
+        Cube skull = cube(head, "skull", -3.5, 37, -3.8, 3.5, 44.5, 3.8, BONE);
+        fill(skull, "north", 1, 3, 2, 2, BLACK, false);
+        fill(skull, "north", 4, 3, 2, 2, BLACK, false);
+        fill(skull, "north", 1, 3, 2, 2, GLOW_GREEN, true);
+        fill(skull, "north", 4, 3, 2, 2, GLOW_GREEN, true);
+        fill(skull, "north", 3, 5, 1, 1, BLACK, false);
+        Cube jaw = cube(head, "jaw", -2.8, 35.5, -3.4, 2.8, 37, 3, BONE);
+        for (int k = 0; k < 5; k++) if (k % 2 == 0) fill(jaw, "north", k + 0, 0, 1, 1, BLACK, false);
+        cube(head, "helmBack", -4, 37, 3.6, 4, 45, 5.2, METAL_DARK);
+        cube(head, "helmSideA", -4.6, 38, -3.2, -3.6, 45, 4, METAL_DARK);
+        cube(head, "helmSideB", 3.6, 38, -3.2, 4.6, 45, 4, METAL_DARK);
+        Cube band = cube(head, "crownBand", -4.6, 44.5, -4.4, 4.6, 46.5, 4.4, GOLD);
+        for (int k = 0; k < 7; k++) {
+            double h = k % 2 == 0 ? 6 : 3.5;
+            cube(head, "crownSpike" + k, -4.2 + k * 1.4, 46.5, -4.0, -3.2 + k * 1.4, 46.5 + h, -3.0, k % 2 == 0 ? METAL : GOLD);
+        }
+        for (int k = 0; k < 4; k++) {
+            double h = k % 2 == 0 ? 6 : 3.5;
+            cube(head, "crownSide" + k, -4.2 + (k % 2) * 7.4, 46.5, -2.5 + (k / 2) * 5, -3.2 + (k % 2) * 7.4, 46.5 + h, -1.5 + (k / 2) * 5, GOLD);
+        }
+        Cube gem = cube(head, "crownGem", -.8, 44.8, -4.9, .8, 46.2, -4.4, GLOW_GREEN);
+        glowCube(gem, GLOW_GREEN);
+        for (int side = -1; side <= 1; side += 2) {
+            String s = side < 0 ? "A" : "B";
+            double o = side;
+            cube(head, "hornBase" + s, o > 0 ? 4.4 : -6.6, 42, -1.2, o > 0 ? 6.6 : -4.4, 45, 1.2, METAL_DARK);
+            cube(head, "hornMid" + s, o > 0 ? 6 : -8.2, 44.6, -1, o > 0 ? 8.2 : -6, 48, 1, METAL);
+            Cube tip = cube(head, "hornTip" + s, o > 0 ? 7.6 : -9.6, 47.6, -.7, o > 0 ? 9.6 : -7.6, 52, .7, BONE);
+            fill(tip, "north", 0, 0, tip.w, 2, 0xB8FFC8, true);
+        }
 
-        Cube cloakTop = cube(cloak, "cloakTop", -7.5, 16, 3.8, 7.5, 33, 5.4, GREEN);
-        Cube cloakBottom = cube(cloakLow, "cloakLow", -8, 2, 4, 8, 16, 5.6, GREEN);
-        for (Cube c : new Cube[]{cloakTop, cloakBottom}) {
+        // --- Arms: sword arm (A) and casting arm (B), plate over bone.
+        Cube upperA = cube(armA, "upperA", -13, 24, -3, -8, 33, 3, METAL);
+        fill(upperA, "north", 0, 0, 5, 1, GOLD, false);
+        Cube lowerA = cube(armA, "gauntletA", -13.5, 15, -3.5, -7.5, 24, 3.5, METAL_DARK);
+        fill(lowerA, "north", 0, 0, 6, 1, GOLD, false);
+        fill(lowerA, "north", 2, 3, 2, 3, GLOW_GREEN, true);
+        cube(armA, "handA", -12.5, 12, -3, -8.5, 15, 3, BONE);
+        Cube upperB = cube(armB, "upperB", 8, 24, -3, 13, 33, 3, METAL);
+        fill(upperB, "north", 0, 0, 5, 1, GOLD, false);
+        Cube lowerB = cube(armB, "gauntletB", 7.5, 15, -3.5, 13.5, 24, 3.5, METAL_DARK);
+        fill(lowerB, "north", 0, 0, 6, 1, GOLD, false);
+        fill(lowerB, "north", 2, 3, 2, 3, GLOW_GREEN, true);
+        cube(armB, "handB", 8.5, 12, -3, 12.5, 15, 3, BONE);
+        for (int k = 0; k < 3; k++) cube(armB, "fingerB" + k, 8.6 + k * 1.4, 9.4, -1.6, 9.4 + k * 1.4, 12, -.6 + 0, BONE);
+
+        // --- Greatsword in the left hand: hilt in the hand, blade down along the floor line, glowing runes.
+        cube(staff, "grip", -11, 11, -.8, -9.6, 20, .8, 0x3A2A1C);
+        cube(staff, "pommel", -11.4, 9.8, -1.2, -9.2, 11.2, 1.2, GOLD);
+        Cube guard = cube(staff, "guard", -14.5, 20, -1.5, -6, 22, 1.5, GOLD);
+        cube(staff, "guardSkull", -11.6, 22, -2, -8.9, 24.5, 2, BONE);
+        Cube blade = cube(staff, "blade", -11.6, 24.5, -1, -8.9, 48, 1, METAL);
+        fill(blade, "north", 1, 2, 1, blade.h - 6, GLOW_GREEN, true);
+        for (int k = 0; k < 4; k++) fill(blade, "north", 0, 6 + k * 6, 3, 1, 0x2FBF70, true);
+        cube(staff, "bladeTip", -11.1, 48, -.8, -9.4, 51, .8, METAL);
+
+        // --- Tattered cape, in broken strips.
+        Cube cloakTop = cube(cloak, "cloakTop", -8, 17, 4, 8, 35, 5.4, GREEN_DARK);
+        Cube cloakBottom = cube(cloakLow, "cloakLow", -8.5, 4, 4.2, 8.5, 17, 5.6, GREEN);
+        for (Cube c : new Cube[]{cloakTop, cloakBottom})
             for (String face : new String[]{"north", "south"}) {
                 int[] r = faceRect(c, face);
                 for (int x = 2; x < r[2] - r[0]; x += 3) fill(c, face, x, 0, 1, r[3] - r[1], GREEN_DARK, false);
             }
+        for (int k = 0; k < 5; k++)
+            cube(cloakLow, "tatter" + k, -8.2 + k * 3.4, 0.5 + (k % 3) * 1.1, 4.4, -5.6 + k * 3.4, 4.2, 5.3, GREEN_DARK);
+        for (int k = 0; k < 3; k++)
+            cube(cloak, "spine" + k, -4 + k * 4, 35, 5.2, -2.4 + k * 4, 39 + (k == 1 ? 3 : 0), 6.2, METAL_DARK);
+        for (String face : new String[]{"north", "south"}) {
+            for (int x : new int[]{3, 8, 13}) fill(cloakBottom, face, x, 2, 1, cloakBottom.h - 5, 0x2FBF70, true);
+            fill(cloakBottom, face, 2, 2, 13, 1, 0x4CFFA0, true);
         }
-        fill(cloakBottom, "north", 0, cloakBottom.h - 1, cloakBottom.w, 1, GOLD, false);
-        fill(cloakBottom, "south", 0, cloakBottom.h - 1, cloakBottom.w, 1, GOLD, false);
 
+        // --- Legs: plate greaves with spiked knees.
         for (int side = -1; side <= 1; side += 2) {
             Group leg = side < 0 ? legA : legB;
             String s = side < 0 ? "A" : "B";
-            double x1 = side < 0 ? -5.5 : 0.5, x2 = side < 0 ? -0.5 : 5.5;
-            cube(leg, "thigh" + s, x1, 7, -3, x2, 15, 3, GREEN_DARK);
-            Cube greave = cube(leg, "greave" + s, x1 - .3, 1.5, -3.5, x2 + .3, 7, 3.5, METAL);
+            double x1 = side < 0 ? -6 : 1, x2 = side < 0 ? -1 : 6;
+            cube(leg, "thigh" + s, x1, 8, -3.2, x2, 16, 3.2, METAL_DARK);
+            cube(leg, "knee" + s, x1 + .5, 7, -4.4, x2 - .5, 10, -3, GOLD);
+            cube(leg, "kneeSpike" + s, x1 + 1.7, 7.8, -6.6, x2 - 1.7, 9.2, -4.4, BONE);
+            Cube greave = cube(leg, "greave" + s, x1 - .3, 2, -3.6, x2 + .3, 7, 3.6, METAL);
             fill(greave, "north", 0, 0, greave.w, 1, GOLD, false);
-            cube(leg, "boot" + s, x1 - .5, 0, -5, x2 + .5, 3, 3.5, METAL_DARK);
+            cube(leg, "boot" + s, x1 - .5, 0, -5.5, x2 + .5, 3, 3.6, BLACK);
         }
 
-        // Horns, a spiked crown, chains and a skull on the belt, spines on the cloak, bone prongs round the staff's skull.
-        for (int side = -1; side <= 1; side += 2) {
-            String s = side < 0 ? "A" : "B";
-            double o = side;
-            cube(head, "hornBase" + s, o > 0 ? 3 : -5, 42, -1.2, o > 0 ? 5 : -3, 45.5, 1.2, METAL_DARK);
-            cube(head, "hornMid" + s, o > 0 ? 4.4 : -6.4, 45, -1, o > 0 ? 6.4 : -4.4, 48.5, 1, METAL);
-            Cube tip = cube(head, "hornTip" + s, o > 0 ? 5.8 : -7.8, 48, -.7, o > 0 ? 7.8 : -5.8, 52.5, .7, BONE);
-            fill(tip, "north", 0, 0, tip.w, 1, GOLD, false);
-            for (int k = 0; k < 3; k++) cube(body, "plate" + s + k, o > 0 ? 6.5 + k * 1.2 : -12.5 + k * 1.2, 34, -3.5 + k * 3.2, o > 0 ? 7.5 + k * 1.2 : -11.5 + k * 1.2, 35.8 + k * .4, -1.5 + k * 3.2, METAL_DARK);
-            cube(body, "chain" + s, o > 0 ? 2.4 : -3.6, 5, -4.4, o > 0 ? 3.6 : -2.4, 15, -3.9, METAL);
-        }
-        for (int k = 0; k < 5; k++) cube(head, "crown" + k, -4 + k * 2, 43, -5.3, -3 + k * 2, 43.8 + (k % 2 == 0 ? 3 : 1.6), -4.6, GOLD);
-        Cube beltSkull = cube(body, "beltSkull", -1.6, 12.8, -4.4, 1.6, 16, -3.5, BONE);
-        fill(beltSkull, "north", 0, 1, 1, 1, BLACK, false);
-        fill(beltSkull, "north", 2, 1, 1, 1, BLACK, false);
-        fill(beltSkull, "north", 1, 2, 1, 1, BLACK, false);
-        for (int k = 0; k < 3; k++) cube(cloak, "spine" + k, -3.5 + k * 3.5, 33, 5.2, -2 + k * 3.5, 38 + (k == 1 ? 3 : 0), 6.4, METAL_DARK);
-        for (int k = 0; k < 4; k++) {
-            double a = k * Math.PI / 2;
-            cube(staff, "prong" + k, -9.8 + Math.cos(a) * 2.6, 50.5, Math.sin(a) * 2.6 - .5, -9.2 + Math.cos(a) * 2.6, 56 + (k % 2), Math.sin(a) * 2.6 + .5, BONE);
-        }
-        for (int k = 0; k < 4; k++) {
-            double l = 3.2;
-            cube(cloakLow, "tatter" + k, -7.6 + k * 4.1, 0.3 + (k % 2) * 0.9, 4.1, -5.1 + k * 4.1, 2, 5.5, GREEN_DARK);
-        }
-
-        // Glowing details: runes on the chest, the back of the cloak and the gauntlets, eyes of the belt skull, horn tips.
-        int rune = 0x4CFFA0;
-        for (int i = 0; i < 5; i++) fill(chest, "north", 3 + i, 1 + Math.abs(i - 2), 1, 1, rune, true);
-        fill(chest, "north", 2, 8, 8, 1, 0x2FBF70, true);
-        fill(chest, "north", 5, 6, 2, 1, rune, true);
-        for (String face : new String[]{"north", "south"}) {
-            for (int x : new int[]{3, 8, 13}) fill(cloakBottom, face, x, 2, 1, cloakBottom.h - 5, 0x2FBF70, true);
-            fill(cloakBottom, face, 2, 2, 12, 1, rune, true);
-            fill(cloakBottom, face, 6, 5, 4, 1, rune, true);
-        }
-        for (Cube gauntlet : new Cube[]{gauntletA, gauntletB}) {
-            fill(gauntlet, "north", 1, 3, gauntlet.w - 2, 1, rune, true);
-            fill(gauntlet, "north", 2, 5, gauntlet.w - 4, 1, 0x2FBF70, true);
-        }
-        pixel(beltSkull, "north", 0, 1, GLOW_GREEN, true);
-        pixel(beltSkull, "north", 2, 1, GLOW_GREEN, true);
-        for (int k = 0; k < 2; k++) {
-            Cube horn = null;
-            for (Cube c : CUBES) if (c.name.equals(k == 0 ? "hornTipA" : "hornTipB")) horn = c;
-            if (horn != null) fill(horn, "north", 0, horn.h - 2, horn.w, 2, 0xB8FFC8, true);
-        }
-        for (Cube c : CUBES) {
-            if (c.name.startsWith("crown")) fill(c, "north", 0, 0, c.w, 1, 0xFFE27A, true);
-        }
-        // Soul shards that circle the Necromancer.
+        // --- Soul shards circling him.
         for (int k = 0; k < 6; k++) {
             double a = k * Math.PI / 3, r = 15 + (k % 2) * 3, h = (k % 3) * 4 - 4;
             Cube shard = cube(souls, "shard" + k, Math.cos(a) * r - 1, 28 + h, Math.sin(a) * r - 1, Math.cos(a) * r + 1, 31.5 + h, Math.sin(a) * r + 1, GLOW_GREEN);
-            for (String face : new String[]{"north", "east", "south", "west", "up", "down"}) {
-                int[] rect = faceRect(shard, face);
-                fill(shard, face, 0, 0, rect[2] - rect[0], rect[3] - rect[1], k % 2 == 0 ? GLOW_GREEN : 0xB8FFC8, true);
-            }
+            glowCube(shard, k % 2 == 0 ? GLOW_GREEN : 0xB8FFC8);
         }
     }
 
@@ -328,112 +335,187 @@ public final class NecromancerModel {
     static double[] a(double... values) { return values; }
 
     static void animate() {
-        begin("idle", 3.0, "loop");
-        double[] t = a(0, 1.5, 3);
-        move("body", t, a(0, 0.5, 0));
-        rot("body", t, a(0, 1.5, 0));
-        rot("head", t, a(0, -3, 0), a(0, 5, 0), null);
-        rot("cloak", t, a(-2, -6, -2));
+        // idle: a heavy, regal stance. Slow breathing, the sword hangs from the hand, the cape drifts, shards orbit.
+        begin("idle", 4.0, "loop");
+        double[] t = a(0, 2, 4);
+        move("body", t, a(0, 0.4, 0));
+        rot("body", t, a(0, 1.5, 0), a(-2, 2, -2), null);
+        rot("head", t, a(2, -2, 2), a(6, -6, 6), null);
+        rot("armA", t, a(4, 7, 4), null, a(0, -2, 0));
+        rot("armB", t, a(-4, 3, -4), null, a(4, 7, 4));
+        rot("cloak", t, a(-2, -5, -2));
         rot("cloakLow", t, a(-3, -9, -3));
-        rot("armB", t, a(-3, 5, -3));
-        rot("armA", t, a(0, 2, 0));
         rot("souls", t, null, a(0, 180, 360), null);
-        move("souls", t, a(0, 1.2, 0));
+        move("souls", t, a(0, 1.5, 0));
 
-        begin("walk", 1.0, "loop");
-        t = a(0, .25, .5, .75, 1);
-        rot("legA", t, a(0, 32, 0, -32, 0));
-        rot("legB", t, a(0, -32, 0, 32, 0));
-        rot("armB", t, a(0, 24, 0, -24, 0));
-        rot("armA", t, a(0, -8, 0, 8, 0));
-        move("body", t, a(0, 0.8, 0, 0.8, 0));
-        rot("body", t, null, a(0, -4, 0, 4, 0), null);
-        rot("cloak", t, a(-12, -22, -12, -22, -12));
-        rot("cloakLow", t, a(-18, -32, -18, -32, -18));
+        // walk: slow, heavy stride with a sway of the shoulders; the sword stays low.
+        begin("walk", 1.2, "loop");
+        t = a(0, .3, .6, .9, 1.2);
+        rot("legA", t, a(0, 26, 0, -26, 0));
+        rot("legB", t, a(0, -26, 0, 26, 0));
+        rot("armB", t, a(0, 16, 0, -16, 0));
+        rot("armA", t, a(6, -4, 6, 10, 6));
+        move("body", t, a(0, 0.9, 0, 0.9, 0));
+        rot("body", t, a(3, 3, 3, 3, 3), a(0, -5, 0, 5, 0), a(0, 2, 0, -2, 0));
+        rot("head", t, null, a(0, 4, 0, -4, 0), null);
+        rot("cloak", t, a(-10, -18, -10, -18, -10));
+        rot("cloakLow", t, a(-14, -26, -14, -26, -14));
         rot("souls", t, null, a(0, 90, 180, 270, 360), null);
 
+        // cast: free hand thrusts forward and snaps open, the head drops to watch the target.
         begin("cast", 1.6, "hold");
-        t = a(0, .35, 1.1, 1.6);
-        rot("body", t, a(0, -8, -8, 0));
-        rot("armB", t, a(0, 100, 100, 0), null, a(0, 15, 15, 0));
-        rot("head", t, a(0, -10, -10, 0));
-        rot("armA", t, a(0, 12, 12, 0));
-        rot("cloak", t, a(-4, -20, -20, -4));
-        rot("cloakLow", t, a(-6, -30, -30, -6));
-        rot("souls", t, null, a(0, 220, 600, 760), null);
-        move("souls", t, a(0, 3, 3, 0));
+        t = a(0, .3, .5, 1.1, 1.6);
+        rot("body", t, a(0, 6, -6, -6, 0), a(0, 12, -6, -6, 0), null);
+        rot("armB", t, a(0, 40, 105, 105, 0), a(0, -10, -4, -4, 0), a(0, 8, 14, 14, 0));
+        rot("armA", t, a(0, -10, 15, 15, 0));
+        rot("head", t, a(0, 14, 10, 10, 0));
+        rot("cloak", t, a(-4, 4, -22, -22, -4));
+        rot("cloakLow", t, a(-6, 6, -32, -32, -6));
+        rot("souls", t, null, a(0, 100, 300, 700, 760), null);
+        move("souls", t, a(0, 1, 4, 4, 0));
 
+        // summon: the sword is raised, driven into the ground, then both hands open to the sky and the dead rise (at 1.4 s).
         begin("summon", 2.4, "hold");
-        t = a(0, .6, 1.8, 2.4);
-        rot("armA", t, a(0, 150, 150, 0), null, a(0, -18, -18, 0));
-        rot("armB", t, a(0, 150, 150, 0), null, a(0, 18, 18, 0));
-        move("body", t, a(0, 2, 2, 0));
-        rot("body", t, a(0, 10, 10, 0));
-        rot("head", t, a(0, 22, 22, 0));
-        rot("cloak", t, a(-4, -34, -34, -6));
-        rot("cloakLow", t, a(-6, -45, -45, -8));
-        rot("souls", t, null, a(0, 300, 900, 1080), null);
-        move("souls", t, a(0, 5, 5, 0));
+        t = a(0, .4, .8, 1.4, 1.8, 2.4);
+        rot("armA", t, a(4, 170, 35, 35, 35, 4));
+        rot("staff", t, a(0, 0, -215, -215, -215, 0));
+        rot("armB", t, a(0, 20, 20, 160, 160, 0), null, a(0, 6, 6, 24, 24, 0));
+        move("body", t, a(0, 0, -2.5, 1.2, 1.5, 0));
+        rot("body", t, a(0, -10, 24, -8, -6, 0));
+        rot("head", t, a(0, -12, 18, -26, -22, 0));
+        rot("cloak", t, a(-4, 8, 10, -34, -30, -6));
+        rot("cloakLow", t, a(-6, 10, 12, -46, -42, -8));
+        rot("souls", t, null, a(0, 40, 240, 960, 1080, 1080), null);
+        move("souls", t, a(0, 0, -2, 6, 6, 0));
 
+        // slam: the sword goes up over the shoulder, then comes down into the floor at 0.7 s.
         begin("slam", 1.2, "hold");
-        t = a(0, .45, .55, .7, .9, 1.2);
-        rot("armA", t, a(0, 160, 160, 30, 30, 0));
-        rot("armB", t, a(0, 60, 60, -15, -15, 0));
-        rot("body", t, a(0, 8, 8, -22, -22, 0));
-        move("body", t, a(0, 1, 1, -1.5, -1.5, 0));
-        rot("head", t, a(0, 8, 8, -14, -14, 0));
-        rot("cloak", t, a(-4, 10, 10, -38, -20, -4));
-        rot("souls", t, null, a(0, 60, 60, 240, 300, 360), null);
-        move("souls", t, a(0, 2, 2, -3, -3, 0));
+        t = a(0, .25, .55, .7, .9, 1.2);
+        rot("armA", t, a(4, 100, 175, 62, 62, 4), null, a(0, -10, -16, 0, 0, 0));
+        rot("staff", t, a(0, -20, 0, -215, -215, 0));
+        rot("armB", t, a(0, 30, 70, 50, 50, 0), null, a(0, -20, -30, -25, -25, 0));
+        rot("body", t, a(0, -10, -18, 28, 28, 0));
+        move("body", t, a(0, 0, 1.5, -2.5, -2.5, 0));
+        rot("head", t, a(0, -8, -14, 18, 18, 0));
+        rot("legA", t, a(0, -6, -10, 14, 14, 0));
+        rot("legB", t, a(0, 8, 12, -10, -10, 0));
+        rot("cloak", t, a(-4, 8, 20, -42, -26, -4));
+        rot("souls", t, null, a(0, 40, 80, 240, 300, 360), null);
+        move("souls", t, a(0, 1, 2, -3, -3, 0));
 
+        // cleave: a lunging cut across the body (hit at 0.7 s) and a backhand back again (hit at 1.15 s).
+        begin("cleave", 1.4, "hold");
+        t = a(0, .25, .5, .7, .85, 1.0, 1.15, 1.4);
+        rot("body", t, a(0, 6, 4, 14, 14, 8, 10, 0), a(0, 18, 60, -58, -62, -30, 55, 0), null);
+        move("body", t, a(0, -1.5, -1, -.5, -.5, -1, -.5, 0));
+        rot("armA", t, a(4, 40, 88, 90, 80, 85, 90, 4), null, a(0, -10, -8, 0, 0, -8, 0, 0));
+        rot("staff", t, a(0, -60, -175, -175, -165, -175, -175, 0));
+        rot("armB", t, a(0, -20, -30, 40, 50, 20, -10, 0), null, a(0, 15, 30, 10, 10, 20, 30, 0));
+        rot("head", t, null, a(0, 10, 40, -35, -38, -15, 35, 0), null);
+        rot("legA", t, a(0, -10, -22, 20, 20, 0, -12, 0));
+        rot("legB", t, a(0, 8, 14, -16, -16, 0, 10, 0));
+        rot("cloak", t, a(-4, 4, 18, -30, -26, -10, 14, -4));
+        rot("cloakLow", t, a(-6, 6, 24, -40, -34, -14, 18, -6));
+        rot("souls", t, null, a(0, 60, 150, 300, 360, 420, 520, 540), null);
+
+        // beam: the free hand points and follows (0 - 0.7 s), locks, and fires at 1.1 s with a recoil.
+        begin("beam", 1.8, "hold");
+        t = a(0, .3, .7, 1.1, 1.4, 1.8);
+        rot("armB", t, a(0, 70, 95, 100, 70, 0), null, a(0, 10, 12, 14, 10, 0));
+        rot("armA", t, a(4, 4, 12, 18, 10, 4));
+        rot("staff", t, a(0, 0, -20, -30, -10, 0));
+        rot("body", t, a(0, -4, -8, -14, -6, 0), a(0, 10, 14, 6, 0, 0), null);
+        move("body", t, a(0, -1, -1.5, 0, 0, 0));
+        rot("head", t, a(0, 10, 14, 10, 6, 0));
+        rot("legA", t, a(0, -8, -10, -10, -4, 0));
+        rot("legB", t, a(0, 10, 12, 12, 4, 0));
+        rot("cloak", t, a(-4, -10, -24, -34, -14, -4));
+        rot("cloakLow", t, a(-6, -14, -34, -46, -20, -6));
+        rot("souls", t, null, a(0, 200, 600, 1000, 1200, 1300), null);
+        move("souls", t, a(0, 2, 5, 6, 3, 0));
+
+        // blink: he sinks into shadow (hidden 0.22 - 0.46 s) and steps out with the sword already raised.
+        begin("blink", .6, "hold");
+        t = a(0, .15, .25, .45, .6);
+        rot("body", t, a(0, 22, 30, 10, 0), a(0, 0, 0, 35, 40), null);
+        move("body", t, a(0, -2, -3, 0, 0));
+        rot("armA", t, a(4, 40, 60, 70, 70));
+        rot("staff", t, a(0, -40, -80, -130, -130));
+        rot("armB", t, a(0, -20, -30, -10, -10));
+        rot("cloak", t, a(-4, 10, 20, -30, -18));
+        rot("head", t, a(0, 16, 22, 0, 0));
+
+        // spin: he winds up, then whirls twice round with the blade out flat (hits at 0.8, 1.1 and 1.4 s).
+        begin("spin", 2.0, "hold");
+        t = a(0, .3, .55, .8, 1.1, 1.4, 1.7, 2.0);
+        rot("body", t, a(0, 8, 8, 8, 8, 8, 6, 0), a(0, -35, -60, 120, 390, 660, 700, 720), null);
+        move("body", t, a(0, -2, -2.5, -2.5, -2.5, -2.5, -1, 0));
+        rot("armA", t, a(4, 60, 88, 88, 88, 88, 60, 4));
+        rot("staff", t, a(0, -90, -175, -175, -175, -175, -90, 0));
+        rot("armB", t, a(0, 40, 80, 80, 80, 80, 40, 0), null, a(0, 40, 70, 70, 70, 70, 40, 0));
+        rot("head", t, a(0, 6, 8, 8, 8, 8, 4, 0));
+        rot("legA", t, a(0, -10, -16, -16, -16, -16, -8, 0));
+        rot("legB", t, a(0, 10, 16, 16, 16, 16, 8, 0));
+        rot("cloak", t, a(-4, 0, -30, -50, -55, -55, -20, -4));
+        rot("cloakLow", t, a(-6, 0, -40, -70, -75, -75, -30, -6));
+        rot("souls", t, null, a(0, 100, 300, 900, 1500, 2100, 2400, 2520), null);
+
+        // death: the armour buckles at the knees, the king kneels on the sword, then topples.
         begin("death", 2.0, "hold");
-        t = a(0, .5, 1.4, 2.0);
-        rot("root", t, a(0, 15, 90, 90));
-        move("root", t, a(0, 0, 4, 4));
-        rot("armA", t, a(0, 20, 50, 50), null, a(0, -25, -50, -50));
-        rot("armB", t, a(0, -20, -50, -50), null, a(0, 25, 50, 50));
-        rot("cloak", t, a(0, -10, -4, -4));
-        // The ritual: he rises off the floor with his arms raised while the shards spin ever faster.
-        begin("ritual", 3.0, "hold");
-        t = a(0, .6, 1.4, 3.0);
-        move("body", t, a(0, 5, 6, 6));
-        rot("body", t, a(0, -10, -12, -12));
-        rot("armA", t, a(0, 170, 175, 175), null, a(0, -35, -45, -45));
-        rot("armB", t, a(0, 170, 175, 175), null, a(0, 35, 45, 45));
-        rot("head", t, a(0, -28, -32, -32));
-        rot("cloak", t, a(-4, -30, -42, -42));
-        rot("cloakLow", t, a(-6, -40, -55, -55));
-        rot("legA", t, a(0, 10, 14, 14));
-        rot("legB", t, a(0, -6, -10, -10));
-        rot("souls", t, null, a(0, 360, 1080, 2520), null);
-        move("souls", t, a(0, 4, 7, 7));
+        t = a(0, .6, 1.2, 2.0);
+        rot("legA", t, a(0, -70, -70, -70));
+        rot("legB", t, a(0, -80, -80, -80));
+        move("body", t, a(0, -7, -7, -7));
+        rot("body", t, a(0, 18, 24, 24));
+        rot("head", t, a(0, 30, 40, 40));
+        rot("armA", t, a(0, 30, 60, 60), null, a(0, -10, -30, -30));
+        rot("armB", t, a(0, 20, 40, 40), null, a(0, 14, 40, 40));
+        rot("cloak", t, a(0, -14, -6, -6));
+        rot("root", t, a(0, 0, 90, 90));
+        move("root", t, a(0, 0, 3, 3));
 
-        // Stunned: bent over, arms hanging, swaying a little.
+        // ritual: he floats up with arms spread out sideways like a cross while the shards whirl faster and faster.
+        begin("ritual", 3.0, "hold");
+        t = a(0, .7, 1.5, 3.0);
+        move("body", t, a(0, 6, 8, 8));
+        rot("body", t, a(0, -6, -8, -8), a(0, 0, 90, 360), null);
+        rot("armA", t, a(0, 10, 15, 15), null, a(0, -85, -90, -90));
+        rot("armB", t, a(0, 10, 15, 15), null, a(0, 85, 90, 90));
+        rot("head", t, a(0, -24, -34, -34));
+        rot("legA", t, a(0, 6, 10, 10));
+        rot("legB", t, a(0, -4, -6, -6));
+        rot("cloak", t, a(-4, -26, -40, -40));
+        rot("cloakLow", t, a(-6, -36, -52, -52));
+        rot("souls", t, null, a(0, 360, 1080, 2520), null);
+        move("souls", t, a(0, 4, 8, 8));
+
+        // stun: down on one knee, head hung, sword dragging.
         begin("stun", 2.5, "hold");
         t = a(0, .35, 1.0, 1.7, 2.5);
-        rot("body", t, a(0, 28, 24, 30, 26));
-        move("body", t, a(0, -1.5, -1.2, -1.6, -1.4));
-        rot("head", t, a(0, 32, 26, 34, 30), a(0, 0, -10, 8, 0), null);
-        rot("armA", t, a(0, 18, 24, 14, 20), null, a(0, -6, -10, -4, -8));
-        rot("armB", t, a(0, 22, 14, 26, 18), null, a(0, 6, 10, 4, 8));
-        rot("cloak", t, a(-4, 8, 4, 10, 6));
-        rot("legA", t, a(0, -12, -10, -14, -12));
-        rot("legB", t, a(0, 12, 10, 14, 12));
+        move("body", t, a(0, -5, -5, -5.4, -5));
+        rot("body", t, a(0, 20, 16, 22, 18), a(0, 0, 4, -4, 0), null);
+        rot("head", t, a(0, 36, 30, 38, 34), a(0, 0, -12, 10, 0), null);
+        rot("legA", t, a(0, -62, -60, -64, -62));
+        rot("legB", t, a(0, 18, 16, 20, 18));
+        rot("armA", t, a(0, 24, 28, 22, 26), null, a(0, -8, -12, -6, -10));
+        rot("armB", t, a(0, 40, 30, 46, 36), null, a(0, 8, 14, 6, 10));
+        rot("cloak", t, a(-4, 10, 6, 12, 8));
         rot("souls", t, null, a(0, 40, 90, 130, 180), null);
-        move("souls", t, a(0, -3, -3, -4, -3));
+        move("souls", t, a(0, -4, -4, -5, -4));
 
-        // The roar of the last phase: head thrown back, arms flung wide, the shards burst outwards.
+        // roar: chest out, head back, both arms flung wide, the sword held high, shards burst outwards.
         begin("roar", 2.0, "hold");
         t = a(0, .4, .8, 1.5, 2.0);
-        rot("body", t, a(0, -20, -22, -20, 0));
-        move("body", t, a(0, 1, 2.5, 2, 0));
-        rot("head", t, a(0, -34, -38, -34, 0));
-        rot("armA", t, a(0, 40, 55, 50, 0), null, a(0, -70, -80, -75, 0));
-        rot("armB", t, a(0, 40, 55, 50, 0), null, a(0, 70, 80, 75, 0));
-        rot("cloak", t, a(-4, -36, -48, -40, -4));
-        rot("cloakLow", t, a(-6, -50, -62, -52, -6));
+        rot("body", t, a(0, -18, -20, -18, 0));
+        move("body", t, a(0, 1, 2, 1.5, 0));
+        rot("head", t, a(0, -36, -42, -36, 0));
+        rot("armA", t, a(0, 140, 150, 145, 0), null, a(0, -30, -40, -34, 0));
+        rot("armB", t, a(0, 30, 40, 36, 0), null, a(0, 72, 82, 76, 0));
+        rot("cloak", t, a(-4, -34, -46, -38, -4));
+        rot("cloakLow", t, a(-6, -48, -60, -50, -6));
         rot("souls", t, null, a(0, 400, 900, 1500, 1800), null);
-        move("souls", t, a(0, 6, 9, 7, 0));    }
+        move("souls", t, a(0, 6, 9, 7, 0));
+    }
 
 
     // -------------------------------------------------------------------------------------------------- preview
@@ -564,11 +646,11 @@ public final class NecromancerModel {
     }
 
     static void preview() throws Exception {
-        String[] names = {"idle", "walk", "cast", "summon", "slam", "death", "ritual", "stun", "roar"};
-        double[] times = {.75, .25, .8, 1.2, .5, 2.0, 1.6, 1.0, .9};
+        String[] names = {"idle", "walk", "cast", "summon", "slam", "cleave", "beam", "blink", "spin", "death", "ritual", "stun", "roar"};
+        double[] times = {.75, .25, .8, 1.2, .7, .7, 1.1, .6, 1.1, 2.0, 1.6, 1.0, .9};
         double zoom = 3.2;
         int cell = 210;
-        BufferedImage sheet = new BufferedImage(cell * 9, cell * 2, BufferedImage.TYPE_INT_RGB);
+        BufferedImage sheet = new BufferedImage(cell * 13, cell * 2, BufferedImage.TYPE_INT_RGB);
         java.awt.Graphics2D g = sheet.createGraphics();
         g.setColor(new Color(0x2A2A32));
         g.fillRect(0, 0, sheet.getWidth(), sheet.getHeight());

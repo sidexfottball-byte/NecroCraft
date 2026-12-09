@@ -120,11 +120,17 @@ public final class PetOrders {
         }
         EntityLivingBase target=pet.world.getEntitiesWithinAABB(EntityLivingBase.class,pet.getEntityBoundingBox().grow(7),
                 e->e instanceof IMob && ServantAi.isAttackable(e) && e.getDistanceSqToCenter(home)<=36 && pet.canEntityBeSeen(e))
-                .stream().min(Comparator.comparingDouble(pet::getDistanceSq)).orElse(null);
+                .stream().min(Comparator.<EntityLivingBase>comparingInt(e->alreadyOn(pet,e)).thenComparingDouble(pet::getDistanceSq)).orElse(null);
         if(target!=null) {
             if(ServantType.of(pet).legacyAi) pet.setAttackTarget(target);
             else VanillaServantBehavior.order(pet,target);
         }
+    }
+    /** How many fellow servants already fight this enemy: guards share enemies between them. */
+    private static int alreadyOn(EntityLiving pet,EntityLivingBase enemy) {
+        UUID owner=Servants.ownerOf(pet);
+        return pet.world.getEntitiesWithinAABB(EntityLiving.class,pet.getEntityBoundingBox().grow(16),
+                other->other!=pet && other.getAttackTarget()==enemy && owner!=null && owner.equals(Servants.ownerOf(other))).size();
     }
     private static void status(EntityPlayerMP owner,String key) {
         owner.sendStatusMessage(new TextComponentTranslation("necrocraft.pet."+key),true);

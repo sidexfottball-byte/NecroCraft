@@ -48,6 +48,8 @@ public final class Servants {
     private static final int SPAWN_RANGE = 8;
     private static final int DEATH_COOLDOWN = 0;
     private static final Map<UUID, Map<UUID, EntityLiving>> ARMY = new HashMap<>();
+    /** While the army follows its master through a gate: nothing is paid and no cooldown is asked. */
+    private static boolean carrying;
 
     private Servants() {}
 
@@ -78,7 +80,10 @@ public final class Servants {
                     BlockPos pos = new BlockPos(x, player.posY + dy, z);
                     if (!world.isBlockLoaded(pos) || !world.getBlockState(pos.down()).getMaterial().blocksMovement()) continue;
                     entity.setLocationAndAngles(pos.getX() + .5, pos.getY(), pos.getZ() + .5, player.rotationYaw, 0);
-                    if (hasRoom(entity, world, entity.getEntityBoundingBox())) return true;
+                    // Never behind a wall: a servant must not slip past a shut gate.
+                    if (hasRoom(entity, world, entity.getEntityBoundingBox())
+                            && world.rayTraceBlocks(player.getPositionEyes(1), new Vec3d(entity.posX, entity.posY + .5, entity.posZ),
+                            false, true, false) == null) return true;
                 }
             }
         }
@@ -98,7 +103,8 @@ public final class Servants {
             VanillaServantBehavior.configure(servant);
         }
         if (servant instanceof EntitySpiderQueen) ((EntitySpiderQueen) servant).prepareServant();
-        if (around ? !placeAround(player, world, servant) : !placeAtAim(player, world, servant, SPAWN_RANGE)) return around ? "no_room" : "bad_position";
+        // A bad aim is no reason to fail: the servant then rises beside the player.
+        if ((around || !placeAtAim(player, world, servant, SPAWN_RANGE)) && !placeAround(player, world, servant)) return "no_room";
 
         servant.getEntityData().setUniqueId(BestiaryKills.SERVANT_OWNER_TAG, owner);
         servant.setCanPickUpLoot(false);
@@ -117,7 +123,7 @@ public final class Servants {
             untrack(owner, servant);
             return "bad_position";
         }
-        progress.changeMana(-ShadowMonarch.cost(ShadowMonarch.is(progress.system), type.manaCost));
+        if (!carrying) progress.changeMana(-ShadowMonarch.cost(ShadowMonarch.is(progress.system), type.manaCost));
         ShadowArmy.rise(world, servant);
         BestiaryProgressNetwork.sendProgress(player);
         return null;
@@ -141,7 +147,7 @@ public final class Servants {
         if (type.hostile && world.getDifficulty() == EnumDifficulty.PEACEFUL) {
             return "peaceful";
         }
-        if (!progress.canSummon(type, worldTime(player))) {
+        if (!carrying && !progress.canSummon(type, worldTime(player))) {
             return "cooldown";
         }
         if (SoulProgress.levelAt(progress.playerExperience()) < type.requiredPlayerLevel) {
@@ -150,7 +156,7 @@ public final class Servants {
         if (activeCount(player) >= SquadRules.limit(ShadowMonarch.is(progress.system))) {
             return "army_full";
         }
-        return progress.mana() < ShadowMonarch.cost(ShadowMonarch.is(progress.system), type.manaCost) ? "low_mana" : null;
+        return !carrying && progress.mana() < ShadowMonarch.cost(ShadowMonarch.is(progress.system), type.manaCost) ? "low_mana" : null;
     }
 
     /** A raider walks back to its owner, at no cost; null when there is no place or no room for it. */
@@ -456,10 +462,24 @@ public final class Servants {
 
     @SubscribeEvent
     public static void onDimensionChange(PlayerChangedDimensionEvent event) {
-        if (event.player instanceof EntityPlayerMP) {
-            dismissArmy(event.player.getUniqueID(), false);
-            AutoSkills.forget(event.player.getUniqueID());
+        if (!(event.player instanceof EntityPlayerMP)) return;
+        EntityPlayerMP player = (EntityPlayerMP) event.player;
+        // The servants cannot cross over on their own: they are recalled and raised again beside the master on the other side.
+        java.util.List<ServantType> follow = new java.util.ArrayList<>();
+        for (EntityLiving servant : servantsOf(player)) {
+            ServantType type = ServantType.of(servant);
+            if (type != null && !type.isQueen() && servant.isEntityAlive()) follow.add(type);
         }
+        dismissArmy(player.getUniqueID(), false);
+        AutoSkills.forget(player.getUniqueID());
+        if (follow.isEmpty() || event.fromDim == PenaltyZone.ID || event.toDim == PenaltyZone.ID) return;
+        carrying = true;
+        try {
+            for (ServantType type : follow) raiseAround(player, type);
+        } finally {
+            carrying = false;
+        }
+        BestiaryProgressNetwork.sendProgress(player);
     }
 
     @SubscribeEvent
@@ -493,13 +513,8 @@ public final class Servants {
             event.setCanceled(true);
         } else {
             EntityLiving servant = (EntityLiving) entity;
-            if (servant instanceof EntityChicken) {
-                // The egg-laying skill will control egg production for summoned chickens.
-                ((EntityChicken) servant).timeUntilNextEgg = Integer.MAX_VALUE;
-            } else if (ServantType.of(servant) == ServantType.ZOMBIE) {
+            if (ServantType.of(servant) == ServantType.ZOMBIE) {
                 ZombieSkills.restoreOnJoin((EntityZombie) servant);
-            } else if (servant instanceof EntityPig) {
-                PigRollSkill.restoreOnJoin((EntityPig) servant);
             } else if (servant instanceof EntityCreeper) {
                 CreeperMineSkill.restore((EntityCreeper) servant);
             }

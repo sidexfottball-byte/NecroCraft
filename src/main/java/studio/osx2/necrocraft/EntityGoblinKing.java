@@ -24,11 +24,15 @@ import net.minecraft.world.WorldServer;
 
 /**
  * The fat king of the tribe sits on the throne until trouble comes near. While the king lives the others are harder to
- * hurt. The king stabs with a great fork, eats subjects to heal, throws them at the enemy, rolls like a barrel, belches
- * poison and sits down on whoever is close. When the king falls half of the tribe loses heart and runs, the other half
- * goes wild.
+ * hurt. The king stabs and sweeps with a great fork, eats subjects to heal, throws them, kicks them, beats the enemy
+ * with one of them, stamps on them, rolls like a barrel, belches poison and sits down on whoever is close. Even in peace
+ * a subject who stands too near the throne is slapped away. When the king falls half of the tribe loses heart and runs,
+ * the other half goes wild.
  */
 public final class EntityGoblinKing extends EntityGoblin {
+    /** How much larger than drawn the king is; the great throne grows with the king. */
+    public static final float SIZE = 2F;
+    public static final float THRONE_SIZE = SIZE / 1.15F;
     private static final DataParameter<Boolean> SEATED = EntityDataManager.createKey(EntityGoblinKing.class, DataSerializers.BOOLEAN);
     /** The ticks of a meal between which a hard enough beating makes the king spit it out. */
     private static final int GRABBED = 14, SWALLOWED = 41;
@@ -39,15 +43,18 @@ public final class EntityGoblinKing extends EntityGoblin {
     /** Spare goblins in the cage on the back: one more climbs in now and then, and it is full again once all is quiet. */
     private static final int CAGE = 5;
     private int cage = CAGE;
-    /** What is in the fist: nothing, a skinny one out of the cage, or a subject taken off the ground. */
-    private static final int EMPTY = 0, FROM_CAGE = 1, GATHERER = 2, TRAPPER = 3;
+    /** What is in the fist: nothing, a skinny one out of the cage, or a subject of some kind taken off the ground. */
+    private static final int EMPTY = 0, FROM_CAGE = 1, GATHERER = 2, TRAPPER = 3, WARRIOR = 4, DEFENDER = 5, SHAMAN = 6, TRADER = 7;
     private int meal;
+    private int nextSweep = 30, nextKick = 80, nextClub = 140, nextStomp = 200, nextSmack = 100;
+    /** The one chosen for a kick or a boot heel. */
+    private EntityGoblin victim;
     private float beating, rollYaw;
     private final Set<Integer> bowled = new HashSet<>();
 
     public EntityGoblinKing(World world) {
         super(world);
-        setSize(1.6F, 2.6F);
+        setSize(2.4F, 4.2F);
         experienceValue = 60;
         stepHeight = 1;
     }
@@ -74,9 +81,9 @@ public final class EntityGoblinKing extends EntityGoblin {
         getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.9);
     }
 
-    @Override public float getEyeHeight() { return 2.1F; }
+    @Override public float getEyeHeight() { return 3.4F; }
 
-    @Override double reach() { return 3.2; }
+    @Override double reach() { return 4.4; }
 
     @Override int length(int move) {
         if (move == ATTACK) return 20;
@@ -103,6 +110,7 @@ public final class EntityGoblinKing extends EntityGoblin {
     @Override public void onLivingUpdate() {
         super.onLivingUpdate();
         if (world.isRemote || getHealth() <= 0) return;
+        SpiderCombat.noticeCreative(this);
         calm = getAttackTarget() == null ? calm + 1 : 0;
         if (calm > 400) cage = CAGE;
         else if (cage < CAGE && ticksExisted % 400 == 0) cage++;
@@ -110,7 +118,14 @@ public final class EntityGoblinKing extends EntityGoblin {
         // On the throne until the enemy is close, or has struck.
         if (seated() && target != null && (getDistance(target) < 12 || hurtTime > 0)) dataManager.set(SEATED, false);
         // A meal cut short by anything else goes back on the ground.
-        if (meal != EMPTY && move() != EAT && move() != HURL) spit();
+        if (meal != EMPTY && move() != EAT && move() != HURL && move() != CLUB) spit();
+        if (seated() && target == null && !busy() && ticksExisted >= nextSmack) {
+            victim = nearest(5);
+            if (victim != null) {
+                nextSmack = ticksExisted + 160 + rand.nextInt(200);
+                perform(SMACK);
+            }
+        }
         if (ticksExisted % 20 != 0) return;
         for (EntityGoblin kin : kin(24)) kin.addPotionEffect(new PotionEffect(MobEffects.RESISTANCE, 45, 0, true, false));
     }
@@ -121,12 +136,31 @@ public final class EntityGoblinKing extends EntityGoblin {
     }
 
     /** A small one of the tribe close enough to be snatched up. */
-    private EntityGoblin nearest() {
+    private EntityGoblin nearest() { return nearest(5); }
+
+    private EntityGoblin nearest(double reach) {
         EntityGoblin best = null;
-        for (EntityGoblin kin : kin(4))
-            if ((kin instanceof EntityGoblinGatherer || kin instanceof EntityGoblinTrapper) && !kin.held() && !kin.leading()
+        for (EntityGoblin kin : kin(reach))
+            if (!(kin instanceof EntityGoblinKing) && !kin.held() && !kin.leading() && getDistance(kin) <= reach
                     && (best == null || getDistanceSq(kin) < getDistanceSq(best))) best = kin;
         return best;
+    }
+
+    private static int kindOf(EntityGoblin one) {
+        return one instanceof EntityGoblinTrapper ? TRAPPER : one instanceof EntityGoblinWarrior ? WARRIOR
+                : one instanceof EntityGoblinDefender ? DEFENDER : one instanceof EntityGoblinShaman ? SHAMAN
+                : one instanceof EntityGoblinTrader ? TRADER : GATHERER;
+    }
+
+    private EntityGoblin make(int kind) {
+        switch (kind) {
+            case TRAPPER: return new EntityGoblinTrapper(world);
+            case WARRIOR: return new EntityGoblinWarrior(world);
+            case DEFENDER: return new EntityGoblinDefender(world);
+            case SHAMAN: return new EntityGoblinShaman(world);
+            case TRADER: return new EntityGoblinTrader(world);
+            default: return new EntityGoblinGatherer(world);
+        }
     }
 
     private void spark(EntityLivingBase over, EnumParticleTypes what) {
@@ -145,15 +179,15 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     private List<EntityLivingBase> enemies(double reach) {
         return world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(reach, 1, reach),
-                e -> !(e instanceof EntityGoblin) && e.isEntityAlive()
-                        && !(e instanceof EntityPlayer && (((EntityPlayer) e).isCreative() || ((EntityPlayer) e).isSpectator())));
+                e -> !(e instanceof EntityGoblin && Servants.ownerOf(e) == null) && e.isEntityAlive()
+                        && !(e instanceof EntityPlayer && ((EntityPlayer) e).isSpectator()));
     }
 
     /** Takes a subject off the ground, or failing that one out of the cage. False when there is neither. */
     private boolean take() {
         EntityGoblin near = nearest();
         if (near != null) {
-            meal = near instanceof EntityGoblinTrapper ? TRAPPER : GATHERER;
+            meal = kindOf(near);
             // whatever a gatherer had pocketed falls out as it is snatched up
             if (near instanceof EntityGoblinGatherer) ((EntityGoblinGatherer) near).spill();
             near.setDead();
@@ -166,7 +200,7 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     /** The one in the fist, back in the world at a spot ahead of the king. */
     private EntityGoblin letGo(double ahead, double up) {
-        EntityGoblin out = meal == TRAPPER ? new EntityGoblinTrapper(world) : new EntityGoblinGatherer(world);
+        EntityGoblin out = make(meal);
         meal = EMPTY;
         double yaw = Math.toRadians(renderYawOffset);
         out.setLocationAndAngles(posX - Math.sin(yaw) * ahead, posY + up, posZ + Math.cos(yaw) * ahead, renderYawOffset, 0);
@@ -177,10 +211,17 @@ public final class EntityGoblinKing extends EntityGoblin {
     }
 
     /** Lands in front of the king again, frightened out of its wits. */
-    private void spit() { letGo(1.6, .4).frighten(160); }
+    private void spit() { letGo(2.4, .4).frighten(160); }
     @Override void during(int move, int tick) {
         EntityLivingBase target = getAttackTarget();
-        if (move == ATTACK && tick == 10) strike(target, 3.4, 1F);
+        if (move == ATTACK && tick == 10) strike(target, 4.6, 1F);
+        else if (move == SWEEP) sweeping(tick, target);
+        else if (move == KICK) kicking(tick, target);
+        else if (move == CLUB) clubbing(tick, target);
+        else if (move == STOMP) stomping(tick);
+        else if (move == SMACK) {
+            if (tick == 11) bully(victim, 1.1F, 4);
+        }
         else if (move == EAT) eating(tick);
         else if (move == HURL) {
             if (tick < THROWN && target != null) faceEntity(target, 30, 30);
@@ -233,13 +274,126 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     private void hurl(EntityLivingBase target) {
         if (meal == EMPTY) return;
-        EntityGoblin ball = letGo(1.3, 2);
+        EntityGoblin ball = letGo(2, 3.2);
         playSound(SoundEvents.ENTITY_SNOWBALL_THROW, 1.6F, .4F);
         if (target == null) return;
         ball.setAttackTarget(target);
         ball.perform(FLY);
         ball.fling(target, 2.2, true);
     }
+    /** A blow of the king to one of the tribe: it hurts, throws it aside and frightens it. */
+    private void bully(EntityGoblin one, float push, float damage) {
+        if (one == null || !one.isEntityAlive() || getDistance(one) > 7) return;
+        // not a goblin's damage, which the tribe shrugs off
+        one.attackEntityFrom(DamageSource.GENERIC, damage);
+        one.knockBack(this, push, posX - one.posX, posZ - one.posZ);
+        one.motionY = .55;
+        one.velocityChanged = true;
+        one.frighten(100);
+        playSound(SoundEvents.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.8F, .5F);
+        spark(one, EnumParticleTypes.CRIT);
+    }
+
+    /** Hurts and throws back whoever is within reach and not behind the king; wide is how far round the blow goes. */
+    private void blow(double reach, double wide, float damage, float push) {
+        double yaw = Math.toRadians(renderYawOffset);
+        for (EntityLivingBase one : enemies(reach)) {
+            double dx = one.posX - posX, dz = one.posZ - posZ, away = Math.sqrt(dx * dx + dz * dz);
+            if (away > reach + one.width / 2 || away > .1 && (-Math.sin(yaw) * dx + Math.cos(yaw) * dz) / away < wide) continue;
+            if (!one.attackEntityFrom(DamageSource.causeMobDamage(this), damage)) continue;
+            one.knockBack(this, push, posX - one.posX, posZ - one.posZ);
+            one.motionY = .4;
+            one.velocityChanged = true;
+        }
+    }
+
+    private void sweeping(int tick, EntityLivingBase target) {
+        if (tick < 12 && target != null) faceEntity(target, 30, 30);
+        if (tick != 15) return;
+        playSound(SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 2F, .4F);
+        for (int i = -3; i <= 3; i++) {
+            double yaw = Math.toRadians(renderYawOffset + i * 28);
+            ((WorldServer) world).spawnParticle(EnumParticleTypes.SWEEP_ATTACK, posX - Math.sin(yaw) * 3.4, posY + 1.6, posZ + Math.cos(yaw) * 3.4, 1, 0, 0, 0, 0D);
+        }
+        blow(5, -.25, 8, 1F);
+    }
+
+    private void kicking(int tick, EntityLivingBase target) {
+        if (target != null && tick < 11) faceEntity(target, 30, 30);
+        if (tick == 1) {
+            victim = nearest(5);
+            if (victim != null) victim.getNavigator().clearPath();
+        } else if (tick == 8 && victim != null && victim.isEntityAlive()) {
+            // dragged to the boot
+            double yaw = Math.toRadians(renderYawOffset);
+            victim.setPositionAndUpdate(posX - Math.sin(yaw) * 2, posY, posZ + Math.cos(yaw) * 2);
+        } else if (tick == 13) {
+            if (victim == null || !victim.isEntityAlive()) {
+                blow(4, .5, 9, 1.4F);
+                return;
+            }
+            playSound(SoundEvents.ENTITY_PLAYER_ATTACK_KNOCKBACK, 2F, .5F);
+            playSound(NecroSounds.GOBLIN_HURT, 1.6F, 1.4F);
+            victim.attackEntityFrom(DamageSource.GENERIC, 6);
+            if (target != null && victim.isEntityAlive()) {
+                victim.setAttackTarget(target);
+                victim.perform(FLY);
+                victim.fling(target, 1.2, false);
+                target.attackEntityFrom(DamageSource.causeMobDamage(this), 5);
+            }
+        }
+    }
+
+    private void clubbing(int tick, EntityLivingBase target) {
+        if (target != null && tick < 44) faceEntity(target, 20, 20);
+        if (tick == 10) {
+            if (!take()) perform(NONE);
+            else {
+                playSound(NecroSounds.GOBLIN_HURT, 1.6F, 1.5F);
+                tell("necrocraft.goblin.king_club");
+            }
+        } else if (meal != EMPTY && (tick == 21 || tick == 31 || tick == 41)) {
+            playSound(SoundEvents.ENTITY_ZOMBIE_ATTACK_DOOR_WOOD, 1.2F, .8F);
+            playSound(NecroSounds.GOBLIN_HURT, 1.2F, 1.2F + tick * .01F);
+            puff(EnumParticleTypes.CRIT, 3, .8, 20, .8);
+            blow(5, .35, tick == 41 ? 8 : 5, tick == 41 ? 1.2F : .5F);
+        } else if (tick == 48 && meal != EMPTY) {
+            // thrown away like an old rag
+            EntityGoblin used = letGo(2.5, 2);
+            used.attackEntityFrom(DamageSource.GENERIC, 8);
+            used.motionX = (rand.nextDouble() - .5) * 1.2;
+            used.motionZ = (rand.nextDouble() - .5) * 1.2;
+            used.motionY = .5;
+            used.velocityChanged = true;
+            used.frighten(120);
+        }
+    }
+
+    private void stomping(int tick) {
+        if (tick == 1) {
+            victim = nearest(4);
+            if (victim != null) victim.getNavigator().clearPath();
+        } else if (tick == 17 && victim != null && victim.isEntityAlive()) {
+            double yaw = Math.toRadians(renderYawOffset);
+            victim.setPositionAndUpdate(posX - Math.sin(yaw) * 1.4 + Math.cos(yaw) * .6, posY, posZ + Math.cos(yaw) * 1.4 + Math.sin(yaw) * .6);
+        } else if (tick == 20) {
+            playSound(SoundEvents.ENTITY_GENERIC_EXPLODE, 1F, .8F);
+            ((WorldServer) world).spawnParticle(EnumParticleTypes.CLOUD, posX, posY + .2, posZ, 50, 1.8, .1, 1.8, .1D);
+            if (victim != null && victim.isEntityAlive()) {
+                victim.attackEntityFrom(DamageSource.GENERIC, 14);
+                // the rest see it and fight as if for their lives
+                for (EntityGoblin kin : kin(16)) {
+                    if (kin == victim) continue;
+                    kin.addPotionEffect(new PotionEffect(MobEffects.STRENGTH, 160, 0));
+                    kin.addPotionEffect(new PotionEffect(MobEffects.SPEED, 160, 0));
+                    spark(kin, EnumParticleTypes.WATER_SPLASH);
+                }
+                tell("necrocraft.goblin.king_stomps");
+            }
+            blow(4.5, -1, 7, .9F);
+        }
+    }
+
     /** Whether there is ground within three blocks under the spot the roll is about to reach. */
     private boolean footing(double x, double z) {
         BlockPos at = new BlockPos(x, posY, z);
@@ -314,7 +468,8 @@ public final class EntityGoblinKing extends EntityGoblin {
     }
 
     @Override boolean planted(int move) {
-        return move == EAT || move == HURL || move == CURL || move == BELCH || move == DIZZY || move == ROLL || super.planted(move);
+        return move == EAT || move == HURL || move == CURL || move == BELCH || move == DIZZY || move == ROLL
+                || move == SWEEP || move == KICK || move == CLUB || move == STOMP || super.planted(move);
     }
 
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
@@ -383,7 +538,7 @@ public final class EntityGoblinKing extends EntityGoblin {
         @Override public void updateTask() {
             // a little before the middle of the seat: so broad a back would otherwise be in the wall behind it
             double face = Math.toRadians(throneYaw);
-            double x = throne.getX() + .5 - Math.sin(face) * .35, z = throne.getZ() + .5 + Math.cos(face) * .35;
+            double x = throne.getX() + .5 - Math.sin(face) * .6, z = throne.getZ() + .5 + Math.cos(face) * .6;
             if ((posX - x) * (posX - x) + (posZ - z) * (posZ - z) > .5) {
                 dataManager.set(SEATED, false);
                 if (getNavigator().noPath()) getNavigator().tryMoveToXYZ(x, throne.getY(), z, 1);
@@ -426,8 +581,12 @@ public final class EntityGoblinKing extends EntityGoblin {
             boolean seen = getEntitySenses().canSee(target);
             boolean food = cage > 0 || nearest() != null;
             // the last two are kept for eating
-            if (food && ticksExisted >= nextMeal && getHealth() < getMaxHealth() * .75F) return EAT;
-            if (distance < 4.5 && ticksExisted >= nextSlam) return SLAM;
+            if (food && ticksExisted >= nextMeal && getHealth() < getMaxHealth() * .9F) return EAT;
+            if (nearest(4) != null && distance < 7 && ticksExisted >= nextStomp) return STOMP;
+            if (nearest(5) != null && distance < 6 && ticksExisted >= nextClub) return CLUB;
+            if (seen && nearest(5) != null && distance > 3 && distance < 14 && ticksExisted >= nextKick) return KICK;
+            if (distance < 5 && ticksExisted >= nextSweep) return SWEEP;
+            if (distance < 5 && ticksExisted >= nextSlam) return SLAM;
             if (seen && distance < 7 && ticksExisted >= nextBelch) return BELCH;
             if (seen && distance > 5 && distance < 14 && ticksExisted >= nextRoll && Math.abs(target.posY - posY) < 2) return CURL;
             if (seen && (cage > 2 || nearest() != null) && distance > 4 && distance < 16 && ticksExisted >= nextThrow) return HURL;
@@ -453,8 +612,12 @@ public final class EntityGoblinKing extends EntityGoblin {
             else if (move == BELCH) nextBelch = later(240);
             else if (move == CURL) nextRoll = later(320);
             else if (move == HURL) nextThrow = later(180);
+            else if (move == SWEEP) nextSweep = later(140);
+            else if (move == KICK) nextKick = later(200);
+            else if (move == CLUB) nextClub = later(340);
+            else if (move == STOMP) nextStomp = later(380);
             else nextOrder = later(300);
-            next = later(length(move) + 50);
+            next = later(length(move) + 30);
             getNavigator().clearPath();
             if (getAttackTarget() != null) faceEntity(getAttackTarget(), 180, 40);
             perform(move);

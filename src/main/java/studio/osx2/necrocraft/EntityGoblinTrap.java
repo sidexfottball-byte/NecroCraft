@@ -68,6 +68,13 @@ public final class EntityGoblinTrap extends Entity {
         resize();
     }
 
+    /** A trap of the wilds: it keeps its place for good and catches whoever is no goblin; a blow of a player takes it apart. */
+    void lay(int kind) {
+        stays = true;
+        dataManager.set(KIND, kind);
+        resize();
+    }
+
     /** Thrown by hand: it opens over the enemy at once and holds for a short while. */
     void throwNet(EntityLivingBase victim) {
         dataManager.set(KIND, NET);
@@ -244,7 +251,7 @@ public final class EntityGoblinTrap extends Entity {
 
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
         Entity by = source.getTrueSource();
-        if (world.isRemote || isDead || !(by instanceof EntityPlayer) || !belongsTo(by.getUniqueID())) return false;
+        if (world.isRemote || isDead || !(by instanceof EntityPlayer) || !(owner == null ? stays : belongsTo(by.getUniqueID()))) return false;
         sound(SoundEvents.ENTITY_ITEM_PICKUP, 1F, .7F);
         burst(EnumParticleTypes.SMOKE_NORMAL, 10, .3, .2);
         setDead();

@@ -20,8 +20,10 @@ function daggers() {
     // a hooked blade: thick back, green edge of venom
     for (let i = 0; i < 18; i++) {
       const f = i / 17, w = Math.max(1, 5 - 3.8 * f * f), bend = lean * (3.4 * f * f - 1.2 * Math.sin(f * Math.PI));
-      p.box(g, 'obsidian', x + bend, 26.5 + i, 0, w, 1.05, 1.8 - f * .8);
-      p.box(g, 'venom', x + bend + lean * (w / 2 + .35), 26.5 + i, 0, .7, 1.05, .7);
+      p.box(g, 'obsidian', x + bend, 26.5 + i, 0, w, 1.05, 3 - f * 1.5);
+      // a raised ridge down both flats, so that the blade is a solid thing from every side
+      if (i < 13) p.box(g, 'venom', x + bend, 26.5 + i, 0, .6, 1.05, 3.5 - f * 1.5);
+      p.box(g, 'venom', x + bend + lean * (w / 2 + .45), 26.5 + i, 0, .9, 1.05, 1.5 - f * .7);
       if (i % 4 === 1 && i < 12) p.box(g, 'silver', x + bend - lean * (w / 2 + .7), 27 + i, 0, 1.6, 1.2, 1, [0, 0, lean * 40]);
     }
     p.box(g, 'silver', x, 25, 0, 8, 1.8, 3); p.box(g, 'venom', x, 25, 0, 2, 2.2, 3.4, [0, 0, 45]);

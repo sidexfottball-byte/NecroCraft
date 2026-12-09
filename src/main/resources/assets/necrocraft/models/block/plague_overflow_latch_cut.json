@@ -3,7 +3,7 @@
   "textures": {
     "body": "necrocraft:blocks/plague_iron",
     "handle": "necrocraft:blocks/plague_lightstone",
-    "particle": "#body"
+    "particle": "necrocraft:blocks/plague_iron"
   },
   "elements": [
     {

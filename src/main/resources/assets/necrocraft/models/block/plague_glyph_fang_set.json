@@ -3,7 +3,7 @@
   "ambientocclusion": false,
   "textures": {
     "paint": "necrocraft:blocks/plague_glyph_fang_set",
-    "particle": "#paint"
+    "particle": "necrocraft:blocks/plague_glyph_fang_set"
   },
   "elements": [
     {

@@ -3,7 +3,7 @@
   "ambientocclusion": false,
   "textures": {
     "light": "necrocraft:blocks/plague_lightstone",
-    "particle": "#light"
+    "particle": "necrocraft:blocks/plague_lightstone"
   },
   "elements": [
     {

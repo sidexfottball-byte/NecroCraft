@@ -28,6 +28,9 @@ public final class EntityShieldbearerSpider extends EntitySpider {
     private int rest=10;
     private boolean shoveNext;
     private long nextBlockFeedback;
+    /** Out of breath after its own blow: the shields hang and every hit lands. */
+    private int winded;
+    static final int WINDED=60;
 
     public EntityShieldbearerSpider(World world) {
         super(world);
@@ -92,6 +95,8 @@ public final class EntityShieldbearerSpider extends EntitySpider {
     @Override public void onUpdate() {
         super.onUpdate();
         if (world.isRemote || !isEntityAlive()) return;
+        if (winded>0 && --winded%5==0) ((net.minecraft.world.WorldServer)world).spawnParticle(
+                net.minecraft.util.EnumParticleTypes.CRIT,posX,posY+height+.25,posZ,3,.3,.1,.3,.02D);
         int phase=phase(), age=phaseAge();
         if (phase==IDLE) {
             if (rest>0) rest--;
@@ -114,8 +119,9 @@ public final class EntityShieldbearerSpider extends EntitySpider {
             shoveNext=phase()==CLAW;
             playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,.95F,.62F);
         } else {
+            if (advancing) winded=WINDED;
             start(IDLE);
-            rest=phase==HURT?9:15;
+            rest=Math.max(winded,phase==HURT?9:15);
             opponent=null;
         }
     }
@@ -179,7 +185,7 @@ public final class EntityShieldbearerSpider extends EntitySpider {
 
     @Override public boolean attackEntityFrom(DamageSource source,float damage) {
         if (world.isRemote || !isEntityAlive() || source==DamageSource.OUT_OF_WORLD
-                || shieldsOpen(phase(),phaseAge())) return super.attackEntityFrom(source,damage);
+                || winded>0 || shieldsOpen(phase(),phaseAge())) return super.attackEntityFrom(source,damage);
         int pose=phase();
         Entity attacker=source.getTrueSource();
         if (damage<=0 || attacker==null || attacker==this) return false;

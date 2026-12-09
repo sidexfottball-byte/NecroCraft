@@ -25,7 +25,8 @@ final class GoblinPropRenderer extends Render<EntityGoblinProp> {
         GlStateManager.pushMatrix();
         GlStateManager.translate(x, y, z);
         GlStateManager.rotate(180 - prop.rotationYaw, 0, 1, 0);
-        GlStateManager.scale(1 / 16F, 1 / 16F, 1 / 16F);
+        float size = prop.kind() == EntityGoblinProp.GREAT_THRONE ? studio.osx2.necrocraft.EntityGoblinKing.THRONE_SIZE : 1;
+        GlStateManager.scale(size / 16F, size / 16F, size / 16F);
         GlStateManager.enableNormalize();
         bindEntityTexture(prop);
         float length = rig.length("sway");

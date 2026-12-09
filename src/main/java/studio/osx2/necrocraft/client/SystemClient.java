@@ -7,7 +7,7 @@ import net.minecraft.network.INetHandler;
 public final class SystemClient {
     static final class Row {
         String id;
-        int target, progress, status, exp, levels, rankGain, upgrade;
+        int target, progress, status, exp, levels, rankGain;
         int kind;
     }
 
@@ -47,7 +47,7 @@ public final class SystemClient {
     }
 
     public static void receive(INetHandler connection, int[] newStats, int newExperience, int newDebt, int newRank, int newHealth, int newSlots, int refresh, String[] ids, int[] target,
-                               int[] progress, int[] status, int[] exp, int[] levels, int[] rankGain, int[] upgrade, int[] kind) {
+                               int[] progress, int[] status, int[] exp, int[] levels, int[] rankGain, int[] kind) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
             if (client.world == null || client.getConnection() != connection) return;
@@ -71,7 +71,6 @@ public final class SystemClient {
                 row.exp = exp[i];
                 row.levels = levels[i];
                 row.rankGain = rankGain[i];
-                row.upgrade = upgrade[i];
                 row.kind = kind[i];
                 fresh[i] = row;
             }

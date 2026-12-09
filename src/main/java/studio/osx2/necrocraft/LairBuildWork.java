@@ -51,6 +51,9 @@ final class LairBuildWork {
     }
 
     boolean advance(long deadline) throws CommandException {
+        // Chunks of the empty world of the lairs cost almost nothing to make, and with nobody in them they are dropped again at once:
+        // there a tick may meet many cold chunks, while ordinary terrain gets one.
+        int coldLimit = LairWorld.is(world) ? 48 : 1, coldNow = 0;
         do {
             if (!writing.advance()) {
                 finish.run();
@@ -64,7 +67,7 @@ final class LairBuildWork {
                 throw new CommandException(failedKey, pos.getX(), pos.getY(), pos.getZ());
             }
             written++;
-            if (cold) return false;
+            if (cold && ++coldNow >= coldLimit) return false;
         } while (System.nanoTime() < deadline);
         return false;
     }

@@ -125,9 +125,19 @@ public enum ServantType {
     FANG("shadow_fang","hammer_spider",80,EntityHammerSpider::new),
     IGRIS("shadow_igris","minecraft:wither_skeleton",120,EntityIgris::new),
     BELLION("shadow_bellion","minecraft:wither_skeleton",160,EntityBellion::new),
-    // Added after the named shadows for the same reason: earlier numbers must not move. This is the 64th and last that
-    // fits into the long of available souls.
-    GOBLIN(EntityGoblinGatherer.ID,Category.MONSTER,40,1,1,false,EntityGoblinGatherer::new,null);
+    // Added after the named shadows for the same reason: earlier numbers must not move. Past the 64th the available
+    // souls go into a second long.
+    GOBLIN(EntityGoblinGatherer.ID,Category.MONSTER,40,1,1,false,EntityGoblinGatherer::new,null),
+    GOBLIN_TRAPPER(new ResourceLocation(NecroCraft.ID,"goblin_trapper"),Category.MONSTER,40,1,1,false,EntityGoblinTrapper::new,null),
+    GOBLIN_WARRIOR(new ResourceLocation(NecroCraft.ID,"goblin_warrior"),Category.MONSTER,50,1,1,false,EntityGoblinWarrior::new,null),
+    GOBLIN_DEFENDER(new ResourceLocation(NecroCraft.ID,"goblin_defender"),Category.MONSTER,55,1,1,false,EntityGoblinDefender::new,null),
+    GOBLIN_SHAMAN(new ResourceLocation(NecroCraft.ID,"goblin_shaman"),Category.MONSTER,60,1,1,false,EntityGoblinShaman::new,null);
+
+    /** A goblin that can be won as a servant, by its entity id. */
+    static boolean isGoblin(ResourceLocation mob) {
+        return mob != null && NecroCraft.ID.equals(mob.getResourceDomain()) && mob.getResourcePath().startsWith("goblin_")
+                && byId(mob) != null;
+    }
 
     public enum Category {
         ANIMAL(10, 1, 1, false), COMPANION(10, 1, 1, false), UNDEAD(20, 1, 1, true),

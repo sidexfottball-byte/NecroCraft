@@ -606,7 +606,6 @@ public final class QueenDungeons extends WorldSavedData {
         site.echoPulse=world.getTotalWorldTime();
         get(world).markDirty();
         if (site.echoStep==EchoVaultSequence.COMPLETE) {
-            SpiderQueenLoot.rewardEssence(player,QueenVariant.VOID);
             EntityEchoVault.tell(player,"complete");
         } else if (site.echoStep>previous) EntityEchoVault.tell(player,"progress",site.echoStep,EchoVaultSequence.COMPLETE);
         else EntityEchoVault.tell(player,"wrong");
@@ -759,7 +758,8 @@ public final class QueenDungeons extends WorldSavedData {
             }
             if (site.defeated || site.queen != null && world.getEntityFromUuid(site.queen) != null) continue;
             for (EntityPlayer player : world.playerEntities) {
-                if (player instanceof EntityPlayerMP && canFight(player) && contains(site.arena, player)) {
+                // Bosses are met in creative too, so that they can be tried out.
+                if (player instanceof EntityPlayerMP && player.isEntityAlive() && !player.isSpectator() && contains(site.arena, player)) {
                     data.spawn(world, site);
                     break;
                 }
@@ -1175,6 +1175,7 @@ public final class QueenDungeons extends WorldSavedData {
                 boulders.toggle();
                 data.markDirty();
                 boulders.apply(world, site.boulderEncounter().started);
+                if (site.arenaLights!=null) site.arenaLights.boulderSwitch(world, site);
                 if (site.abyssPuzzles==null) boulders.switchFixtures(world,site.boulderEncounter().bounds);
                 else site.abyssPuzzles.applyRunes(world,site.boulderEncounter().cleared,boulders.dark());
                 world.playSound(null, event.getPos(), SoundEvents.BLOCK_LEVER_CLICK, SoundCategory.BLOCKS, 0.8F,
@@ -2048,6 +2049,7 @@ public final class QueenDungeons extends WorldSavedData {
         private RoomEncounter finalRoom() { return rooms[rooms.length - 1]; }
 
         private RoomEncounter boulderEncounter() { return rooms[AbyssBoulderRoom.STAGE]; }
+        AxisAlignedBB boulderHall() { return boulderEncounter().bounds; }
 
         private void setupAbyssPuzzles() {
             abyssPuzzles=new AbyssRoomPuzzles(home,facing(),rooms[AbyssRoomPuzzles.MIRROR_HALL].gate,

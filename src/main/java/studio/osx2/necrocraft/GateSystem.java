@@ -140,6 +140,7 @@ public final class GateSystem {
         if (server.getTickCounter() % 100 == 0 && NecroCraftConfig.GATES.naturalSpawn && overworld.getDifficulty() != EnumDifficulty.PEACEFUL)
             for (EntityPlayerMP player : new ArrayList<>(server.getPlayerList().getPlayers())) maybeOpen(player, data, overworld);
         for (GateData.Gate gate : new ArrayList<>(data.gates.values())) update(server, overworld, data, gate);
+        sieges(server, overworld, data);
     }
 
     private static List<EntityPlayerMP> inside(MinecraftServer server, int id) {
@@ -155,14 +156,21 @@ public final class GateSystem {
         if (!gate.cleared) {
             // The countdown stands while somebody is fighting inside.
             if (!players.isEmpty()) gate.deadline += STEP;
-            else if (now >= gate.deadline) gate.broken = true;
+            else if (now >= gate.deadline) {
+                // A gate nobody who is strong enough could enter does not break: it just goes out.
+                if (!gate.private_() && !anyoneCanEnter(server, gate.rank)) {
+                    close(data, gate);
+                    return;
+                }
+                gate.broken = true;
+            }
             data.markDirty();
         }
         if (gate.broken) {
             // A trial that was not taken simply closes; it never lets anything out.
             if (gate.private_()) close(data, gate);
             else if (overworld.isBlockLoaded(gate.pos)) {
-                breakOut(server, overworld, gate);
+                breakOut(server, overworld, data, gate);
                 close(data, gate);
             }
             return;
@@ -222,7 +230,7 @@ public final class GateSystem {
         if (!gate.spawned) {
             for (EntityPlayerMP player : players) {
                 if (player.posZ < room[0] + 1 || player.posZ > room[1] + 1) continue;
-                populate(world, gate, room, last, player);
+                populate(world, gate, room, last, player, hunters(players));
                 gate.spawned = true;
                 CALM.put(gate.id, 0);
                 data.markDirty();
@@ -260,6 +268,11 @@ public final class GateSystem {
         CALM.put(gate.id, calm);
         if (calm < 40) return;
         CALM.put(gate.id, 0);
+        if (gate.waiting > 0) {
+            wave(world, gate, room, players.get(world.rand.nextInt(players.size())), hunters(players));
+            data.markDirty();
+            return;
+        }
         gate.spawned = false;
         data.markDirty();
         if (!last) {
@@ -328,10 +341,36 @@ public final class GateSystem {
         return mob instanceof EntityIgris && ((EntityIgris) mob).enthroned() || mob instanceof EntityBellion && ((EntityBellion) mob).kneeling();
     }
 
-    private static void populate(WorldServer world, GateData.Gate gate, int[] room, boolean boss, EntityPlayerMP target) {
+    /** How many players have come into the gate: those who only watch do not count. */
+    private static int hunters(List<EntityPlayerMP> inside) {
+        int count = 0;
+        for (EntityPlayerMP player : inside) if (!player.isSpectator()) count++;
+        return count;
+    }
+
+    /** The boss room comes out whole; a fighting hall sends its monsters in waves. */
+    private static void populate(WorldServer world, GateData.Gate gate, int[] room, boolean boss, EntityPlayerMP target, int hunters) {
         // Igris receives his guests alone.
         // The goblin king sits among his guard.
-        int count = boss && gate.royal() ? 1 : boss && gate.goblin() ? 5 : boss ? 1 + gate.rank / 2 : 5 + gate.rank;
+        // Fewer for one hunter alone, more for every other player inside this gate.
+        int others = Math.max(0, hunters - 1);
+        if (!boss) {
+            gate.waiting = Math.min(14, 3 + gate.rank / 2 + others * 2);
+            wave(world, gate, room, target, hunters);
+            return;
+        }
+        int count = gate.royal() ? 1 : gate.goblin() ? Math.min(7, 3 + others) : Math.min(6, 1 + gate.rank / 3 + others);
+        spawn(world, gate, room, true, target, count);
+    }
+
+    /** Two monsters for a lone hunter, one more for every other; the next wave comes when this one has fallen. */
+    private static void wave(WorldServer world, GateData.Gate gate, int[] room, EntityPlayerMP target, int hunters) {
+        int count = Math.min(gate.waiting, 1 + Math.max(1, hunters));
+        gate.waiting -= count;
+        spawn(world, gate, room, false, target, count);
+    }
+
+    private static void spawn(WorldServer world, GateData.Gate gate, int[] room, boolean boss, EntityPlayerMP target, int count) {
         for (int i = 0; i < count; i++) {
             boolean chief = boss && i == 0;
             EntityLiving mob = !chief ? GateDungeon.minion(world, gate.rank) : gate.marshal ? GateDungeon.bellion(world)
@@ -385,30 +424,149 @@ public final class GateSystem {
         BestiaryProgressNetwork.sendProgress(player);
     }
 
-    /** The break: the monsters come out where the gate stood. */
-    private static void breakOut(MinecraftServer server, WorldServer world, GateData.Gate gate) {
+    /** The break: a blast where the gate stood, and the monsters set out for the nearest hunter; they arrive in five minutes. */
+    private static void breakOut(MinecraftServer server, WorldServer world, GateData data, GateData.Gate gate) {
         BlockPos pos = gate.pos;
-        for (EntityPlayerMP player : server.getPlayerList().getPlayers())
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
             PenaltySystem.announce(player, "necrocraft.gate.break", GateRules.LETTERS[gate.rank], pos.getX(), pos.getY(), pos.getZ());
+            PenaltySystem.announce(player, "necrocraft.gate.siege_coming");
+        }
         world.playSound(null, pos, SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.HOSTILE, 1.5F, .8F);
         world.spawnParticle(EnumParticleTypes.EXPLOSION_HUGE, pos.getX() + .5, pos.getY() + 1.5, pos.getZ() + .5, 3, 1, .5, 1, 0D);
         if (world.getDifficulty() == EnumDifficulty.PEACEFUL) return;
-        int count = 4 + gate.rank * 2;
-        for (int i = 0; i <= count; i++) {
-            EntityLiving mob = i == 0 ? GateDungeon.boss(world, gate.rank) : GateDungeon.minion(world, gate.rank);
-            BlockPos at = null;
-            for (int tries = 0; tries < 12 && at == null; tries++)
-                at = ground(world, pos.getX() + world.rand.nextInt(13) - 6, pos.getZ() + world.rand.nextInt(13) - 6, pos.getY());
-            if (at == null) at = pos;
-            mob.setLocationAndAngles(at.getX() + .5, at.getY(), at.getZ() + .5, world.rand.nextFloat() * 360, 0);
-            if (i == 0) mob.enablePersistence();
-            world.spawnEntity(mob);
-        }
+        data.sieges.add(new GateData.Siege(gate.rank, pos, world.getTotalWorldTime() + SIEGE_DELAY));
+        data.markDirty();
     }
 
+    // ------------------------------------------------------------------------------------------------ the siege
+
+    private static final String SIEGE = "NecroCraftSiege";
+    /** Five minutes between the break and the arrival. */
+    static final long SIEGE_DELAY = 6000;
+
+    private static boolean anyoneCanEnter(MinecraftServer server, int rank) {
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            BestiaryProgress progress = BestiaryProgress.get(player);
+            if (progress != null && SoulProgress.levelAt(progress.playerExperience()) >= GateRules.LEVELS[rank]) return true;
+        }
+        return false;
+    }
+
+    private static EntityPlayerMP nearestHunter(MinecraftServer server, BlockPos from) {
+        EntityPlayerMP best = null;
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            if (player.dimension != 0 || !player.isEntityAlive() || player.isSpectator() || player.isCreative()) continue;
+            if (best == null || player.getDistanceSq(from) < best.getDistanceSq(from)) best = player;
+        }
+        return best;
+    }
+
+    /** The ground at a column, not the crowns of trees. */
+    static BlockPos surface(WorldServer world, int x, int z) {
+        BlockPos top = world.getTopSolidOrLiquidBlock(new BlockPos(x, 0, z));
+        while (top.getY() > 1 && world.getBlockState(top.down()).getMaterial() == net.minecraft.block.material.Material.LEAVES) top = top.down();
+        return top;
+    }
+
+    /** Whether the hunter is in the ground, out of reach of anything standing on the surface. */
+    private static boolean buried(WorldServer world, EntityPlayerMP prey) {
+        BlockPos up = surface(world, (int) Math.floor(prey.posX), (int) Math.floor(prey.posZ));
+        return prey.posY < up.getY() - 4 && !world.canSeeSky(prey.getPosition());
+    }
+
+    /** A place on the surface: well away from a hunter in the open, right above one underground, never inside blocks. */
+    private static BlockPos siegeSpot(WorldServer world, EntityPlayerMP prey) {
+        boolean under = buried(world, prey);
+        for (int tries = 0; tries < 40; tries++) {
+            double angle = world.rand.nextDouble() * Math.PI * 2, range = under ? 3 + world.rand.nextInt(8) : 20 + world.rand.nextInt(11);
+            BlockPos top = surface(world, (int) Math.floor(prey.posX + Math.cos(angle) * range), (int) Math.floor(prey.posZ + Math.sin(angle) * range));
+            if (world.isBlockLoaded(top) && fits(world, top)) return top;
+        }
+        return null;
+    }
+
+    private static void sieges(MinecraftServer server, WorldServer world, GateData data) {
+        long now = world.getTotalWorldTime();
+        for (java.util.Iterator<GateData.Siege> it = data.sieges.iterator(); it.hasNext(); ) {
+            GateData.Siege siege = it.next();
+            if (now < siege.at) continue;
+            if (world.getDifficulty() == EnumDifficulty.PEACEFUL) {
+                it.remove();
+                data.markDirty();
+                continue;
+            }
+            EntityPlayerMP prey = nearestHunter(server, siege.pos);
+            // Nobody about, or no room around them yet: it waits and tries again in a few seconds.
+            if (prey == null || !arrive(world, siege, prey)) {
+                siege.at = now + 100;
+                continue;
+            }
+            it.remove();
+            data.markDirty();
+        }
+        if (server.getTickCounter() % 20 == 0) hunt(server, world);
+    }
+
+    private static boolean arrive(WorldServer world, GateData.Siege siege, EntityPlayerMP prey) {
+        int made = 0;
+        for (int i = 0; i <= 4 + siege.rank * 2; i++) {
+            BlockPos spot = siegeSpot(world, prey);
+            if (spot == null) continue;
+            EntityLiving mob = i == 0 ? GateDungeon.boss(world, siege.rank) : GateDungeon.minion(world, siege.rank);
+            mob.setLocationAndAngles(spot.getX() + .5, spot.getY(), spot.getZ() + .5, world.rand.nextFloat() * 360, 0);
+            mob.getEntityData().setString(SIEGE, prey.getUniqueID().toString());
+            mob.enablePersistence();
+            if (world.spawnEntity(mob)) {
+                made++;
+                world.spawnParticle(EnumParticleTypes.SMOKE_LARGE, spot.getX() + .5, spot.getY() + 1, spot.getZ() + .5, 16, .4, .6, .4, .02D);
+            }
+        }
+        if (made == 0) return false;
+        PenaltySystem.announce(prey, "necrocraft.gate.siege_arrived");
+        world.playSound(null, prey.getPosition(), SoundEvents.ENTITY_ENDERDRAGON_GROWL, SoundCategory.HOSTILE, .8F, .7F);
+        return true;
+    }
+
+    /** The pack goes after its hunter; while the hunter is deep in the ground it waits on the surface above, and strikes when they come up. */
+    private static void hunt(MinecraftServer server, WorldServer world) {
+        for (Entity entity : new ArrayList<>(world.loadedEntityList)) {
+            if (!(entity instanceof EntityLiving) || !entity.isEntityAlive() || !entity.getEntityData().hasKey(SIEGE)) continue;
+            EntityLiving mob = (EntityLiving) entity;
+            EntityPlayerMP prey;
+            try {
+                prey = server.getPlayerList().getPlayerByUUID(java.util.UUID.fromString(mob.getEntityData().getString(SIEGE)));
+            } catch (IllegalArgumentException broken) {
+                prey = null;
+            }
+            if (prey == null || prey.dimension != 0 || !prey.isEntityAlive() || prey.isSpectator()) {
+                mob.setAttackTarget(null);
+                continue;
+            }
+            // Far away: set down near the hunter instead of walking all that way.
+            if (mob.getDistanceSq(prey) > 90 * 90) {
+                BlockPos spot = siegeSpot(world, prey);
+                if (spot != null) mob.setPositionAndUpdate(spot.getX() + .5, spot.getY(), spot.getZ() + .5);
+            }
+            if (buried(world, prey)) {
+                mob.setAttackTarget(null);
+                BlockPos up = surface(world, (int) Math.floor(prey.posX), (int) Math.floor(prey.posZ));
+                if (mob.getDistanceSq(up) > 64) mob.getNavigator().tryMoveToXYZ(up.getX() + .5, up.getY(), up.getZ() + .5, 1.0);
+            } else if (mob.getAttackTarget() != prey) mob.setAttackTarget(prey);
+        }
+    }
     // ------------------------------------------------------------------------------------------------ going in and out
 
+    /** A teammate may follow the owner into the owner's own gate. */
+    private static boolean teamOf(EntityPlayerMP player, java.util.UUID owner) {
+        for (EntityPlayerMP mate : HunterTeam.mates(player)) if (mate.getUniqueID().equals(owner)) return true;
+        return false;
+    }
+
     static void touch(EntityPlayerMP player, EntityGate tear) {
+        if (tear.penalty()) {
+            PenaltyZone.portalTouched(player);
+            return;
+        }
         long now = Servants.worldTime(player);
         if (player.getEntityData().getLong(COOLDOWN) > now) return;
         player.getEntityData().setLong(COOLDOWN, now + 60);
@@ -421,7 +579,7 @@ public final class GateSystem {
         GateData data = GateData.get(overworld);
         GateData.Gate gate = data.gates.get(tear.gateId);
         if (progress == null || gate == null || gate.broken) return;
-        if (!player.isCreative() && !(gate.private_() && player.getUniqueID().equals(gate.owner))
+        if (!player.isCreative() && !(gate.private_() && (player.getUniqueID().equals(gate.owner) || teamOf(player, gate.owner)))
                 && SoulProgress.levelAt(progress.playerExperience()) < GateRules.LEVELS[gate.rank]) {
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.gate.low_level", GateRules.LETTERS[gate.rank],
                     GateRules.LEVELS[gate.rank]), true);
@@ -459,8 +617,8 @@ public final class GateSystem {
     }
 
     /** A Queen beaten in her lair closes a gate of rank S: the System counts and pays it like any other. */
-    static void lairCleared(EntityPlayerMP player) {
-        reward(player, GateRules.COUNT - 1);
+    static void lairCleared(EntityPlayerMP player, int rank) {
+        reward(player, GateRules.clamp(rank));
     }
 
     private static void leave(EntityPlayerMP player) {

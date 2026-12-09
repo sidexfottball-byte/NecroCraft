@@ -25,7 +25,10 @@ import studio.osx2.necrocraft.NecroCraft;
  */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class SmoothLines {
-    private static final float WRITE = .32F, HOLD = 2.6F, FADE = .5F;
+    private static final float WRITE = .32F, FADE = .5F;
+
+    /** Long enough to read: at least five seconds, longer for a long line. */
+    private static float hold() { return MathHelper.clamp(text.length() * .1F, 5F, 10F); }
 
     private static String text = "", kind = "";
     private static long bornAt, saidAt;
@@ -47,7 +50,7 @@ public final class SmoothLines {
     /** A line with the same kind as the one on screen only changes its words: counters do not start over. */
     static void show(String key, String line) {
         long now = System.nanoTime();
-        boolean showing = !text.isEmpty() && (now - saidAt) * 1e-9F < HOLD;
+        boolean showing = !text.isEmpty() && (now - saidAt) * 1e-9F < hold();
         if (!showing || !kind.equals(key)) bornAt = now;
         kind = key;
         text = line;
@@ -61,11 +64,11 @@ public final class SmoothLines {
         if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || text.isEmpty()) return;
         long now = System.nanoTime();
         float age = (now - bornAt) * 1e-9F, quiet = (now - saidAt) * 1e-9F;
-        if (quiet > HOLD + FADE) {
+        if (quiet > hold() + FADE) {
             text = "";
             return;
         }
-        float alpha = quiet < HOLD ? 1 : 1 - (quiet - HOLD) / FADE;
+        float alpha = quiet < hold() ? 1 : 1 - (quiet - hold()) / FADE;
         alpha *= MathHelper.clamp(age / .14F, 0, 1);
         if (alpha < .03F) return;
         FontRenderer font = SmoothFont.get();

@@ -2,7 +2,7 @@
   "parent": "block/block",
   "textures": {
     "iron": "necrocraft:blocks/plague_iron",
-    "particle": "#iron"
+    "particle": "necrocraft:blocks/plague_iron"
   },
   "elements": [
     {

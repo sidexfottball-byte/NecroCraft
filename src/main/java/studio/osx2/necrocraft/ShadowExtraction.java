@@ -88,7 +88,8 @@ public final class ShadowExtraction {
         world.playSound(null, x, y, z, SoundEvents.BLOCK_PORTAL_AMBIENT, SoundCategory.PLAYERS, .5F, 1.6F);
         player.sendStatusMessage(new TextComponentTranslation("necrocraft.shadow.offer",
                 victim != null ? victim.getDisplayName() : new TextComponentTranslation("necrocraft.shadow.queen_name"),
-                cost(type), chance(progress, mob, type, queen), offer.tries), true);
+                cost(type), chance(progress, mob, type, queen), offer.tries,
+                new net.minecraft.util.text.TextComponentKeybind("key.necrocraft.boost")), true);
     }
 
     /** The shadow of a gate's master; its silhouette is built from the type, not from a corpse. */
@@ -107,7 +108,8 @@ public final class ShadowExtraction {
         world.playSound(null, x, y, z, SoundEvents.BLOCK_PORTAL_AMBIENT, SoundCategory.PLAYERS, .8F, .8F);
         player.sendStatusMessage(new TextComponentTranslation("necrocraft.named.offer",
                 new TextComponentTranslation("necrocraft.bestiary.mob." + type.id.getResourcePath()),
-                cost(type), chance(progress, type.id, type, null), offer.tries), true);
+                cost(type), chance(progress, type.id, type, null), offer.tries,
+                new net.minecraft.util.text.TextComponentKeybind("key.necrocraft.boost")), true);
     }
 
     private static void add(EntityPlayerMP player, Offer offer, float yaw) {
@@ -162,10 +164,13 @@ public final class ShadowExtraction {
         if (success) {
             list.remove(offer);
             send(player, offer, 1, 0F);
-            if (offer.queen != null) progress.queenTameAttempt(offer.queen, true);
-            else {
+            if (offer.queen != null) {
+                progress.queenTameAttempt(offer.queen, true);
+                progress.putInWheel(offer.type);
+            } else {
                 boolean known = progress.hasUnlocked(offer.mob);
                 progress.extract(offer.mob);
+                if (!known && offer.type.isEnabled()) progress.putInWheel(offer.type);
                 if (!known && offer.victim != null && !offer.type.legacyAi) progress.captureVariant(offer.type, offer.victim);
                 // The other corpses of the same creature have nothing more to give, unless the harvest asks for them.
                 if (!SystemQuests.wants(player, SystemQuests.Quest.HARVEST)) {

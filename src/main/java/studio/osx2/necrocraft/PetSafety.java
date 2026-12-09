@@ -13,7 +13,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class PetSafety {
-    private static final String DISABLED="NecroPetProtectionOff";
+    private static final String DISABLED="NecroPetProtectionOff", FOREIGN="NecroForeignPetHits";
     private PetSafety() {}
 
     static boolean enabled(EntityPlayer player) {
@@ -30,9 +30,27 @@ public final class PetSafety {
         SquadStatus.send(player);
     }
 
+    /** Whether this player has chosen that their blows may hurt the servants of others. Off until chosen. */
+    static boolean hitsForeign(EntityPlayer player) {
+        return player.getEntityData().getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG).getBoolean(FOREIGN);
+    }
+
+    static void setForeign(EntityPlayerMP player,boolean hits) {
+        if (!player.isEntityAlive() || player.isSpectator() || hitsForeign(player)==hits) return;
+        NBTTagCompound data=player.getEntityData();
+        NBTTagCompound saved=data.getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        saved.setBoolean(FOREIGN,hits);
+        data.setTag(EntityPlayer.PERSISTED_NBT_TAG,saved);
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.squad.foreign_"+(hits?"on":"off")),true);
+        SquadStatus.send(player);
+    }
+
     private static boolean blocks(Entity attacker,Entity target) {
-        return attacker instanceof EntityPlayerMP && attacker.getUniqueID().equals(Servants.ownerOf(target))
-                && enabled((EntityPlayer)attacker);
+        if (!(attacker instanceof EntityPlayerMP)) return false;
+        java.util.UUID owner=Servants.ownerOf(target);
+        if (owner==null) return false;
+        EntityPlayer player=(EntityPlayer)attacker;
+        return owner.equals(player.getUniqueID()) ? enabled(player) : !hitsForeign(player);
     }
 
     @SubscribeEvent(priority=EventPriority.HIGHEST)

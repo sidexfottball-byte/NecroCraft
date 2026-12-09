@@ -5,7 +5,6 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.util.ResourceLocation;
 import studio.osx2.necrocraft.BestiaryProgressNetwork;
-import studio.osx2.necrocraft.NecroCraft;
 import studio.osx2.necrocraft.PersonalSkill;
 import studio.osx2.necrocraft.PersonalTrials;
 import studio.osx2.necrocraft.PlayerStats;
@@ -15,20 +14,19 @@ import studio.osx2.necrocraft.RestorationCircle;
 import studio.osx2.necrocraft.SoulProgress;
 
 /**
- * The hunter: characteristics on the left; skills and upgrades on the right. A click on a skill opens its own card with
+ * The hunter: characteristics on the left; skills on the right. A click on a skill opens its own card with
  * the preview and the places in the wheel. Hover ids 60 to 79 of the window belong to this page.
  */
 final class HeroPage {
-    private static final ResourceLocation UPGRADE_ICONS = new ResourceLocation(NecroCraft.ID, "textures/gui/player_skill_icons.png");
-    private static final int RIGHT_X = 236, RIGHT_W = 176, UPGRADE_Y = 172, UPGRADE_ROW = 18;
+    private static final int RIGHT_X = 236, RIGHT_W = 176;
 
     private final SystemScreen ui;
     private final float[] shown = new float[PlayerStats.COUNT];
     private final long[] popped = new long[PlayerStats.COUNT];
     private final long[] unlockedAt = new long[PersonalSkill.values().length];
     private final float[] glow = new float[PersonalSkill.values().length];
-    private int maskBefore = -1, confirming = -1;
-    private long confirmAt, previewAt, focusAt, resetAt;
+    private int maskBefore = -1;
+    private long previewAt, focusAt, resetAt;
     private PersonalSkill focus;
     private boolean knifeConfirm;
     private float shownXp;
@@ -151,45 +149,16 @@ final class HeroPage {
                     RitualWheel.known(extra) ? SystemScreen.WHITE : SystemScreen.MUTED);
         }
 
-        ui.label(text("upgrades"), RIGHT_X + 6, 160, SystemScreen.CYAN);
-        String levels = text("xp_levels", ui.mc.player.experienceLevel);
-        ui.label(levels, RIGHT_X + RIGHT_W - 6 - ui.font().getStringWidth(levels), 160, 0xff9fd08c);
-        if (confirming >= 0 && SystemScreen.since(confirmAt) > 3) confirming = -1;
-        for (PlayerUpgrade upgrade : PlayerUpgrade.values()) {
-            int i = upgrade.ordinal(), y = UPGRADE_Y + i * UPGRADE_ROW, rank = BestiaryClient.upgrades[i];
-            String key = upgrade.name().toLowerCase(java.util.Locale.ROOT);
-            GlStateManager.color(1, 1, 1, 1);
-            if (upgrade == PlayerUpgrade.UNBROKEN) RitualWheel.medallion(ui.mc, 9, RIGHT_X + 13, y + 8, 15, !locked(upgrade));
-            else {
-                ui.mc.getTextureManager().bindTexture(UPGRADE_ICONS);
-                GlStateManager.enableBlend();
-                SystemScreen.drawScaledCustomSizeModalRect(RIGHT_X + 5, y, 24 * i, 0, 24, 24, 16, 16, 72, 24);
-            }
-            GlStateManager.enableBlend();
-            ui.squeezed(upgradeText(key), RIGHT_X + 25, y, 96, SystemScreen.WHITE);
-            for (int pip = 0; pip < upgrade.maxRank(); pip++)
-                SystemScreen.drawRect(RIGHT_X + 25 + pip * 9, y + 11, RIGHT_X + 32 + pip * 9, y + 14,
-                        pip < rank ? 0xff8fe8ff : 0xff1d3a5c);
-            boolean max = rank >= upgrade.maxRank();
-            String caption = max ? upgradeText("maxed") : confirming == i ? text("sure") : text("cost_levels", PlayerUpgrade.XP_COST);
-            ui.button(66 + i, RIGHT_X + 124, y + 1, 48, 14, caption, canBuy(upgrade), mx, my);
-            if (SystemScreen.inside(mx, my, RIGHT_X + 4, y, RIGHT_W - 8, UPGRADE_ROW - 1)) {
-                String effect = locked(upgrade) ? upgradeText("trial_required")
-                        : upgradeText(upgrade == PlayerUpgrade.UNBROKEN ? "unbroken.ready_body" : key + ".body");
-                ui.tip(effect);
-            }
-        }
+        // The one boon that is earned in a fight and not by points.
+        boolean unbroken = (RitualWheel.trialFlags & PersonalTrials.ENDURED) != 0 || BestiaryClient.upgrades[PlayerUpgrade.UNBROKEN.ordinal()] > 0;
+        GlStateManager.color(1, 1, 1, 1);
+        RitualWheel.medallion(ui.mc, 9, columnX(0), 172, 20, unbroken);
+        GlStateManager.enableBlend();
+        ui.label(ui.font().trimStringToWidth(upgradeText("unbroken"), 124), columnX(0) + 16, 168,
+                unbroken ? SystemScreen.WHITE : SystemScreen.MUTED);
+        if (SystemScreen.inside(mx, my, columnX(0) - 12, 160, 150, 24))
+            ui.tip(upgradeText(unbroken ? "unbroken.ready_body" : "unbroken.body"));
     }
-
-    private static boolean locked(PlayerUpgrade upgrade) {
-        return upgrade == PlayerUpgrade.UNBROKEN && (RitualWheel.trialFlags & PersonalTrials.ENDURED) == 0;
-    }
-
-    private boolean canBuy(PlayerUpgrade upgrade) {
-        return !locked(upgrade) && ui.mc.player.experienceLevel >= PlayerUpgrade.XP_COST
-                && BestiaryClient.upgrades[upgrade.ordinal()] < upgrade.maxRank();
-    }
-
     private static boolean knifeStage(int bit) { return (RitualWheel.trialFlags & bit) != 0; }
 
     private boolean knifeAction() {
@@ -349,23 +318,6 @@ final class HeroPage {
         if (clicked != null) {
             open(clicked);
             ui.sound(SoundEvents.UI_BUTTON_CLICK, 1.3F);
-            return;
-        }
-        for (PlayerUpgrade upgrade : PlayerUpgrade.values()) {
-            int i = upgrade.ordinal(), y = UPGRADE_Y + i * UPGRADE_ROW;
-            if (!SystemScreen.inside(mx, my, RIGHT_X + 124, y + 1, 48, 14)) continue;
-            if (!canBuy(upgrade)) ui.sound(SoundEvents.BLOCK_NOTE_BASS, .6F);
-            else if (confirming != i) {
-                // Experience levels are spent for good, so the first click only asks.
-                confirming = i;
-                confirmAt = System.nanoTime();
-                ui.sound(SoundEvents.UI_BUTTON_CLICK, 1F);
-            } else {
-                confirming = -1;
-                BestiaryProgressNetwork.requestPlayerUpgrade(upgrade);
-                ui.burst(RIGHT_X + 148, y + 8, 0xffe28a, 30);
-                ui.sound(SoundEvents.ENTITY_PLAYER_LEVELUP, 1.6F);
-            }
             return;
         }
     }

@@ -77,7 +77,6 @@ public final class SandWormRenderer extends Render<EntitySandWorm> {
             float time = worm.lastShownTime + (worm.shownTime - worm.lastShownTime) * partial;
             float[][] pose = rig.pose(worm.animation(), time);
             mesh.draw(rig.bone("worm"), pose);
-            if (state == EntitySandWorm.DEATH) mesh.draw(rig.bone("portal"), pose);
         }
 
         GlStateManager.color(1, 1, 1, 1);

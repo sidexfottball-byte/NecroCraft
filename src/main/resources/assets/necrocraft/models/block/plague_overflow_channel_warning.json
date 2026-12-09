@@ -3,7 +3,7 @@
   "ambientocclusion": false,
   "textures": {
     "metal": "necrocraft:blocks/plague_overflow_warning",
-    "particle": "#metal"
+    "particle": "necrocraft:blocks/plague_overflow_warning"
   },
   "elements": [
     {

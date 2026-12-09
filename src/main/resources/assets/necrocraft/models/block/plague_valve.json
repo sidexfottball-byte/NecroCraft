@@ -3,7 +3,7 @@
   "textures": {
     "iron": "necrocraft:blocks/plague_pipe_iron",
     "rim": "necrocraft:blocks/plague_pipe_rim",
-    "particle": "#iron",
+    "particle": "necrocraft:blocks/plague_pipe_iron",
     "dial": "necrocraft:blocks/plague_pump_dial",
     "liquid": "necrocraft:blocks/plague_pump_liquid",
     "handle": "necrocraft:blocks/plague_pump_handle"

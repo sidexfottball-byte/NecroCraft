@@ -115,11 +115,11 @@ final class GoblinRenderer<T extends EntityGoblin> extends Render<T> {
         GlStateManager.pushMatrix();
         GlStateManager.translate(x, y, z);
         GlStateManager.rotate(180 - body, 0, 1, 0);
-        float size = goblin instanceof EntityGoblinKing ? 1.15F : 1;
+        float size = goblin instanceof EntityGoblinKing ? EntityGoblinKing.SIZE : 1;
         GlStateManager.scale(size / 16F, size / 16F, size / 16F);
         GlStateManager.enableNormalize();
         GlStateManager.color(1, goblin.hurtTime > 0 || goblin.deathTime > 0 ? .5F : 1, goblin.hurtTime > 0 || goblin.deathTime > 0 ? .5F : 1, 1);
-        shadowSize = goblin instanceof EntityGoblinKing ? 1.1F : .45F;
+        shadowSize = goblin instanceof EntityGoblinKing ? 1.7F : .45F;
         bindEntityTexture(goblin);
         float[][] pose = pose(rig, goblin, partial);
         // A glowing one is drawn once more as a plain outline that shows through walls.

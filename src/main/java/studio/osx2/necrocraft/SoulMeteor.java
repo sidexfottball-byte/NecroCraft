@@ -145,13 +145,12 @@ public final class SoulMeteor {
 
     private static void fill(TileEntityChest chest, Random random) {
         List<ItemStack> loot = new ArrayList<>();
-        loot.add(new ItemStack(SpiderQueenLoot.Items.ESSENCE, 1 + random.nextInt(3)));
         loot.add(new ItemStack(Items.DIAMOND, 1 + random.nextInt(3)));
         loot.add(new ItemStack(Items.EMERALD, 2 + random.nextInt(4)));
         loot.add(new ItemStack(Items.GOLD_INGOT, 4 + random.nextInt(8)));
         loot.add(new ItemStack(Items.IRON_INGOT, 6 + random.nextInt(8)));
         loot.add(new ItemStack(Items.EXPERIENCE_BOTTLE, 8 + random.nextInt(12)));
-        if (random.nextInt(4) == 0) loot.add(new ItemStack(SpiderQueenLoot.Items.WOVEN_SILK, 1 + random.nextInt(2)));
+        if (random.nextInt(4) == 0) loot.add(new ItemStack(Items.GOLDEN_APPLE));
         List<Integer> slots = new ArrayList<>();
         for (int i = 0; i < chest.getSizeInventory(); i++) slots.add(i);
         java.util.Collections.shuffle(slots, random);

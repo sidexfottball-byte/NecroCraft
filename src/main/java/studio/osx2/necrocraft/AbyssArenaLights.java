@@ -25,7 +25,8 @@ final class AbyssArenaLights {
     private boolean quakeRequested;
     private boolean rematchBlackout;
     private long blockedRetry;
-    private int passageCursor, upperCursor, generatorCursor;
+    private int passageCursor, upperCursor, generatorCursor, boulderCursor;
+    private List<BlockPos> boulderLights;
 
     AbyssArenaLights(QueenDungeons.Site site) {
         forward=site.facing();
@@ -72,9 +73,35 @@ final class AbyssArenaLights {
         cursor=0;
     }
 
+    /** The floor lights of the boulder hall belong to its switch, not to the always-lit halls. */
+    private void splitBoulderHall(QueenDungeons.Site site) {
+        if (boulderLights!=null || site.boulders==null) return;
+        net.minecraft.util.math.AxisAlignedBB hall=site.boulderHall();
+        boulderLights=new ArrayList<>();
+        for (BlockPos pos:upperLights)
+            if (pos.getX()>=hall.minX-1 && pos.getX()<hall.maxX+1 && pos.getZ()>=hall.minZ-1 && pos.getZ()<hall.maxZ+1)
+                boulderLights.add(pos);
+        upperLights.removeAll(boulderLights);
+        upperCursor=0;
+    }
+
+    /** The switch of the boulder hall puts its floor out or on at once. */
+    void boulderSwitch(WorldServer world,QueenDungeons.Site site) {
+        splitBoulderHall(site);
+        if (boulderLights==null) return;
+        IBlockState light=LairDecor.ABYSS_LIGHT.getDefaultState().withProperty(LairDecor.LIT,!site.boulders.dark());
+        for (BlockPos pos:boulderLights) {
+            if (!world.isBlockLoaded(pos,false) || world.getBlockState(pos).getBlock()!=LairDecor.ABYSS_LIGHT) continue;
+            world.setBlockState(pos,light,2);
+            world.checkLightFor(net.minecraft.world.EnumSkyBlock.BLOCK,pos);
+        }
+    }
+
     void tick(WorldServer world,QueenDungeons.Site site,boolean supplied) {
         long now=world.getTotalWorldTime();
         if (now % 4 == 0) {
+            splitBoulderHall(site);
+            if (boulderLights!=null) boulderCursor = applyPassage(world, boulderLights, boulderCursor, !site.boulders.dark(), true);
             passageCursor = applyPassage(world, passageLights, passageCursor, true, true);
             // Every hall is lit; only the generator hall waits for its generator.
             upperCursor = applyPassage(world, upperLights, upperCursor, true, true);

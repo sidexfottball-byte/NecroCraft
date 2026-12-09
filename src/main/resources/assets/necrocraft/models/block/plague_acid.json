@@ -3,7 +3,7 @@
   "ambientocclusion": false,
   "textures": {
     "liquid": "necrocraft:blocks/plague_acid",
-    "particle": "#liquid"
+    "particle": "necrocraft:blocks/plague_acid"
   },
   "elements": [
     {

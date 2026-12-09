@@ -96,16 +96,12 @@ public final class PlagueHarpoon extends Item {
 
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void interactAt(PlayerInteractEvent.EntityInteractSpecific event) {
-        if (!dizzyQueen(event.getTarget())) fireThroughEntity(event);
+        fireThroughEntity(event);
     }
 
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void interact(PlayerInteractEvent.EntityInteract event) {
-        if (!dizzyQueen(event.getTarget())) fireThroughEntity(event);
-    }
-
-    private static boolean dizzyQueen(Entity target) {
-        return target instanceof EntitySpiderQueen && ((EntitySpiderQueen) target).tamingInteraction();
+        fireThroughEntity(event);
     }
 
     private static void fireThroughEntity(PlayerInteractEvent event) {

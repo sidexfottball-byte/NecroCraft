@@ -78,7 +78,8 @@ public final class RuneSlots {
         GlStateManager.enableDepth();
         for (int i = 0; i < RuneItem.SLOTS; i++)
             if (worn[i] >= 0) mc.getRenderItem().renderItemAndEffectIntoGUI(new ItemStack(RuneItem.ITEM, 1, worn[i]), LEFT + 6, TOP + FIRST + 1 + i * STEP);
-        RenderHelper.disableStandardItemLighting();
+        // The game draws the stack on the cursor right after this and counts on the item light being on.
+        RenderHelper.enableGUIStandardItemLighting();
         GlStateManager.enableBlend();
         GlStateManager.color(1, 1, 1, 1);
     }

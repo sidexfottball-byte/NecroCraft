@@ -6,21 +6,17 @@ import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformT
 import net.minecraftforge.client.model.BakedModelWrapper;
 import org.apache.commons.lang3.tuple.Pair;
 
-/** A flat icon in the inventory; in the hand the item draws itself, placed as the held JSON model would be. */
+/** An item that draws itself: in the hand placed as the held JSON model would be, in a slot turned to fill it. */
 final class RigItemModel extends BakedModelWrapper<IBakedModel> {
-    private final IBakedModel icon;
+    /** Whether the drawing about to be made is into a slot; the item renderer is told nothing else of it. */
+    static boolean slot;
 
-    RigItemModel(IBakedModel held, IBakedModel icon) {
-        super(held);
-        this.icon = icon;
-    }
+    RigItemModel(IBakedModel held) { super(held); }
 
-    private boolean flat;
-
-    @Override public boolean isBuiltInRenderer() { return !flat; }
+    @Override public boolean isBuiltInRenderer() { return true; }
 
     @Override public Pair<? extends IBakedModel, Matrix4f> handlePerspective(TransformType camera) {
-        if (camera == TransformType.GUI) return icon.handlePerspective(camera);
-        return Pair.of(this, originalModel.handlePerspective(camera).getRight());
+        slot = camera == TransformType.GUI;
+        return Pair.of(this, slot ? null : originalModel.handlePerspective(camera).getRight());
     }
 }

@@ -32,6 +32,15 @@ public final class EntityGate extends Entity {
 
     public boolean exit() { return dataManager.get(EXIT); }
 
+    /** The way out of the penalty zone: the look of the highest gate, but it leads home. */
+    void preparePenalty() {
+        gateId = -1;
+        dataManager.set(RANK, GateRules.COUNT);
+        dataManager.set(EXIT, true);
+    }
+
+    public boolean penalty() { return dataManager.get(RANK) >= GateRules.COUNT; }
+
     @Override public void onUpdate() {
         super.onUpdate();
         if (world.isRemote) {

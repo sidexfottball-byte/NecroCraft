@@ -3,7 +3,7 @@
   "ambientocclusion": true,
   "textures": {
     "rock": "necrocraft:blocks/plague_mineral",
-    "particle": "#rock"
+    "particle": "necrocraft:blocks/plague_mineral"
   },
   "elements": [
     {

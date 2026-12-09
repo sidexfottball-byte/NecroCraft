@@ -28,7 +28,7 @@ final class RitualWheel extends GuiScreen {
         fontRenderer = SmoothFont.get();
     }
 
-    static final KeyBinding KEY = new KeyBinding("key.necrocraft.ritual_wheel", Keyboard.KEY_X, "key.categories.necrocraft");
+    static final KeyBinding KEY = new KeyBinding("key.necrocraft.ritual_wheel", Keyboard.KEY_Z, "key.categories.necrocraft");
     private static final long HOLD = 230_000_000L;
     private static final int SLOTS = PersonalSkill.SLOTS;
     private static final double STEP = Math.PI * 2 / SLOTS;

@@ -108,7 +108,7 @@ public final class QueenGrapple {
     }
 
     static boolean valid(EntityLiving queen, @Nullable EntityPlayerMP player) {
-        return player != null && player.isEntityAlive() && !player.isSpectator() && !player.isCreative()
+        return player != null && player.isEntityAlive() && !player.isSpectator()
                 && player.world == queen.world && player.getServer().getPlayerList().getPlayerByUUID(player.getUniqueID()) == player;
     }
 

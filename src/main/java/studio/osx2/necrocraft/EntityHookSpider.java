@@ -156,7 +156,8 @@ public final class EntityHookSpider extends EntitySpider {
     }
 
     private void fire() {
-        hookRest=43;
+        // Ten seconds between two throws of the hook.
+        hookRest=200;
         if (!foe(target) || lastVisibleAim==null || getDistanceSq(target)>13*13) {
             begin(RECOVER);
             return;

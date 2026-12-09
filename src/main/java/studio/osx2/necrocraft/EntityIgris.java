@@ -135,7 +135,7 @@ public class EntityIgris extends EntityWitherSkeleton {
     private void rise(EntityPlayer by) {
         play(STAND);
         rest = LASTS[STAND] + 10;
-        if (by != null && !by.capabilities.disableDamage) setAttackTarget(by);
+        if (by != null && !by.isSpectator()) setAttackTarget(by);
         sound(NecroSounds.WAKE, 3F, 1F);
         sound(SoundEvents.ITEM_ARMOR_EQUIP_IRON, 2F, .5F);
         if (by != null) by.sendStatusMessage(new TextComponentTranslation("necrocraft.igris.wakes"), true);
@@ -163,6 +163,7 @@ public class EntityIgris extends EntityWitherSkeleton {
             if (++moveTicks >= LASTS[STAND]) play(NONE);
             return;
         }
+        if (!serves()) SpiderCombat.noticeCreative(this);
         if (rest > 0) rest--;
         if (chokeRest > 0) chokeRest--;
         if (dashRest > 0) dashRest--;
@@ -300,7 +301,7 @@ public class EntityIgris extends EntityWitherSkeleton {
         getNavigator().clearPath();
         if (rest > 0 || !canEntityBeSeen(target)) return;
         boolean throat = serves() ? liftable(target)
-                : target instanceof EntityPlayerMP && !((EntityPlayer) target).capabilities.disableDamage;
+                : target instanceof EntityPlayerMP && !((EntityPlayer) target).isSpectator();
         if (throat && chokeRest == 0 && (bare() || rand.nextInt(3) == 0)) {
             play(REACH);
             sound(SoundEvents.ENTITY_WITHER_SKELETON_AMBIENT, 1.2F, .5F);
@@ -432,7 +433,7 @@ public class EntityIgris extends EntityWitherSkeleton {
             return;
         }
         if (!(target instanceof EntityPlayerMP) || getDistance(target) > 3.6 || !canEntityBeSeen(target)
-                || target.isRiding() || ((EntityPlayerMP) target).capabilities.disableDamage) {
+                || target.isRiding() || ((EntityPlayerMP) target).isSpectator()) {
             chokeRest = 60;
             return;
         }
@@ -471,7 +472,7 @@ public class EntityIgris extends EntityWitherSkeleton {
     private void choke() {
         EntityPlayerMP player = held;
         if (!player.isEntityAlive() || player.world != world || player.connection == null || getDistanceSq(player) > 36
-                || player.capabilities.disableDamage) {
+                || player.isSpectator()) {
             release();
             play(NONE);
             return;

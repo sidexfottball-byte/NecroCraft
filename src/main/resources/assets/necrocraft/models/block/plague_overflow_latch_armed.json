@@ -3,7 +3,7 @@
   "textures": {
     "body": "necrocraft:blocks/plague_iron",
     "handle": "minecraft:blocks/hardened_clay_stained_orange",
-    "particle": "#body"
+    "particle": "necrocraft:blocks/plague_iron"
   },
   "elements": [
     {

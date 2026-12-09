@@ -84,7 +84,7 @@ public final class SpiderQueenItemModels {
             if (icon == null || held == null || icon == missing || held == missing) continue;
             // The swords are drawn from their Blockbench models; the held JSON still says how they sit in the hand.
             if (item instanceof ItemSword) {
-                event.getModelRegistry().putObject(iconKey, new RigItemModel(held, icon));
+                event.getModelRegistry().putObject(iconKey, new RigItemModel(held));
                 WeaponItemRenderer.bind(item);
                 continue;
             }

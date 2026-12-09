@@ -10,7 +10,7 @@ const NEW = {
   shadow_sword: ['concept_sword_shadow', ['sword', 'smoke'], /^slash$/, [[96, 82, 134], [48, 40, 66], [172, 92, 255]]],
   frost_sword: ['concept_sword_frost', ['sword', 'flakes'], /^(near|far)\d|^mist$/, [[232, 250, 255], [150, 214, 246], [66, 128, 208]]],
   storm_sword: ['concept_sword_storm', ['sword', 'crackle'], /^(main|flash)$|^side\d/, [[232, 250, 255], [122, 130, 150], [190, 226, 255]]],
-  reaper_scythe: ['concept_weapon_scythe', ['sword', 'souls'], /^sweep$/, [[226, 212, 176], [96, 82, 134], [236, 40, 52]]]
+  reaper_scythe: ['concept_weapon_scythe', ['sword', 'souls'], /^(sweep|sigil|reap)$|^rise\d/, [[226, 212, 176], [96, 82, 134], [236, 40, 52]]]
 };
 for (const [name, [file, own, skill]] of Object.entries(NEW)) {
   const model = load(file);
@@ -23,6 +23,14 @@ for (const variant of ['crimson', 'plague', 'void', 'abyss']) {
   const find = nodes => { for (const n of nodes) if (typeof n !== 'string') { if (n.name === 'blade') return n; const deeper = find(n.children); if (deeper) return deeper; } };
   const alone = Object.assign({}, model, { outliner: [find(model.outliner)], animations: [] });
   write('weapon_queen_' + variant, convert(alone, () => true, () => false, [], () => [7, 0, -3.5]), model);
+}
+
+// the venom dagger is the right one of the pair, brought to where a sword's grip is
+{
+  const model = load('concept_weapon_daggers');
+  const blade = model.outliner.find(n => typeof n !== 'string' && n.name === 'right');
+  const alone = Object.assign({}, model, { outliner: [Object.assign({}, blade, { name: 'sword' })], animations: [] });
+  write('weapon_venom_dagger', convert(alone, () => true, () => false, [], () => [7, 8.5, 0]), model);
 }
 
 // ---------------------------------------------------------------- 16x16 icons, drawn along the diagonal
@@ -46,3 +54,4 @@ function icon(name, [edge, body, core]) {
   fs.writeFileSync(path.join(assets, 'models', 'item', name + '.json'), JSON.stringify({ parent: 'item/generated', textures: { layer0: 'necrocraft:items/' + name } }, null, 2) + '\n');
 }
 for (const [name, [, , , colours]] of Object.entries(NEW)) icon(name, colours);
+icon('venom_dagger', [[150, 255, 96], [30, 24, 38], [150, 255, 96]]);

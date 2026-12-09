@@ -49,7 +49,7 @@ public final class QueenWebShot extends EntityThrowable {
     @Override public void onUpdate() {
         if (!world.isRemote) {
             if (queen == null || !queen.fighting() || target == null || target.world != world
-                    || !target.isEntityAlive() || target.isCreative() || target.isSpectator() || !queen.canFightAt(target)
+                    || !target.isEntityAlive() || target.isSpectator() || !queen.canFightAt(target)
                     || ticksExisted > 23) {
                 setDead();
                 return;

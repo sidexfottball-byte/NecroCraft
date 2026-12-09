@@ -72,7 +72,7 @@ public final class EntityGoblinSpear extends Entity implements IEntityAdditional
         if (!world.isRemote) {
             AxisAlignedBB path = getEntityBoundingBox().expand(motionX, motionY, motionZ).grow(.3);
             for (EntityLivingBase victim : world.getEntitiesWithinAABB(EntityLivingBase.class, path)) {
-                if (victim instanceof EntityGoblin || !victim.isEntityAlive() || !victim.canBeCollidedWith()
+                if (victim instanceof EntityGoblin && thrower.sameSide((EntityGoblin) victim) || !victim.isEntityAlive() || !victim.canBeCollidedWith()
                         || victim.getEntityBoundingBox().grow(.2).calculateIntercept(from, to) == null) continue;
                 hit(victim);
                 return;

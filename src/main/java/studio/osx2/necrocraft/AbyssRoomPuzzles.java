@@ -111,7 +111,9 @@ final class AbyssRoomPuzzles {
     static final int RUNE_STEPS=6;
     private static final int[][] ORDERS={{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}};
 
-    static final int LAMP_SIDE=4, LAMP_ALL=0xFFFF;
+    static final int LAMP_SIDE=3, LAMP_ALL=0x1FF;
+    /** The sixteen lamps of the first lamp hall; the ones left in a saved world are taken down. */
+    private static final int OLD_SIDE=4;
     static final BlockPos[] LAMPS=lamps();
     static final BlockPos LAMP_TABLET=new BlockPos(0,1,-30);
     /** Hammer slams further than this from a lamp leave it alone. */
@@ -122,7 +124,7 @@ final class AbyssRoomPuzzles {
         BlockPos[] result=new BlockPos[LAMP_SIDE*LAMP_SIDE];
         for (int row=0;row<LAMP_SIDE;row++)
             for (int column=0;column<LAMP_SIDE;column++)
-                result[row*LAMP_SIDE+column]=new BlockPos(-6+column*4,1,-24+row*4);
+                result[row*LAMP_SIDE+column]=new BlockPos(-4+column*4,1,-22+row*4);
         return result;
     }
 
@@ -463,6 +465,10 @@ final class AbyssRoomPuzzles {
     /** Keeps the lamp field in step with the saved board. */
     void applyLamps(WorldServer world) {
         if (!expanded) return;
+        for (int row=0;row<OLD_SIDE;row++) for (int column=0;column<OLD_SIDE;column++) {
+            BlockPos old=at(hammerOrigin,new BlockPos(-6+column*4,1,-24+row*4));
+            if (world.isBlockLoaded(old,false) && world.getBlockState(old).getBlock()==LairDecor.GREY_CAGE) world.setBlockToAir(old);
+        }
         for (int i=0;i<LAMPS.length;i++) {
             BlockPos pos=lampPos(i);
             if (!world.isBlockLoaded(pos,false)) continue;
@@ -494,6 +500,7 @@ final class AbyssRoomPuzzles {
             state.setInteger("Optics",2);
             state.setInteger("SealProgress",sealProgress);
             state.setInteger("LampMask",lampMask);
+            state.setInteger("LampSide",LAMP_SIDE);
             state.setBoolean("LampsSolved",lampsSolved);
         }
         return state;
@@ -510,7 +517,8 @@ final class AbyssRoomPuzzles {
         if (!tag.hasKey("FoundRunes") && !runeSolved()) runesEntered=0;
         optics=expanded?EXPANDED:LEGACY;
         lampsSolved=expanded && tag.getBoolean("LampsSolved");
-        lampMask=expanded && tag.hasKey("LampMask")?tag.getInteger("LampMask")&LAMP_ALL:initialLamps(home);
+        lampMask=expanded && tag.getInteger("LampSide")==LAMP_SIDE?tag.getInteger("LampMask")&LAMP_ALL:initialLamps(home);
+        if (lampsSolved) lampMask=LAMP_ALL;
         if (lampMask==LAMP_ALL) lampsSolved=true;
     }
 }

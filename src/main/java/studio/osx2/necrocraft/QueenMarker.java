@@ -323,7 +323,7 @@ public final class QueenMarker extends Entity {
         }
         if (expires == 0) {
             if ((ticksExisted + getEntityId()) % 10 != 0 || !server.playerEntities.stream().anyMatch(p ->
-                    p.isEntityAlive() && !p.isSpectator() && !p.isCreative() && p.getDistanceSq(this) <= 30
+                    p.isEntityAlive() && !p.isSpectator() && p.getDistanceSq(this) <= 30
                     && p.canEntityBeSeen(this))) return;
             expires = server.getTotalWorldTime() + HATCH_ANIMATION_TICKS;
             dataManager.set(HATCH_AT,(int)expires);

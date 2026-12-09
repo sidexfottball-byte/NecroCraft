@@ -266,9 +266,9 @@ public final class UndeadRaid {
             player.sendMessage(new TextComponentTranslation("necrocraft.raid.victory"));
             SystemQuests.event(player, SystemQuests.Kind.RAID, 1);
             player.addExperience(60);
-            ItemStack essence = new ItemStack(SpiderQueenLoot.Items.ESSENCE, 1 + world.rand.nextInt(2));
+            ItemStack gems = new ItemStack(Items.EMERALD, 2 + world.rand.nextInt(3));
             ItemStack gold = new ItemStack(Items.GOLD_INGOT, 6 + world.rand.nextInt(6));
-            for (ItemStack reward : new ItemStack[]{essence, gold}) {
+            for (ItemStack reward : new ItemStack[]{gems, gold}) {
                 if (!player.addItemStackToInventory(reward)) world.spawnEntity(new EntityItem(world, player.posX, player.posY + .5, player.posZ, reward));
             }
             world.playSound(null, player.getPosition(), SoundEvents.BLOCK_NOTE_CHIME, SoundCategory.PLAYERS, 1, 1.2F);

@@ -20,6 +20,8 @@ public final class GateData extends WorldSavedData {
         /** The room being fought, counted from 1. */
         int stage = 1;
         boolean built, spawned, cleared, broken;
+        /** Monsters of the hall being fought that have not come out yet. */
+        int waiting;
         /** The trial of the class change: one room, one keeper, for the player who asked for it. */
         boolean trial;
         /** The way to Bellion: one hall, his own, for the Monarch who asked for it. */
@@ -43,7 +45,21 @@ public final class GateData extends WorldSavedData {
         }
     }
 
+    /** A broken gate's monsters, which come for the nearest hunter some minutes after the break. */
+    static final class Siege {
+        final int rank;
+        final BlockPos pos;
+        long at;
+
+        Siege(int rank, BlockPos pos, long at) {
+            this.rank = rank;
+            this.pos = pos;
+            this.at = at;
+        }
+    }
+
     final Map<Integer, Gate> gates = new LinkedHashMap<>();
+    final java.util.List<Siege> sieges = new java.util.ArrayList<>();
     private int next = 1;
 
     public GateData(String name) { super(name); }
@@ -71,6 +87,12 @@ public final class GateData extends WorldSavedData {
     @Override public void readFromNBT(NBTTagCompound nbt) {
         next = Math.max(1, nbt.getInteger("Next"));
         gates.clear();
+        sieges.clear();
+        NBTTagList coming = nbt.getTagList("Sieges", 10);
+        for (int i = 0; i < coming.tagCount(); i++) {
+            NBTTagCompound tag = coming.getCompoundTagAt(i);
+            sieges.add(new Siege(tag.getInteger("Rank"), BlockPos.fromLong(tag.getLong("Pos")), tag.getLong("At")));
+        }
         NBTTagList list = nbt.getTagList("Gates", 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound tag = list.getCompoundTagAt(i);
@@ -82,6 +104,7 @@ public final class GateData extends WorldSavedData {
             gate.stage = Math.max(1, tag.getInteger("Stage"));
             gate.built = tag.getBoolean("Built");
             gate.spawned = tag.getBoolean("Spawned");
+            gate.waiting = Math.max(0, tag.getInteger("Waiting"));
             gate.cleared = tag.getBoolean("Cleared");
             gate.broken = tag.getBoolean("Broken");
             gate.trial = tag.getBoolean("Trial");
@@ -106,6 +129,7 @@ public final class GateData extends WorldSavedData {
             tag.setBoolean("Built", gate.built);
             tag.setInteger("Plan", PLAN);
             tag.setBoolean("Spawned", gate.spawned);
+            tag.setInteger("Waiting", gate.waiting);
             tag.setBoolean("Cleared", gate.cleared);
             tag.setBoolean("Broken", gate.broken);
             tag.setBoolean("Trial", gate.trial);
@@ -114,6 +138,15 @@ public final class GateData extends WorldSavedData {
             list.appendTag(tag);
         }
         nbt.setTag("Gates", list);
+        NBTTagList coming = new NBTTagList();
+        for (Siege siege : sieges) {
+            NBTTagCompound tag = new NBTTagCompound();
+            tag.setInteger("Rank", siege.rank);
+            tag.setLong("Pos", siege.pos.toLong());
+            tag.setLong("At", siege.at);
+            coming.appendTag(tag);
+        }
+        nbt.setTag("Sieges", coming);
         return nbt;
     }
 }

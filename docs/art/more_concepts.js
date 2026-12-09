@@ -216,25 +216,63 @@ function reaperScythe() {
   for (let i = 0; i < 24; i++) { const f = i / 23, x = -2 - i * .95, y = 44 + 4 * Math.sin(f * 2.2) - 9 * f * f, h = 7 * (1 - f) + 1; p.box(sword, 'blackEdge', x, y, 0, 1.1, h, 1.6); p.box(sword, 'blood', x, y - h / 2 - .4, 0, 1.1, .9, .9); p.box(sword, 'ivory', x, y + h / 2 + .4, 0, 1.1, .9, 1.2); }
   p.box(sword, 'ivory', 0, 44, 0, 6, 6, 4.4); for (const sx of [-1.4, 1.4]) for (const sz of [-1, 1]) p.box(sword, 'blood', sx, 44.6, sz * 2.3, 1.6, 1.4, .4);
   p.box(sword, 'ivoryEdge', 0, 41, 0, 3.4, 1.6, 3.6); p.box(sword, 'blackEdge', 4.4, 45, 0, 4, 2, 1.4, [0, 0, 24]); p.box(sword, 'blood', 0, 5, 0, 2.2, 2.2, 2.2, [45, 0, 45]);
-  const souls = p.bone('souls', [0, 26, 0]); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; for (let k = 0; k < 4; k++) p.box(souls, k ? 'riftMist' : 'frost', Math.cos(a - k * .18) * 15, 26 + 6 * Math.sin(a * 2) - k * .5, Math.sin(a - k * .18) * 15, 2.6 - k * .45, 2.6 - k * .45, 2.6 - k * .45); }
+  const souls = p.bone('souls', [0, 26, 0]); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; for (let k = 0; k < 4; k++) p.box(souls, k ? 'riftMist' : 'blood', Math.cos(a - k * .25) * 7.5, 38 + 3 * Math.sin(a * 2) - k * .4, Math.sin(a - k * .25) * 7.5, 1.3 - k * .25, 1.3 - k * .25, 1.3 - k * .25); }
   dummy(p, 'foe0', -22, -20); dummy(p, 'foe1', 0, -34); dummy(p, 'foe2', 22, -20);
-  const sweep = p.bone('sweep', [0, 20, 0]); for (let k = 0; k < 44; k++) { const a = k / 44 * 6.283; p.box(sweep, k % 2 ? 'blood' : 'shade', Math.cos(a) * 26, 20, Math.sin(a) * 26, 4, 1, 4, [0, -a * 57.3, 0]); }
-  const hidden = ['foe', 'sweep'];
+  // The harvest: three crescents wheel about, a seal opens underfoot, one great blade reaps, and the souls go up.
+  // A crescent is a run of slivers along an arc, tall in the middle and thin at both tips.
+  const crescent = (g, from, span, radius, tall, y, steps) => {
+    for (let k = 0; k < steps; k++) {
+      const f = k / (steps - 1), a = from + span * f, h = Math.max(.6, tall * Math.pow(Math.sin(Math.PI * (.08 + .84 * f)), 1.5) * (.35 + .65 * f));
+      const w = radius * span / steps * 1.25, turn = [0, -a * 57.3 + 90, 0];
+      const at = (r, c, dy, hh, d) => p.box(g, c, Math.cos(a) * r, y + dy, Math.sin(a) * r, w, hh, d, turn);
+      at(radius, 'blood', 0, h, 1.4);
+      at(radius + 1.3, 'ivory', 0, Math.max(.4, h * .35), 1);
+      at(radius - 2.2, 'crimsonDark', 0, h * .7, 1.8);
+      if (f > .2) at(radius - 4.6, 'riftMist', 0, h * .4, 2.2);
+    }
+  };
+  const sweep = p.bone('sweep', [0, 20, 0]);
+  for (let n = 0; n < 3; n++) crescent(sweep, n * 2.094, 1.5, 23, 8, 20, 18);
+  const sigil = p.bone('sigil', [0, 12.4, 0]);
+  for (const [r, count, c] of [[34, 64, 'blood'], [30, 40, 'crimsonDark'], [18, 36, 'blood']])
+    for (let k = 0; k < count; k++) { const a = k / count * 6.283; p.box(sigil, c, Math.cos(a) * r, 12.4, Math.sin(a) * r, r * 6.5 / count, .5, 1.2, [0, -a * 57.3 + 90, 0]); }
+  for (let n = 0; n < 6; n++) {
+    const a = n / 6 * 6.283;
+    for (let r = 19; r < 30; r += 2) p.box(sigil, 'blood', Math.cos(a) * r, 12.5, Math.sin(a) * r, 2.2, .5, .8, [0, -a * 57.3, 0]);
+    // a small scythe sign between the spokes
+    crescent(sigil, a + .3, .45, 25, 1, 12.5, 7);
+  }
+  const reap = p.bone('reap', [0, 20, 0]);
+  crescent(reap, 0, 2.9, 31, 15, 20, 40);
+  for (let r = 5; r < 28; r += 3) p.box(reap, r % 2 ? 'black' : 'blackEdge', r, 20, 0, 3.2, 1.6, 1.6);
+  p.box(reap, 'ivory', 31, 20, 0, 6, 6, 5); for (const s of [-1.4, 1.4]) p.box(reap, 'blood', 33.8, 21, s, 1, 1.4, 1.4);
+  for (let n = 0; n < 7; n++) {
+    const a = n / 7 * 6.283 + .4, r = n % 2 ? 26 : 17, x = Math.cos(a) * r, z = Math.sin(a) * r, soul = p.bone('rise' + n, [x, 16, z]);
+    p.box(soul, 'ivory', x, 17, z, 4.4, 4, 4.4); p.box(soul, 'ivoryEdge', x, 14.4, z, 2.8, 1.6, 2.8);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(soul, 'blood', x + sx, 17.4, z + sz * 2.3, 1.2, 1.4, .5);
+    for (let k = 1; k < 5; k++) p.box(soul, k < 3 ? 'blood' : 'riftMist', x + Math.sin(k * 1.7) * 1.2, 14 - k * 2.2, z + Math.cos(k * 1.7) * 1.2, 2.6 - k * .45, 2.2, 2.6 - k * .45);
+  }
+  const hidden = ['foe', 'sweep', 'sigil', 'reap', 'rise'];
   p.animate('show', 4, true, t => ({ sword: { p: [0, 2 * Math.sin(t * Math.PI), 0], r: [0, t * 90, 0] }, souls: { r: [0, -t * 180, 0] } }), hidden);
   p.animate('skill', 4, false, t => {
-    const spin = seq(t, [.5, 0], [1.7, 1080]);
+    const spin = seq(t, [.65, 0], [1.1, 420], [1.75, 1440]);
     const f = { sword: { r: [0, spin, seq(t, [0, 0], [.5, 72], [1.7, 72], [2.4, 0])], p: [0, seq(t, [0, 0], [.5, -6], [2.4, 0]), 0] }, souls: { r: [0, -t * 200, 0], s: seq(t, [2.2, 1], [2.8, .3], [3.8, 1]) } };
-    if (t > .7 && t < 1.9) f.sweep = { r: [0, spin, 0], s: [seq(t, [.7, .2], [1.2, 1.25]), 1, seq(t, [.7, .2], [1.2, 1.25])] };
+    if (t >= .66 && t < 1.8) { const s = seq(t, [.66, .25], [1.05, 1], [1.55, 1.25], [1.8, .2]); f.sweep = { r: [0, spin, 0], s: [s, seq(t, [.66, .4], [1, 1], [1.8, .4]), s] }; }
+    if (t >= .72 && t < 2.8) { const s = seq(t, [.72, .1], [1.2, 1], [1.9, 1], [2.05, 1.15], [2.8, .05]); f.sigil = { r: [0, -t * 70, 0], s: [s, 1, s] }; }
+    if (t >= 1.75 && t < 2.35) { const s = seq(t, [1.75, .5], [1.95, 1.1], [2.2, 1.35], [2.35, .8]); f.reap = { r: [seq(t, [1.75, -8], [2.35, 8]), seq(t, [1.75, 0], [1.88, 40], [2.12, 340], [2.35, 400]), 0], s: [s, seq(t, [1.75, .3], [1.9, 1], [2.35, .15]), s] }; }
+    for (let n = 0; n < 7; n++) {
+      const from = 2 + n * .03;
+      if (t >= from && t < 2.8) f['rise' + n] = { p: [0, 26 * (t - from) / .8, 0], r: [0, (t - from) * 300, 0], s: seq(t, [from, .2], [from + .15, 1.2], [2.55, 1], [2.8, .05]) };
+    }
     [[-22, -20], [0, -34], [22, -20]].forEach(([x, z], i) => {
-      // struck enemies fall and their souls fly back to the blade
-      const fall = seq(t, [1.2 + i * .12, 0], [1.7 + i * .12, 1]), pull = seq(t, [2.1, 0], [3, 1]);
-      f['foe' + i] = { r: [-85 * fall, 0, 0], s: seq(t, [2.4, 1], [3.2, .01]), p: [-x * pull * .8, 22 * Math.sin(Math.PI * pull * .5), -z * pull * .8] };
+      // drawn to the reaper by the seal, then cut down
+      const pull = seq(t, [.9, 0], [1.7, .45]), fall = seq(t, [2.02 + i * .08, 0], [2.4 + i * .08, 1]);
+      f['foe' + i] = { r: [-85 * fall, 0, 0], p: [-x * pull, 0, -z * pull], s: seq(t, [2.7, 1], [3.4, .01]) };
     });
     return f;
   }, hidden);
   p.save();
 }
-
 // ---------------------------------------------------------------- inside the worm, cut open towards us
 function inside() {
   const p = project('concept_worm_inside', { w: 800, h: 480, target: [0, 24, 0], yaw: 0, pitch: 9, dist: 224, focal: 800, sky: [[22, 8, 14], [40, 12, 20]], floor: [40, 12, 20], light: [.3, .8, -.7] });

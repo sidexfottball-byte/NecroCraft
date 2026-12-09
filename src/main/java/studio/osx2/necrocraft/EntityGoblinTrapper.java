@@ -40,6 +40,7 @@ public final class EntityGoblinTrapper extends EntityGoblin {
             EntityGoblinTrap net = new EntityGoblinTrap(world);
             net.setLocationAndAngles(target.posX, target.posY, target.posZ, renderYawOffset, 0);
             world.spawnEntity(net);
+            net.setOwner(Servants.ownerOf(this));
             net.throwNet(target);
             // The spearman drops whatever shouting they were at.
             if (spearman != null && spearman.isEntityAlive() && !spearman.held() && spearman.move() != THROW) spearman.throwAt(target);
@@ -53,6 +54,8 @@ public final class EntityGoblinTrapper extends EntityGoblin {
             at = getPosition();
         EntityGoblinTrap trap = new EntityGoblinTrap(world);
         trap.setLocationAndAngles(at.getX() + .5, posY, at.getZ() + .5, renderYawOffset, 0);
+        // A trap laid in service waits for monsters, not for people.
+        trap.setOwner(Servants.ownerOf(this));
         world.spawnEntity(trap);
     }
 

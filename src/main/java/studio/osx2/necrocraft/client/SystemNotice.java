@@ -229,7 +229,7 @@ public final class SystemNotice {
         List<String> split = wrap(notice.body, g.getFontMetrics(text), (int) (mc.displayWidth * (longRead ? .66F : .52F)));
         g.dispose();
         for (String line : split) lines.add(words(line, text, accent, Color.WHITE, new Color(0xcfdcee), .01F));
-        life = OPEN + notice.body.length() / speed(notice) + 3.6F + Math.max(0, notice.body.length() - LONG) / 24F + CLOSE;
+        life = OPEN + notice.body.length() / speed(notice) + 7F + Math.max(0, notice.body.length() - LONG) / 14F + CLOSE;
     }
 
     private static int mix(int a, int b, float part) {

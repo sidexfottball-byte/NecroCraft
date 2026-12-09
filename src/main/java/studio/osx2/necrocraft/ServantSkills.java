@@ -16,35 +16,8 @@ import javax.annotation.Nullable;
 import java.util.function.Predicate;
 
 final class ServantSkills {
-    private static final DecoyEggSkill DECOY_EGG = new DecoyEggSkill();
-    private static final GoldenEggSkill GOLDEN_EGG = new GoldenEggSkill();
-    private static final ServantSkill[] SKILLS = {new EggLayerSkill(), DECOY_EGG, GOLDEN_EGG};
 
     private ServantSkills() {}
-
-    static void activateDecoyEgg(EntityPlayerMP owner) {
-        DECOY_EGG.activate(owner);
-    }
-
-    static void eatGoldenEgg(EntityPlayerMP owner) {
-        GOLDEN_EGG.eat(owner);
-    }
-
-    static void onSecond(EntityCreature servant, EntityPlayerMP owner) {
-        BestiaryProgress progress = BestiaryProgress.get(owner);
-        ServantType type = ServantType.of(servant);
-        if (progress == null || type == null) {
-            return;
-        }
-        for (ServantSkill skill : SKILLS) {
-            if (skill.servantType() == type) {
-                int rank = skill.unlockedRank(progress);
-                if (rank > 0) {
-                    skill.onSecond(servant, owner, rank);
-                }
-            }
-        }
-    }
 
     @Nullable
     static EntityCreature nearest(EntityPlayerMP owner, ServantType type, int range) {

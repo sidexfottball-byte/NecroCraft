@@ -4,7 +4,7 @@
   "textures": {
     "frame": "necrocraft:blocks/abyss_lantern_frame",
     "core": "necrocraft:blocks/abyss_lantern_core",
-    "particle": "#frame"
+    "particle": "necrocraft:blocks/abyss_lantern_frame"
   },
   "elements": [
     {

@@ -15,6 +15,13 @@ final class SpiderCombat {
 
     private SpiderCombat() {}
 
+    /** The game's own target habits pass over a creative player; a boss does not, so that it can be tried out. */
+    static void noticeCreative(EntityLiving boss) {
+        if (boss.getAttackTarget() != null || boss.ticksExisted % 20 != 0) return;
+        EntityPlayer near = boss.world.getClosestPlayerToEntity(boss, 24);
+        if (near != null && near.isCreative() && boss.canEntityBeSeen(near)) boss.setAttackTarget(near);
+    }
+
     static boolean targetable(EntityLivingBase target) {
         if(target==null || !target.isEntityAlive()) return false;
         if(target instanceof EntityPlayer) {

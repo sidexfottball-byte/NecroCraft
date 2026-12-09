@@ -136,7 +136,7 @@ public final class PenaltySystem {
         WorldServer world = player.getServerWorld();
         boolean due = progress.system.getBoolean("Hunter") && world.provider.getDimension() == 0 && night(world)
                 && player.isEntityAlive() && !player.isSpectator() && !player.isCreative()
-                && world.getDifficulty() != EnumDifficulty.PEACEFUL;
+                && world.getDifficulty() != EnumDifficulty.PEACEFUL && !SystemQuests.inDungeon(player);
         if (!due) {
             if (hunt != null) dismiss(player.getUniqueID());
             return;

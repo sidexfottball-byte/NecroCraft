@@ -28,8 +28,11 @@ public final class NaturalLairRoutes extends WorldSavedData {
 
     LairPortalKind next() { return next; }
 
-    void advance() {
-        next = next.next();
+    /** After this portal the next one in turn will be offered. */
+    void chose(LairPortalKind kind) {
+        int at = 0;
+        for (int i = 0; i < LairPortalKind.NATURAL.length; i++) if (LairPortalKind.NATURAL[i] == kind) at = i;
+        next = LairPortalKind.NATURAL[(at + 1) % LairPortalKind.NATURAL.length];
         markDirty();
     }
 
@@ -47,7 +50,7 @@ public final class NaturalLairRoutes extends WorldSavedData {
         next = LairPortalKind.byId(nbt.getString("Next"));
         routes.clear();
         for (LairPortalKind kind : LairPortalKind.values()) {
-            if (kind == LairPortalKind.STANDARD || !nbt.hasKey(kind.id)) continue;
+            if (!nbt.hasKey(kind.id, 10)) continue;
             NBTTagCompound route = nbt.getCompoundTag(kind.id);
             routes.put(kind, new Route(BlockPos.fromLong(route.getLong("Entry")), EnumFacing.getHorizontal(route.getInteger("Facing"))));
         }

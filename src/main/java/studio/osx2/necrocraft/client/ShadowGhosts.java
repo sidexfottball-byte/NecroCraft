@@ -131,6 +131,11 @@ public final class ShadowGhosts {
     private static boolean spent;
 
     /** True while the player looks at a shadow that waits: then the boost key belongs to the extraction. */
+    static boolean any() {
+        for (Ghost ghost : GHOSTS.values()) if (ghost.phase == 0) return true;
+        return false;
+    }
+
     static boolean waiting() { return aimed != null && aimed.phase == 0 && GHOSTS.containsValue(aimed); }
 
     private static void look(Minecraft client) {
@@ -164,7 +169,8 @@ public final class ShadowGhosts {
         boolean free = waiting() && client.currentScreen == null && client.player != null;
         if (free && !BestiaryClient.BOOST.isKeyDown()) {
             SmoothLines.show("necrocraft.shadow.aim", net.minecraft.client.resources.I18n.format("necrocraft.shadow.aim",
-                    net.minecraft.client.resources.I18n.format(name(aimed)), aimed.tries));
+                    net.minecraft.client.resources.I18n.format(name(aimed)), aimed.tries,
+                    BestiaryClient.BOOST.getDisplayName()));
         }
         if (!free || !BestiaryClient.BOOST.isKeyDown()) {
             held = 0;
@@ -177,7 +183,8 @@ public final class ShadowGhosts {
             held = 0;
             studio.osx2.necrocraft.BestiaryProgressNetwork.requestBoost();
         } else {
-            SmoothLines.show("necrocraft.shadow.hold", net.minecraft.client.resources.I18n.format("necrocraft.shadow.hold", held * 100 / HOLD_TICKS));
+            SmoothLines.show("necrocraft.shadow.hold", net.minecraft.client.resources.I18n.format("necrocraft.shadow.hold", held * 100 / HOLD_TICKS,
+                    BestiaryClient.BOOST.getDisplayName()));
         }
     }
 

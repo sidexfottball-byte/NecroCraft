@@ -3,7 +3,7 @@
   "ambientocclusion": true,
   "textures": {
     "metal": "necrocraft:blocks/plague_anchor",
-    "particle": "#metal"
+    "particle": "necrocraft:blocks/plague_anchor"
   },
   "elements": [
     {

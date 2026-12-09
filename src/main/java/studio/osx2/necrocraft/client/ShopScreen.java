@@ -101,7 +101,12 @@ public final class ShopScreen extends GuiScreen {
             String name = ware.stack.getDisplayName() + (ware.stack.getCount() > 1 ? " x" + ware.stack.getCount() : "");
             fitted(name, x + 33, y + 6, CARD_W - 37, SystemScreen.WHITE);
             fitted(I18n.format("necrocraft.shop.price", ware.price), x + 33, y + 20, CARD_W - 37, rich ? 0xffffd86a : 0xff9a6a6a);
-            if (ware.rank > 0) fitted(I18n.format("necrocraft.shop.rank", I18n.format("necrocraft.system.rank." + ware.rank)),
+            if (ware.crafted() && ranked) {
+                int have = 0;
+                for (ItemStack held : mc.player.inventory.mainInventory) if (held.getItem() == ware.material.getItem()) have += held.getCount();
+                fitted(I18n.format("necrocraft.shop.material", ware.material.getCount(), ware.material.getDisplayName()), x + 33, y + 33, CARD_W - 37,
+                        have >= ware.material.getCount() ? 0xff8fe8a0 : 0xffff7a7a);
+            } else if (ware.rank > 0) fitted(I18n.format("necrocraft.shop.rank", I18n.format("necrocraft.system.rank." + ware.rank)),
                     x + 33, y + 33, CARD_W - 37, ranked ? 0xff8fe8a0 : 0xffff7a7a);
             if (over) tip = ware.stack;
         }

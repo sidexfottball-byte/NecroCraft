@@ -25,6 +25,7 @@ public final class EntityLairPortal extends Entity {
     private static final String DELAY = "necrocraft.lair_portal_ready";
     private static final String TICKETS = "necrocraft.lair_portal_tickets";
     private static final DataParameter<Integer> KIND = EntityDataManager.createKey(EntityLairPortal.class, DataSerializers.VARINT);
+    private static final DataParameter<Boolean> BACK = EntityDataManager.createKey(EntityLairPortal.class, DataSerializers.BOOLEAN);
     private EnumFacing facing = EnumFacing.NORTH;
     private EnumFacing arrivalFacing = EnumFacing.NORTH;
     @Nullable private BlockPos landing;
@@ -33,6 +34,9 @@ public final class EntityLairPortal extends Entity {
     private boolean outbound;
     @Nullable private BlockPos returnLanding;
     private EnumFacing returnFacing = EnumFacing.NORTH;
+    /** The dimension this portal leads to, or HERE for the one it stands in. */
+    static final int HERE = Integer.MIN_VALUE;
+    private int targetDim = HERE;
 
     public EntityLairPortal(World world) {
         super(world);
@@ -56,8 +60,12 @@ public final class EntityLairPortal extends Entity {
 
     void setKind(LairPortalKind kind) { dataManager.set(KIND, kind.ordinal()); }
 
+    /** The portal inside a lair, or on the surface to go back: not the way in. */
+    public boolean back() { return dataManager.get(BACK); }
+
     void route(boolean outbound, BlockPos siteEntry) {
         this.outbound = outbound;
+        dataManager.set(BACK, !outbound);
         this.siteEntry = siteEntry.toImmutable();
     }
 
@@ -77,6 +85,22 @@ public final class EntityLairPortal extends Entity {
     }
 
     boolean linked() { return landing != null; }
+
+    void toDimension(int dimension) { targetDim = dimension; }
+
+    /** The dimension of the lair: where this portal leads when it is the way in, where it stands when it is the way out. */
+    private int lairDimension() { return outbound && targetDim != HERE ? targetDim : world.provider.getDimension(); }
+
+    @Nullable
+    private WorldServer destination(WorldServer here) {
+        if (targetDim == HERE || targetDim == here.provider.getDimension()) return here;
+        return here.getMinecraftServer().getWorld(targetDim);
+    }
+
+    private static void send(EntityPlayerMP player, WorldServer to, BlockPos at, float yaw) {
+        if (player.world != to) PenaltyZone.move(player, to.provider.getDimension(), at.getX() + .5, at.getY(), at.getZ() + .5);
+        player.connection.setPlayerLocation(at.getX() + .5, at.getY(), at.getZ() + .5, yaw, 0);
+    }
 
     void expireAt(long tick) { expiresAt = tick; }
 
@@ -104,31 +128,32 @@ public final class EntityLairPortal extends Entity {
                 player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair_portal.unlinked"), true);
                 continue;
             }
-            // A portal into a Queen's lair is a gate of rank S.
-            if (outbound && NecroCraftConfig.GATES.lairsNeedRank && !GateSystem.mayEnter(player, GateRules.COUNT - 1)) continue;
+            // A portal into a Queen's lair is a gate of the rank of that Queen.
+            if (outbound && NecroCraftConfig.GATES.lairsNeedRank && !GateSystem.mayEnter(player, kind().rank())) continue;
             BlockPos destination = null;
             EnumFacing destinationFacing = arrivalFacing;
-            String ticketKey = siteEntry == null ? null : world.provider.getDimension() + ":" + siteEntry.toLong();
+            WorldServer destWorld = destination(serverWorld);
+            if (destWorld == null) continue;
+            String ticketKey = siteEntry == null ? null : lairDimension() + ":" + siteEntry.toLong();
             NBTTagCompound tickets = null;
             if (ticketKey != null && !outbound) {
                 tickets = player.getEntityData().getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG).getCompoundTag(TICKETS);
                 NBTTagCompound ticket = tickets.getCompoundTag(ticketKey);
                 if (ticket.hasKey("Landing", NBT.TAG_LONG)) {
                     BlockPos point = BlockPos.fromLong(ticket.getLong("Landing"));
-                    destination = findReturnLanding(serverWorld, point, player);
+                    destination = findReturnLanding(destWorld, point, player);
                     if (destination != null) destinationFacing = EnumFacing.getHorizontal(ticket.getInteger("Facing"));
                 }
             }
             if (destination == null) {
-                if (landing == null || !canLand(serverWorld, landing, player)) {
+                if (landing == null || !canLand(destWorld, landing, player)) {
                     player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair_portal.blocked"), true);
                     continue;
                 }
                 destination = landing;
             }
             playSound(SoundEvents.BLOCK_PORTAL_TRAVEL, .42F, .93F);
-            player.connection.setPlayerLocation(destination.getX() + .5, destination.getY(), destination.getZ() + .5,
-                    destinationFacing.getHorizontalAngle(), 0);
+            send(player, destWorld, destination, destinationFacing.getHorizontalAngle());
             player.motionX = player.motionY = player.motionZ = 0;
             player.fallDistance = 0;
             if (ticketKey != null) {
@@ -182,7 +207,10 @@ public final class EntityLairPortal extends Entity {
     }
 
     @Override
-    protected void entityInit() { dataManager.register(KIND, LairPortalKind.STANDARD.ordinal()); }
+    protected void entityInit() {
+        dataManager.register(KIND, LairPortalKind.STANDARD.ordinal());
+        dataManager.register(BACK, false);
+    }
 
     @Override
     protected void readEntityFromNBT(NBTTagCompound nbt) {
@@ -193,6 +221,8 @@ public final class EntityLairPortal extends Entity {
         setKind(LairPortalKind.fromOrdinal(nbt.getInteger("Kind")));
         siteEntry = nbt.hasKey("SiteEntry", NBT.TAG_LONG) ? BlockPos.fromLong(nbt.getLong("SiteEntry")) : null;
         outbound = nbt.getBoolean("Outbound");
+        targetDim = nbt.hasKey("TargetDim") ? nbt.getInteger("TargetDim") : HERE;
+        if (siteEntry != null) dataManager.set(BACK, !outbound);
         returnLanding = nbt.hasKey("ReturnLanding", NBT.TAG_LONG) ? BlockPos.fromLong(nbt.getLong("ReturnLanding")) : null;
         returnFacing = EnumFacing.getHorizontal(nbt.getInteger("ReturnFacing"));
     }
@@ -204,6 +234,7 @@ public final class EntityLairPortal extends Entity {
         if (landing != null) nbt.setLong("Landing", landing.toLong());
         nbt.setLong("ExpiresAt", expiresAt);
         nbt.setInteger("Kind", kind().ordinal());
+        if (targetDim != HERE) nbt.setInteger("TargetDim", targetDim);
         if (siteEntry != null) {
             nbt.setLong("SiteEntry", siteEntry.toLong());
             nbt.setBoolean("Outbound", outbound);

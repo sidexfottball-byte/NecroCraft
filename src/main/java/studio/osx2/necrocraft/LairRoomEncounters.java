@@ -193,7 +193,7 @@ public final class LairRoomEncounters {
         boolean expanded = data.layout.expanded();
         boolean nest = expanded && room == NEST_ROOM - 1;
         boolean guardRoom = expanded && room == 3;
-        int count = nest ? 20 + world.rand.nextInt(3) : expanded ? (room == 3 ? 5 : 4 + 2 * room) + world.rand.nextInt(2)
+        int count = nest ? 8 + world.rand.nextInt(2) : expanded ? (room == 3 ? 5 : 4 + 2 * room) + world.rand.nextInt(2)
                 : room == 0 ? 4 : 5 + world.rand.nextInt(2);
         SpiderLairLayout.Section section = data.layout.rooms[room];
         List<Entity> wave = new ArrayList<>(count);

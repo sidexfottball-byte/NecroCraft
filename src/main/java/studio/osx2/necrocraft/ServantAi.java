@@ -17,9 +17,6 @@ import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.entity.monster.EntitySkeleton;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.passive.AbstractHorse;
-import net.minecraft.entity.passive.EntityCow;
-import net.minecraft.entity.passive.EntityPig;
-import net.minecraft.entity.passive.EntitySheep;
 import net.minecraft.entity.passive.EntityTameable;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -79,6 +76,7 @@ public final class ServantAi {
         if (servant instanceof EntityIgris) ((EntityIgris) servant).servantTasks();
         if (servant instanceof EntityBellion) ((EntityBellion) servant).servantTasks();
         if (servant instanceof EntityGoblinGatherer) ((EntityGoblinGatherer) servant).servantTasks();
+        else if (servant instanceof EntityGoblin) ((EntityGoblin) servant).servantCombat();
         if (servant instanceof EntityHammerSpider) ((EntityHammerSpider) servant).servantTasks();
         if (servant instanceof EntityShieldbearerSpider) ((EntityShieldbearerSpider) servant).servantTasks();
         if (servant instanceof EntityHookSpider) ((EntityHookSpider) servant).servantTasks();
@@ -111,44 +109,28 @@ public final class ServantAi {
         EntityLivingBase target = event.getEntityLiving();
         Entity source = event.getSource().getTrueSource();
         if (target.world.isRemote || event.getAmount() <= 0) return;
-        if (target instanceof EntityPlayerMP && source instanceof EntityLivingBase
-                && isAttackable((EntityLivingBase) source)) {
-            EntityPlayerMP owner = (EntityPlayerMP) target;
-            WorldServer world = owner.getServerWorld();
-            ZombieSquad.marked(owner,(EntityLivingBase)source,0);
-            if(!(source instanceof IMob)) return;
-            for (EntityLiving servant : Servants.servantsOf(owner)) {
-                if(ZombieSquad.coordinated(servant)) continue;
-                ServantType type = ServantType.of(servant);
-                if (type != null && !type.legacyAi && servant.getAttackTarget() == null
-                        && servant.getDistanceSq(owner) <= 16 * 16 && canOrder(world, servant, type)) {
-                    orderCombat(servant,type,(EntityLivingBase)source);
-                }
+        if (source instanceof EntityLivingBase && isAttackable((EntityLivingBase) source)) {
+            // A blow at the owner or at a servant that takes orders brings the whole squad in.
+            UUID master = target instanceof EntityPlayerMP ? target.getUniqueID() : Servants.ownerOf(target);
+            EntityPlayer owner = master == null ? null : target.world.getPlayerEntityByUUID(master);
+            if (owner instanceof EntityPlayerMP && owner.isEntityAlive() && !owner.isSpectator()
+                    && (target == owner || source instanceof IMob && target instanceof EntityLiving
+                    && PetOrders.takesCombatOrders((EntityLiving) target) && target.getDistanceSq(owner) <= 24 * 24)) {
+                SquadCombat.alarmed((EntityPlayerMP) owner, (EntityLivingBase) source);
+                return;
             }
-            return;
         }
         if (!(source instanceof EntityPlayerMP) || !isAttackable(target)) {
             return;
         }
         EntityPlayerMP owner = (EntityPlayerMP) source;
-        WorldServer world = owner.getServerWorld();
-        if (!owner.isEntityAlive() || owner.isSpectator() || target.world != world) {
+        if (!owner.isEntityAlive() || owner.isSpectator() || target.world != owner.world) {
             return;
         }
-        int echoRange = ParrotSkills.consumeOrder(owner);
-        ZombieSquad.marked(owner,target,echoRange);
-        for (EntityLiving servant : Servants.servantsOf(owner)) {
-            if(ZombieSquad.coordinated(servant)) continue;
-            ServantType type = ServantType.of(servant);
-            if (!canOrder(world, servant, type) || echoRange != 0 && servant.getDistanceSq(owner) > (double) echoRange * echoRange) {
-                continue;
-            }
-            ParrotSkills.setOrderRange(servant, echoRange);
-            orderCombat(servant,type,target);
-        }
+        SquadCombat.struck(owner, target, ParrotSkills.consumeOrder(owner));
     }
 
-    private static void orderCombat(EntityLiving servant,ServantType type,EntityLivingBase target) {
+    static void orderCombat(EntityLiving servant,ServantType type,EntityLivingBase target) {
         if(!type.legacyAi && SpiderFieldGuide.of(type.body())==null) {
             VanillaServantBehavior.order(servant,target);
         } else if(servant.getAttackTarget()!=target) {
@@ -201,14 +183,6 @@ public final class ServantAi {
                 owner instanceof EntityPlayerMP ? (EntityPlayerMP) owner : null)) {
             return;
         }
-        if (servant instanceof EntityCow && (LivingWallSkill.tick((EntityCow) servant)
-                || CowGrazingSkill.tick((EntityCow) servant))) {
-            return;
-        }
-        if (servant instanceof EntityPig && PigSkills.tick((EntityPig) servant,
-                owner instanceof EntityPlayerMP ? (EntityPlayerMP) owner : null)) {
-            return;
-        }
         if (servant instanceof EntityCreeper && CreeperSkills.tick((EntityCreeper) servant,
                 owner instanceof EntityPlayerMP ? (EntityPlayerMP) owner : null)) {
             return;
@@ -227,9 +201,6 @@ public final class ServantAi {
                 && canFollow(servant) && servant.ticksExisted % 10 == 0) {
             teleportNearOwner(world, servant, owner, legacyAi, false);
         }
-        if (legacyAi && owner instanceof EntityPlayerMP && servant.ticksExisted % 20 == 0) {
-            ServantSkills.onSecond((EntityCreature) servant, (EntityPlayerMP) owner);
-        }
     }
 
     @SubscribeEvent
@@ -243,8 +214,6 @@ public final class ServantAi {
         EntityLivingBase target = event.getEntityLiving();
         boolean skeletonProjectile = servant instanceof EntitySkeleton && target instanceof IMob
                 && (event.getSource().getImmediateSource() instanceof EntityArrow || RicochetArrowSkill.isRicochet(event.getSource()));
-        boolean sheepSpark = servant instanceof EntitySheep && target instanceof EntityLiving
-                && StaticWoolSkill.isSpark(event.getSource()) && ServantSkills.canControl((EntityLiving) target);
         boolean creeperBlast = CreeperSkills.isBlast(event.getSource()) && CreeperSkills.hostile(target);
         boolean queenLeap = servant instanceof EntitySpiderQueen && target instanceof IMob
                 && QueenServantSkills.isLeap(event.getSource());
@@ -257,7 +226,7 @@ public final class ServantAi {
             event.setCanceled(true);
         }
         if (owner != null && (!isAttackable(target)
-                || target != servant.getAttackTarget() && !skeletonProjectile && !sheepSpark && !creeperBlast && !queenLeap && !caveVenom && !(NamedShadows.sweeping && target instanceof IMob))) {
+                || target != servant.getAttackTarget() && !skeletonProjectile && !creeperBlast && !queenLeap && !caveVenom && !(NamedShadows.sweeping && target instanceof IMob))) {
             event.setCanceled(true);
         }
     }
@@ -405,8 +374,8 @@ public final class ServantAi {
                     || servant.getAttackTarget() != null || !canFollow(servant)) return false;
             if (!legacyAi) return true;
             EntityCreature creature = (EntityCreature) servant;
-            return !ZombieSkills.isBusy(creature) && !CowSkills.stationary(creature)
-                    && !PigSkills.busy(creature) && !CreeperSkills.busy(creature) && !CaveSpiderSkills.fetching(creature);
+            return !ZombieSkills.isBusy(creature)
+                    && !CreeperSkills.busy(creature) && !CaveSpiderSkills.fetching(creature);
         }
 
         @Override

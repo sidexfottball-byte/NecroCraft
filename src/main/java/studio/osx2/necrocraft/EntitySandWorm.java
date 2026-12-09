@@ -68,6 +68,8 @@ public final class EntitySandWorm extends EntityLiving implements IEntityMultiPa
         // The box of the whole worm: the game looks for the parts only inside it. Nothing collides with it.
         setSize(40, 28);
         noClip = true;
+        // Its great box must not stop the player putting down blocks for cover.
+        preventEntitySpawning = false;
         isImmuneToFire = true;
         ignoreFrustumCheck = true;
         setNoGravity(true);

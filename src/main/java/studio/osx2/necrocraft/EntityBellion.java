@@ -119,7 +119,7 @@ public class EntityBellion extends EntityWitherSkeleton {
     private void wake(EntityPlayer by) {
         play(STAND);
         rest = LASTS[STAND] + 10;
-        if (by != null && !by.capabilities.disableDamage) setAttackTarget(by);
+        if (by != null && !by.isSpectator()) setAttackTarget(by);
         sound(NecroSounds.WAKE, 3F, .75F);
         sound(SoundEvents.ITEM_ARMOR_EQUIP_IRON, 2F, .4F);
         if (by != null) by.sendStatusMessage(new TextComponentTranslation("necrocraft.bellion.wakes"), true);
@@ -157,6 +157,7 @@ public class EntityBellion extends EntityWitherSkeleton {
             if (moveTicks >= LASTS[STAND]) play(NONE);
             return;
         }
+        if (!serves()) SpiderCombat.noticeCreative(this);
         if (rest > 0) rest--;
         if (lashRest > 0) lashRest--;
         if (eruptRest > 0) eruptRest--;
@@ -281,7 +282,7 @@ public class EntityBellion extends EntityWitherSkeleton {
     boolean prey(EntityLivingBase one) {
         if (one == this || !one.isEntityAlive()) return false;
         if (serves()) return one instanceof IMob && ServantAi.isAttackable(one);
-        if (one instanceof EntityPlayer) return !((EntityPlayer) one).capabilities.disableDamage && !((EntityPlayer) one).isSpectator();
+        if (one instanceof EntityPlayer) return !((EntityPlayer) one).isSpectator();
         return Servants.ownerOf(one) != null || one == getAttackTarget();
     }
 

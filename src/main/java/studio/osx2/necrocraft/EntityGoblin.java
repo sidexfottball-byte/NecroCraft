@@ -36,11 +36,12 @@ public abstract class EntityGoblin extends EntityMob {
     public static final int NONE = 0, ATTACK = 1, ATTACK2 = 2, BLOCK = 3, WARCRY = 4, GRAB = 5, CHEER = 6, SET_TRAP = 7, GLOAT = 8, THROW = 9, PICKUP = 10;
     public static final int HEAVE = 11, FLY = 12, CLING = 13, LEAP = 14, CROUCH = 15, NETTHROW = 16, HEAL = 17, DRUM = 18, ORDER = 19, SLAM = 20, GREET = 21;
     public static final int EAT = 22, HURL = 23, CURL = 24, ROLL = 25, DIZZY = 26, BELCH = 27;
+    public static final int SWEEP = 28, KICK = 29, CLUB = 30, STOMP = 31, SMACK = 32;
     /** The clip of each movement and its length in ticks. */
     public static final String[] CLIPS = {null, "attack", "attack2", "block", "warcry", "grab", "cheer", "set_trap", "gloat", "throw", "pickup",
             "heave", "fly", "cling", "leap", "crouch", "netthrow", "heal", "drum", "order", "slam", "greet",
-            "eat", "throw", "curl", "roll", "dizzy", "belch"};
-    private static final int[] LENGTH = {0, 15, 18, 12, 30, 34, 28, 32, 24, 18, 16, 22, 40, 70, 20, 32, 18, 30, 36, 22, 26, 32, 64, 32, 14, 44, 60, 40};
+            "eat", "throw", "curl", "roll", "dizzy", "belch", "sweep", "kick", "club", "stomp", "smack"};
+    private static final int[] LENGTH = {0, 15, 18, 12, 30, 34, 28, 32, 24, 18, 16, 22, 40, 70, 20, 32, 18, 30, 36, 22, 26, 32, 64, 32, 14, 44, 60, 40, 28, 26, 56, 36, 24};
     private static final DataParameter<Integer> MOVE = EntityDataManager.createKey(EntityGoblin.class, DataSerializers.VARINT);
     private static final DataParameter<Boolean> SNEAK = EntityDataManager.createKey(EntityGoblin.class, DataSerializers.BOOLEAN);
 
@@ -82,9 +83,12 @@ public abstract class EntityGoblin extends EntityMob {
                 || move == HEAVE || move == CROUCH || move == NETTHROW || move == HEAL || move == DRUM || move == ORDER || move == SLAM || move == GREET;
     }
 
-    void settle(BlockPos camp) {
+    void settle(BlockPos camp) { settle(camp, 24); }
+
+    /** Ties it to its post: it strolls only within {@code radius} blocks of {@code camp}. */
+    void settle(BlockPos camp, int radius) {
         this.camp = camp;
-        setHomePosAndDistance(camp, 24);
+        setHomePosAndDistance(camp, radius);
     }
 
     /** Whether it is in the air, in somebody's hands or on somebody's back. */
@@ -451,7 +455,16 @@ public abstract class EntityGoblin extends EntityMob {
         tasks.addTask(1, new Panic());
         habits();
         tasks.addTask(5, new Fight());
-        tasks.addTask(7, new EntityAIWanderAvoidWater(this, .8));
+        tasks.addTask(7, new EntityAIWanderAvoidWater(this, .8) {
+            /** A goblin with a post never strolls away from it. */
+            @javax.annotation.Nullable @Override protected net.minecraft.util.math.Vec3d getPosition() {
+                net.minecraft.util.math.Vec3d far = super.getPosition();
+                if (!entity.hasHome() || far != null && entity.isWithinHomeDistanceFromPosition(new BlockPos(far))) return far;
+                BlockPos home = entity.getHomePosition();
+                return net.minecraft.entity.ai.RandomPositionGenerator.findRandomTargetBlockTowards(entity, 6, 3,
+                        new net.minecraft.util.math.Vec3d(home.getX() + .5, home.getY(), home.getZ() + .5));
+            }
+        });
         tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 10));
         tasks.addTask(9, new EntityAILookIdle(this));
         targetTasks.addTask(1, new EntityAIHurtByTarget(this, true));
@@ -495,11 +508,31 @@ public abstract class EntityGoblin extends EntityMob {
 
     @Override protected SoundEvent getDeathSound() { return NecroSounds.GOBLIN_DEATH; }
 
-    @Override public boolean isOnSameTeam(Entity other) { return other instanceof EntityGoblin || super.isOnSameTeam(other); }
+    /** The tribe stands together, and so do the goblins of one master. */
+    boolean sameSide(EntityGoblin other) { return java.util.Objects.equals(Servants.ownerOf(this), Servants.ownerOf(other)); }
+
+    /** Whom it helps: the tribe in the wild, its master and the other servants in service. */
+    boolean friend(Entity other) {
+        java.util.UUID mine = Servants.ownerOf(this);
+        if (mine == null) return other instanceof EntityGoblin && Servants.ownerOf(other) == null;
+        return mine.equals(other.getUniqueID()) || mine.equals(Servants.ownerOf(other));
+    }
+
+    /** In service: the tricks of its kind and the tribe's own way of swinging instead of the plain servant attack. */
+    void servantCombat() {
+        for (net.minecraft.entity.ai.EntityAITasks.EntityAITaskEntry entry : new java.util.ArrayList<>(tasks.taskEntries))
+            if (entry.action instanceof net.minecraft.entity.ai.EntityAIAttackMelee) tasks.removeTask(entry.action);
+        habits();
+        tasks.addTask(5, new Fight());
+    }
+
+    @Override public boolean isOnSameTeam(Entity other) {
+        return other instanceof EntityGoblin && sameSide((EntityGoblin) other) || super.isOnSameTeam(other);
+    }
 
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
         // The tribe does not quarrel over a stray blow.
-        if (source.getTrueSource() instanceof EntityGoblin) return false;
+        if (source.getTrueSource() instanceof EntityGoblin && sameSide((EntityGoblin) source.getTrueSource())) return false;
         boolean hit = super.attackEntityFrom(source, amount);
         if (hit && !world.isRemote) {
             feud(source.getTrueSource());

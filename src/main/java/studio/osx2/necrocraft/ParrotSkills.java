@@ -51,6 +51,11 @@ public final class ParrotSkills {
 
     private ParrotSkills() {}
 
+    /** Whether there is a skill the parrot could repeat. */
+    static boolean hasLast(EntityPlayerMP owner) {
+        return LAST_SKILLS.containsKey(owner.getUniqueID());
+    }
+
     static void command(EntityPlayerMP owner, int slot) {
         command(owner,slot,null,false);
     }

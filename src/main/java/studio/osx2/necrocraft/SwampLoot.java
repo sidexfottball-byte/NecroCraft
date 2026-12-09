@@ -32,7 +32,7 @@ final class SwampLoot {
                 new ItemStack(Items.EXPERIENCE_BOTTLE,3+random.nextInt(7)),
                 new ItemStack(Items.ARROW,12+random.nextInt(13)),
                 new ItemStack(Items.BREAD,3+random.nextInt(5)),
-                new ItemStack(SpiderQueenLoot.Items.SILK,2+random.nextInt(4)),
+                new ItemStack(Items.STRING,2+random.nextInt(4)),
                 new ItemStack(Items.FERMENTED_SPIDER_EYE,1+random.nextInt(3)),
                 new ItemStack(Items.ENDER_PEARL,1+random.nextInt(3))));
         Collections.shuffle(supplies,random);
@@ -52,7 +52,7 @@ final class SwampLoot {
                 Enchantment book=books[random.nextInt(books.length)];
                 return ItemEnchantedBook.getEnchantedItemStack(new EnchantmentData(book,
                         Math.min(book.getMaxLevel(),(heart?3:2)+random.nextInt(2))));
-            case 2: return new ItemStack(SpiderQueenLoot.Items.ESSENCE,(heart?2:1)+random.nextInt(2));
+            case 2: return new ItemStack(Items.EMERALD,(heart?6:3)+random.nextInt(4));
             default: return heart?new ItemStack(Items.DIAMOND_PICKAXE):new ItemStack(Items.GOLDEN_APPLE);
         }
     }

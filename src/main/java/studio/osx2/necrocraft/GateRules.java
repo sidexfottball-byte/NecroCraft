@@ -8,7 +8,7 @@ public final class GateRules {
     /** Player level needed to step inside. */
     public static final int[] LEVELS = {1, 5, 10, 15, 20, 25};
     /** Minutes until the break. */
-    public static final int[] MINUTES = {15, 15, 13, 13, 12, 12};
+    public static final int[] MINUTES = {40, 40, 35, 35, 30, 30};
     public static final int[] EXPERIENCE = {40, 70, 120, 180, 260, 400};
     private static final int[] HALLS = {1, 1, 2, 2, 3, 3};
 
@@ -29,9 +29,9 @@ public final class GateRules {
         return rank;
     }
 
-    /** A rank for a gate that opens by itself: mostly the strongest the player can take. */
+    /** The rank of a gate that opens by itself: exactly the strongest the player can take, never a lower or a higher one. */
     public static int roll(int level, int percent) {
-        return Math.max(0, highest(level) - (percent < 60 ? 0 : percent < 85 ? 1 : 2));
+        return highest(level);
     }
 
     /**

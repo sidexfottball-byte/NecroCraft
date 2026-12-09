@@ -21,11 +21,16 @@ final class GateRenderer extends Render<EntityGate> {
     GateRenderer(RenderManager manager) { super(manager); }
 
     @Override public void doRender(EntityGate gate, double x, double y, double z, float yaw, float partialTicks) {
-        double time = (gate.ticksExisted + partialTicks) / 20.0;
-        int color = gate.exit() ? 0xd8f4ff : GateRules.COLORS[gate.rank()];
-        float size = gate.exit() ? .8F : 1 + gate.rank() * .09F;
+        if (gate.penalty()) paint(renderManager, x, y, z, gate.ticksExisted + partialTicks, GateRules.COLORS[GateRules.COUNT - 1], 1.35F, null);
+        else paint(renderManager, x, y, z, gate.ticksExisted + partialTicks, gate.exit() ? 0xd8f4ff : GateRules.COLORS[gate.rank()],
+                gate.exit() ? .8F : 1 + gate.rank() * .09F, gate.exit() ? null : GateRules.LETTERS[gate.rank()]);
+    }
+
+    /** One look for every gate of the mod: the gates of the System, the portals of the Queens and the way out of the penalty zone. */
+    static void paint(RenderManager renderManager, double x, double y, double z, double age, int color, float size, @Nullable String letter) {
+        double time = age / 20.0;
         // It tears open over the first second.
-        float open = Math.min(1, (gate.ticksExisted + partialTicks) / 20F);
+        float open = (float) Math.min(1, age / 20F);
         float lightX = OpenGlHelper.lastBrightnessX, lightY = OpenGlHelper.lastBrightnessY;
         OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
         GlStateManager.pushMatrix();
@@ -56,9 +61,8 @@ final class GateRenderer extends Render<EntityGate> {
         GlStateManager.shadeModel(GL11.GL_FLAT);
         GlStateManager.enableAlpha();
         GlStateManager.enableTexture2D();
-        if (!gate.exit()) {
+        if (letter != null) {
             FontRenderer font = SmoothFont.get();
-            String letter = GateRules.LETTERS[gate.rank()];
             GlStateManager.translate(0, 1.95 * size + .08 * Math.sin(time * 2), 0);
             GlStateManager.scale(-.08, -.08, .08);
             font.drawString(letter, -font.getStringWidth(letter) / 2, -4, 0xff000000 | color);

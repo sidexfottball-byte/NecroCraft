@@ -104,8 +104,6 @@ public final class AutoSkills {
             new Rule(ServantType.THIEF, 0, When.CALM, 1F, 600000),
             new Rule(ServantType.THIEF, 1, When.CALM, 1F, 600000),
             new Rule(ServantType.THIEF, 2, When.CALM, 1F, 600000),
-            new Rule(ServantType.CHICKEN, 1, When.ENEMY, 1F, 600),
-            new Rule(ServantType.CHICKEN, 2, When.HURT, .35F, 1200),
             new Rule(ServantType.ZOMBIE, 2, When.ENEMY, 1F, 900),
             new Rule(ServantType.ZOMBIE, 4, When.HURT, .5F, 1800),
             new Rule(ServantType.SPIDER, 1, When.ENEMY, 1F, 900),
@@ -113,19 +111,8 @@ public final class AutoSkills {
             new Rule(ServantType.SPIDER, 4, When.HURT, .3F, 1800),
             new Rule(ServantType.CAVE_SPIDER, 2, When.AILING, 1F, 600),
             new Rule(ServantType.CAVE_SPIDER, 3, When.ENEMY, 1F, 900),
-            new Rule(ServantType.COW, 0, When.HURT, .8F, 1200),
-            new Rule(ServantType.COW, 2, When.AILING, 1F, 600),
-            new Rule(ServantType.COW, 3, When.HURT, .5F, 1200),
-            new Rule(ServantType.COW, 1, When.ENEMY, 1F, 1500).aimed(),
-            new Rule(ServantType.COW, 4, When.ENEMY, 1F, 1800).aimed(),
-            new Rule(ServantType.PIG, 2, When.ENEMY, 1F, 1500).aimed(),
             new Rule(ServantType.CREEPER, 1, When.ENEMY, 1F, 1500).aimed(),
             new Rule(ServantType.PARROT, 2, When.ENEMY, 1F, 1500).aimed(),
-            new Rule(ServantType.SHEEP, 0, When.ENEMY, 1F, 2400),
-            new Rule(ServantType.PIG, 4, When.HURT, .4F, 1800),
-            new Rule(ServantType.MOOSHROOM, 1, When.ENEMY, 1F, 1500).atFeet(),
-            new Rule(ServantType.MOOSHROOM, 3, When.ENEMY, 1F, 1500),
-            new Rule(ServantType.MOOSHROOM, 4, When.HURT, .6F, 1500),
             new Rule(ServantType.ZOMBIE, 1, When.ENEMY, 1F, 900).aimed(),
             new Rule(ServantType.ZOMBIE, 3, When.ENEMY, 1F, 1500),
             new Rule(ServantType.SPIDER, 2, When.ENEMY, 1F, 900).aimed(),
@@ -134,12 +121,6 @@ public final class AutoSkills {
             new Rule(ServantType.PARROT, 4, When.ENEMY, 1F, 2400),
             new Rule(ServantType.CREEPER, 3, When.ENEMY, 1F, 2400),
             new Rule(ServantType.CAVE_SPIDER, 0, When.CALM, 1F, 900).atItem(),
-            new Rule(ServantType.SHEEP, 1, When.HURT, .4F, 1200),
-            new Rule(ServantType.SHEEP, 4, When.ENEMY, 1F, 1200),
-            new Rule(ServantType.PIG, 0, When.CALM, 1F, 4800),
-            new Rule(ServantType.PIG, 1, When.ENEMY, 1F, 900),
-            new Rule(ServantType.MOOSHROOM, 0, When.HURT, .6F, 900),
-            new Rule(ServantType.MOOSHROOM, 2, When.ENEMY, 1F, 1200),
             new Rule(ServantType.CREEPER, 0, When.ENEMY, 1F, 900),
             new Rule(ServantType.CREEPER, 4, When.HURT, .3F, 1800),
             new Rule(ServantType.PARROT, 3, When.ENEMY, 1F, 900),
@@ -191,8 +172,11 @@ public final class AutoSkills {
         ThiefServantSkills.tick(player, now, enemy);
         Map<Rule, Long> next = NEXT.computeIfAbsent(id, key -> new HashMap<>());
         for (Rule rule : RULES) {
-            if (rule.manual || rule.type == ServantType.THIEF || next.getOrDefault(rule, 0L) > now || !present(player, rule.type)) continue;
+            if (rule.manual || rule.type == ServantType.THIEF || next.getOrDefault(rule, 0L) > now || !present(player, rule.type) || !learned(progress, rule)) continue;
+            if (rule.type == ServantType.PARROT && rule.slot == 4 && !ParrotSkills.hasLast(player)) continue;
             if (rule.item && lootNear(player) == null) continue;
+            // Playing dead needs somebody to fool.
+            if (rule.type == ServantType.ZOMBIE && rule.slot == 2 && servant(player, rule.type).getAttackTarget() == null) continue;
             // A second mine command would blow up the one that is already waiting.
             if (rule.type == ServantType.CREEPER && rule.slot == 3 && armedMine(player) != null) continue;
             if (progress.skillReadyAt(rule.type, rule.slot) > now || !fits(player, rule, enemy)) continue;
@@ -201,6 +185,15 @@ public final class AutoSkills {
             if (servant != null) tell(servant);
             PENDING.computeIfAbsent(id, key -> new ArrayList<>()).add(new Pending(rule, now + TELL));
         }
+    }
+
+    /** A servant never tries a skill that has not been bought: no cast sign and no "buy it first" message out of nowhere. */
+    private static boolean learned(BestiaryProgress progress, Rule rule) {
+        int slot = rule.slot == ROPE ? 0 : rule.slot;
+        // The thief checks bare ranks, without a soul level.
+        if (rule.type == ServantType.THIEF) return progress.soul(rule.type.id).rank(slot) > 0;
+        return progress.hasUnlocked(rule.type.id) && progress.soul(rule.type.id).level() >= SoulProgress.requiredLevel(slot)
+                && progress.soul(rule.type.id).rank(slot) > 0;
     }
 
     private static EntityLiving armedMine(EntityPlayerMP player) {
@@ -228,12 +221,12 @@ public final class AutoSkills {
         long now = Servants.worldTime(player);
         int started = 0;
         for (Rule rule : RULES) {
-            if (!present(player, rule.type) || rule.slot < ROPE && progress.skillReadyAt(rule.type, rule.slot) > now) continue;
+            if (!present(player, rule.type) || !learned(progress, rule) || rule.slot < ROPE && progress.skillReadyAt(rule.type, rule.slot) > now) continue;
             EntityLiving servant = servant(player, rule.type);
             if (servant != null) tell(servant);
             fire(player, rule, false);
-            // Count only skills that really went off: a locked skill sets no cooldown. Rope arrow and chicken eggs have no slot cooldown.
-            if (rule.slot >= ROPE || rule.type == ServantType.CHICKEN || progress.skillReadyAt(rule.type, rule.slot) > now) started++;
+            // Count only skills that really went off: a locked skill sets no cooldown. The rope arrow has no slot cooldown.
+            if (rule.slot >= ROPE || progress.skillReadyAt(rule.type, rule.slot) > now) started++;
         }
         return started;
     }
@@ -261,7 +254,8 @@ public final class AutoSkills {
         long now = Servants.worldTime(player);
         if (chosen.manual) {
             ARMED.put(player.getUniqueID(), new Pending(chosen, now + ARM_TIME));
-            player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation("necrocraft.auto.use_aim"), true);
+            player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation("necrocraft.auto.use_aim",
+                    new net.minecraft.util.text.TextComponentKeybind("key.necrocraft.boost")), true);
             return;
         }
         EntityLiving servant = servant(player, type);
@@ -415,18 +409,10 @@ public final class AutoSkills {
 
     private static void cast(EntityPlayerMP player, Rule rule) {
         switch (rule.type) {
-            case CHICKEN:
-                if (rule.slot == 1) ServantSkills.activateDecoyEgg(player);
-                else ServantSkills.eatGoldenEgg(player);
-                break;
             case SKELETON: SkeletonArrowSkills.activateRope(player); break;
             case ZOMBIE: ZombieSkills.command(player, rule.slot); break;
             case SPIDER: SpiderSkills.command(player, rule.slot); break;
             case CAVE_SPIDER: CaveSpiderSkills.command(player, rule.slot); break;
-            case COW: CowSkills.command(player, rule.slot); break;
-            case SHEEP: SheepSkills.command(player, rule.slot); break;
-            case PIG: PigSkills.command(player, rule.slot); break;
-            case MOOSHROOM: MooshroomSkills.command(player, rule.slot); break;
             case CREEPER: CreeperSkills.command(player, rule.slot, false); break;
             case PARROT: ParrotSkills.command(player, rule.slot); break;
             case THIEF: ThiefServantSkills.command(player, rule.slot); break;

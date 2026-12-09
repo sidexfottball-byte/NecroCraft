@@ -29,7 +29,8 @@ final class SummonWheel extends GuiScreen {
     private static final long HOLD=160_000_000L;
     private static final int[] COLORS={0xff9eda94,0xff83d8cd,0xffd5bd83,0xffcf9eec,0xffffa58e};
     private static int[] slots=new int[SLOTS];
-    private static long known,pressedAt;
+    private static long[] known=new long[2];
+    private static long pressedAt;
     private static int selected=-1,serial;
     private final long opened=System.nanoTime();
     private final WheelMotion motion=new WheelMotion(opened);
@@ -41,10 +42,11 @@ final class SummonWheel extends GuiScreen {
     private final Entity aimed;
 
     private SummonWheel(Entity aimed) { this.aimed=aimed; }
-    static void reset() { slots=new int[SLOTS]; known=0; pressedAt=0; selected=-1; }
-    static void sync(int[] next,long mask) { slots=next; known=mask; }
+    static void reset() { slots=new int[SLOTS]; known=new long[2]; pressedAt=0; selected=-1; }
+    static void sync(int[] next,long[] mask) { slots=next; known=mask; }
+    static boolean hasSoul() { return (known[0]|known[1])!=0; }
     static ServantType at(int slot) { return SummonLayout.validSlot(slot)?ServantType.forShortcut(slots[slot]):null; }
-    static boolean known(ServantType t) { return t!=null && (known & (1L<<t.ordinal()))!=0; }
+    static boolean known(ServantType t) { return t!=null && (known[t.ordinal()/64] & (1L<<(t.ordinal()%64)))!=0; }
     static String text(String key,Object... args) { return I18n.format("necrocraft.summon."+key,args); }
     static String name(ServantType t) { return I18n.format(t.isQueen()?t.queenVariant.nameKey():"necrocraft.bestiary.mob."+t.id.getResourcePath()); }
     static int color(ServantType.Category c) { return COLORS[c.ordinal()]; }

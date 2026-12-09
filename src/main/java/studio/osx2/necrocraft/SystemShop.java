@@ -32,12 +32,19 @@ public final class SystemShop {
     public static final class Ware {
         public final ItemStack stack;
         public final int price, rank;
+        /** What the workshop turns into the ware (smelted ingots), or empty for an ordinary purchase. */
+        public final ItemStack material;
 
-        private Ware(ItemStack stack, int price, int rank) {
+        private Ware(ItemStack stack, int price, int rank) { this(stack, price, rank, ItemStack.EMPTY); }
+
+        private Ware(ItemStack stack, int price, int rank, ItemStack material) {
             this.stack = stack;
             this.price = price;
             this.rank = rank;
+            this.material = material;
         }
+
+        public boolean crafted() { return !material.isEmpty(); }
     }
 
     private static List<Ware> wares;
@@ -55,11 +62,45 @@ public final class SystemShop {
                 if (id.startsWith("queen") && id.endsWith("blade")) wares.add(new Ware(new ItemStack(item), 900, 2));
             }
             for (int rune = 0; rune < RuneItem.KINDS.length; rune++) wares.add(new Ware(new ItemStack(RuneItem.ITEM, 1, rune), 600, 1));
+            for (ItemSuit.Suit suit : ItemSuit.Suit.values())
+                for (int i = 0; i < 4; i++) wares.add(new Ware(new ItemStack(suit.piece(i)), suit.price, suit.rank));
             wares.add(new Ware(new ItemStack(Items.GOLDEN_APPLE), 80, 0));
             wares.add(new Ware(new ItemStack(Items.ENDER_PEARL, 4), 60, 0));
             wares.add(new Ware(new ItemStack(Items.EXPERIENCE_BOTTLE, 8), 90, 0));
+            // The workshop: the System makes tools and armour from smelted ingots for a fee in coins. Wood, stone and leather stay with the player.
+            workshop(Items.GOLD_INGOT, 1, 3, Items.GOLDEN_SWORD, Items.GOLDEN_PICKAXE, Items.GOLDEN_AXE, Items.GOLDEN_SHOVEL, Items.GOLDEN_HOE,
+                    Items.GOLDEN_HELMET, Items.GOLDEN_CHESTPLATE, Items.GOLDEN_LEGGINGS, Items.GOLDEN_BOOTS);
+            workshop(Items.IRON_INGOT, 1, 4, Items.IRON_SWORD, Items.IRON_PICKAXE, Items.IRON_AXE, Items.IRON_SHOVEL, Items.IRON_HOE,
+                    Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS);
+            workshop(Items.DIAMOND, 2, 12, Items.DIAMOND_SWORD, Items.DIAMOND_PICKAXE, Items.DIAMOND_AXE, Items.DIAMOND_SHOVEL, Items.DIAMOND_HOE,
+                    Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS);
         }
         return wares;
+    }
+
+    /** Ingots in each piece, as in the ordinary recipes: sword, pickaxe, axe, shovel, hoe, helmet, chestplate, leggings, boots. */
+    private static final int[] INGOTS = {2, 3, 3, 1, 2, 5, 8, 7, 4};
+
+    private static void workshop(Item ingot, int rank, int feePerIngot, Item... pieces) {
+        for (int i = 0; i < pieces.length; i++)
+            wares.add(new Ware(new ItemStack(pieces[i]), INGOTS[i] * feePerIngot, rank, new ItemStack(ingot, INGOTS[i])));
+    }
+
+    private static int count(EntityPlayerMP player, ItemStack material) {
+        int have = 0;
+        for (ItemStack stack : player.inventory.mainInventory) if (stack.getItem() == material.getItem()) have += stack.getCount();
+        return have;
+    }
+
+    private static void take(EntityPlayerMP player, ItemStack material) {
+        int left = material.getCount();
+        for (ItemStack stack : player.inventory.mainInventory) {
+            if (left <= 0) break;
+            if (stack.getItem() != material.getItem()) continue;
+            int used = Math.min(left, stack.getCount());
+            stack.shrink(used);
+            left -= used;
+        }
     }
 
     public static int coins(BestiaryProgress progress) { return progress.system.getInteger(COINS); }
@@ -79,6 +120,17 @@ public final class SystemShop {
         if (coins(progress) < ware.price) {
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.shop.poor", ware.price - coins(progress)), true);
             return false;
+        }
+        if (ware.crafted()) {
+            if (SystemQuests.rank(progress.system) < ware.rank) {
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.shop.low_rank", new TextComponentTranslation("necrocraft.system.rank." + ware.rank)), true);
+                return false;
+            }
+            if (count(player, ware.material) < ware.material.getCount()) {
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.shop.no_material", ware.material.getCount(), ware.material.getDisplayName()), true);
+                return false;
+            }
+            take(player, ware.material);
         }
         progress.system.setInteger(COINS, coins(progress) - ware.price);
         ItemStack bought = ware.stack.copy();

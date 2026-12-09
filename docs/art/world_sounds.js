@@ -161,5 +161,5 @@ function write(folder, name, t) {
   fs.unlinkSync(temp);
   console.log(folder + '/' + name, t.seconds.toFixed(1) + 's', fs.statSync(path.join(out, name + '.ogg')).size);
 }
-for (const [name, make] of Object.entries(GOBLIN)) write('goblin', name, make());
+// The goblins' voices were taken out of the game (2026-12-08): nothing is written for them.
 for (const [name, make] of Object.entries(MUSIC)) write('music', name, make());

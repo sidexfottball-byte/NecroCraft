@@ -22,7 +22,7 @@ import studio.osx2.necrocraft.NecroCraft;
 
 @Mod.EventBusSubscriber(modid=NecroCraft.ID,value=Side.CLIENT)
 public final class PuzzleNotice {
-    private static final float DURATION=5.0F;
+    private static final float DURATION=10.0F;
     private static String title, hint;
     private static int accent;
     private static long started;

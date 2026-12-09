@@ -47,6 +47,21 @@ public final class ItemRelic extends ItemSword {
         return new ActionResult<>(EnumActionResult.SUCCESS, stack);
     }
 
+    /** Every plain blow shows whose blade it was. */
+    @Override public boolean hitEntity(ItemStack stack, net.minecraft.entity.EntityLivingBase target, net.minecraft.entity.EntityLivingBase attacker) {
+        if (target.world instanceof net.minecraft.world.WorldServer) {
+            net.minecraft.world.WorldServer world = (net.minecraft.world.WorldServer) target.world;
+            net.minecraft.util.EnumParticleTypes spark = relic == Relic.FANG ? net.minecraft.util.EnumParticleTypes.CRIT
+                    : relic == Relic.FROST ? net.minecraft.util.EnumParticleTypes.SNOW_SHOVEL
+                    : relic == Relic.SHADOW ? net.minecraft.util.EnumParticleTypes.SPELL_WITCH
+                    : relic == Relic.STORM ? net.minecraft.util.EnumParticleTypes.FIREWORKS_SPARK
+                    : net.minecraft.util.EnumParticleTypes.DAMAGE_INDICATOR;
+            world.spawnParticle(spark, target.posX, target.posY + target.height * .6, target.posZ, 14, .3, .3, .3, .12D);
+            world.spawnParticle(net.minecraft.util.EnumParticleTypes.SWEEP_ATTACK, target.posX, target.posY + target.height * .6, target.posZ, 1, 0, 0, 0, 0D);
+        }
+        return super.hitEntity(stack, target, attacker);
+    }
+
     @SideOnly(Side.CLIENT)
     @Override public void addInformation(ItemStack stack, @Nullable World world, List<String> tooltip, ITooltipFlag flag) {
         tooltip.add(TextFormatting.LIGHT_PURPLE + I18n.format(relic.key() + ".skill"));

@@ -20,7 +20,7 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
  */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class RankLaw {
-    public static final float WEAK = .35F;
+    public static final float WEAK = .7F;
 
     private RankLaw() {}
 
@@ -34,15 +34,15 @@ public final class RankLaw {
             if (modifier.getOperation() == 0) damage += modifier.getAmount();
         String material = item instanceof ItemSword ? ((ItemSword) item).getToolMaterialName()
                 : item instanceof ItemTool ? ((ItemTool) item).getToolMaterialName() : null;
-        int byDamage = damage <= 6 ? 0 : damage <= 8 ? 1 : damage <= 11 ? 2 : 3;
+        int byDamage = damage <= 8 ? 0 : damage <= 11 ? 1 : damage <= 13 ? 2 : 3;
         if (material == null) return byDamage;
         switch (material) {
             case "WOOD":
             case "STONE":
-            case "GOLD": return 0;
-            case "IRON": return 1;
+            case "GOLD":
+            case "IRON": return 0;
             case "EMERALD":
-            case "DIAMOND": return Item.getIdFromItem(item) == Item.getIdFromItem(Items.DIAMOND_PICKAXE) ? 1 : 2;
+            case "DIAMOND": return Item.getIdFromItem(item) == Item.getIdFromItem(Items.DIAMOND_PICKAXE) ? 0 : 1;
             default: return byDamage;
         }
     }

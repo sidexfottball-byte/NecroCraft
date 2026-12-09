@@ -37,7 +37,7 @@ public final class SquadClient extends Gui {
     static final KeyBinding KEY=new KeyBinding("key.necrocraft.squad",Keyboard.KEY_F8,"key.categories.necrocraft");
     private static final String[] ORDERS={"follow","stay","guard","passive"};
 
-    private static final int[] COLORS={0xffa3d0ad,0xffe3b57e,0xff97bedc,0xffbb9edb};
+    static final int[] COLORS={0xffa3d0ad,0xffe3b57e,0xff97bedc,0xffbb9edb};
     private static final ResourceLocation HUD_FILIGREE =
             new ResourceLocation(NecroCraft.ID, "textures/gui/squad_hud_filigree.png");
     private static final int CARD_WIDTH = 36, CARD_HEIGHT = 46, CARD_STEP = 26;
@@ -49,7 +49,7 @@ public final class SquadClient extends Gui {
     private static Object world,player;
     private static INetHandler connection;
     private static long received;
-    static boolean protection;
+    static boolean protection,foreign;
 
     static final class Row {
         final int number;
@@ -89,7 +89,7 @@ public final class SquadClient extends Gui {
     static int color(Row row) {return row.data.loaded() && !row.far()?COLORS[row.data.order]:0xffa3939c;}
     private static void sync(Minecraft mc) {
         if(mc.world==world && mc.player==player && mc.getConnection()==connection) return;
-        world=mc.world;player=mc.player;connection=mc.getConnection();received=0;protection=false;
+        world=mc.world;player=mc.player;connection=mc.getConnection();received=0;protection=false;foreign=false;
         java.util.Arrays.fill(ROWS,null);
     }
     static boolean fresh() {
@@ -105,13 +105,14 @@ public final class SquadClient extends Gui {
         if(id!=null && fresh()) for(Row row:ROWS) if(row!=null && row.data.id.equals(id)) return row;
         return null;
     }
-    public static void receive(INetHandler handler,int dimension,boolean protect,SquadStatus.Entry[] entries) {
+    public static void receive(INetHandler handler,int dimension,boolean protect,boolean others,SquadStatus.Entry[] entries) {
         Minecraft mc=Minecraft.getMinecraft();
         mc.addScheduledTask(()->{
             sync(mc);
             if(mc.player==null || mc.world==null || connection!=handler || mc.player.dimension!=dimension) return;
             received=System.nanoTime();
             protection=protect;
+            foreign=others;
             for(int slot=0;slot<ROWS.length;slot++) {
                 Row row=ROWS[slot];
                 if(row==null) continue;

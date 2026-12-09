@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The System: a class rank (Apprentice, Adept, Master, Lord) and the quests that lead up it. Each day brings one order
+ * The System: a class rank (Apprentice, Adept, Master, Lord) and the quests that lead up it. Each day of the System brings one order
  * that must be carried out and a choice of contracts; one trial opens for each rank, two long chains run alongside, and a
  * few deeds are not told until they are done. Quests that need a stage of their own are played out by {@link Challenges}.
  *
@@ -40,7 +40,7 @@ import java.util.UUID;
 public final class SystemQuests {
     enum Kind {
         NEST, TOWER_PATH, TOWER_HOURGLASS, TOWER_TRIBUTE, TOWER_WAVES, TOWER_BOSS, RAID,
-        FLAWLESS, DUEL, HARVEST, METEOR, GATE_RACE, THIEF, SCOUT, MARK, BASTION, HUNT, TAME, SWAMP, SECRET
+        FLAWLESS, DUEL, HARVEST, METEOR, GATE_RACE, THIEF, SCOUT, MARK, BASTION, HUNT, TAME, SWAMP, SECRET, SLAY
     }
 
     enum Type { DAILY, MANDATE, TRIAL, CHAIN, HIDDEN }
@@ -48,35 +48,32 @@ public final class SystemQuests {
     /** What a finished quest gives. */
     static final class Reward {
         final int experience, levels, rank;
-        @Nullable final PlayerUpgrade upgrade;
-
-        Reward(int experience, int levels, @Nullable PlayerUpgrade upgrade, int rank) {
+        Reward(int experience, int levels, int rank) {
             this.experience = experience;
             this.levels = levels;
-            this.upgrade = upgrade;
             this.rank = rank;
         }
     }
 
     enum Quest {
-        FLAWLESS("flawless", Kind.FLAWLESS, 10, Type.DAILY, new Reward(110, 3, null, 0)),
-        DUEL("duel", Kind.DUEL, 1, Type.DAILY, new Reward(120, 3, null, 0)),
-        HARVEST("harvest", Kind.HARVEST, 3, Type.DAILY, new Reward(100, 3, null, 0)),
-        FALLING_STAR("falling_star", Kind.METEOR, 1, Type.DAILY, new Reward(150, 4, null, 0)),
-        GATE_RACE("gate_race", Kind.GATE_RACE, 1, Type.DAILY, new Reward(160, 5, null, 0)),
-        BURGLAR("burglar", Kind.THIEF, 2, Type.DAILY, new Reward(90, 3, null, 0)),
-        SKY_EYES("sky_eyes", Kind.SCOUT, 1, Type.DAILY, new Reward(90, 3, null, 0)),
-        MARK("mark", Kind.MARK, 1, Type.MANDATE, new Reward(130, 3, null, 0)),
-        BASTION("bastion", Kind.BASTION, 1, Type.MANDATE, new Reward(150, 4, null, 0)),
-        MANHUNT("manhunt", Kind.HUNT, 1, Type.MANDATE, new Reward(140, 4, null, 0)),
-        TRIAL_ADEPT("trial_adept", Kind.TOWER_PATH, 1, 0, new Reward(200, 0, PlayerUpgrade.RESERVE, 1)),
-        TRIAL_MASTER("trial_master", Kind.TAME, 1, 1, new Reward(400, 0, PlayerUpgrade.FLOW, 2)),
-        TRIAL_LORD("trial_lord", Kind.TOWER_BOSS, 1, 2, new Reward(900, 0, PlayerUpgrade.LUCK, 3)),
-        CROWNS("crowns", Kind.TAME, 4, Type.CHAIN, new Reward(800, 10, null, 0)),
-        SWAMP_HEART("swamp_heart", Kind.SWAMP, 4, Type.CHAIN, new Reward(350, 6, null, 0)),
-        UNTOUCHED("untouched", Kind.SECRET, 1, Type.HIDDEN, new Reward(220, 3, null, 0)),
-        CLEAN_CURRENT("clean_current", Kind.SECRET, 1, Type.HIDDEN, new Reward(260, 3, null, 0)),
-        SHARP_EYE("sharp_eye", Kind.SECRET, 1, Type.HIDDEN, new Reward(220, 3, null, 0));
+        FLAWLESS("flawless", Kind.FLAWLESS, 10, Type.DAILY, new Reward(110, 3, 0)),
+        DUEL("duel", Kind.DUEL, 1, Type.DAILY, new Reward(120, 3, 0)),
+        HARVEST("harvest", Kind.HARVEST, 3, Type.DAILY, new Reward(100, 3, 0)),
+        FALLING_STAR("falling_star", Kind.METEOR, 1, Type.DAILY, new Reward(150, 4, 0)),
+        GATE_RACE("gate_race", Kind.GATE_RACE, 1, Type.DAILY, new Reward(160, 5, 0)),
+        BURGLAR("burglar", Kind.THIEF, 2, Type.DAILY, new Reward(90, 3, 0)),
+        SKY_EYES("sky_eyes", Kind.SCOUT, 1, Type.DAILY, new Reward(90, 3, 0)),
+        MARK("mark", Kind.MARK, 1, Type.MANDATE, new Reward(130, 3, 0)),
+        BASTION("bastion", Kind.BASTION, 1, Type.MANDATE, new Reward(150, 4, 0)),
+        MANHUNT("manhunt", Kind.HUNT, 1, Type.MANDATE, new Reward(140, 4, 0)),
+        TRIAL_ADEPT("trial_adept", Kind.SLAY, 20, 0, new Reward(200, 5, 1)),
+        TRIAL_MASTER("trial_master", Kind.TAME, 1, 1, new Reward(400, 5, 2)),
+        TRIAL_LORD("trial_lord", Kind.TOWER_BOSS, 1, 2, new Reward(900, 5, 3)),
+        CROWNS("crowns", Kind.TAME, 4, Type.CHAIN, new Reward(800, 10, 0)),
+        SWAMP_HEART("swamp_heart", Kind.SWAMP, 4, Type.CHAIN, new Reward(350, 6, 0)),
+        UNTOUCHED("untouched", Kind.SECRET, 1, Type.HIDDEN, new Reward(220, 3, 0)),
+        CLEAN_CURRENT("clean_current", Kind.SECRET, 1, Type.HIDDEN, new Reward(260, 3, 0)),
+        SHARP_EYE("sharp_eye", Kind.SECRET, 1, Type.HIDDEN, new Reward(220, 3, 0));
 
         final String id;
         final Kind kind;
@@ -317,13 +314,28 @@ public final class SystemQuests {
     }
     // ----------------------------------------------------------------------------------------- in the game
 
-    static long day(EntityPlayerMP player) { return player.world.getTotalWorldTime() / 24000L; }
+    /** A day of the System is an hour of play, three days of the world: orders do not come one on the heels of another. */
+    static final long DAY = 72000L;
+
+    static long day(EntityPlayerMP player) { return player.world.getTotalWorldTime() / DAY; }
+
+    /** Inside a gate or a lair the System leaves the player alone. */
+    static boolean inDungeon(EntityPlayerMP player) {
+        return player.dimension == GateSystem.ID || player.dimension == LairWorld.ID || player.dimension == 0 && GateSystem.lair(player.getServerWorld(), player.getPosition());
+    }
 
     static int salt(EntityPlayerMP player) { return Math.floorMod(player.getUniqueID().hashCode(), 5); }
 
     /** Records an event for a player and announces progress. */
     static void event(@Nullable EntityPlayerMP player, Kind kind, int amount) {
         if (player == null) return;
+        record(player, kind, amount);
+        // A deed done in company counts for the teammates standing by. A duel and a run without a scratch stay one's own.
+        if (kind != Kind.FLAWLESS && kind != Kind.DUEL)
+            for (EntityPlayerMP mate : HunterTeam.nearMates(player)) record(mate, kind, amount);
+    }
+
+    private static void record(EntityPlayerMP player, Kind kind, int amount) {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null) return;
         refresh(progress.system, day(player));
@@ -337,6 +349,12 @@ public final class SystemQuests {
         List<Quest> finished = progress(progress.system, kind, amount);
         BestiaryProgressNetwork.sendSystem(player);
         for (Quest quest : finished) {
+            // The first trial needs no trip to the menu: the rank comes the moment it is done.
+            if (quest == Quest.TRIAL_ADEPT) {
+                Reward reward = claim(progress.system, quest);
+                if (reward != null) grant(player, quest, reward);
+                continue;
+            }
             BestiaryProgressNetwork.sendNotice(player, 2, new TextComponentTranslation("necrocraft.system.complete"),
                     new TextComponentTranslation("necrocraft.system.quest." + quest.id + ".name"));
             player.world.playSound(null, player.getPosition(), SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, .7F, 1.4F);
@@ -354,7 +372,8 @@ public final class SystemQuests {
     /** Hands the failures over to the penalty ladder. */
     static void penalize(EntityPlayerMP player, NBTTagCompound book) {
         int missed = book.getInteger("Penalty");
-        if (missed <= 0) return;
+        // A penalty waits until the player is out of the dungeon.
+        if (missed <= 0 || inDungeon(player)) return;
         book.setInteger("Penalty", 0);
         PenaltySystem.punish(player, book, missed);
     }
@@ -406,8 +425,6 @@ public final class SystemQuests {
         SystemShop.earn(player, SystemShop.QUEST);
         if (reward.experience > 0) progress.gainPlayerExperience(reward.experience);
         if (reward.levels > 0) player.addExperienceLevel(reward.levels);
-        if (reward.upgrade != null && progress.grantUpgrade(reward.upgrade))
-            player.sendMessage(new TextComponentTranslation("necrocraft.system.upgrade", new TextComponentTranslation("necrocraft.upgrade." + reward.upgrade.name().toLowerCase())));
         if (reward.rank > 0) {
             applyHealth(player);
             BestiaryProgressNetwork.sendNotice(player, 3, new TextComponentTranslation("necrocraft.system.rank_up"),
@@ -496,12 +513,19 @@ public final class SystemQuests {
         BestiaryProgressNetwork.sendSystem(player);
     }
 
+    /** The trial of the Adept starts by itself with the first kill and counts every one after it. */
+    private static void slain(EntityPlayerMP player) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress == null || rank(progress.system) != 0) return;
+        accept(progress.system, Quest.TRIAL_ADEPT, day(player), salt(player));
+        record(player, Kind.SLAY, 1);
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onKill(LivingDeathEvent event) {
         if (event.getEntity().world.isRemote) return;
         if (event.getEntityLiving() instanceof EntityPlayerMP) {
             if (event.isCanceled()) return;
-            spoil((EntityPlayerMP) event.getEntityLiving(), Quest.TRIAL_ADEPT, "death");
             spoil((EntityPlayerMP) event.getEntityLiving(), Quest.TRIAL_LORD, "death");
             return;
         }
@@ -523,6 +547,8 @@ public final class SystemQuests {
         if (!PenaltyZone.isZoneMob(event.getEntityLiving())) PenaltySystem.kill(killer);
         // Only blows of the player's own hand count towards the run without a scratch.
         if (!servant) event(killer, Kind.FLAWLESS, 1);
+        slain(killer);
+        for (EntityPlayerMP mate : HunterTeam.nearMates(killer)) slain(mate);
         if (event.getEntityLiving() instanceof EntityHammerSpider
                 && !event.getEntityLiving().getEntityData().getBoolean("Hit" + killer.getUniqueID()))
             hidden(killer, Quest.UNTOUCHED);

@@ -15,7 +15,6 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 import studio.osx2.necrocraft.client.BestiaryClient;
-import studio.osx2.necrocraft.client.FungalMarks;
 import studio.osx2.necrocraft.client.RitualRunes;
 import studio.osx2.necrocraft.client.LairMusic;
 import studio.osx2.necrocraft.client.ParrotScoutCamera;
@@ -39,24 +38,14 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(ProgressHandler.class, Progress.class, 1, Side.CLIENT);
         CHANNEL.registerMessage(ArmyActionHandler.class, ArmyAction.class, 2, Side.SERVER);
         CHANNEL.registerMessage(RankUpgradeHandler.class, RankUpgrade.class, 3, Side.SERVER);
-        CHANNEL.registerMessage(DecoyRequestHandler.class, DecoyRequest.class, 4, Side.SERVER);
-        CHANNEL.registerMessage(EatGoldenEggHandler.class, EatGoldenEgg.class, 5, Side.SERVER);
-        CHANNEL.registerMessage(GoldenEggStateHandler.class, GoldenEggState.class, 6, Side.CLIENT);
-        CHANNEL.registerMessage(ParachuteStateHandler.class, ParachuteState.class, 7, Side.CLIENT);
         CHANNEL.registerMessage(RopeArrowRequestHandler.class, RopeArrowRequest.class, 8, Side.SERVER);
         CHANNEL.registerMessage(ZombieCommandHandler.class, ZombieCommand.class, 9, Side.SERVER);
         CHANNEL.registerMessage(SpiderCommandHandler.class, SpiderCommand.class, 10, Side.SERVER);
-        CHANNEL.registerMessage(CowCommandHandler.class, CowCommand.class, 11, Side.SERVER);
-        CHANNEL.registerMessage(SheepCommandHandler.class, SheepCommand.class, 12, Side.SERVER);
-        CHANNEL.registerMessage(PigCommandHandler.class, PigCommand.class, 13, Side.SERVER);
-        CHANNEL.registerMessage(MooshroomCommandHandler.class, MooshroomCommand.class, 14, Side.SERVER);
-        CHANNEL.registerMessage(FungalMarksHandler.class, FungalMarksState.class, 15, Side.CLIENT);
         CHANNEL.registerMessage(CreeperCommandHandler.class, CreeperCommand.class, 16, Side.SERVER);
         CHANNEL.registerMessage(ArmyMenuQueryHandler.class, ArmyMenuQuery.class, 17, Side.SERVER);
         CHANNEL.registerMessage(ArmyMenuResultHandler.class, ArmyMenuResult.class, 18, Side.CLIENT);
         CHANNEL.registerMessage(RecallOneHandler.class, RecallOne.class, 19, Side.SERVER);
         CHANNEL.registerMessage(TameQueenHandler.class, TameQueen.class, 20, Side.SERVER);
-        CHANNEL.registerMessage(BuyPlayerUpgradeHandler.class, BuyPlayerUpgrade.class, 21, Side.SERVER);
         CHANNEL.registerMessage(LairSceneHandler.class, LairSceneMessage.class, 22, Side.CLIENT);
         CHANNEL.registerMessage(CaveCommandHandler.class, CaveCommand.class, 23, Side.SERVER);
         CHANNEL.registerMessage(ParrotCommandHandler.class, ParrotCommand.class, 24, Side.SERVER);
@@ -257,6 +246,7 @@ public final class BestiaryProgressNetwork {
         SquadSnapshot msg=new SquadSnapshot();
         msg.dimension=owner.dimension;
         msg.protection=PetSafety.enabled(owner);
+        msg.foreign=PetSafety.hitsForeign(owner);
         msg.entries=entries.toArray(new SquadStatus.Entry[0]);
         CHANNEL.sendTo(msg,owner);
     }
@@ -266,10 +256,10 @@ public final class BestiaryProgressNetwork {
     public static final class SquadSnapshot implements IMessage {
         private static final int ROW_BYTES=29;
         int dimension;
-        boolean protection;
+        boolean protection, foreign;
         SquadStatus.Entry[] entries;
         @Override public void toBytes(ByteBuf b) {
-            b.writeInt(dimension);b.writeBoolean(protection);b.writeByte(entries.length);
+            b.writeInt(dimension);b.writeByte((protection?1:0)|(foreign?2:0));b.writeByte(entries.length);
             for(SquadStatus.Entry e:entries) {
                 b.writeLong(e.id.getMostSignificantBits());b.writeLong(e.id.getLeastSignificantBits());
                 b.writeByte(e.type);b.writeByte(e.order);b.writeByte(e.flags);b.writeShort(e.distance);
@@ -278,7 +268,7 @@ public final class BestiaryProgressNetwork {
         }
         @Override public void fromBytes(ByteBuf b) {
             if(b.readableBytes()<6) return;
-            dimension=b.readInt();protection=b.readBoolean();int count=b.readUnsignedByte();
+            dimension=b.readInt();int safety=b.readUnsignedByte();protection=(safety&1)!=0;foreign=(safety&2)!=0;int count=b.readUnsignedByte();
             if(count>SquadRules.LIMIT || b.readableBytes()!=count*ROW_BYTES) return;
             SquadStatus.Entry[] next=new SquadStatus.Entry[count];
             java.util.Set<UUID> ids=new java.util.HashSet<>();
@@ -295,7 +285,7 @@ public final class BestiaryProgressNetwork {
     }
     public static final class SquadSnapshotHandler implements IMessageHandler<SquadSnapshot,IMessage> {
         @Override public IMessage onMessage(SquadSnapshot m,MessageContext ctx) {
-            if(m.entries!=null) studio.osx2.necrocraft.client.SquadClient.receive(ctx.netHandler,m.dimension,m.protection,m.entries);
+            if(m.entries!=null) studio.osx2.necrocraft.client.SquadClient.receive(ctx.netHandler,m.dimension,m.protection,m.foreign,m.entries);
             return null;
         }
     }
@@ -316,6 +306,7 @@ public final class BestiaryProgressNetwork {
 
     public static void callSquad() { squadControl(0); }
     public static void setPetProtection(boolean enabled) { squadControl(enabled?2:1); }
+    public static void setForeignPetHits(boolean hits) { squadControl(hits?4:3); }
     private static void squadControl(int action) {
         SquadControl msg=new SquadControl();msg.action=action;CHANNEL.sendToServer(msg);
     }
@@ -328,6 +319,7 @@ public final class BestiaryProgressNetwork {
         @Override public IMessage onMessage(SquadControl m,MessageContext ctx) {
             if(m.action==0) onServer(ctx,Servants::callArmy);
             else if(m.action==1 || m.action==2) onServer(ctx,p->PetSafety.set(p,m.action==2));
+            else if(m.action==3 || m.action==4) onServer(ctx,p->PetSafety.setForeign(p,m.action==4));
             return null;
         }
     }
@@ -352,7 +344,7 @@ public final class BestiaryProgressNetwork {
     }
     public static final class PetStateHandler implements IMessageHandler<PetState,IMessage> {
         @Override public IMessage onMessage(PetState m,MessageContext ctx) {
-            studio.osx2.necrocraft.client.PetCommandScreen.receive(ctx.netHandler,m.id,m.uuid,m.action,m.data);return null;
+            studio.osx2.necrocraft.client.SquadScreen.receive(ctx.netHandler,m.id,m.uuid,m.action,m.data);return null;
         }
     }
 
@@ -461,8 +453,9 @@ public final class BestiaryProgressNetwork {
                 long ready = skill == PersonalSkill.CIRCLE ? data.circleReadyAt : data.personalReady[skill.ordinal()];
                 cooldowns[skill.ordinal()] = (int) Math.max(0, Math.min(65535L, ready - now));
             }
-            long availableSouls=0;
-            for (ServantType type:ServantType.values()) if (canAssign(data,type)) availableSouls|=1L<<type.ordinal();
+            long[] availableSouls=new long[2];
+            for (ServantType type:ServantType.values())
+                if (canAssign(data,type)) availableSouls[type.ordinal()/64]|=1L<<(type.ordinal()%64);
             CHANNEL.sendTo(new Progress(data.snapshot(), data.mana(), Servants.activeCount(player),
                     data.playerExperience(), data.soulSnapshot(), tameChances, data.upgradeSnapshot(),
                     PersonalSkills.unlocked(data), data.personalLayout, data.personalTrials, cooldowns,
@@ -504,11 +497,11 @@ public final class BestiaryProgressNetwork {
         message.gatesClosed = Math.min(999, ShadowMonarch.gatesClosed(data.system));
         message.elites = ShadowMonarch.eliteShadows(data);
         message.clean = ShadowMonarch.clean(data.system);
-        message.refresh = (int) (24000L - player.world.getTotalWorldTime() % 24000L);
+        message.refresh = (int) (SystemQuests.DAY - player.world.getTotalWorldTime() % SystemQuests.DAY);
         int n = offers.size();
         message.ids = new String[n];
         message.target = new int[n]; message.progress = new int[n]; message.status = new int[n];
-        message.exp = new int[n]; message.levels = new int[n]; message.rankGain = new int[n]; message.upgrade = new int[n];
+        message.exp = new int[n]; message.levels = new int[n]; message.rankGain = new int[n];
         message.kind = new int[n];
         for (int i = 0; i < n; i++) {
             SystemQuests.Quest q = offers.get(i);
@@ -521,7 +514,6 @@ public final class BestiaryProgressNetwork {
             message.exp[i] = q.reward.experience;
             message.levels[i] = q.reward.levels;
             message.rankGain[i] = q.reward.rank;
-            message.upgrade[i] = q.reward.upgrade == null ? -1 : q.reward.upgrade.ordinal();
             message.kind[i] = q.type == SystemQuests.Type.CHAIN ? 3 : q.type == SystemQuests.Type.HIDDEN ? 4 : q.mandate() ? 2 : q.daily() ? 0 : 1;
         }
         CHANNEL.sendTo(message, player);
@@ -743,7 +735,6 @@ public final class BestiaryProgressNetwork {
     }
 
     public static void requestQueenTaming(QueenVariant variant) { CHANNEL.sendToServer(new TameQueen(variant)); }
-    public static void requestPlayerUpgrade(PlayerUpgrade upgrade) { CHANNEL.sendToServer(new BuyPlayerUpgrade(upgrade)); }
 
     public static void requestPersonalSkill(PersonalSkill skill, int movement) { CHANNEL.sendToServer(new CastRitual(skill.ordinal(), -1 - (movement & 15))); }
     public static void requestKnifeTrial(boolean offer) { CHANNEL.sendToServer(new CastRitual(PersonalSkill.KNIFE.ordinal(), offer ? 101 : 100)); }
@@ -782,28 +773,6 @@ public final class BestiaryProgressNetwork {
         }
     }
 
-    public static final class BuyPlayerUpgrade implements IMessage {
-        private int slot;
-        public BuyPlayerUpgrade() {}
-        private BuyPlayerUpgrade(PlayerUpgrade upgrade) { slot = upgrade.ordinal(); }
-        @Override public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
-        @Override public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
-    }
-
-    public static final class BuyPlayerUpgradeHandler implements IMessageHandler<BuyPlayerUpgrade, IMessage> {
-        @Override public IMessage onMessage(BuyPlayerUpgrade message, MessageContext context) {
-            onServer(context, player -> {
-                PlayerUpgrade[] upgrades = PlayerUpgrade.values();
-                BestiaryProgress progress = BestiaryProgress.get(player);
-                if (progress != null && player.isEntityAlive() && !player.isSpectator()
-                        && message.slot < upgrades.length && progress.purchaseUpgrade(player, upgrades[message.slot])) {
-                    sendProgress(player);
-                }
-            });
-            return null;
-        }
-    }
-
     public static final class TameQueen implements IMessage {
         @Nullable private QueenVariant variant;
 
@@ -815,7 +784,8 @@ public final class BestiaryProgressNetwork {
 
     public static final class TameQueenHandler implements IMessageHandler<TameQueen, IMessage> {
         @Override public IMessage onMessage(TameQueen message, MessageContext context) {
-            if (message.variant != null) onServer(context, player -> SpiderQueenTaming.attempt(player, message.variant));
+            if (message.variant != null) onServer(context, player -> player.sendStatusMessage(
+                    new net.minecraft.util.text.TextComponentTranslation("necrocraft.queen.tame.guide"), true));
             return null;
         }
     }
@@ -941,10 +911,6 @@ public final class BestiaryProgressNetwork {
         CHANNEL.sendToServer(new RankUpgrade(mob, skill));
     }
 
-    public static void requestDecoyEgg() {
-        CHANNEL.sendToServer(new DecoyRequest());
-    }
-
     public static void requestRopeArrow() {
         CHANNEL.sendToServer(new RopeArrowRequest());
     }
@@ -985,152 +951,6 @@ public final class BestiaryProgressNetwork {
         @Override
         public IMessage onMessage(CreeperCommand message, MessageContext context) {
             onServer(context, player -> CreeperSkills.command(player, message.slot, message.alternate));
-            return null;
-        }
-    }
-
-    public static void requestMooshroomSkill(int slot) {
-        CHANNEL.sendToServer(new MooshroomCommand(slot));
-    }
-
-    static void sendFungalMarks(EntityPlayerMP player, int[] ids, int duration) {
-        CHANNEL.sendTo(new FungalMarksState(ids, duration), player);
-    }
-
-    public static final class MooshroomCommand implements IMessage {
-        private int slot;
-
-        public MooshroomCommand() {}
-
-        private MooshroomCommand(int slot) { this.slot = slot; }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
-
-        @Override
-        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
-    }
-
-    public static final class MooshroomCommandHandler implements IMessageHandler<MooshroomCommand, IMessage> {
-        @Override
-        public IMessage onMessage(MooshroomCommand message, MessageContext context) {
-            onServer(context, player -> MooshroomSkills.command(player, message.slot));
-            return null;
-        }
-    }
-
-    public static final class FungalMarksState implements IMessage {
-        private int[] ids;
-        private int duration;
-
-        public FungalMarksState() {}
-
-        private FungalMarksState(int[] ids, int duration) {
-            this.ids = ids;
-            this.duration = duration;
-        }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) {
-            duration = buffer.readInt();
-            int count = buffer.readUnsignedShort();
-            if (count > FungalNetworkSkill.MAX_MARKS || buffer.readableBytes() != count * Integer.BYTES) {
-                throw new IllegalArgumentException("Invalid fungal marks list");
-            }
-            ids = new int[count];
-            for (int i = 0; i < count; i++) ids[i] = buffer.readInt();
-        }
-
-        @Override
-        public void toBytes(ByteBuf buffer) {
-            buffer.writeInt(duration);
-            buffer.writeShort(ids.length);
-            for (int id : ids) buffer.writeInt(id);
-        }
-    }
-
-    public static final class FungalMarksHandler implements IMessageHandler<FungalMarksState, IMessage> {
-        @Override
-        public IMessage onMessage(FungalMarksState message, MessageContext context) {
-            FungalMarks.receive(context.netHandler, message.ids, message.duration);
-            return null;
-        }
-    }
-
-    public static void requestPigSkill(int slot) {
-        CHANNEL.sendToServer(new PigCommand(slot));
-    }
-
-    public static final class PigCommand implements IMessage {
-        private int slot;
-
-        public PigCommand() {}
-
-        private PigCommand(int slot) { this.slot = slot; }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
-
-        @Override
-        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
-    }
-
-    public static final class PigCommandHandler implements IMessageHandler<PigCommand, IMessage> {
-        @Override
-        public IMessage onMessage(PigCommand message, MessageContext context) {
-            onServer(context, player -> PigSkills.command(player, message.slot));
-            return null;
-        }
-    }
-
-    public static void requestSheepSkill(int slot) {
-        CHANNEL.sendToServer(new SheepCommand(slot));
-    }
-
-    public static final class SheepCommand implements IMessage {
-        private int slot;
-
-        public SheepCommand() {}
-
-        private SheepCommand(int slot) { this.slot = slot; }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
-
-        @Override
-        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
-    }
-
-    public static final class SheepCommandHandler implements IMessageHandler<SheepCommand, IMessage> {
-        @Override
-        public IMessage onMessage(SheepCommand message, MessageContext context) {
-            onServer(context, player -> SheepSkills.command(player, message.slot));
-            return null;
-        }
-    }
-
-    public static void requestCowSkill(int slot) {
-        CHANNEL.sendToServer(new CowCommand(slot));
-    }
-
-    public static final class CowCommand implements IMessage {
-        private int slot;
-
-        public CowCommand() {}
-
-        private CowCommand(int slot) { this.slot = slot; }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
-
-        @Override
-        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
-    }
-
-    public static final class CowCommandHandler implements IMessageHandler<CowCommand, IMessage> {
-        @Override
-        public IMessage onMessage(CowCommand message, MessageContext context) {
-            onServer(context, player -> CowSkills.command(player, message.slot));
             return null;
         }
     }
@@ -1217,8 +1037,7 @@ public final class BestiaryProgressNetwork {
     public static final class QueenGripClickHandler implements IMessageHandler<QueenGripClick, IMessage> {
         @Override public IMessage onMessage(QueenGripClick message, MessageContext context) {
             onServer(context, player -> {
-                if (message.gripId < 0) SpiderQueenTaming.click(player, message.gripId);
-                else if (EntityIgris.isChokeInput(message.gripId)) EntityIgris.click(player, message.gripId);
+                if (EntityIgris.isChokeInput(message.gripId)) EntityIgris.click(player, message.gripId);
                 else if (HookSpiderShot.isEscapeInput(message.gripId)) HookSpiderShot.clickEscape(player, message.gripId);
                 else if (GoblinTactics.isPileInput(message.gripId)) GoblinTactics.click(player, message.gripId);
                 else QueenGrapple.click(player, message.gripId);
@@ -1331,18 +1150,6 @@ public final class BestiaryProgressNetwork {
         }
     }
 
-    public static void requestEatGoldenEgg() {
-        CHANNEL.sendToServer(new EatGoldenEgg());
-    }
-
-    static void sendGoldenEggState(EntityPlayerMP player, boolean ready) {
-        CHANNEL.sendTo(new GoldenEggState(ready), player);
-    }
-
-    static void sendParachute(EntityPlayerMP player, int duration, double speed) {
-        CHANNEL.sendTo(new ParachuteState(duration, speed), player);
-    }
-
     private static void onServer(MessageContext context, Consumer<EntityPlayerMP> action) {
         EntityPlayerMP player = context.getServerHandler().player;
         player.getServerWorld().addScheduledTask(() -> {
@@ -1367,25 +1174,8 @@ public final class BestiaryProgressNetwork {
                 sendProgress(player);
                 BestiaryProgress progress = BestiaryProgress.get(player);
                 if (progress != null) {
-                    sendGoldenEggState(player, progress.goldenEggReady());
                 }
             });
-            return null;
-        }
-    }
-
-    public static final class DecoyRequest implements IMessage {
-        @Override
-        public void fromBytes(ByteBuf buffer) {}
-
-        @Override
-        public void toBytes(ByteBuf buffer) {}
-    }
-
-    public static final class DecoyRequestHandler implements IMessageHandler<DecoyRequest, IMessage> {
-        @Override
-        public IMessage onMessage(DecoyRequest message, MessageContext context) {
-            onServer(context, ServantSkills::activateDecoyEgg);
             return null;
         }
     }
@@ -1519,82 +1309,6 @@ public final class BestiaryProgressNetwork {
         }
     }
 
-    public static final class EatGoldenEgg implements IMessage {
-        @Override
-        public void fromBytes(ByteBuf buffer) {}
-
-        @Override
-        public void toBytes(ByteBuf buffer) {}
-    }
-
-    public static final class EatGoldenEggHandler implements IMessageHandler<EatGoldenEgg, IMessage> {
-        @Override
-        public IMessage onMessage(EatGoldenEgg message, MessageContext context) {
-            onServer(context, ServantSkills::eatGoldenEgg);
-            return null;
-        }
-    }
-
-    public static final class GoldenEggState implements IMessage {
-        private boolean ready;
-
-        public GoldenEggState() {}
-
-        private GoldenEggState(boolean ready) {
-            this.ready = ready;
-        }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) {
-            ready = buffer.readBoolean();
-        }
-
-        @Override
-        public void toBytes(ByteBuf buffer) {
-            buffer.writeBoolean(ready);
-        }
-    }
-
-    public static final class GoldenEggStateHandler implements IMessageHandler<GoldenEggState, IMessage> {
-        @Override
-        public IMessage onMessage(GoldenEggState message, MessageContext context) {
-            BestiaryClient.receiveGoldenEggState(context.netHandler, message.ready);
-            return null;
-        }
-    }
-
-    public static final class ParachuteState implements IMessage {
-        private int duration;
-        private double speed;
-
-        public ParachuteState() {}
-
-        private ParachuteState(int duration, double speed) {
-            this.duration = duration;
-            this.speed = speed;
-        }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) {
-            duration = buffer.readInt();
-            speed = buffer.readDouble();
-        }
-
-        @Override
-        public void toBytes(ByteBuf buffer) {
-            buffer.writeInt(duration);
-            buffer.writeDouble(speed);
-        }
-    }
-
-    public static final class ParachuteStateHandler implements IMessageHandler<ParachuteState, IMessage> {
-        @Override
-        public IMessage onMessage(ParachuteState message, MessageContext context) {
-            BestiaryClient.receiveParachute(context.netHandler, message.duration, message.speed);
-            return null;
-        }
-    }
-
     public static final class Progress implements IMessage {
         private Map<ResourceLocation, Integer> counts;
         private int mana;
@@ -1605,7 +1319,7 @@ public final class BestiaryProgressNetwork {
         private int ritualMask, ritualLayout, trialFlags;
         private int[] ritualCooldowns;
         private int[] summonSlots;
-        private long availableSouls;
+        private long[] availableSouls=new long[2];
         private Map<ResourceLocation, SoulProgress> souls;
         @Nullable
         private ResourceLocation unlockedSoul;
@@ -1615,7 +1329,7 @@ public final class BestiaryProgressNetwork {
         private Progress(Map<ResourceLocation, Integer> counts, int mana, int active,
                          int playerExperience, Map<ResourceLocation, SoulProgress> souls,
                          int[] queenTameChances, int[] upgrades, int ritualMask, int ritualLayout, int trialFlags, int[] ritualCooldowns,
-                         int[] summonSlots,long availableSouls,@Nullable ResourceLocation unlockedSoul) {
+                         int[] summonSlots,long[] availableSouls,@Nullable ResourceLocation unlockedSoul) {
             this.counts = counts;
             this.mana = mana;
             this.active = active;
@@ -1666,7 +1380,7 @@ public final class BestiaryProgressNetwork {
             for (int i = 0; i < ritualCooldowns.length; i++) ritualCooldowns[i] = buffer.readUnsignedShort();
             summonSlots=new int[SummonLayout.SLOTS];
             for (int i=0;i<summonSlots.length;i++) summonSlots[i]=buffer.readUnsignedByte();
-            availableSouls=buffer.readLong();
+            availableSouls=new long[]{buffer.readLong(),buffer.readLong()};
             unlockedSoul = buffer.isReadable() ? new ResourceLocation(ByteBufUtils.readUTF8String(buffer)) : null;
         }
 
@@ -1696,7 +1410,8 @@ public final class BestiaryProgressNetwork {
             buffer.writeByte(trialFlags);
             for (int cooldown : ritualCooldowns) buffer.writeShort(cooldown);
             for (int code:summonSlots) buffer.writeByte(code);
-            buffer.writeLong(availableSouls);
+            buffer.writeLong(availableSouls[0]);
+            buffer.writeLong(availableSouls[1]);
             if (unlockedSoul != null) {
                 ByteBufUtils.writeUTF8String(buffer, unlockedSoul.toString());
             }
@@ -1800,7 +1515,7 @@ public final class BestiaryProgressNetwork {
         boolean monarch, clean;
         int gatesClosed, elites;
         String[] ids = new String[0];
-        int[] target = new int[0], progress = new int[0], status = new int[0], exp = new int[0], levels = new int[0], rankGain = new int[0], upgrade = new int[0];
+        int[] target = new int[0], progress = new int[0], status = new int[0], exp = new int[0], levels = new int[0], rankGain = new int[0];
         int[] kind = new int[0];
 
         @Override public void fromBytes(ByteBuf buffer) {
@@ -1817,7 +1532,7 @@ public final class BestiaryProgressNetwork {
             refresh = buffer.readInt();
             int n = buffer.readUnsignedByte();
             ids = new String[n]; target = new int[n]; progress = new int[n]; status = new int[n];
-            exp = new int[n]; levels = new int[n]; rankGain = new int[n]; upgrade = new int[n]; kind = new int[n];
+            exp = new int[n]; levels = new int[n]; rankGain = new int[n]; kind = new int[n];
             for (int i = 0; i < n; i++) {
                 ids[i] = ByteBufUtils.readUTF8String(buffer);
                 target[i] = buffer.readUnsignedShort();
@@ -1826,7 +1541,6 @@ public final class BestiaryProgressNetwork {
                 exp[i] = buffer.readUnsignedShort();
                 levels[i] = buffer.readUnsignedByte();
                 rankGain[i] = buffer.readUnsignedByte();
-                upgrade[i] = buffer.readByte();
                 kind[i] = buffer.readUnsignedByte();
             }
         }
@@ -1852,7 +1566,6 @@ public final class BestiaryProgressNetwork {
                 buffer.writeShort(exp[i]);
                 buffer.writeByte(levels[i]);
                 buffer.writeByte(rankGain[i]);
-                buffer.writeByte(upgrade[i]);
                 buffer.writeByte(kind[i]);
             }
         }
@@ -1862,7 +1575,7 @@ public final class BestiaryProgressNetwork {
         @Override public IMessage onMessage(SystemState m, MessageContext context) {
             studio.osx2.necrocraft.client.SystemClient.receiveClass(context.netHandler, m.monarch, m.clean, m.gatesClosed, m.elites);
             studio.osx2.necrocraft.client.SystemClient.receive(context.netHandler, m.stats, m.experience, m.debt, m.rank, m.health, m.slots, m.refresh, m.ids, m.target, m.progress,
-                    m.status, m.exp, m.levels, m.rankGain, m.upgrade, m.kind);
+                    m.status, m.exp, m.levels, m.rankGain, m.kind);
             return null;
         }
     }

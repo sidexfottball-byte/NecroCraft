@@ -56,10 +56,6 @@ public final class BestiaryProgress {
     net.minecraft.world.World domainWorld;
     private final Map<ServantType, Long> summonReadyAt = new EnumMap<>(ServantType.class);
     private final Map<ServantType, long[]> skillReadyAt = new EnumMap<>(ServantType.class);
-    private int goldenEggSeconds;
-    private boolean goldenEggReady;
-    private boolean nextSheepBlue;
-    private long goldenEggLastSecond = Long.MIN_VALUE;
 
     private BestiaryProgress() {}
 
@@ -107,10 +103,6 @@ public final class BestiaryProgress {
             replacement.summonReadyAt.putAll(original.summonReadyAt);
             replacement.skillReadyAt.clear();
             original.skillReadyAt.forEach((type, slots) -> replacement.skillReadyAt.put(type, slots.clone()));
-            replacement.goldenEggSeconds = original.goldenEggSeconds;
-            replacement.goldenEggReady = original.goldenEggReady;
-            replacement.nextSheepBlue = original.nextSheepBlue;
-            replacement.goldenEggLastSecond = original.goldenEggLastSecond;
             replacement.queenTaming.clear();
             replacement.queenTaming.putAll(original.queenTaming);
             System.arraycopy(original.playerUpgrades, 0, replacement.playerUpgrades, 0, original.playerUpgrades.length);
@@ -202,24 +194,15 @@ public final class BestiaryProgress {
         }
     }
 
-    int upgradeRank(PlayerUpgrade upgrade) { return playerUpgrades[upgrade.ordinal()]; }
-
-    /** Free rank from the System, up to the maximum. */
-    boolean grantUpgrade(PlayerUpgrade upgrade) {
-        if (playerUpgrades[upgrade.ordinal()] >= upgrade.maxRank()) return false;
-        playerUpgrades[upgrade.ordinal()]++;
-        return true;
+    /** The better of what was bought before and what the characteristics give now. */
+    int upgradeRank(PlayerUpgrade upgrade) {
+        int bought = playerUpgrades[upgrade.ordinal()];
+        if (upgrade == PlayerUpgrade.FLOW) return Math.max(bought, PlayerUpgrade.rankFrom(PlayerStats.read(system)[PlayerStats.INTELLECT]));
+        if (upgrade == PlayerUpgrade.LUCK) return Math.max(bought, PlayerUpgrade.rankFrom(PlayerStats.read(system)[PlayerStats.LUCK]));
+        if (upgrade == PlayerUpgrade.UNBROKEN && (personalTrials & PersonalTrials.ENDURED) != 0) return 1;
+        return bought;
     }
-
     int[] upgradeSnapshot() { return playerUpgrades.clone(); }
-
-    boolean purchaseUpgrade(EntityPlayerMP player, PlayerUpgrade upgrade) {
-        if (upgradeRank(upgrade) >= upgrade.maxRank() || player.experienceLevel < PlayerUpgrade.XP_COST
-                || upgrade == PlayerUpgrade.UNBROKEN && (personalTrials & PersonalTrials.ENDURED) == 0) return false;
-        player.addExperienceLevel(-PlayerUpgrade.XP_COST);
-        playerUpgrades[upgrade.ordinal()]++;
-        return true;
-    }
 
     int mana() {
         return mana;
@@ -264,40 +247,6 @@ public final class BestiaryProgress {
         skillReadyAt.computeIfAbsent(type, ignored -> new long[SoulProgress.NODE_COUNT])[slot] = readyAt;
     }
 
-    boolean goldenEggReady() {
-        return goldenEggReady;
-    }
-
-    boolean useNextSheepColor() {
-        boolean blue = nextSheepBlue;
-        nextSheepBlue = !blue;
-        return blue;
-    }
-
-    boolean advanceGoldenEgg(long second, int interval) {
-        if (goldenEggReady || goldenEggLastSecond == second) {
-            return false;
-        }
-        goldenEggLastSecond = second;
-        if (goldenEggSeconds < interval) {
-            goldenEggSeconds++;
-        }
-        if (goldenEggSeconds < interval) {
-            return false;
-        }
-        goldenEggReady = true;
-        goldenEggSeconds = 0;
-        return true;
-    }
-
-    boolean consumeGoldenEgg() {
-        if (!goldenEggReady) {
-            return false;
-        }
-        goldenEggReady = false;
-        return true;
-    }
-
     /** Kills no longer open a creature: shadow extraction does. Old saves keep what they had counted. */
     boolean recordKill(ResourceLocation mob) {
         return false;
@@ -311,6 +260,18 @@ public final class BestiaryProgress {
 
     void extract(ResourceLocation mob) {
         counts.put(mob, BestiaryKills.requiredKills(mob));
+    }
+
+    /** A newly won soul takes the first free place of the summon wheel; a full wheel is left as the player set it. */
+    boolean putInWheel(ServantType type) {
+        int code = type.ordinal() + 1, free = -1;
+        for (int slot = 0; slot < summonSlots.length; slot++) {
+            if (summonSlots[slot] == code) return false;
+            if (summonSlots[slot] == 0 && free < 0) free = slot;
+        }
+        if (free < 0) return false;
+        SummonLayout.assign(summonSlots, free, code);
+        return true;
     }
 
     private static final class QueenTaming {
@@ -370,9 +331,6 @@ public final class BestiaryProgress {
                 skills.setTag(servant.id.toString(), timers);
             });
             data.setTag("SkillReadyAt", skills);
-            data.setInteger("GoldenEggSeconds", progress.goldenEggSeconds);
-            data.setBoolean("GoldenEggReady", progress.goldenEggReady);
-            data.setBoolean("NextSheepBlue", progress.nextSheepBlue);
             NBTTagCompound taming = new NBTTagCompound();
             progress.queenTaming.forEach((variant, state) -> {
                 NBTTagCompound entry = new NBTTagCompound();
@@ -398,10 +356,6 @@ public final class BestiaryProgress {
             progress.circleReadyAt = 0;
             progress.summonReadyAt.clear();
             progress.skillReadyAt.clear();
-            progress.goldenEggSeconds = 0;
-            progress.goldenEggReady = false;
-            progress.nextSheepBlue = false;
-            progress.goldenEggLastSecond = Long.MIN_VALUE;
             progress.queenTaming.clear();
             java.util.Arrays.fill(progress.playerUpgrades, 0);
             if (!(nbt instanceof NBTTagCompound)) {
@@ -444,11 +398,6 @@ public final class BestiaryProgress {
                 progress.playerUpgrades[i] = Math.max(0, Math.min(PlayerUpgrade.values()[i].maxRank(), ranks[i]));
             }
             progress.system = data.getCompoundTag("System");
-            progress.goldenEggReady = data.getBoolean("GoldenEggReady");
-            progress.nextSheepBlue = data.getBoolean("NextSheepBlue");
-            if (!progress.goldenEggReady) {
-                progress.goldenEggSeconds = Math.max(0, data.getInteger("GoldenEggSeconds"));
-            }
             progress.playerExperience = SoulProgress.cappedExperience(data.getInteger("PlayerExperience"));
             if (data.hasKey("Mana", NBT.TAG_INT)) {
                 progress.mana = Math.max(0, Math.min(progress.maxMana(), data.getInteger("Mana")));
@@ -481,7 +430,7 @@ public final class BestiaryProgress {
                 if (!counts.hasKey(key, NBT.TAG_INT)) continue;
                 ServantType named = ServantType.byId(mob);
                 if (QueenVariant.fromSoul(mob) == null && (named == null || !named.isNamed())) {
-                    if (!"minecraft".equals(mob.getResourceDomain()) && SpiderFieldGuide.of(mob)==null && !EntityThief.ID.equals(mob) && !EntityGoblinGatherer.ID.equals(mob)) continue;
+                    if (!"minecraft".equals(mob.getResourceDomain()) && SpiderFieldGuide.of(mob)==null && !EntityThief.ID.equals(mob) && !ServantType.isGoblin(mob)) continue;
                     Class<? extends Entity> entity = EntityList.getClass(mob);
                     if (entity == null || !EntityLiving.class.isAssignableFrom(entity)) continue;
                 }

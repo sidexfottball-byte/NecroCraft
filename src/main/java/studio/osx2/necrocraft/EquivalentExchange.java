@@ -8,25 +8,22 @@ import net.minecraft.init.SoundEvents;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumParticleTypes;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.world.WorldServer;
-import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
 public final class EquivalentExchange {
     public static final int ALTAR=9, OPEN=0, SUCCESS=1, NO_ESSENCE=2, NO_ROOM=3, INVALID=4, USED=5, CANCEL=255;
-    public static final int CHOICES=3, PRICE=1;
+    public static final int CHOICES=3, PRICE=3;
     private static final int[] COUNTS={2,4,12};
     private static final Map<EntityPlayerMP, Offer> OFFERS=new WeakHashMap<>();
     private static long serial;
     private EquivalentExchange() {}
 
-    public static ItemStack cost() { return new ItemStack(SpiderQueenLoot.essence(QueenVariant.VOID),PRICE); }
+    public static ItemStack cost() { return new ItemStack(Items.EMERALD,PRICE); }
     public static ItemStack reward(int choice) {
         if (choice<0 || choice>=CHOICES) return ItemStack.EMPTY;
-        Item item=choice==0?ForgeRegistries.ITEMS.getValue(new ResourceLocation(NecroCraft.ID,"queen_void_woven_silk"))
-                :choice==1?Items.DIAMOND:Items.EXPERIENCE_BOTTLE;
-        return item==null?ItemStack.EMPTY:new ItemStack(item,COUNTS[choice]);
+        Item item=choice==0?Items.GOLDEN_APPLE:choice==1?Items.DIAMOND:Items.EXPERIENCE_BOTTLE;
+        return new ItemStack(item,COUNTS[choice]);
     }
 
     static void open(EntityPlayerMP p,EntityEchoVault altar) {

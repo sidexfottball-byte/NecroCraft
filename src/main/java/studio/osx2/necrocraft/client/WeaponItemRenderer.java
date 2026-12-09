@@ -55,6 +55,10 @@ public final class WeaponItemRenderer extends TileEntityItemStackRenderer {
         float seconds = (System.currentTimeMillis() % 400000L) / 1000F;
         float[][] pose = rig.pose("show", seconds % 4);
         mc.getTextureManager().bindTexture(texture(name));
+        if (RigItemModel.slot) {
+            icon(name, rig, mesh);
+            return;
+        }
         GlStateManager.pushMatrix();
         GlStateManager.translate(.5F, -.44F, .5F);
         GlStateManager.scale(UNIT, UNIT, UNIT);
@@ -83,6 +87,52 @@ public final class WeaponItemRenderer extends TileEntityItemStackRenderer {
         GlStateManager.popMatrix();
     }
 
+    /** The turn of a weapon in a slot: tipped to point up and to the right, then a little round to show its depth. */
+    private static final float TIP = -45, ROUND = 32;
+    private static final Map<String, float[]> FITS = new HashMap<>();
+
+    private static boolean solid(SandWormRig.Bone bone) { return bone.name.equals("sword") || bone.name.equals("blade"); }
+
+    /** {scale, middle x, middle y, middle z} that make the turned weapon just fill a slot. */
+    private static float[] fit(SandWormRig rig) {
+        double[] low = {1e9, 1e9, 1e9}, high = {-1e9, -1e9, -1e9};
+        float[][] still = rig.pose("", 0);
+        double round = Math.toRadians(ROUND), tip = Math.toRadians(TIP);
+        for (int i = 0; i < rig.bones.length; i++) {
+            int root = i;
+            while (rig.bones[root].parent >= 0) root = rig.bones[root].parent;
+            if (!solid(rig.bones[root])) continue;
+            for (float[] list : new float[][]{rig.bones[i].quads, rig.bones[i].glow})
+                for (int v = 0; v + 4 < list.length; v += 5) {
+                    net.minecraft.util.math.Vec3d at = rig.point(still, i, list[v], list[v + 1], list[v + 2]);
+                    double x = at.x * Math.cos(round) + at.z * Math.sin(round), z = at.z * Math.cos(round) - at.x * Math.sin(round);
+                    double[] seen = {x * Math.cos(tip) - at.y * Math.sin(tip), x * Math.sin(tip) + at.y * Math.cos(tip), z};
+                    for (int k = 0; k < 3; k++) {
+                        low[k] = Math.min(low[k], seen[k]);
+                        high[k] = Math.max(high[k], seen[k]);
+                    }
+                }
+        }
+        double size = Math.max(high[0] - low[0], high[1] - low[1]);
+        return new float[]{(float) (1.08 / size), (float) (low[0] + high[0]) / 2, (float) (low[1] + high[1]) / 2, (float) (low[2] + high[2]) / 2};
+    }
+
+    /** The very model of the hand, laid across a slot. */
+    private static void icon(String name, SandWormRig rig, RigMesh mesh) {
+        float[] fit = FITS.computeIfAbsent(name, n -> fit(rig));
+        float[][] still = rig.pose("", 0);
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(.5F, .5F, .5F);
+        GlStateManager.scale(fit[0], fit[0], fit[0]);
+        GlStateManager.translate(-fit[1], -fit[2], -fit[3]);
+        GlStateManager.rotate(TIP, 0, 0, 1);
+        GlStateManager.rotate(ROUND, 0, 1, 0);
+        GlStateManager.enableNormalize();
+        for (int i = 0; i < rig.bones.length; i++) if (rig.bones[i].parent < 0 && solid(rig.bones[i])) mesh.draw(i, still);
+        GlStateManager.disableNormalize();
+        GlStateManager.popMatrix();
+    }
+
     @SubscribeEvent
     public static void register(ModelRegistryEvent event) {
         for (Relic relic : Relic.values())
@@ -96,12 +146,12 @@ public final class WeaponItemRenderer extends TileEntityItemStackRenderer {
         IBakedModel held = event.getModelRegistry().getObject(new ModelResourceLocation(
                 new ResourceLocation(queen.getResourceDomain(), queen.getResourcePath() + "_held"), "inventory"));
         if (held == null) return;
-        for (Relic relic : Relic.values()) {
-            ModelResourceLocation key = new ModelResourceLocation(relic.item().getRegistryName(), "inventory");
-            IBakedModel icon = event.getModelRegistry().getObject(key);
-            if (icon == null) continue;
-            event.getModelRegistry().putObject(key, new RigItemModel(held, icon));
-            bind(relic.item());
-        }
+        for (Relic relic : Relic.values()) draw(event, relic.item(), held);
+        draw(event, studio.osx2.necrocraft.ItemVenomDagger.ITEM, held);
+    }
+
+    private static void draw(ModelBakeEvent event, Item item, IBakedModel held) {
+        event.getModelRegistry().putObject(new ModelResourceLocation(item.getRegistryName(), "inventory"), new RigItemModel(held));
+        bind(item);
     }
 }

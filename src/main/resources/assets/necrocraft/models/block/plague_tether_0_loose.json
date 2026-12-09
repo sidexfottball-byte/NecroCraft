@@ -3,7 +3,7 @@
   "ambientocclusion": false,
   "textures": {
     "silk": "necrocraft:blocks/plague_tether_slack",
-    "particle": "#silk"
+    "particle": "necrocraft:blocks/plague_tether_slack"
   },
   "elements": [
     {

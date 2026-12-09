@@ -10,7 +10,6 @@ import net.minecraft.init.SoundEvents;
 import net.minecraft.init.Items;
 import net.minecraft.network.INetHandler;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.world.World;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import studio.osx2.necrocraft.SpiderGateTile;
 import studio.osx2.necrocraft.EntityLairPortal;
@@ -27,14 +26,9 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.input.Keyboard;
 import studio.osx2.necrocraft.BestiaryProgress;
 import studio.osx2.necrocraft.BestiaryProgressNetwork;
-import studio.osx2.necrocraft.EntityDecoyEgg;
-import studio.osx2.necrocraft.EntityCowPhantom;
 import studio.osx2.necrocraft.EntityZombieEffect;
-import studio.osx2.necrocraft.EntityPigRollVisual;
-import studio.osx2.necrocraft.EntityMushroomCap;
 import studio.osx2.necrocraft.EntityCreeperMineVisual;
 import studio.osx2.necrocraft.NecroCraft;
-import studio.osx2.necrocraft.ParachuteSkill;
 import studio.osx2.necrocraft.ServantType;
 import studio.osx2.necrocraft.SoulProgress;
 
@@ -68,15 +62,13 @@ public final class BestiaryClient {
     private static EntityPlayerSP syncedPlayer;
     private static INetHandler ritualUnlockConnection;
     private static final RitualUnlocks RITUAL_UNLOCKS = new RitualUnlocks();
+    /** Unlock cards held back while a window is open, so that they never cover it. */
+    private static final java.util.List<RitualUnlockToast> WAITING_TOASTS = new java.util.ArrayList<>();
 
     private static int mana = -1;
     static final ManaGauge MANA_GAUGE = new ManaGauge();
     private static int maxMana = BestiaryProgress.maxManaAtLevel(1);
     private static final Set<ResourceLocation> PENDING_REVEALS = new HashSet<>();
-    private static EntityPlayerSP glidingPlayer;
-    private static World glideWorld;
-    private static long glideUntil;
-    private static double glideSpeed;
 
     private BestiaryClient() {}
 
@@ -141,15 +133,10 @@ public final class BestiaryClient {
         ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.SwampCocoons.Visual.class, new SwampCocoonRenderer());
         ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.AbyssBoulderRoom.Eyes.class, new BoulderSpiderRenderer.RockEyes());
         ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.AbyssPuzzleFixtures.Beam.class,new AbyssBeamRenderer());
-        RenderingRegistry.registerEntityRenderingHandler(EntityDecoyEgg.class,
-                manager -> new RenderSnowball<>(manager, Items.EGG, Minecraft.getMinecraft().getRenderItem()));
         RenderingRegistry.registerEntityRenderingHandler(EntityZombieEffect.class, ZombieEffectRenderer::new);
-        RenderingRegistry.registerEntityRenderingHandler(EntityCowPhantom.class, CowPhantomRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityShadowDouble.class, ShadowDoubleRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMirrorTrial.class, MirrorTrialRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityEchoVault.class, EchoVaultRenderer::new);
-        RenderingRegistry.registerEntityRenderingHandler(EntityPigRollVisual.class, PigRollRenderer::new);
-        RenderingRegistry.registerEntityRenderingHandler(EntityMushroomCap.class, MushroomCapRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityCreeperMineVisual.class, CreeperMineRenderer::new);
     }
 
@@ -161,6 +148,7 @@ public final class BestiaryClient {
         ClientRegistry.registerKeyBinding(BOOST);
         ClientRegistry.registerKeyBinding(MODE);
         ClientRegistry.registerKeyBinding(SummonWheel.KEY);
+        ClientRegistry.registerKeyBinding(TargetMark.KEY);
     }
 
     @SubscribeEvent
@@ -204,10 +192,7 @@ public final class BestiaryClient {
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         Minecraft client = Minecraft.getMinecraft();
-        if (event.phase == TickEvent.Phase.START) {
-            applyParachute(client);
-            return;
-        }
+        if (event.phase == TickEvent.Phase.START) return;
         EntityPlayerSP player = client.world != null && client.getConnection() != null ? client.player : null;
         if (player == null) {
             PENDING_REVEALS.clear();
@@ -223,47 +208,13 @@ public final class BestiaryClient {
                 BestiaryProgressNetwork.requestProgress();
             }
         }
+        if (player == null) WAITING_TOASTS.clear();
+        else if (client.currentScreen == null && !WAITING_TOASTS.isEmpty()) {
+            for (RitualUnlockToast toast : WAITING_TOASTS) client.getToastGui().add(toast);
+            WAITING_TOASTS.clear();
+        }
         RitualWheel.tick(client);
         SummonWheel.tick(client);
-    }
-
-    public static void receiveGoldenEggState(INetHandler connection, boolean ready) {
-        Minecraft client = Minecraft.getMinecraft();
-        client.addScheduledTask(() -> {
-            if (client.getConnection() == connection) goldenEggReady = ready;
-        });
-    }
-
-    public static void receiveParachute(INetHandler connection, int duration, double speed) {
-        Minecraft client = Minecraft.getMinecraft();
-        client.addScheduledTask(() -> {
-            if (client.getConnection() != connection || client.world == null || client.player == null) {
-                return;
-            }
-            if (duration <= 0) {
-                glidingPlayer = null;
-                glideWorld = null;
-                return;
-            }
-            glidingPlayer = client.player;
-            glideWorld = client.world;
-            glideUntil = glideWorld.getTotalWorldTime() + duration;
-            glideSpeed = speed;
-            applyParachute(client);
-        });
-    }
-
-    private static void applyParachute(Minecraft client) {
-        if (glidingPlayer == null) {
-            return;
-        }
-        if (client.player != glidingPlayer || client.world != glideWorld || glideWorld.getTotalWorldTime() >= glideUntil
-                || !ParachuteSkill.canGlide(glidingPlayer)) {
-            glidingPlayer = null;
-            glideWorld = null;
-            return;
-        }
-        ParachuteSkill.slowFall(glidingPlayer, glideSpeed);
     }
 
     private static Map<ResourceLocation,SoulProgress> petSouls=java.util.Collections.emptyMap();
@@ -273,7 +224,6 @@ public final class BestiaryClient {
     static int[] queenChances;
     static int[] upgrades = new int[PlayerUpgrade.values().length];
     static int active;
-    static boolean goldenEggReady;
     static SoulProgress petSoul(ResourceLocation id) {
         return petConnection==Minecraft.getMinecraft().getConnection()?petSouls.getOrDefault(id,SoulProgress.EMPTY):SoulProgress.EMPTY;
     }
@@ -282,7 +232,7 @@ public final class BestiaryClient {
                                        int currentMana, int active, int playerExperience,
                                        Map<ResourceLocation, SoulProgress> souls, int[] queenTameChances, int[] upgrades,
                                        int ritualMask, int ritualLayout, int trialFlags, int[] ritualCooldowns,
-                                       int[] summonSlots,long availableSouls,@Nullable ResourceLocation unlockedSoul) {
+                                       int[] summonSlots,long[] availableSouls,@Nullable ResourceLocation unlockedSoul) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
             if (client.world == null || client.getConnection() != connection) {
@@ -299,7 +249,7 @@ public final class BestiaryClient {
             int newRituals = RITUAL_UNLOCKS.update(ritualMask);
             if (newRituals != 0) {
                 for (studio.osx2.necrocraft.PersonalSkill skill : studio.osx2.necrocraft.PersonalSkill.values()) {
-                    if ((newRituals & skill.bit()) != 0) client.getToastGui().add(new RitualUnlockToast(skill,connection));
+                    if ((newRituals & skill.bit()) != 0) WAITING_TOASTS.add(new RitualUnlockToast(skill,connection));
                 }
             }
             RitualWheel.mask = ritualMask;

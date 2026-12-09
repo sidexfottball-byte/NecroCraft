@@ -125,7 +125,7 @@ public final class SpiderQueenEvents {
         world.spawnParticle(EnumParticleTypes.SPELL_WITCH, pos.getX() + .5, pos.getY() + 1.25, pos.getZ() + .5,
                 9, .28, .25, .28, .025);
         for (EntityPlayerMP player : world.getEntitiesWithinAABB(EntityPlayerMP.class, new AxisAlignedBB(pos).grow(2.5))) {
-            if (player.isEntityAlive() && !player.isSpectator() && !player.isCreative()) tell(player, "prompt", true);
+            if (player.isEntityAlive() && !player.isSpectator()) tell(player, "prompt", true);
         }
     }
 
@@ -141,7 +141,7 @@ public final class SpiderQueenEvents {
                 || player.posY < event.getPos().getY() + .8 || !player.isEntityAlive() || player.isSpectator()) return;
         event.setCanceled(true);
         event.setCancellationResult(EnumActionResult.SUCCESS);
-        if (player.isCreative() || world.getDifficulty() == EnumDifficulty.PEACEFUL) {
+        if (world.getDifficulty() == EnumDifficulty.PEACEFUL) {
             tell(player, "survival", true);
             return;
         }
@@ -227,20 +227,9 @@ public final class SpiderQueenEvents {
                 || event.getSource() == DamageSource.OUT_OF_WORLD) return;
         EntitySpiderQueen queen = (EntitySpiderQueen) event.getEntityLiving();
         float threshold = queen.phaseThreshold();
-        if (event.getSource().getTrueSource() instanceof EntityPlayerMP) threshold = Math.max(threshold, queen.tamingThreshold());
         if (threshold > 0) {
             event.setAmount(Math.min(event.getAmount(), Math.max(0, queen.getHealth() - threshold)));
         }
-    }
-
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void mountDizzyQueen(PlayerInteractEvent.EntityInteractSpecific event) {
-        if (!(event.getTarget() instanceof EntitySpiderQueen)) return;
-        EntitySpiderQueen queen = (EntitySpiderQueen) event.getTarget();
-        if (!queen.tamingInteraction() || event.getEntityPlayer().isSpectator()) return;
-        event.setCancellationResult(EnumActionResult.SUCCESS);
-        event.setCanceled(true);
-        if (event.getEntityPlayer() instanceof EntityPlayerMP) queen.tryTameMount((EntityPlayerMP) event.getEntityPlayer());
     }
 
     static void markHelper(EntityLiving spider, UUID queen, long until, boolean themed) {

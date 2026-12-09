@@ -23,8 +23,8 @@ public final class AutomaticLairPortals {
     private static final int PLACEMENT_ATTEMPTS = 32;
     private static final int MIN_DISTANCE = 24;
     private static final int MAX_DISTANCE = 56;
-    // Light propagation is synchronous in 1.12. Keep each batch within the server tick budget.
-    private static final long BUILD_BUDGET_NANOS = 6_000_000;
+    // Light propagation is synchronous in 1.12. Keep each batch well inside the 50 ms tick: the lair world has no players in it, so a longer batch only costs the build a few more milliseconds per tick.
+    private static final long BUILD_BUDGET_NANOS = 22_000_000;
     private static final Map<WorldServer, Pending> PENDING = new IdentityHashMap<>();
 
     private AutomaticLairPortals() {}
@@ -56,11 +56,24 @@ public final class AutomaticLairPortals {
         data.markDirty();
         if (!initialized || now < data.automaticEntranceUntil || world.rand.nextInt(100) >= config.spawnChancePercent) return;
         EntityPlayerMP near = players.get(world.rand.nextInt(players.size()));
-        NaturalLairRoutes routes = NaturalLairRoutes.get(world);
-        LairPortalKind kind = routes.next();
+        WorldServer lairWorld = LairWorld.get(world.getMinecraftServer());
+        if (lairWorld == null) return;
+        NaturalLairRoutes routes = NaturalLairRoutes.get(lairWorld);
+        BestiaryProgress progress = BestiaryProgress.get(near);
+        int level = progress == null ? 1 : SoulProgress.levelAt(progress.playerExperience());
+        // Only a portal the player is strong enough to enter opens; the others wait for the level.
+        LairPortalKind[] order = LairPortalKind.NATURAL;
+        int from = 0;
+        for (int i = 0; i < order.length; i++) if (order[i] == routes.next()) from = i;
+        LairPortalKind kind = null;
+        for (int i = 0; i < order.length && kind == null; i++) {
+            LairPortalKind candidate = order[(from + i) % order.length];
+            if (!NecroCraftConfig.GATES.lairsNeedRank || level >= GateRules.LEVELS[candidate.rank()]) kind = candidate;
+        }
+        if (kind == null) return;
         place(world, near, kind);
         // A blocked site should not prevent all the other dungeons from opening.
-        routes.advance();
+        routes.chose(kind);
     }
 
     private static void place(WorldServer world, EntityPlayerMP near, LairPortalKind kind) {
@@ -94,106 +107,49 @@ public final class AutomaticLairPortals {
         }
     }
 
+    /** A lair is built once, in the world of the lairs; every portal after it leads to the same one. */
     private static boolean open(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing facing, LairPortalKind kind)
             throws CommandException {
-        NaturalLairRoutes routes = NaturalLairRoutes.get(world);
-        NaturalLairRoutes.Route route = LairPortals.portalRoute(world, player, kind);
-        if (kind != LairPortalKind.STANDARD) {
-            NaturalLairRoutes.Route saved = routes.route(kind);
-            // A saved route into a lair in the sky is dropped, so that a buried one is built instead.
-            if (saved != null && QueenDungeons.hasRoomsAt(world, saved.entry)
-                    && (!QueenDungeonBuilder.buries(world) || saved.entry.getY() < 64)) route = saved;
-        }
-        if (route != null) return spawn(world, player, base, facing, kind, route);
+        WorldServer lairs = LairWorld.get(world.getMinecraftServer());
+        if (lairs == null) return false;
+        NaturalLairRoutes routes = NaturalLairRoutes.get(lairs);
+        NaturalLairRoutes.Route route = kind == LairPortalKind.STANDARD ? LairPortals.standardRoute(lairs) : routes.route(kind);
+        if (route != null && kind.variant != null && !QueenDungeons.hasRoomsAt(lairs, route.entry)) route = null;
+        if (route != null) return spawn(world, lairs, player, base, facing, kind, route);
 
-        EnumFacing buildFacing = facing;
-        BlockPos center = player.getPosition();
-        BlockPos spawn = world.getSpawnPoint();
-        // Ask the world about protection rather than linking to a server-only accessor.
-        if (!world.isBlockModifiable(player, spawn)) {
-            int low=0, high=256;
-            while (high-low>1) {
-                int mid=(low+high)/2;
-                if (world.isBlockModifiable(player,spawn.east(mid))) high=mid;
-                else low=mid;
-            }
-            int protection=low;
-            int margin = kind == LairPortalKind.ABYSS ? QueenDungeonBuilder.ABYSS_HALF_WIDTH + 4 : 27;
-            if (Math.abs(center.getX()-spawn.getX())<=protection+margin+3
-                    && Math.abs(center.getZ()-spawn.getZ())<=protection+margin+3) {
-                EnumFacing away = EnumFacing.getFacingFromVector(base.getX() - spawn.getX(), 0, base.getZ() - spawn.getZ());
-                center = spawn.offset(away, protection + margin);
-                buildFacing = away.rotateY();
-            }
+        EnumFacing lairFacing = EnumFacing.SOUTH;
+        BlockPos origin = new BlockPos(kind.slot(), QueenDungeonBuilder.BURIED_FLOOR, 0);
+        if (kind == LairPortalKind.NECROMANCER) {
+            NaturalLairRoutes.Route site = NecromancerTower.lairSite(lairs, new BlockPos(kind.slot(), 64, 0));
+            routes.record(kind, site.entry, site.facing);
+            return spawn(world, lairs, player, base, facing, kind, site);
         }
-        final EnumFacing destinationFacing = buildFacing;
         LairBuildWork work;
         if (kind == LairPortalKind.STANDARD) {
-            BlockPos floor = center.offset(destinationFacing.getOpposite(), 112);
-            BlockPos origin = new BlockPos(floor.getX(), 233, floor.getZ());
-            if (QueenDungeonBuilder.buries(world)) {
-                // Beside the Queens' lairs, which share the same depth.
-                BlockPos wanted = new BlockPos(floor.getX(), QueenDungeonBuilder.BURIED_FLOOR, floor.getZ());
-                for (int step = 0; step < 12; step++) {
-                    origin = wanted.offset(destinationFacing.rotateY(), (step % 2 == 0 ? 1 : -1) * ((step + 1) / 2) * 96);
-                    if (!QueenDungeons.intersectsThemed(world, SpiderLairCommand.footprint(origin, destinationFacing))) break;
-                }
-            }
-            work = SpiderLairCommand.prepare(world, player, origin, destinationFacing, true, () -> {});
+            work = SpiderLairCommand.prepare(lairs, player, origin, lairFacing, true, () -> {});
         } else {
-            int height;
-            switch (kind) {
-                case CRIMSON: height = 169; break;
-                // Leave the taller Plague vault below the Crimson stratum (169).
-                case PLAGUE: height = 144; break;
-                case VOID: height = 199; break;
-                // Above the Void roof (215); only a flat world uses these heights.
-                case ABYSS: height = 216; break;
-                default: throw new IllegalArgumentException(kind.name());
-            }
-            BlockPos origin = center.offset(destinationFacing.getOpposite(), 60);
-            NaturalLairRoutes.Route previous = routes.route(kind);
-            if (QueenDungeonBuilder.buries(world)) {
-                // Underground they all share one depth, so they have to stand side by side.
-                BlockPos wanted = new BlockPos(origin.getX(), QueenDungeonBuilder.BURIED_FLOOR, origin.getZ());
-                for (int step = 0; step < 12; step++) {
-                    BlockPos candidate = wanted.offset(destinationFacing.rotateY(), (step % 2 == 0 ? 1 : -1) * ((step + 1) / 2) * 96);
-                    origin = candidate;
-                    if (!QueenDungeons.intersectsExisting(world,
-                            QueenDungeonBuilder.footprint(kind.variant, candidate, destinationFacing))) break;
-                }
-            } else if (previous != null) {
-                BlockPos delta = center.subtract(previous.entry);
-                EnumFacing right = destinationFacing.rotateY();
-                int side = delta.getX() * right.getFrontOffsetX() + delta.getZ() * right.getFrontOffsetZ();
-                if (Math.abs(side) < 48 && Math.abs(delta.getX()) < 112 && Math.abs(delta.getZ()) < 112) {
-                    origin = origin.offset(right, side < 0 ? -68 : 68);
-                }
-            }
-            work = QueenDungeonBuilder.prepare(player, kind.variant, new BlockPos(origin.getX(), height, origin.getZ()),
-                    destinationFacing, plan -> {
-                        QueenDungeons.record(world, plan);
-                        routes.record(kind, plan.lobby != null ? plan.lobby : plan.entry, destinationFacing);
-                    });
+            work = QueenDungeonBuilder.prepare(lairs, player, kind.variant, origin, lairFacing, plan -> {
+                QueenDungeons.record(lairs, plan);
+                routes.record(kind, plan.lobby != null ? plan.lobby : plan.entry, lairFacing);
+            });
         }
         queue(world, work, null, () -> {
-            NaturalLairRoutes.Route built = kind == LairPortalKind.STANDARD ? LairPortals.standardRoute(world) : routes.route(kind);
-            spawn(world, player, base, facing, kind, built);
+            NaturalLairRoutes.Route built = kind == LairPortalKind.STANDARD ? LairPortals.standardRoute(lairs) : routes.route(kind);
+            if (built != null) spawn(world, lairs, player, base, facing, kind, built);
         });
         return true;
     }
 
-    private static boolean spawn(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing facing,
+    private static boolean spawn(WorldServer world, WorldServer lairs, EntityPlayerMP player, BlockPos base, EnumFacing facing,
                               LairPortalKind kind, NaturalLairRoutes.Route route) {
         long expiry = LairPortals.lifetimeEnd(world);
-        if (LairPortals.spawnLinked(world, player, base, facing, kind, route, expiry) == null) return false;
+        if (LairPortals.spawnLinked(world, lairs, player, base, facing, kind, route, expiry) == null) return false;
         LairEntranceData data = LairEntranceData.get(world);
         data.automaticEntranceUntil = expiry;
         data.markDirty();
         LairPortals.announce(world, base, kind);
         return true;
     }
-
     static void requireIdle(WorldServer world) throws CommandException {
         if (PENDING.containsKey(world)) throw new CommandException("necrocraft.dungeon.busy");
     }

@@ -2,7 +2,7 @@
   "parent": "block/block",
   "textures": {
     "stone": "minecraft:blocks/cobblestone_mossy",
-    "particle": "#stone"
+    "particle": "minecraft:blocks/cobblestone_mossy"
   },
   "elements": [
     {

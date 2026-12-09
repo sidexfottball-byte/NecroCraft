@@ -197,6 +197,8 @@ public final class SystemScreen extends GuiScreen {
         drawRect(MENU, HEAD, MENU + 1, H - 1, LINE);
 
         drawMenu(mx, my);
+        side(58, H - 62, "necrocraft.guide.button", mx, my);
+        side(59, H - 46, "necrocraft.team.button", mx, my);
         // The shop is its own window, opened from under the sections.
         boolean shop = inside(mx, my, 4, H - 30, MENU - 7, 24);
         box(4, H - 30, MENU - 7, 24, shop ? 0xff4a3a10 : 0xff2a2208, shop ? 0xffffe28a : 0xffb08a2a);
@@ -225,6 +227,11 @@ public final class SystemScreen extends GuiScreen {
     }
 
     private static int entryY(int index) { return HEAD + 8 + index * ENTRY; }
+
+    /** A thin button under the sections. */
+    private void side(int id, int y, String key, int mx, int my) {
+        button(id, 4, y, MENU - 7, 14, I18n.format(key), true, mx, my);
+    }
 
     private void drawMenu(int mx, int my) {
         mark = toward(mark, section, 14);
@@ -512,6 +519,16 @@ public final class SystemScreen extends GuiScreen {
         if (button == 0 && inside(mx, my, 4, H - 30, MENU - 7, 24)) {
             sound(SoundEvents.UI_BUTTON_CLICK, 1.2F);
             mc.displayGuiScreen(new ShopScreen(this));
+            return;
+        }
+        if (button == 0 && inside(mx, my, 4, H - 62, MENU - 7, 14)) {
+            sound(SoundEvents.UI_BUTTON_CLICK, 1.2F);
+            mc.displayGuiScreen(new GuideScreen(this));
+            return;
+        }
+        if (button == 0 && inside(mx, my, 4, H - 46, MENU - 7, 14)) {
+            sound(SoundEvents.UI_BUTTON_CLICK, 1.2F);
+            mc.displayGuiScreen(new TeamScreen(this));
             return;
         }
         for (int i = 0; i < ENTRIES.length && button == 0; i++) {

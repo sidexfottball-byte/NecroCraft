@@ -230,7 +230,8 @@ public final class NecromancerTower extends WorldSavedData {
     public NecromancerTower() { this(NAME); }
 
     static NecromancerTower get(World world) {
-        MapStorage storage = world.getMapStorage();
+        // The towers of the world of the lairs belong to that world alone; those of old worlds stay where they were saved.
+        MapStorage storage = LairWorld.is(world) ? world.getPerWorldStorage() : world.getMapStorage();
         NecromancerTower data = storage == null ? null : (NecromancerTower) storage.getOrLoadData(NecromancerTower.class, NAME);
         if (data == null) {
             data = new NecromancerTower(NAME);
@@ -355,6 +356,30 @@ public final class NecromancerTower extends WorldSavedData {
             for (int attempt = 0; attempt < 8; attempt++)
                 if (swampSite((WorldServer) world, middle.add(random.nextInt(11) - 5, 0, random.nextInt(11) - 5), random)) return;
         }
+    }
+
+    /**
+     * The tower of the world of the lairs: a round plateau of earth is raised in the dark and the tower is marked on it
+     * (it rises when a player comes near). Returns the spot in front of its door, where the portal leads.
+     */
+    static NaturalLairRoutes.Route lairSite(WorldServer world, BlockPos top) {
+        int radius = 34;
+        IBlockState dirt = Blocks.DIRT.getDefaultState(), grass = Blocks.GRASS.getDefaultState();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if (dx * dx + dz * dz > radius * radius) continue;
+                for (int y = top.getY() - 7; y < top.getY() - 1; y++) world.setBlockState(top.add(dx, y - top.getY(), dz), dirt, 2);
+                world.setBlockState(top.add(dx, -1, dz), grass, 2);
+            }
+        }
+        NecromancerTower data = get(world);
+        Tower tower = data.at(top);
+        if (tower == null) {
+            tower = new Tower(top, EnumFacing.SOUTH);
+            data.towers.add(tower);
+            data.markDirty();
+        }
+        return new NaturalLairRoutes.Route(tower.pos(0, 0, -17), tower.facing);
     }
 
     /** A swamp tower stands on a patch of solid ground, away from the Heart of the swamp. */
@@ -675,7 +700,7 @@ public final class NecromancerTower extends WorldSavedData {
     @SubscribeEvent
     public static void tick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)
-                || event.world.provider.getDimension() != 0 || event.world.getTotalWorldTime() % 5 != 0
+                || event.world.provider.getDimension() != 0 && !LairWorld.is(event.world) || event.world.getTotalWorldTime() % 5 != 0
                 || event.world.playerEntities.isEmpty()) return;
         WorldServer world = (WorldServer) event.world;
         NecromancerTower data = get(world);
@@ -1020,6 +1045,9 @@ public final class NecromancerTower extends WorldSavedData {
         if (tower == null || tower.bossDead) return;
         tower.bossDead = true;
         tower.boss = null;
+        // The tower is a gate of rank B: those who stand with the Necromancer's fall are paid for it.
+        for (EntityPlayer player : world.playerEntities)
+            if (player instanceof net.minecraft.entity.player.EntityPlayerMP && tower.chamberOf(player) >= 0) GateSystem.lairCleared((net.minecraft.entity.player.EntityPlayerMP) player, LairPortalKind.NECROMANCER.rank());
         BlockPos chest = tower.bossPos();
         world.setBlockState(chest, Blocks.CHEST.getDefaultState().withProperty(BlockChest.FACING, tower.facing.getOpposite()), 2);
         TileEntity tile = world.getTileEntity(chest);
@@ -1029,8 +1057,7 @@ public final class NecromancerTower extends WorldSavedData {
             List<ItemStack> loot = new ArrayList<>();
             loot.add(new ItemStack(Items.DIAMOND, 4 + random.nextInt(4)));
             loot.add(new ItemStack(Items.GOLD_INGOT, 8 + random.nextInt(8)));
-            loot.add(new ItemStack(SpiderQueenLoot.Items.WOVEN_SILK, 2 + random.nextInt(2)));
-            loot.add(new ItemStack(SpiderQueenLoot.Items.ESSENCE, 2 + random.nextInt(3)));
+            loot.add(new ItemStack(Items.EMERALD, 6 + random.nextInt(6)));
             loot.add(new ItemStack(Items.EXPERIENCE_BOTTLE, 16 + random.nextInt(16)));
             loot.add(new ItemStack(Items.GOLDEN_APPLE, 1 + random.nextInt(2), 1));
             for (int i = 0; i < loot.size(); i++) box.setInventorySlotContents(13 - loot.size() / 2 + i, loot.get(i));

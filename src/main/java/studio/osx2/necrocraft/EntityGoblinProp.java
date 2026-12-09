@@ -20,12 +20,17 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 public final class EntityGoblinProp extends Entity {
     /** The hung ones are placed by their hook and reach down from it; the rest stand on the ground. */
     public static final int HANGING = 0, BONES = 1, TOTEM = 2, RACK = 3, THRONE = 4, CAULDRON = 5, LOOT = 6, DRUM = 7,
-            GREAT_THRONE = 8, CAGE = 9, SKULLS = 10, SCARECROW = 11, PEN = 12;
+            GREAT_THRONE = 8, CAGE = 9, SKULLS = 10, SCARECROW = 11, PEN = 12, LAMP_POST = 13, GOLD_PILE = 14, STASH = 15,
+            BRAZIER = 16, ORE_CART = 17, MAP_TABLE = 18, BANNER_POLE = 19, RUNE_STONE = 20, BEDROLL = 21;
     public static final String[] KINDS = {"hanging", "bones", "totem", "rack", "throne", "cauldron", "loot", "drum",
-            "great_throne", "cage", "skulls", "scarecrow", "pen"};
+            "great_throne", "cage", "skulls", "scarecrow", "pen", "lamp_post", "gold_pile", "stash", "brazier", "ore_cart", "map_table",
+            "banner_pole", "rune_stone", "bedroll"};
     /** Width and height of what can be hit; for the hung ones the height goes down from the hook. */
     private static final float[][] SIZE = {{.6F, 3F}, {1F, .5F}, {.8F, 3F}, {1.6F, 1.7F}, {1.2F, 2F}, {.9F, 1.6F}, {1.1F, .6F}, {1F, 1F},
-            {2.6F, 3.8F}, {1F, 3F}, {.5F, 2.4F}, {.8F, 2.4F}, {1.4F, 2F}};
+            {4.2F, 6.4F}, {1F, 3F}, {.5F, 2.4F}, {.8F, 2.4F}, {1.4F, 2F},
+            {.8F, 2.9F}, {1.5F, 1F}, {1.1F, .8F}, {.9F, 1.7F}, {1.5F, 1F}, {1.3F, 1F}, {1.2F, 3.8F}, {.9F, 3.1F}, {1.2F, .45F}};
+    /** A stash that was opened holds nothing more; one a player puts down is empty from the start. */
+    private boolean looted;
     private static final DataParameter<Integer> KIND = EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT);
 
     public EntityGoblinProp(World world) {
@@ -73,6 +78,9 @@ public final class EntityGoblinProp extends Entity {
         prevPosX = posX;
         prevPosY = posY;
         prevPosZ = posZ;
+        if (world.isRemote && (kind() == BRAZIER || kind() == LAMP_POST) && rand.nextInt(kind() == BRAZIER ? 3 : 10) == 0)
+            world.spawnParticle(kind() == BRAZIER ? net.minecraft.util.EnumParticleTypes.FLAME : net.minecraft.util.EnumParticleTypes.SMOKE_NORMAL,
+                    posX + (rand.nextDouble() - .5) * .3, posY + (kind() == BRAZIER ? 1.5 : 2.3), posZ + (rand.nextDouble() - .5) * .3, 0, .02, 0);
         // whatever it hung from is gone: it comes down
         if (world.isRemote || !hung(kind()) || ticksExisted % 20 != 19) return;
         BlockPos hold = new BlockPos(posX, posY, posZ);
@@ -89,6 +97,14 @@ public final class EntityGoblinProp extends Entity {
     @Override public boolean canBeCollidedWith() { return !isDead; }
 
     @Override public boolean processInitialInteract(EntityPlayer player, net.minecraft.util.EnumHand hand) {
+        if (kind() == STASH && hand == net.minecraft.util.EnumHand.MAIN_HAND) {
+            if (!world.isRemote && !looted) {
+                looted = true;
+                GoblinLoot.spill(this, rand, posY < 55);
+                playSound(SoundEvents.BLOCK_CHEST_OPEN, 1F, 1F);
+            }
+            return true;
+        }
         if (kind() != PEN || hand != net.minecraft.util.EnumHand.MAIN_HAND) return false;
         if (player instanceof net.minecraft.entity.player.EntityPlayerMP && Desertion.isPen(this))
             Desertion.open((net.minecraft.entity.player.EntityPlayerMP) player, this);
@@ -117,7 +133,17 @@ public final class EntityGoblinProp extends Entity {
     @SideOnly(Side.CLIENT)
     @Override public AxisAlignedBB getRenderBoundingBox() { return getEntityBoundingBox().grow(2, 4, 2); }
 
-    @Override protected void readEntityFromNBT(NBTTagCompound tag) { setKind(tag.getInteger("Kind")); }
+    @Override protected void readEntityFromNBT(NBTTagCompound tag) {
+        setKind(tag.getInteger("Kind"));
+        looted = tag.getBoolean("Looted");
+    }
 
-    @Override protected void writeEntityToNBT(NBTTagCompound tag) { tag.setInteger("Kind", kind()); }
+    /** Put down by a player: a stash brought home is a piece of furniture, not a purse. */
+    void emptied() { looted = true; }
+
+    @Override protected void writeEntityToNBT(NBTTagCompound tag) {
+        tag.setInteger("Kind", kind());
+        tag.setBoolean("Looted", looted);
+    }
 }
+

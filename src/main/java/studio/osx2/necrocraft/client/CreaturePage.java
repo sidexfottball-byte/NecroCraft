@@ -72,8 +72,7 @@ final class CreaturePage {
     }
 
     private static String name(BestiaryPreview entry) {
-        boolean shown = entry.type != null && (entry.type.isQueen() || entry.type.isNamed()) || unlocked(entry);
-        return shown ? I18n.format(entry.nameKey()) : "???";
+        return unlocked(entry) ? I18n.format(entry.nameKey()) : "???";
     }
 
     private static int category(BestiaryPreview entry) {
@@ -252,12 +251,17 @@ final class CreaturePage {
         ServantType type = selected.type;
         SpiderFieldGuide guide = selected.guide;
         boolean open = unlocked(selected);
+        // A boss not yet won keeps its secrets.
+        if (!open && category(selected) == ServantType.Category.BOSS.ordinal()) {
+            section(lines, leveling("unlock_title"), text("boss_unknown"));
+            return lines;
+        }
         if (type != null && type.isNamed()) {
             section(lines, text("gift"), I18n.format("necrocraft.named.gift." + type.id.getResourcePath()));
             if (!open) section(lines, leveling("unlock_title"), I18n.format("necrocraft.named.source." + type.id.getResourcePath()));
         } else if (!open) {
             section(lines, leveling("unlock_title"), type != null && type.isQueen()
-                    ? reference("boss.tame.body", NecroCraftConfig.SPIDER_QUEEN.tameEssences) : leveling("unlock", selected.requiredKills));
+                    ? reference("boss.tame.body") : leveling("unlock", selected.requiredKills));
         }
         if (type != null && open) {
             SoulProgress soul = ShadowPage.soul(type);
@@ -282,16 +286,15 @@ final class CreaturePage {
         }
         if (type != null && type.isQueen()) {
             NecroCraftConfig.SpiderQueen config = NecroCraftConfig.SPIDER_QUEEN;
-            int luck = 2 * BestiaryClient.upgrades[PlayerUpgrade.LUCK.ordinal()];
+            int luck = 2 * Math.max(BestiaryClient.upgrades[PlayerUpgrade.LUCK.ordinal()],
+                    PlayerUpgrade.rankFrom(SystemClient.stats[studio.osx2.necrocraft.PlayerStats.LUCK]));
             section(lines, reference("boss.phase1"), reference("boss.phase1.body"));
             section(lines, reference("boss.phase2"), reference("boss.phase2.body"));
             section(lines, reference("boss.phase3"), reference("boss.phase3.body", QueenMarker.HEALING_HITS,
                     config.cocoonHealPercentPerSecond, config.cocoonVeilSeconds));
-            section(lines, reference("boss.tame"), reference("boss.tame.body", config.tameEssences));
-            section(lines, reference("boss.silk"), reference("boss.silk.body"));
+            section(lines, reference("boss.tame"), reference("boss.tame.body"));
             section(lines, reference("boss.gear"), reference("boss.gear.body",
                     SpiderQueenLoot.gearChance(config.bladeDropChance, luck), SpiderQueenLoot.gearChance(config.chestplateDropChance, luck)));
-            section(lines, reference("boss.essence"), reference("boss.essence.body"));
             section(lines, reference("boss.egg"), reference("boss.egg.body"));
         } else if (type != null && !type.isNamed()) {
             section(lines, leveling("hunt_title"), leveling(type == ServantType.COW ? "hunt_cow" : "hunt"));
@@ -326,11 +329,6 @@ final class CreaturePage {
         ResourceLocation id = selected.type.isQueen() ? QueenVariant.CRIMSON.soulId : selected.id;
         String key = "necrocraft.bestiary.skill." + id.getResourcePath() + "." + (skill + 1);
         return I18n.hasKey(key) ? I18n.format(key) : I18n.format("necrocraft.bestiary.skill.slot", skill + 1);
-    }
-
-    private boolean eggReady() {
-        return selected.type == ServantType.CHICKEN && BestiaryClient.goldenEggReady
-                && ShadowPage.soul(selected.type).rank(SoulProgress.SKILL_COUNT - 1) > 0;
     }
 
     private static int keyRow(int skill) { return VIEW_Y + skill * 17; }
@@ -379,8 +377,7 @@ final class CreaturePage {
         }
         String reason = blocked();
         ui.button(90, CARD_X + 4, ACTION_Y, 92, 16, text("fight", ShadowMonarch.cost(SystemClient.monarch, type.manaCost)), reason == null, mx, my);
-        ui.button(91, CARD_X + 100, ACTION_Y, eggReady() ? 44 : 92, 16, text("tree"), open, mx, my);
-        if (eggReady()) ui.button(92, CARD_X + 148, ACTION_Y, 44, 16, I18n.format("necrocraft.golden_egg.eat"), true, mx, my);
+        ui.button(91, CARD_X + 100, ACTION_Y, 92, 16, text("tree"), open, mx, my);
         if (reason != null && SystemScreen.inside(mx, my, CARD_X + 4, ACTION_Y, 92, 16))
             ui.tip(I18n.format("necrocraft.bestiary.summon_hint." + reason, type.requiredPlayerLevel));
     }
@@ -482,10 +479,7 @@ final class CreaturePage {
             BestiaryProgressNetwork.shadowOrder(ShadowArmy.SUMMON, type);
             ui.burst(CARD_X + 50, ACTION_Y + 8, 0xb79cff, 30);
             ui.sound(SoundEvents.ENTITY_ENDERMEN_TELEPORT, .7F);
-        } else if (eggReady() && SystemScreen.inside(mx, my, CARD_X + 148, ACTION_Y, 44, 16)) {
-            BestiaryClient.goldenEggReady = false;
-            BestiaryProgressNetwork.requestEatGoldenEgg();
-        } else if (unlocked(selected) && SystemScreen.inside(mx, my, CARD_X + 100, ACTION_Y, eggReady() ? 44 : 92, 16)) {
+        } else if (unlocked(selected) && SystemScreen.inside(mx, my, CARD_X + 100, ACTION_Y, 92, 16)) {
             ui.sound(SoundEvents.UI_BUTTON_CLICK, 1.1F);
             ui.openTree(type, selected);
         }

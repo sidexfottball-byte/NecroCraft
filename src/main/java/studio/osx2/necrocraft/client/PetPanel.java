@@ -30,7 +30,7 @@ abstract class PetPanel extends GuiScreen {
     long pulsed;
     private float scale=1,ox,oy,dt;
     private int mx,my,hot=-1,held=-1,heldButton=-1;
-    private final float[] glow=new float[32];
+    private final float[] glow=new float[48];
     static String text(String key,Object... values) {return I18n.format("necrocraft.pet."+key,values);}
     double age() {return WheelMotion.seconds(System.nanoTime()-born);}
     void start(int x,int y) {

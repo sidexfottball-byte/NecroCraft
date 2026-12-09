@@ -33,21 +33,6 @@ public final class NecroCraftConfig {
         public boolean enableIllusioner = false;
     }
 
-    @Config.Name("eggLayer")
-    public static final EggLayer EGG_LAYER = new EggLayer();
-
-    @Config.Name("decoyEgg")
-    public static final DecoyEgg DECOY_EGG = new DecoyEgg();
-
-    @Config.Name("henPanic")
-    public static final HenPanic HEN_PANIC = new HenPanic();
-
-    @Config.Name("parachute")
-    public static final Parachute PARACHUTE = new Parachute();
-
-    @Config.Name("goldenEgg")
-    public static final GoldenEgg GOLDEN_EGG = new GoldenEgg();
-
     @Config.Name("skeletonSkills")
     public static final SkeletonSkills SKELETON_SKILLS = new SkeletonSkills();
 
@@ -56,18 +41,6 @@ public final class NecroCraftConfig {
 
     @Config.Name("spiderSkills")
     public static final SpiderSkills SPIDER_SKILLS = new SpiderSkills();
-
-    @Config.Name("cowSkills")
-    public static final CowSkills COW_SKILLS = new CowSkills();
-
-    @Config.Name("sheepSkills")
-    public static final SheepSkills SHEEP_SKILLS = new SheepSkills();
-
-    @Config.Name("pigSkills")
-    public static final PigSkills PIG_SKILLS = new PigSkills();
-
-    @Config.Name("mooshroomSkills")
-    public static final MooshroomSkills MOOSHROOM_SKILLS = new MooshroomSkills();
 
     @Config.Name("creeperSkills")
     public static final CreeperSkills CREEPER_SKILLS = new CreeperSkills();
@@ -98,8 +71,9 @@ public final class NecroCraftConfig {
         @Config.Comment("Gates of ranks E to S open by themselves near players.")
         public boolean naturalSpawn = true;
         @Config.Comment("Minutes between two gates opening near the same player.")
-        @Config.RangeInt(min = 5, max = 600) public int intervalMinutes = 20;
-        @Config.Comment("The portals of the Queens' lairs are gates of rank S: the same player level is needed to step in.")
+        @Config.Name("intervalMinutes25")
+        @Config.RangeInt(min = 5, max = 600) public int intervalMinutes = 25;
+        @Config.Comment("The portals of the Queens' lairs are gates of the rank of their Queen (E, B, A, A): the same player level is needed to step in.")
         public boolean lairsNeedRank = true;
     }
 
@@ -222,7 +196,6 @@ public final class NecroCraftConfig {
         @Config.RangeInt(min = 1, max = 120) public int bladeVenomCooldownSeconds = 8;
         @Config.RangeInt(min = 0, max = 100) public int bladeDropChance = 15;
         @Config.RangeInt(min = 0, max = 100) public int chestplateDropChance = 15;
-        @Config.RangeInt(min = 1, max = 64) public int tameEssences = 4;
         @Config.RangeInt(min = 1, max = 100) public int tameBaseChance = 25;
         @Config.RangeInt(min = 0, max = 100) public int tameFailureBonus = 5;
         @Config.RangeInt(min = 1, max = 100) public int tameChanceCap = 70;
@@ -246,8 +219,10 @@ public final class NecroCraftConfig {
     public static final class LairPortals {
         @Config.Comment("Percent chance per check for one natural Overworld portal. Zero disables natural portals.")
         @Config.RangeInt(min = 0, max = 100) public int spawnChancePercent = 100;
-        @Config.RangeInt(min = 1, max = 1440) public int checkIntervalMinutes = 2;
-        @Config.RangeInt(min = 1, max = 1440) public int entranceLifetimeMinutes = 20;
+        @Config.Name("checkIntervalMinutes25")
+        @Config.RangeInt(min = 1, max = 1440) public int checkIntervalMinutes = 25;
+        @Config.Name("entranceLifetimeMinutes40")
+        @Config.RangeInt(min = 1, max = 1440) public int entranceLifetimeMinutes = 40;
     }
 
     public static final class CreeperSkills {
@@ -276,114 +251,6 @@ public final class NecroCraftConfig {
         @Config.RangeDouble(min = .5, max = 16) public double implosionBlastRadius = 3;
         @Config.RangeDouble(min = .1, max = 100) public double implosionDamage = 10;
         @Config.RangeInt(min = 1) public int implosionCooldown = 90;
-    }
-
-    public static final class MooshroomSkills {
-        @Config.RangeInt(min = 1, max = 64) public int commandRange = 16;
-        @Config.RangeInt(min = 1) public int stewFirstSeconds = 5;
-        @Config.RangeInt(min = 1) public int stewLastSeconds = 20;
-        @Config.RangeInt(min = 1) public int stewCooldown = 300;
-        @Config.RangeInt(min = 1, max = 32) public int trampolineAimRange = 8;
-        @Config.RangeDouble(min = .3, max = 2) public double trampolineRadius = .75;
-        @Config.RangeInt(min = 1, max = 32) public int trampolineFirstHeight = 3;
-        @Config.RangeInt(min = 1, max = 32) public int trampolineLastHeight = 8;
-        @Config.RangeInt(min = 1) public int trampolineLifetime = 8;
-        @Config.RangeInt(min = 1) public int trampolineCooldown = 30;
-        @Config.RangeInt(min = 1, max = 32) public int hallucinationRadius = 8;
-        @Config.RangeInt(min = 1, max = 32) public int hallucinationFirstTargets = 1;
-        @Config.RangeInt(min = 1, max = 32) public int hallucinationLastTargets = 3;
-        @Config.RangeInt(min = 1) public int hallucinationDuration = 4;
-        @Config.RangeInt(min = 1) public int hallucinationCooldown = 45;
-        @Config.RangeInt(min = 1, max = 64) public int networkFirstRadius = 10;
-        @Config.RangeInt(min = 1, max = 64) public int networkLastRadius = 24;
-        @Config.RangeInt(min = 1) public int networkDuration = 8;
-        @Config.RangeInt(min = 1) public int networkCooldown = 40;
-        @Config.RangeInt(min = 1, max = 16) public int ringFirstRadius = 2;
-        @Config.RangeInt(min = 1, max = 16) public int ringLastRadius = 5;
-        @Config.RangeDouble(min = .25, max = 8) public double ringVerticalReach = 1.5;
-        @Config.RangeInt(min = 1) public int ringDuration = 6;
-        @Config.RangeDouble(min = .1, max = 100) public double ringHealing = 1;
-        @Config.RangeInt(min = 1) public int ringCooldown = 90;
-    }
-
-    public static final class PigSkills {
-        @Config.RangeInt(min = 1, max = 64) public int commandRange = 16;
-        @Config.RangeInt(min = 1, max = 64) public int treasureFirstRange = 12;
-        @Config.RangeInt(min = 1, max = 64) public int treasureLastRange = 32;
-        @Config.RangeInt(min = 1) public int treasureCooldown = 180;
-        @Config.RangeInt(min = 1) public int treasureGuideSeconds = 45;
-        @Config.RangeInt(min = 1) public int treasureWaitDistance = 8;
-        @Config.RangeDouble(min = .1, max = 2) public double treasureSpeed = 1.05;
-        @Config.RangeInt(min = 1, max = 16) public int mudRadius = 4;
-        @Config.RangeDouble(min = .05, max = .95) public double mudSlowness = .5;
-        @Config.RangeInt(min = 1) public int mudFirstSeconds = 3;
-        @Config.RangeInt(min = 1) public int mudLastSeconds = 8;
-        @Config.RangeInt(min = 1) public int mudCooldown = 30;
-        @Config.RangeInt(min = 1, max = 64) public int rollFirstRange = 6;
-        @Config.RangeInt(min = 1, max = 64) public int rollLastRange = 14;
-        @Config.RangeDouble(min = .1, max = 1) public double rollSpeed = .7;
-        @Config.RangeDouble(min = .1, max = 3) public double rollKnockback = 1.05;
-        @Config.RangeInt(min = 1) public int rollCooldown = 20;
-        @Config.RangeInt(min = 1, max = 24) public int potionFirstRange = 3;
-        @Config.RangeInt(min = 1, max = 24) public int potionLastRange = 8;
-        @Config.RangeInt(min = 1) public int potionCooldown = 30;
-        @Config.RangeInt(min = 1, max = 100) public int bankFirstPercent = 10;
-        @Config.RangeInt(min = 1, max = 100) public int bankLastPercent = 35;
-        @Config.RangeInt(min = 1) public int bankSeconds = 6;
-        @Config.RangeInt(min = 1, max = 16) public int bankRadius = 5;
-        @Config.RangeDouble(min = .1, max = 3) public double bankKnockback = 1.2;
-        @Config.RangeInt(min = 1) public int bankCooldown = 60;
-    }
-
-    public static final class SheepSkills {
-        @Config.RangeInt(min = 1, max = 64) public int commandRange = 16;
-        @Config.RangeInt(min = 1) public int coloredFirstSeconds = 5;
-        @Config.RangeInt(min = 1) public int coloredLastSeconds = 15;
-        @Config.RangeInt(min = 1) public int coloredCooldown = 60;
-        @Config.RangeInt(min = 1) public int cocoonFirstAbsorption = 3;
-        @Config.RangeInt(min = 1) public int cocoonLastAbsorption = 10;
-        @Config.RangeInt(min = 1) public int cocoonCooldown = 45;
-        @Config.RangeDouble(min = .1) public double staticRunDistance = 12;
-        @Config.RangeDouble(min = .01, max = 2) public double staticMinRunSpeed = .1;
-        @Config.RangeDouble(min = .1) public double staticDamage = 2;
-        @Config.RangeInt(min = 1, max = 32) public int staticRadius = 6;
-        @Config.RangeInt(min = 1) public int staticFirstTargets = 1;
-        @Config.RangeInt(min = 1) public int staticLastTargets = 4;
-        @Config.RangeInt(min = 1) public int staticCooldown = 15;
-        @Config.RangeInt(min = 1, max = 32) public int sleepRadius = 8;
-        @Config.RangeInt(min = 1) public int sleepGazeSeconds = 2;
-        @Config.RangeDouble(min = .1, max = .99) public double sleepLookDot = .96;
-        @Config.RangeInt(min = 1) public int sleepFirstSeconds = 2;
-        @Config.RangeInt(min = 1) public int sleepLastSeconds = 5;
-        @Config.RangeInt(min = 1) public int sleepCooldown = 45;
-        @Config.RangeInt(min = 1) public int cloudFirstSeconds = 3;
-        @Config.RangeInt(min = 1) public int cloudLastSeconds = 10;
-        @Config.RangeInt(min = 1) public int cloudCooldown = 60;
-    }
-
-    public static final class CowSkills {
-        @Config.RangeInt(min = 1, max = 64) public int commandRange = 16;
-        @Config.RangeInt(min = 1, max = 64) public int grazeHealRange = 8;
-        @Config.RangeInt(min = 1) public int grazeRankOneHealing = 2;
-        @Config.RangeInt(min = 1) public int grazeRankSixHealing = 6;
-        @Config.RangeInt(min = 1, max = 100) public int grazeAnimationTicks = 24;
-        @Config.RangeInt(min = 1) public int grazeCooldown = 45;
-        @Config.RangeInt(min = 1, max = 32) public int bellRankOneRadius = 6;
-        @Config.RangeInt(min = 1, max = 32) public int bellRankSixRadius = 12;
-        @Config.RangeInt(min = 1) public int bellDuration = 6;
-        @Config.RangeInt(min = 1) public int bellCooldown = 30;
-        @Config.RangeInt(min = 1, max = 32) public int milkRankOneRadius = 3;
-        @Config.RangeInt(min = 1, max = 32) public int milkRankSixRadius = 7;
-        @Config.RangeInt(min = 1) public int milkCooldown = 120;
-        @Config.RangeInt(min = 1) public int wallRankOneSeconds = 2;
-        @Config.RangeInt(min = 1) public int wallRankSixSeconds = 5;
-        @Config.RangeDouble(min = 1, max = 4) public double wallDistance = 1.5;
-        @Config.RangeInt(min = 1) public int wallCooldown = 40;
-        @Config.RangeInt(min = 1, max = 64) public int herdRankOneRange = 8;
-        @Config.RangeInt(min = 1, max = 64) public int herdRankSixRange = 16;
-        @Config.RangeDouble(min = .1, max = 2) public double herdSpeed = .65;
-        @Config.RangeDouble(min = .05, max = 3) public double herdKnockback = 1.1;
-        @Config.RangeInt(min = 1) public int herdCooldown = 60;
     }
 
     public static final class SpiderSkills {
@@ -450,92 +317,6 @@ public final class NecroCraftConfig {
         @Config.Comment("Production pauses when at least this many items of the same kind are on the ground nearby.")
         @Config.RangeInt(min = 1)
         public int itemLimit = 16;
-    }
-
-    public static final class EggLayer {
-        @Config.Comment("Seconds between eggs at rank 1.")
-        @Config.RangeInt(min = 1)
-        public int rankOneIntervalSeconds = 300;
-
-        @Config.Comment("Seconds between eggs at rank 6. Intermediate ranks are evenly spaced.")
-        @Config.RangeInt(min = 1)
-        public int rankSixIntervalSeconds = 150;
-    }
-
-    public static final class DecoyEgg {
-        @Config.Comment("Maximum distance in blocks to place the decoy egg at the block under the crosshair.")
-        @Config.RangeInt(min = 1)
-        public int castDistance = 8;
-
-        @Config.Comment("Maximum distance in blocks from a hostile mob to the decoy egg.")
-        @Config.RangeInt(min = 1)
-        public int lureRadius = 8;
-
-        @Config.Comment("Duration in seconds at rank 1.")
-        @Config.RangeInt(min = 1)
-        public int rankOneDurationSeconds = 2;
-
-        @Config.Comment("Duration in seconds at rank 6. Intermediate ranks are evenly spaced.")
-        @Config.RangeInt(min = 1)
-        public int rankSixDurationSeconds = 5;
-
-        @Config.Comment("Seconds between successful uses of this skill.")
-        @Config.RangeInt(min = 1)
-        public int cooldownSeconds = 30;
-    }
-
-    public static final class HenPanic {
-        @Config.Comment("Blocks around the chicken affected by the panic. The owner must also be within this range.")
-        @Config.RangeInt(min = 1)
-        public int radius = 12;
-
-        @Config.RangeInt(min = 1)
-        public int rankOneDurationSeconds = 1;
-
-        @Config.RangeInt(min = 1)
-        public int rankSixDurationSeconds = 3;
-
-        @Config.RangeInt(min = 1)
-        public int cooldownSeconds = 40;
-    }
-
-    public static final class Parachute {
-        @Config.Comment("Maximum distance in blocks from the falling owner to a summoned chicken.")
-        @Config.RangeInt(min = 1)
-        public int supportRadius = 8;
-
-        @Config.Comment("How far the owner must fall before a chicken catches them.")
-        @Config.RangeDouble(min = 1.0)
-        public double triggerFallBlocks = 3.0D;
-
-        @Config.Comment("Target maximum downwards motion in blocks per tick during the effect.")
-        @Config.RangeDouble(min = 0.01, max = 1.0)
-        public double descentSpeed = 0.15D;
-
-        @Config.RangeInt(min = 1, max = Integer.MAX_VALUE / 20)
-        public int rankOneDurationSeconds = 2;
-
-        @Config.RangeInt(min = 1, max = Integer.MAX_VALUE / 20)
-        public int rankSixDurationSeconds = 6;
-
-        @Config.RangeInt(min = 1)
-        public int cooldownSeconds = 60;
-    }
-
-    public static final class GoldenEgg {
-        @Config.Comment("Seconds near a summoned chicken to fill the one Golden Egg charge.")
-        @Config.RangeInt(min = 1)
-        public int productionSeconds = 900;
-
-        @Config.RangeInt(min = 1, max = Integer.MAX_VALUE / 20)
-        public int rankOneAbsorptionSeconds = 10;
-
-        @Config.RangeInt(min = 1, max = Integer.MAX_VALUE / 20)
-        public int rankSixAbsorptionSeconds = 40;
-
-        @Config.Comment("Absorption potion effect level granted when the owner eats the egg.")
-        @Config.RangeInt(min = 1, max = 128)
-        public int absorptionLevel = 1;
     }
 
     public static final class SkeletonSkills {

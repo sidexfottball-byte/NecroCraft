@@ -165,7 +165,6 @@ public final class EntityMirrorTrial extends Entity {
         } else if (stage()==IMPACT && age>=AFTER) {
             if (facets()>=FACETS) {
                 if (QueenDungeons.completeMirror((WorldServer)world,site)) {
-                    SpiderQueenLoot.rewardEssence(owner,QueenVariant.VOID);
                     tell(owner,"won");
                 } else tell(owner,"won_replay");
                 tone(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE,1.14F);

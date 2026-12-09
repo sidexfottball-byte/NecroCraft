@@ -32,22 +32,14 @@ public final class NecroCraft {
         BestiaryProgress.register();
         PenaltyZone.register();
         GateSystem.register();
-        CloudFleeceBlock.registerTile();
+        LairWorld.register();
         SpiderGate.registerTile();
         LairDecor.registerTile();
         SwampCocoons.registerTile();
         AbyssBoulderRoom.registerTile();
         AbyssPuzzleFixtures.registerTile();
-        EntityRegistry.registerModEntity(new ResourceLocation(ID, "decoy_egg"), EntityDecoyEgg.class,
-                "decoy_egg", 0, this, 48, 20, false);
         EntityRegistry.registerModEntity(new ResourceLocation(ID, "zombie_effect"), EntityZombieEffect.class,
                 "zombie_effect", 1, this, 48, 1, false);
-        EntityRegistry.registerModEntity(new ResourceLocation(ID, "cow_phantom"), EntityCowPhantom.class,
-                "cow_phantom", 2, this, 48, 1, false);
-        EntityRegistry.registerModEntity(new ResourceLocation(ID, "pig_roll"), EntityPigRollVisual.class,
-                "pig_roll", 3, this, 48, 1, false);
-        EntityRegistry.registerModEntity(new ResourceLocation(ID, "mushroom_cap"), EntityMushroomCap.class,
-                "mushroom_cap", 4, this, 48, 20, false);
         EntityRegistry.registerModEntity(new ResourceLocation(ID, "creeper_mine"), EntityCreeperMineVisual.class,
                 "creeper_mine", 5, this, 48, 20, false);
         EntityRegistry.registerModEntity(new ResourceLocation(ID, "lair_portal"), EntityLairPortal.class,
@@ -112,7 +104,8 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"bellion"),EntityBellion.class,"bellion",44,this,80,1,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"bellion_spike"),EntityBellionSpike.class,"bellion_spike",45,this,64,10,false);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
-        net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new NecromancerTower.Generator(), 21);
+        // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
+        // (NecromancerTower.Generator is kept for old worlds' sake but not registered.)
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new NinjaLair.Generator(), 22);
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerEntityRenderers();
@@ -126,6 +119,8 @@ public final class NecroCraft {
         BestiaryProgressNetwork.register();
         SystemShop.register();
         RuneItem.register();
+        ServantTags.register();
+        SquadCombat.register();
         NecroSounds.network();
         ItemVenomDagger.register();
         if (event.getSide() == Side.CLIENT) {
@@ -152,26 +147,18 @@ public final class NecroCraft {
         event.registerServerCommand(new IgrisCommand());
         event.registerServerCommand(new BellionCommand());
         event.registerServerCommand(new GoblinCommand());
+        event.registerServerCommand(new HunterTeam());
     }
 
     @Mod.EventHandler
     public void serverStopped(FMLServerStoppedEvent event) {
         BestiaryKills.clearSession();
         Servants.clearSession();
-        DecoyEggSkill.clearSession();
-        HenPanicSkill.clearSession();
-        ParachuteSkill.clearSession();
         RopeArrowSkill.clearSession();
         ProjectileInterceptSkill.clearSession();
         PinArrowSkill.clearSession();
         WhistleArrowSkill.clearSession();
         ZombieSkills.clearSession();
-        CowGrazingSkill.clearSession();
-        CowBellSkill.clearSession();
-        LivingWallSkill.clearSession();
-        SheepSkills.clearSession();
-        PigSkills.clearSession();
-        MooshroomSkills.clearSession();
         CreeperSkills.clearSession();
         ParrotSkills.clearSession();
         Challenges.clearSession();

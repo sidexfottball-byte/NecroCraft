@@ -48,6 +48,7 @@ public final class ItemGoblinProp extends Item {
                     || !world.getBlockState(at.down()).getMaterial().blocksMovement()) return EnumActionResult.FAIL;
             prop = new EntityGoblinProp(world, kind, at.getX() + .5, at.getY(), at.getZ() + .5, yaw);
         }
+        prop.emptied();
         if (!world.isRemote) {
             world.spawnEntity(prop);
             world.playSound(null, prop.getPosition(), SoundEvents.ENTITY_ARMORSTAND_PLACE, SoundCategory.BLOCKS, 1F, .8F);
@@ -56,3 +57,4 @@ public final class ItemGoblinProp extends Item {
         return EnumActionResult.SUCCESS;
     }
 }
+

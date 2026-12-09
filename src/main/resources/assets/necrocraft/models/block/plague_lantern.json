@@ -4,7 +4,7 @@
   "textures": {
     "core": "necrocraft:blocks/plague_core",
     "iron": "necrocraft:blocks/plague_iron",
-    "particle": "#core"
+    "particle": "necrocraft:blocks/plague_core"
   },
   "elements": [
     {

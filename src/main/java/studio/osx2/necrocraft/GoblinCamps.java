@@ -19,7 +19,7 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
  */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class GoblinCamps extends WorldSavedData {
-    static final int APART = 500, FROM_SPAWN = 200, SIGHT = 144;
+    static final int APART = 1500, FROM_SPAWN = 600, SIGHT = 144;
     private static final String NAME = "necrocraft_goblin_camps";
     private static final int[][] AROUND = {{0, 0}, {32, 0}, {-32, 0}, {0, 32}, {0, -32}};
 

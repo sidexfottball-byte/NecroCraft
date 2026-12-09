@@ -121,7 +121,7 @@ public final class BestiaryKills {
             else if (queenType != null) ShadowExtraction.offer(player, progress, soul, queenType, null, variant, player.posX, player.posY, player.posZ);
             progress.gainPlayerExperience(175);
             progress.queenVictoryBonus(variant);
-            if (GateSystem.lair(player.getServerWorld(), player.getPosition())) GateSystem.lairCleared(player);
+            if (GateSystem.lair(player.getServerWorld(), player.getPosition())) GateSystem.lairCleared(player, LairPortalKind.rankOf(variant));
             BestiaryProgressNetwork.sendProgress(player);
         }
     }
@@ -139,7 +139,7 @@ public final class BestiaryKills {
         boolean changed = false;
         ResourceLocation unlockedSoul = null;
         if (mob != null && ("minecraft".equals(mob.getResourceDomain()) || SpiderFieldGuide.of(mob)!=null || EntityThief.ID.equals(mob)
-                || EntityGoblinGatherer.ID.equals(mob))
+                || ServantType.isGoblin(mob))
                 && (type == null || type.isEnabled())) {
             if (progress.hasUnlocked(mob)) {
                 changed = ShadowArmy.gain(player, progress, mob, (int) victim.getMaxHealth() / 4);

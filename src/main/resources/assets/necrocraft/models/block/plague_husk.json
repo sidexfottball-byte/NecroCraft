@@ -3,7 +3,7 @@
   "ambientocclusion": true,
   "textures": {
     "shell": "necrocraft:blocks/plague_husk",
-    "particle": "#shell"
+    "particle": "necrocraft:blocks/plague_husk"
   },
   "elements": [
     {

@@ -101,17 +101,17 @@ public final class EntityGoblinWarrior extends EntityGoblin {
             Vec3d ahead = Vec3d.fromPitchYaw(0, renderYawOffset);
             playSound(SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1F, .8F);
             for (EntityLivingBase near : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(2.8, .5, 2.8))) {
-                if (near == this || near instanceof EntityGoblin) continue;
+                if (near == this || near instanceof EntityGoblin && sameSide((EntityGoblin) near)) continue;
                 Vec3d to = new Vec3d(near.posX - posX, 0, near.posZ - posZ).normalize();
                 if (ahead.dotProduct(to) > .1) strike(near, 2.8, .8F);
             }
         } else if (move == WARCRY && tick == 10) {
             playSound(SoundEvents.ENTITY_WOLF_GROWL, 1.6F, 1.4F);
             playSound(NecroSounds.GOBLIN_CRY, 1.6F, 1F);
-            for (EntityGoblin kin : world.getEntitiesWithinAABB(EntityGoblin.class, getEntityBoundingBox().grow(12, 5, 12))) {
+            for (EntityGoblin kin : world.getEntitiesWithinAABB(EntityGoblin.class, getEntityBoundingBox().grow(12, 5, 12), g -> sameSide(g))) {
                 kin.addPotionEffect(new PotionEffect(MobEffects.SPEED, 120, 0));
                 kin.addPotionEffect(new PotionEffect(MobEffects.STRENGTH, 120, 0));
-                if (kin.getAttackTarget() == null) kin.setAttackTarget(getAttackTarget());
+                if (kin.getAttackTarget() == null && Servants.ownerOf(this) == null) kin.setAttackTarget(getAttackTarget());
                 if (world instanceof WorldServer)
                     ((WorldServer) world).spawnParticle(EnumParticleTypes.VILLAGER_ANGRY, kin.posX, kin.posY + 1.6, kin.posZ, 3, .2, .1, .2, 0D);
             }

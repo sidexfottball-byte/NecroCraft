@@ -27,6 +27,8 @@ final class RitualUnlockToast implements IToast {
             mc.getSoundHandler().playSound(PositionedSoundRecord.getMasterRecord(SoundEvents.BLOCK_NOTE_CHIME,1.27F));
             chimed=true;
         }
+        // A window opened while the card is up stays clear.
+        if (mc.currentScreen!=null) return Visibility.SHOW;
         double reveal=RuneGeometry.smooth(elapsed/340.0);
         RitualGilding.button(mc,0,0,160,32,(float)(.3+.63*(1-reveal)),true);
         int size=21+(int)Math.round(6*reveal);

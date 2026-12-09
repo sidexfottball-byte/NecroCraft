@@ -63,35 +63,24 @@ public final class SpiderQueenLoot {
                 NecroCraft.ID + ":queen_chitin", 32, new int[]{0, 0, 5, 0}, 12, SoundEvents.ITEM_ARMOR_EQUIP_IRON, 0);
         public static final Item BLADE = identify(new Blade(QueenVariant.CRIMSON), "queen_blade", CreativeTabs.COMBAT);
         public static final Item CHEST = identify(new Chestplate(QueenVariant.CRIMSON), "queen_chestplate", CreativeTabs.COMBAT);
-        public static final Item SILK = identify(new Item(), "queen_silk", CreativeTabs.MATERIALS);
-        public static final Item FANG = identify(new Item(), "queen_fang", null);
-        public static final Item HEART = identify(new Item(), "queen_heart", null);
-        public static final Item EGG = identify(new Item(), "queen_egg", null);
-        public static final Item ESSENCE = identify(new Item(), "queen_essence", CreativeTabs.MATERIALS);
-        public static final Item WOVEN_SILK = identify(new Item(), "queen_woven_silk", CreativeTabs.MATERIALS);
         public static final Item HARPOON = identify(new PlagueHarpoon(), "plague_harpoon", CreativeTabs.TOOLS);
         private static final EnumMap<QueenVariant, Gear> VARIANT_GEAR = new EnumMap<>(QueenVariant.class);
         private static final Item[] ALL;
 
         static {
             List<Item> items = new ArrayList<>();
-            Item[] crimson = {BLADE, CHEST, SILK, FANG, HEART, EGG, ESSENCE, WOVEN_SILK};
-            for (Item item : crimson) items.add(item);
+            items.add(BLADE);
+            items.add(CHEST);
             items.add(HARPOON);
-            VARIANT_GEAR.put(QueenVariant.CRIMSON, new Gear(BLADE, CHEST, SILK, ESSENCE));
+            VARIANT_GEAR.put(QueenVariant.CRIMSON, new Gear(BLADE, CHEST));
             for (QueenVariant variant : QueenVariant.values()) {
                 if (variant == QueenVariant.CRIMSON) continue;
                 String prefix = "queen_" + variant.id + "_";
                 Item blade = identify(new Blade(variant), prefix + "blade", CreativeTabs.COMBAT);
                 Item chest = identify(new Chestplate(variant), prefix + "chestplate", CreativeTabs.COMBAT);
-                Item silk = identify(new Item(), prefix + "silk", CreativeTabs.MATERIALS);
-                Item essence = identify(new Item(), prefix + "essence", CreativeTabs.MATERIALS);
-                VARIANT_GEAR.put(variant, new Gear(blade, chest, silk, essence));
+                VARIANT_GEAR.put(variant, new Gear(blade, chest));
                 items.add(blade);
                 items.add(chest);
-                items.add(silk);
-                items.add(essence);
-                items.add(identify(new Item(), prefix + "woven_silk", CreativeTabs.MATERIALS));
             }
             ALL = items.toArray(new Item[items.size()]);
         }
@@ -104,14 +93,10 @@ public final class SpiderQueenLoot {
     private static final class Gear {
         final Item blade;
         final Item chest;
-        final Item silk;
-        final Item essence;
 
-        Gear(Item blade, Item chest, Item silk, Item essence) {
+        Gear(Item blade, Item chest) {
             this.blade = blade;
             this.chest = chest;
-            this.silk = silk;
-            this.essence = essence;
         }
     }
 
@@ -131,15 +116,22 @@ public final class SpiderQueenLoot {
         event.getRegistry().registerAll(VENOM, CONTAGION);
     }
 
-    public static Item essence(QueenVariant variant) { return gear(variant).essence; }
+    /** Silk, essences and the other crafting leftovers are gone: old stacks vanish quietly from saved worlds. */
+    @SubscribeEvent
+    public static void forgetRemoved(RegistryEvent.MissingMappings<Item> event) {
+        for (RegistryEvent.MissingMappings.Mapping<Item> mapping : event.getMappings())
+            if (mapping.key.getResourcePath().matches("queen_(\\w+_)?(essence|silk|woven_silk|fang|heart|egg)")) mapping.ignore();
+    }
 
-    static void rewardEssence(EntityPlayerMP player, QueenVariant variant) {
-        give(player, essence(variant), 1);
+    /** The fleece cloud of the removed sheep leaves old worlds quietly too. */
+    @SubscribeEvent
+    public static void forgetRemovedBlocks(RegistryEvent.MissingMappings<net.minecraft.block.Block> event) {
+        for (RegistryEvent.MissingMappings.Mapping<net.minecraft.block.Block> mapping : event.getMappings())
+            if (mapping.key.getResourcePath().equals("cloud_fleece")) mapping.ignore();
     }
 
     static void rewardLoot(EntityPlayerMP player, QueenVariant variant, Random random) {
         Gear gear = gear(variant);
-        give(player, gear.silk, 3 + random.nextInt(3));
         BestiaryProgress progress = BestiaryProgress.get(player);
         int bonus = progress == null ? 0 : 2 * progress.upgradeRank(PlayerUpgrade.LUCK);
         if (random.nextInt(100) < gearChance(CONFIG.bladeDropChance, bonus)) give(player, gear.blade, 1);
@@ -316,7 +308,7 @@ public final class SpiderQueenLoot {
         }
 
         @Override
-        public boolean getIsRepairable(ItemStack blade, ItemStack ingredient) { return ingredient.getItem() == gear(variant).silk; }
+        public boolean getIsRepairable(ItemStack blade, ItemStack ingredient) { return ingredient.getItem() == net.minecraft.init.Items.STRING; }
     }
 
     private static final class Chestplate extends ItemArmor {
@@ -378,7 +370,7 @@ public final class SpiderQueenLoot {
         }
 
         @Override
-        public boolean getIsRepairable(ItemStack armor, ItemStack ingredient) { return ingredient.getItem() == gear(variant).silk; }
+        public boolean getIsRepairable(ItemStack armor, ItemStack ingredient) { return ingredient.getItem() == net.minecraft.init.Items.STRING; }
     }
 
     private static final class QueenVenom extends Potion {

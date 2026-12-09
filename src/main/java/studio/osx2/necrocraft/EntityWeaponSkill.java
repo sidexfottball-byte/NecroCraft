@@ -17,6 +17,7 @@ import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
+import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.SoundEvent;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -115,16 +116,23 @@ public final class EntityWeaponSkill extends Entity {
                 if (!passed(.9F + k * .16F)) continue;
                 Vec3d spot = ahead((14 + 11 * k) / 16.0 * relic.size);
                 world.playSound(null, spot.x, spot.y, spot.z, SoundEvents.BLOCK_GRAVEL_BREAK, SoundCategory.PLAYERS, 1.2F, .5F);
+                ((net.minecraft.world.WorldServer) world).spawnParticle(EnumParticleTypes.BLOCK_CRACK, spot.x, spot.y + .3, spot.z, 40, .8, .2, .8, .15D,
+                        net.minecraft.block.Block.getStateId(net.minecraft.init.Blocks.SAND.getDefaultState()));
+                burst(EnumParticleTypes.EXPLOSION_NORMAL, spot, 1.4, 8);
                 for (EntityLivingBase enemy : near(spot, 1.9))
                     if (hurt(enemy, 12)) enemy.motionY = .7;
             }
         } else if (relic == Relic.FROST) {
+            if (passed(.95F)) burst(EnumParticleTypes.SNOW_SHOVEL, getPositionVector(), 5, 90);
+            if (passed(1.25F)) burst(EnumParticleTypes.CLOUD, getPositionVector(), 9, 50);
             if (passed(.95F)) for (EntityLivingBase enemy : near(getPositionVector(), 2.8)) freeze(enemy, 8);
             if (passed(1.25F)) for (EntityLivingBase enemy : near(getPositionVector(), 5)) freeze(enemy, 8);
         } else if (relic == Relic.SHADOW) {
             double front = (10 + 62 * Math.max(0, time - 1.75F)) / 16 * relic.size;
             Vec3d middle = ahead(front);
             Vec3d way = ahead(1).subtract(getPositionVector());
+            burst(EnumParticleTypes.PORTAL, middle, 2.6, 24);
+            burst(EnumParticleTypes.SMOKE_LARGE, middle, 2, 6);
             for (EntityLivingBase enemy : near(middle, 4.5)) {
                 Vec3d off = enemy.getPositionVector().subtract(middle);
                 if (Math.abs(off.x * way.x + off.z * way.z) < 1.8) hurt(enemy, 14);
@@ -132,17 +140,56 @@ public final class EntityWeaponSkill extends Entity {
         } else if (relic == Relic.STORM) {
             if (passed(1.76F)) {
                 world.playSound(null, posX, posY, posZ, SoundEvents.ENTITY_LIGHTNING_THUNDER, SoundCategory.PLAYERS, .8F, 1.4F);
+                burst(EnumParticleTypes.FIREWORKS_SPARK, getPositionVector(), 2.4, 45);
+                burst(EnumParticleTypes.SMOKE_LARGE, getPositionVector(), 1.5, 12);
                 for (EntityLivingBase enemy : near(getPositionVector(), 2))
                     if (hurt(enemy, 12)) enemy.setFire(2);
             }
-        } else if (time >= .7F && time < 1.6F) {
-            for (EntityLivingBase enemy : near(getPositionVector(), 4.5)) {
-                if (hurt(enemy, 11) && healed < 10) {
-                    healed += 2;
-                    owner.heal(2);
-                }
+        } else harvest(time);
+    }
+
+    /** The scythe: the wheeling crescents cut, the seal drags everybody in, and the great blade reaps them. */
+    private void harvest(float time) {
+        Vec3d middle = getPositionVector();
+        if (passed(.75F)) world.playSound(null, posX, posY, posZ, SoundEvents.ENTITY_WITHER_SHOOT, SoundCategory.PLAYERS, .7F, .5F);
+        if (time >= .8F && time < 1.7F) {
+            for (EntityLivingBase enemy : near(middle, 7)) {
+                if (near(middle, 3.8).contains(enemy) && hurt(enemy, 6)) drink();
+                Vec3d to = middle.subtract(enemy.getPositionVector());
+                if (to.lengthSquared() < 4 || !enemy.isNonBoss()) continue;
+                to = to.normalize().scale(.16);
+                enemy.motionX = to.x;
+                enemy.motionZ = to.z;
+                enemy.velocityChanged = true;
             }
+            burst(EnumParticleTypes.REDSTONE, middle, 3.4, 10);
         }
+        // the second cut counts anew for those already struck
+        if (passed(1.75F)) struck.clear();
+        if (passed(1.9F)) {
+            world.playSound(null, posX, posY, posZ, SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, SoundCategory.PLAYERS, 2F, .4F);
+            world.playSound(null, posX, posY, posZ, SoundEvents.ENTITY_WITHER_BREAK_BLOCK, SoundCategory.PLAYERS, .8F, .7F);
+            for (EntityLivingBase enemy : near(middle, 5.5)) {
+                if (!hurt(enemy, 13)) continue;
+                drink();
+                enemy.motionY = .55;
+                enemy.velocityChanged = true;
+                burst(EnumParticleTypes.DAMAGE_INDICATOR, enemy.getPositionVector(), .5, 8);
+            }
+            burst(EnumParticleTypes.SWEEP_ATTACK, middle, 3, 14);
+        }
+        if (passed(2.2F)) burst(EnumParticleTypes.SPELL_WITCH, middle, 3, 40);
+    }
+
+    private void drink() {
+        if (healed >= 12) return;
+        healed += 2;
+        owner.heal(2);
+    }
+
+    private void burst(EnumParticleTypes what, Vec3d at, double spread, int count) {
+        if (what == null) return;
+        ((net.minecraft.world.WorldServer) world).spawnParticle(what, at.x, at.y + 1, at.z, count, spread * .5, .4, spread * .5, .02D);
     }
 
     private boolean passed(float second) { return time(0) >= second && time(0) - .05F < second; }

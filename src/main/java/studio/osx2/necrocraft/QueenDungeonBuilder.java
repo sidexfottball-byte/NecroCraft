@@ -133,7 +133,7 @@ final class QueenDungeonBuilder {
 
     /** A flat world has no underground to dig into: there the lair keeps the height it was asked for. */
     static boolean buries(net.minecraft.world.World world) {
-        return world.getWorldType() != net.minecraft.world.WorldType.FLAT;
+        return world.getWorldType() != net.minecraft.world.WorldType.FLAT || LairWorld.is(world);
     }
 
     private static QueenDungeonBuilder shape(QueenVariant variant, BlockPos floor, EnumFacing forward) {
@@ -154,7 +154,11 @@ final class QueenDungeonBuilder {
 
     static LairBuildWork prepare(EntityPlayerMP player, QueenVariant variant, BlockPos asked, EnumFacing forward,
                                  Consumer<Plan> finish) throws CommandException {
-        WorldServer world = player.getServerWorld();
+        return prepare(player.getServerWorld(), player, variant, asked, forward, finish);
+    }
+
+    static LairBuildWork prepare(WorldServer world, EntityPlayerMP player, QueenVariant variant, BlockPos asked, EnumFacing forward,
+                                 Consumer<Plan> finish) throws CommandException {
         boolean buried = buries(world);
         BlockPos floor = buried ? new BlockPos(asked.getX(), BURIED_FLOOR, asked.getZ()) : asked;
         QueenDungeonBuilder layout = shape(variant, floor, forward);

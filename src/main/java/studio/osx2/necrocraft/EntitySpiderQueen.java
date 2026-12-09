@@ -76,9 +76,6 @@ public final class EntitySpiderQueen extends EntitySpider {
     private final Map<BlockPos, AcidTarget> acidTargets = new LinkedHashMap<>();
     private BlockPos home;
     private boolean arenaBoss;
-    private final SpiderQueenTaming taming = new SpiderQueenTaming();
-    private long nextTamingWindow, tameCounterUntil;
-    private EntityPlayerMP tameCounterTarget;
     private boolean dungeonBoss;
     private long decoyUntil;
     @Nullable private QueenVariantCombat decoyOwner;
@@ -448,104 +445,9 @@ public final class EntitySpiderQueen extends EntitySpider {
     @Override public boolean isNonBoss() { return isSummonedQueen() || isDecoy(); }
     @Override public double getMountedYOffset() { return height * .77; }
 
-    @Override public boolean processInteract(EntityPlayer player, EnumHand hand) {
-        if (tamingInteraction()) {
-            if (player instanceof EntityPlayerMP) tryTameMount((EntityPlayerMP) player);
-            return true;
-        }
-        return super.processInteract(player, hand);
-    }
-
-    boolean tamingInteraction() {
-        return isEntityAlive() && !isNonBoss() && pose() == QueenPose.TAME_DIZZY;
-    }
-
-    void tryTameMount(EntityPlayerMP player) {
-        if (tamingInteraction() && player.world == world && getDistanceSq(player) < 36 && player.isEntityAlive())
-            taming.start(this, player);
-    }
-
-    float tamingThreshold() {
-        if (isNonBoss() || qaBoss || !fighting() || getHealth() <= getMaxHealth() * .15F + .001F
-                || world.getTotalWorldTime() < nextTamingWindow) return 0;
-        return getMaxHealth() * .15F;
-    }
-
-    private void beginTameWindow(WorldServer server) {
-        releaseGrab();
-        clearWallFight();
-        if (variantCombat != null) variantCombat.cancelWindup();
-        if (stoneCombat != null) stoneCombat.clear();
-        removePotionEffect(MobEffects.INVISIBILITY);
-        getNavigator().clearPath();
-        nextTamingWindow = server.getTotalWorldTime() + 180;
-        setPose(QueenPose.TAME_DIZZY, QueenPose.TAME_DIZZY.warningTicks);
-        for (EntityPlayerMP player : nearbyPlayers()) {
-            if (getDistanceSq(player) < 144)
-                player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.tame.mount"), true);
-        }
-    }
-
-    private boolean tickTameFight(WorldServer server, long now) {
-        if (taming.active() || pose() == QueenPose.TAME_DIZZY) {
-            getNavigator().clearPath();
-            motionX = motionZ = 0;
-            if (taming.active()) taming.tick(this, now);
-            else if (poseAge(0) >= poseDuration()) idle();
-            else if (now % 4 == 0) {
-                double angle = now * .30;
-                Vec3d head = getPositionVector().add(Vec3d.fromPitchYaw(0, renderYawOffset).scale(width * .29));
-                server.spawnParticle(EnumParticleTypes.CRIT_MAGIC, head.x + Math.cos(angle), head.y + height * .82,
-                        head.z + Math.sin(angle), 1, 0D, 0D, 0D, 0D);
-            }
-            return true;
-        }
-        if (tameCounterTarget != null) {
-            EntityPlayerMP target = tameCounterTarget;
-            if (now > tameCounterUntil || !target.isEntityAlive() || target.world != world) {
-                tameCounterTarget = null;
-                idle();
-            } else if (getDistanceSq(target) < 20 && canEntityBeSeen(target) && poseAge(0) >= 5) {
-                target.attackEntityFrom(DamageSource.causeMobDamage(this), (float) CONFIG.biteDamage);
-                tameCounterTarget = null;
-                idle();
-            }
-            return true;
-        }
-        return false;
-    }
-
-    void endTameRide(@Nullable EntityPlayerMP player) {
-        if (player == null) { idle(); return; }
-        Vec3d heading = Vec3d.fromPitchYaw(0, renderYawOffset);
-        player.velocityChanged = true;
-        player.motionX = heading.x * 1.65;
-        player.motionY = .85;
-        player.motionZ = heading.z * 1.65;
-        player.fallDistance = 0;
-        motionX = heading.x * 1.20;
-        motionY = .65;
-        motionZ = heading.z * 1.20;
-        tameCounterTarget = player;
-        tameCounterUntil = world.getTotalWorldTime() + 20;
-        nextTamingWindow = tameCounterUntil + 100;
-        setAttackTarget(player);
-        setPose(QueenPose.LEAP, 20);
-    }
-
-    void completeTameRide() {
-        WorldServer server = (WorldServer) world;
-        if (dungeonBoss && home != null) QueenDungeons.defeated(server, home, getUniqueID());
-        else if (arenaBoss) SpiderQueenEvents.defeated(server, getUniqueID());
-        discardBrood(server);
-        bar.setVisible(false);
-        setDead();
-    }
-
     @Override
     public void setDead() {
         if (!world.isRemote) {
-            taming.close();
             releaseGrab();
             if (stoneCombat != null) stoneCombat.clear();
             clearWallFight();
@@ -625,7 +527,6 @@ public final class EntitySpiderQueen extends EntitySpider {
         if (home == null) home = getPosition();
         long now = server.getTotalWorldTime();
         bar.setPercent(getHealth() / getMaxHealth());
-        if (tickTameFight(server, now)) return;
         if (barPhase!=phase) updateBarTitle();
         if (now % 10 == 0) {
             if (pose() != QueenPose.COCOON) brood.entrySet().removeIf(entry -> entry.getValue() <= now);
@@ -925,7 +826,7 @@ public final class EntitySpiderQueen extends EntitySpider {
         if (dungeonBoss && arena == null) return Collections.emptyList();
         double r = CONFIG.encounterRange;
         return world.getEntitiesWithinAABB(EntityPlayerMP.class, arena == null ? new AxisAlignedBB(home).grow(r) : arena,
-                p -> p.isEntityAlive() && !p.isSpectator() && !p.isCreative()
+                p -> p.isEntityAlive() && !p.isSpectator()
                         && (arena == null ? withinEncounter(p) : containsArenaPoint(arena, p.getPositionVector())));
     }
 
@@ -1673,7 +1574,7 @@ public final class EntitySpiderQueen extends EntitySpider {
         if (entity.world != world || !entity.isEntityAlive() || !canFightAt(entity)) return false;
         if (!(entity instanceof EntityPlayerMP)) return party.contains(Servants.ownerOf(entity));
         EntityPlayerMP player = (EntityPlayerMP) entity;
-        return !player.isSpectator() && !player.isCreative();
+        return !player.isSpectator();
     }
 
     boolean partyContains(EntityPlayerMP player) {return party.contains(player.getUniqueID());}
@@ -2080,7 +1981,6 @@ public final class EntitySpiderQueen extends EntitySpider {
             return false;
         }
         if (ambushHidden() && source != DamageSource.OUT_OF_WORLD) return false;
-        if (!world.isRemote && taming.active() && source != DamageSource.OUT_OF_WORLD) return false;
         if (!isSummonedQueen() && !world.isRemote && source != DamageSource.OUT_OF_WORLD) {
             if (stoneFight()) {
                 if (!fighting() || stoneCombat != null && stoneCombat.shielded()) return false;
@@ -2106,12 +2006,7 @@ public final class EntitySpiderQueen extends EntitySpider {
             }
             if (!fighting() && home != null && nearbyPlayers().isEmpty()) return false;
         }
-        boolean damaged = super.attackEntityFrom(source, amount);
-        if (damaged && world instanceof WorldServer && !isNonBoss() && !qaBoss && isEntityAlive()
-                && source.getTrueSource() instanceof EntityPlayerMP && getHealth() <= getMaxHealth() * .15F + .001F
-                && pose() != QueenPose.TAME_DIZZY && tameCounterTarget == null
-                && world.getTotalWorldTime() >= nextTamingWindow) beginTameWindow((WorldServer) world);
-        return damaged;
+        return super.attackEntityFrom(source, amount);
     }
 
     private boolean tryDodge(Entity attacker) {
@@ -2134,7 +2029,6 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     @Override
     public void onDeath(DamageSource source) {
-        if (!world.isRemote) taming.close();
         boolean alreadyDead = dead;
         super.onDeath(source);
         if (!isNonBoss() && !world.isRemote && !alreadyDead && dead) {
@@ -2175,7 +2069,6 @@ public final class EntitySpiderQueen extends EntitySpider {
                         if (original != null && Servants.servantsOf(player).stream().filter(e -> e.isEntityAlive() && e.world == world
                                 && original.contains(e.getUniqueID())).limit(2).count() == 2) PersonalSkills.unlock(player, PersonalSkill.DOMAIN);
                     }
-                    SpiderQueenLoot.rewardEssence(player, variant());
                     if (world.getGameRules().getBoolean("doMobLoot")) {
                         player.addExperienceLevel(CONFIG.victoryLevels);
                         SpiderQueenLoot.rewardLoot(player, variant(), rand);

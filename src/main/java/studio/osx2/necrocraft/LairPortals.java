@@ -69,24 +69,31 @@ final class LairPortals {
     @Nullable
     static EntityLairPortal spawnLinked(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing facing,
                                         LairPortalKind kind, NaturalLairRoutes.Route route, long expiresAt) {
+        return spawnLinked(world, world, player, base, facing, kind, route, expiresAt);
+    }
+
+    /** The way in stands in {@code world}; the lair and the way back out of it are in {@code lair}. */
+    @Nullable
+    static EntityLairPortal spawnLinked(WorldServer world, WorldServer lair, EntityPlayerMP player, BlockPos base, EnumFacing facing,
+                                        LairPortalKind kind, NaturalLairRoutes.Route route, long expiresAt) {
         BlockPos back = base.offset(facing.getOpposite(), 2);
         EntityLairPortal entrance = new EntityLairPortal(world);
         entrance.prepare(base, facing, route.entry, route.facing);
         if (!space(world, entrance) || !EntityLairPortal.clearLanding(world, back, player)
-                || !loadExistingArea(world, route.entry, 1) || !EntityLairPortal.clearLanding(world, route.entry, player)) return null;
-        EntityLairPortal exit = returnPortal(world, kind, route, back, facing.getOpposite());
+                || !loadExistingArea(lair, route.entry, 1) || !EntityLairPortal.clearLanding(lair, route.entry, player)) return null;
+        EntityLairPortal exit = returnPortal(lair, world.provider.getDimension(), kind, route, back, facing.getOpposite());
         if (exit == null) return null;
+        if (lair != world) entrance.toDimension(lair.provider.getDimension());
         entrance.setKind(kind);
         entrance.route(true, route.entry);
         entrance.returnsTo(back, facing.getOpposite());
         entrance.expireAt(expiresAt);
         if (!world.spawnEntity(entrance)) return null;
-        MineGate.build(world, base, facing, kind);
         return entrance;
     }
 
     @Nullable
-    private static EntityLairPortal returnPortal(WorldServer world, LairPortalKind kind, NaturalLairRoutes.Route route,
+    private static EntityLairPortal returnPortal(WorldServer world, int homeDimension, LairPortalKind kind, NaturalLairRoutes.Route route,
                                                  BlockPos back, EnumFacing returnFacing) {
         if (!loadExistingArea(world, route.entry, 1)) return null;
         loadNearbyExistingChunks(world, route.entry, 8);
@@ -94,10 +101,13 @@ final class LairPortals {
                 new AxisAlignedBB(route.entry).grow(12, 2, 12), portal -> portal.available() && portal.isReturnFor(route.entry))) {
             // The latest surface gate is a backup for visitors without a ticket or whose original landing was blocked.
             existing.fallbackTo(back, returnFacing);
+            if (homeDimension != world.provider.getDimension()) existing.toDimension(homeDimension);
             return existing;
         }
         EntityLairPortal exit = new EntityLairPortal(world);
         int preferred = kind == LairPortalKind.PLAGUE || kind == LairPortalKind.VOID ? -4 : 4;
+        // The tower's door stands in front of the arrival, and the path to it is kept clear.
+        if (kind == LairPortalKind.NECROMANCER) preferred = 6;
         for (int depth : new int[]{0, 2, 4, 6}) {
             for (int side : new int[]{preferred, -preferred, preferred - Integer.signum(preferred), -preferred + Integer.signum(preferred)}) {
                 BlockPos position = route.entry.offset(route.facing, depth).offset(route.facing.rotateY(), side);
@@ -105,6 +115,7 @@ final class LairPortals {
                 if (!space(world, exit)) continue;
                 exit.setKind(kind);
                 exit.route(false, route.entry);
+                if (homeDimension != world.provider.getDimension()) exit.toDimension(homeDimension);
                 return world.spawnEntity(exit) ? exit : null;
             }
         }
@@ -167,7 +178,7 @@ final class LairPortals {
         // Told the way the System tells of any gate: these are its gates of rank S.
         for (EntityPlayerMP member : world.getMinecraftServer().getPlayerList().getPlayers())
             if (member.world == world) PenaltySystem.announce(member, "necrocraft.gate.lair_opened",
-                    new TextComponentTranslation(kind.nameKey()), base.getX(), base.getY(), base.getZ());
+                    GateRules.LETTERS[kind.rank()], new TextComponentTranslation(kind.nameKey()), base.getX(), base.getY(), base.getZ());
     }
 
     private static void announce(WorldServer world, TextComponentTranslation announcement) {

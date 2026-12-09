@@ -7,7 +7,20 @@ import javax.annotation.Nullable;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
+import net.minecraft.entity.effect.EntityLightningBolt;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.monster.EntityMob;
+import net.minecraft.entity.monster.IMob;
+import net.minecraft.init.Items;
+import net.minecraft.init.MobEffects;
+import net.minecraft.init.SoundEvents;
+import net.minecraft.potion.PotionEffect;
+import net.minecraft.util.DamageSource;
+import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.world.WorldServer;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.ai.attributes.IAttribute;
 import net.minecraft.entity.ai.attributes.IAttributeInstance;
@@ -26,6 +39,11 @@ import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.living.LivingExperienceDropEvent;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -44,11 +62,19 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class RuneItem extends Item {
     public static final int SLOTS = 4;
-    public static final String[] KINDS = {"might", "life", "wind", "guard", "blood", "mana"};
-    public static final int[] COLORS = {0xff9a3c, 0x55e07a, 0x7fe8ff, 0xffd84a, 0xff4a55, 0x5b7bff};
+    public static final String[] KINDS = {"might", "life", "wind", "guard", "blood", "mana",
+            "thunder", "frost", "flame", "thorns", "leap", "night", "phoenix", "greed"};
+    public static final int[] COLORS = {0xff9a3c, 0x55e07a, 0x7fe8ff, 0xffd84a, 0xff4a55, 0x5b7bff,
+            0xb98bff, 0xbfe9ff, 0xff6a1f, 0x7ed23c, 0xe8e8f0, 0x6a5cff, 0xffa51e, 0x2fd67a};
     public static final RuneItem ITEM = new RuneItem();
     private static final String RUNES = "Runes";
-    private static final int MIGHT = 0, LIFE = 1, WIND = 2, GUARD = 3, BLOOD = 4, MANA = 5;
+    private static final int MIGHT = 0, LIFE = 1, WIND = 2, GUARD = 3, BLOOD = 4, MANA = 5,
+            THUNDER = 6, FROST = 7, FLAME = 8, THORNS = 9, LEAP = 10, NIGHT = 11, PHOENIX = 12, GREED = 13;
+    private static final String BLOWS = "NecroCraftRuneBlows", REBORN = "RunePhoenixAt";
+    /** The phoenix needs five minutes to gather itself again. */
+    private static final long REBIRTH = 6000;
+    /** True while a rune itself deals damage, so that runes do not feed on one another. */
+    private static boolean echo;
     private static SimpleNetworkWrapper channel;
 
     private RuneItem() {
@@ -159,6 +185,9 @@ public final class RuneItem extends Item {
         if (progress == null) return;
         int[] worn = worn(progress);
         apply(player, worn);
+        if (has(worn, LEAP)) player.addPotionEffect(new PotionEffect(MobEffects.JUMP_BOOST, 45, 1, true, false));
+        // long enough that the sight does not flicker as it runs out
+        if (has(worn, NIGHT)) player.addPotionEffect(new PotionEffect(MobEffects.NIGHT_VISION, 320, 0, true, false));
         for (int kind : worn)
             if (kind == MANA && progress.mana() < progress.maxMana()) {
                 progress.changeMana(2);
@@ -174,6 +203,106 @@ public final class RuneItem extends Item {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null || !player.isEntityAlive()) return;
         for (int kind : worn(progress)) if (kind == BLOOD) player.heal(Math.min(4F, event.getAmount() * .15F));
+    }
+
+    private static boolean has(int[] worn, int kind) {
+        for (int one : worn) if (one == kind) return true;
+        return false;
+    }
+
+    private static int[] worn(Object who) {
+        if (!(who instanceof EntityPlayerMP)) return new int[0];
+        BestiaryProgress progress = BestiaryProgress.get((EntityPlayerMP) who);
+        return progress == null ? new int[0] : worn(progress);
+    }
+
+    private static void sparks(EntityLivingBase at, EnumParticleTypes what, int count) {
+        if (at.world instanceof WorldServer)
+            ((WorldServer) at.world).spawnParticle(what, at.posX, at.posY + at.height * .6, at.posZ, count, .35, .4, .35, .06D);
+    }
+
+    /** What a blow of the wearer does, and what a blow on the wearer brings back to whoever dealt it. */
+    @SubscribeEvent
+    public static void blows(LivingHurtEvent event) {
+        EntityLivingBase hurt = event.getEntityLiving();
+        Entity from = event.getSource().getTrueSource();
+        if (echo || hurt.world.isRemote || from == null || from == hurt) return;
+        // only what the wearer strikes with the own hand, not arrows of fire or powers of weapons
+        if (from == event.getSource().getImmediateSource()) {
+            int[] mine = worn((Object) from);
+            if (has(mine, FROST)) {
+                hurt.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 60, 2));
+                sparks(hurt, EnumParticleTypes.SNOW_SHOVEL, 20);
+            }
+            if (has(mine, FLAME)) {
+                hurt.setFire(4);
+                sparks(hurt, EnumParticleTypes.FLAME, 14);
+            }
+            if (has(mine, THUNDER)) {
+                int blows = from.getEntityData().getInteger(BLOWS) + 1;
+                from.getEntityData().setInteger(BLOWS, blows % 4);
+                if (blows >= 4) {
+                    // the bolt is only light and noise; the wound is added to this blow
+                    hurt.world.addWeatherEffect(new EntityLightningBolt(hurt.world, hurt.posX, hurt.posY, hurt.posZ, true));
+                    event.setAmount(event.getAmount() + 7);
+                    sparks(hurt, EnumParticleTypes.FIREWORKS_SPARK, 30);
+                }
+            }
+        }
+        if (from instanceof EntityLivingBase && has(worn((Object) hurt), THORNS)) {
+            echo = true;
+            try {
+                from.attackEntityFrom(DamageSource.causeThornsDamage(hurt), Math.max(1F, event.getAmount() * .4F));
+            } finally {
+                echo = false;
+            }
+            sparks((EntityLivingBase) from, EnumParticleTypes.CRIT, 14);
+        }
+    }
+
+    @SubscribeEvent
+    public static void fall(LivingFallEvent event) {
+        if (has(worn((Object) event.getEntityLiving()), LEAP)) event.setCanceled(true);
+    }
+
+    /** The phoenix: a death turned back, once in five minutes. Not from the void, nor from commands. */
+    @SubscribeEvent
+    public static void reborn(LivingDeathEvent event) {
+        if (!(event.getEntityLiving() instanceof EntityPlayerMP) || event.getSource().canHarmInCreative()) return;
+        EntityPlayerMP player = (EntityPlayerMP) event.getEntityLiving();
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress == null || !has(worn(progress), PHOENIX)) return;
+        long now = player.world.getTotalWorldTime();
+        if (progress.system.hasKey(REBORN) && now - progress.system.getLong(REBORN) < REBIRTH) return;
+        progress.system.setLong(REBORN, now);
+        event.setCanceled(true);
+        player.setHealth(player.getMaxHealth() * .5F);
+        player.extinguish();
+        player.addPotionEffect(new PotionEffect(MobEffects.FIRE_RESISTANCE, 200, 0));
+        player.addPotionEffect(new PotionEffect(MobEffects.RESISTANCE, 60, 3));
+        for (EntityMob mob : player.world.getEntitiesWithinAABB(EntityMob.class, player.getEntityBoundingBox().grow(5))) {
+            mob.setFire(5);
+            mob.knockBack(player, 1.4F, player.posX - mob.posX, player.posZ - mob.posZ);
+        }
+        sparks(player, EnumParticleTypes.FLAME, 120);
+        sparks(player, EnumParticleTypes.LAVA, 30);
+        player.world.playSound(null, player.getPosition(), SoundEvents.ENTITY_BLAZE_DEATH, SoundCategory.PLAYERS, 1.4F, 1.4F);
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune.reborn"), true);
+    }
+
+    /** Greed: monsters give twice the experience, and now and then an emerald. */
+    @SubscribeEvent
+    public static void greed(LivingDropsEvent event) {
+        Entity from = event.getSource().getTrueSource();
+        EntityLivingBase dead = event.getEntityLiving();
+        if (dead.world.isRemote || !(dead instanceof IMob) || !has(worn((Object) from), GREED) || dead.world.rand.nextInt(4) != 0) return;
+        event.getDrops().add(new EntityItem(dead.world, dead.posX, dead.posY + .5, dead.posZ, new ItemStack(Items.EMERALD)));
+    }
+
+    @SubscribeEvent
+    public static void learn(LivingExperienceDropEvent event) {
+        if (event.getEntityLiving() instanceof IMob && has(worn((Object) event.getAttackingPlayer()), GREED))
+            event.setDroppedExperience(event.getDroppedExperience() * 2);
     }
 
     @SubscribeEvent

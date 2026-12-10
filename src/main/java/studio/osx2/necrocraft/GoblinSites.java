@@ -33,7 +33,7 @@ final class GoblinSites {
         int cx = chunk.getX() + 16, cz = chunk.getZ() + 16;
         // the slate slopes are steep: the flattest dry spot near the middle is taken, a ledge, the floor of the ravine or a ridge
         BlockPos spot = null;
-        int spread = Integer.MAX_VALUE;
+        int spread = 19; // reject sheer slopes
         for (int ox = -8; ox <= 8; ox += 4)
             for (int oz = -8; oz <= 8; oz += 4) {
                 int x = cx + ox, z = cz + oz;
@@ -41,24 +41,30 @@ final class GoblinSites {
                 int y = GoblinCamp.floor(world, x, z);
                 if (y < 40 || y > 140 || world.getBiome(new BlockPos(x, y, z)) != GoblinWilds.biome()) continue;
                 int low = y, high = y;
-                boolean wet = false;
-                for (int dx = -HALF; dx <= HALF && !wet; dx += HALF)
-                    for (int dz = -HALF; dz <= HALF; dz += HALF) {
+                boolean unsuitable = false;
+                // Corner samples miss narrow channels and drop-offs inside the 15x15 pad.
+                for (int dx = -HALF; dx <= HALF && !unsuitable; dx++)
+                    for (int dz = -HALF; dz <= HALF; dz++) {
                         int h = GoblinCamp.floor(world, x + dx, z + dz);
                         low = Math.min(low, h);
                         high = Math.max(high, h);
-                        if (world.getBlockState(new BlockPos(x + dx, h - 1, z + dz)).getMaterial().isLiquid()) { wet = true; break; }
+                        if (high - low >= spread
+                                || world.getBlockState(new BlockPos(x + dx, h - 1, z + dz)).getMaterial().isLiquid()) {
+                            unsuitable = true;
+                            break;
+                        }
                     }
-                if (wet || high - low >= spread) continue;
+                if (unsuitable) continue;
                 spread = high - low;
-                // on a steep spot the work stands at the middle height and levels its own ground out of the slope
-                spot = new BlockPos(x, high - low > 3 ? (low + high + 1) / 2 : y, z);
+                spot = new BlockPos(x, spread > 3 ? (low + high + 1) / 2 : y, z);
             }
-        if (spot == null || spread > 18) return; // a sheer cliff face: no pad would hold
+        if (spot == null) return;
         int x = spot.getX(), y = spot.getY(), z = spot.getZ();
         int pick = random.nextInt(10);
         String kind = pick < 3 ? "small" : pick < 5 ? "pit" : pick < 7 ? "mine" : pick < 9 ? "outpost" : "market";
-        if (spread > 3 && !kind.equals("mine")) kind = "small"; // only the small camp levels a pad cut into the slope
+        if (spread > 3 && !kind.equals("mine")) kind = "small";
+        // A tent camp can grade a gentle slope, but must not build a shelf above a ravine.
+        if (kind.equals("small") && spread > 6) return;
         // a great mine reaches beyond the ground that is ready: it is noted, and built when somebody comes near
         if (kind.equals("mine")) GoblinDeep.propose(world, new BlockPos(x, y, z));
         else build(world, new BlockPos(x, y, z), kind, random);

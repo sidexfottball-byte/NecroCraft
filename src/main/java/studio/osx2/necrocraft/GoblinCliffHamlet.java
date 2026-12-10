@@ -663,9 +663,68 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             inhabit(new EntityGoblinWarrior(w),at.add(23,98,-8));
             if(north){inhabit(new EntityGoblinWarrior(w),at.add(-11,79,-43));inhabit(new EntityGoblinGatherer(w),at.add(24,92,-42));}
             if(south){inhabit(new EntityGoblinWarrior(w),at.add(11,79,43));inhabit(new EntityGoblinGatherer(w),at.add(-24,92,42));}
+            furnish();
             int wings=(north?1:0)+(south?1:0);
             org.apache.logging.log4j.LogManager.getLogger("NecroCraft")
-                    .info("Built cliff hamlet at {} (houses {}, bridges {}, lookouts 2, drifts {}, blocks {}, lower ward {}, royal hall {})",at,8+4*wings,6+2*wings,drifts,blocks.size(),lowerWard,royalHall);
+                    .info("Built cliff hamlet at {} (houses {}, bridges {}, lookouts 2, drifts {}, blocks {}, lower ward {}, royal hall {}, decor {})",at,8+4*wings,6+2*wings,drifts,blocks.size(),lowerWard,royalHall,furnished);
+        }
+        int furnished;
+        /** Trade furnishings inside the cabins and market stalls, mine furnishings on the work platforms. */
+        void furnish(){
+            for(int s:new int[]{-1,1}){
+                hutDecor(s,13,78,-16,EntityGoblinProp.MAP_TABLE,EntityGoblinProp.STASH,EntityGoblinProp.BEDROLL);
+                hutDecor(s,13,78,15,EntityGoblinProp.GOLD_PILE,EntityGoblinProp.LOOT,EntityGoblinProp.BEDROLL);
+                hutDecor(s,25,91,-17,EntityGoblinProp.STASH,EntityGoblinProp.GOLD_PILE,EntityGoblinProp.BEDROLL);
+                hutDecor(s,25,91,14,EntityGoblinProp.MAP_TABLE,EntityGoblinProp.LOOT,EntityGoblinProp.BEDROLL);
+                for(int wing:new int[]{-1,1}){
+                    if(wing<0?!north:!south)continue;
+                    for(int z:new int[]{wing*37,wing*28})hutDecor(s,13,78,z,EntityGoblinProp.STASH,-1,-1);
+                    hutDecor(s,25,91,wing*46,EntityGoblinProp.GOLD_PILE,-1,-1);
+                }
+                // Market stalls: goods beside the cauldron and a pole on the open edge, clear of the counter and posts.
+                for(int z:new int[]{-15,15}){
+                    decor(s*9,72,z+1,z<0?EntityGoblinProp.STASH:EntityGoblinProp.GOLD_PILE,s>0?90:270);
+                    decor(s*10,72,z,EntityGoblinProp.BANNER_POLE,s>0?90:270);
+                }
+            }
+            if(!royalHall)return;
+            // Carpenter's yard beside the north loading track; tracks, portals and the anvil row stay clear.
+            decor(10,16,-41,EntityGoblinProp.ORE_CART,0);
+            decor(15,16,-40,EntityGoblinProp.RACK,270);
+            decor(10,16,-39,EntityGoblinProp.LOOT,30);
+            // Lower scaffold deck, away from its ladder and the opening.
+            decor(-16,23,-41,EntityGoblinProp.RACK,90);
+            decor(-14,23,-40,EntityGoblinProp.LOOT,200);
+            if(south){
+                decor(-18,16,41,EntityGoblinProp.ORE_CART,0);
+                decor(-13,16,42,EntityGoblinProp.RACK,270);
+                decor(-18,16,43,EntityGoblinProp.LOOT,150);
+                decor(9,23,44,EntityGoblinProp.RACK,90);
+                decor(11,23,45,EntityGoblinProp.LOOT,20);
+            }
+            if(!upperWorks)return;
+            // Work balconies of the upper circuit: the ring openings, the bench and the king's east side stay free.
+            decor(-17,34,-12,EntityGoblinProp.ORE_CART,90);
+            decor(-18,34,-8,EntityGoblinProp.RACK,90);
+            decor(17,34,-14,EntityGoblinProp.ORE_CART,90);
+            decor(16,34,-10,EntityGoblinProp.LAMP_POST,0);
+        }
+        /** A cabin with its door facing the ravine: the first piece at the back wall, the others in the back corner and by the side wall. */
+        void hutDecor(int side,int x,int y,int z,int back,int corner,int wall){
+            if(w.getBlockState(at.add(side*x,y+1,z+4)).getBlock()!=Blocks.LOG2||w.getBlockState(at.add(side*(x+6),y+1,z-4)).getBlock()!=Blocks.LOG2)return;
+            float facing=side>0?90:270;
+            decor(side*(x+4),y+1,z,back,facing);
+            if(corner>=0)decor(side*(x+5),y+1,z+3,corner,facing);
+            if(wall>=0)decor(side*(x+2),y+1,z-3,wall,0);
+        }
+        void decor(int x,int y,int z,int kind,float yaw){
+            BlockPos p=at.add(x,y,z);
+            if(!w.isBlockLoaded(p)||w.getBlockState(p.down()).getBlock()!=Blocks.PLANKS)return;
+            int clear=kind==EntityGoblinProp.BANNER_POLE?4:kind==EntityGoblinProp.LAMP_POST?3:2;
+            for(int k=0;k<clear;k++)if(!w.isAirBlock(p.up(k)))return;
+            if(!w.getEntitiesWithinAABB(EntityGoblinProp.class,new net.minecraft.util.math.AxisAlignedBB(p)).isEmpty())return;
+            GoblinCamp.prop(w,p,kind,yaw);
+            furnished++;
         }
         private void inhabit(EntityLiving e,BlockPos p){
             if(!w.isAirBlock(p)||!w.isAirBlock(p.up()))return;

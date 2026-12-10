@@ -91,9 +91,7 @@ public final class GoblinWilds extends Biome {
         // The small works are built on the spot; the fortress is only noted, and built when its whole ground exists.
         int x=chunk.getX()+16, z=chunk.getZ()+16;
         GoblinCliffHamlet.propose(world,x,z);
-        if (!GoblinCliffHamlet.reserved(world,x,z)) {
-            GoblinSites.maybe(world, random, chunk);
-            GoblinCamps.propose(world, x, z);
-        }
+        // the old fortress camp no longer rises out of the wilds by itself; /necro_goblins camp still builds one on purpose
+        if (!GoblinCliffHamlet.reserved(world,x,z)) GoblinSites.maybe(world, random, chunk);
     }
 }

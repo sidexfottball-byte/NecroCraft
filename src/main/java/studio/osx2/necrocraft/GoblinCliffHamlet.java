@@ -45,7 +45,8 @@ public final class GoblinCliffHamlet extends WorldSavedData {
         if(h==null){h=new GoblinCliffHamlet(KEY);w.getPerWorldStorage().setData(KEY,h);}
         return h;
     }
-    private static boolean fits(World w,int x,int z) {
+    static boolean built(World w,int x,int z){return get(w).finished.contains(new BlockPos(x,0,z));}
+    static boolean fits(World w,int x,int z) {
         for(int dx=-42;dx<=42;dx+=14) for(int dz=-42;dz<=42;dz+=14)
             if(w.getBiomeProvider().getBiome(new BlockPos(x+dx,0,z+dz),null)!=GoblinWilds.biome())return false;
         return true;

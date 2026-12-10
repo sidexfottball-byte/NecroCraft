@@ -15,13 +15,33 @@ import net.minecraft.world.biome.BiomeProvider;
 final class GoblinCommand extends CommandBase {
     @Override public String getName() { return "necro_goblins"; }
 
-    @Override public String getUsage(ICommandSender sender) { return "/necro_goblins find|go|camp|small|pit|mine|outpost|market|caught"; }
+    @Override public String getUsage(ICommandSender sender) { return "/necro_goblins find|go|village|camp|small|pit|mine|outpost|market|caught"; }
 
     @Override public int getRequiredPermissionLevel() { return 2; }
 
     private static final int STEP = 48, REACH = 6000;
 
     /** Nearest goblin wilds: square rings around the player, sampled from the biome map (no chunks are loaded). */
+    /** The nearest point of the ravine grid that holds a hamlet or has room for one, ring by ring outwards. */
+    static BlockPos findVillage(World world, BlockPos from) {
+        int gx = Math.floorDiv(from.getX() + GoblinRavine.GRID / 2, GoblinRavine.GRID);
+        int gz = Math.floorDiv(from.getZ() - GoblinRavine.ANCHOR_Z + GoblinRavine.GRID / 2, GoblinRavine.GRID);
+        Biome wanted = GoblinWilds.biome();
+        for (int ring = 0; ring * GoblinRavine.GRID <= REACH; ring++) {
+            BlockPos best = null;
+            double bestDist = Double.MAX_VALUE;
+            for (int i = -ring; i <= ring; i++) for (int j = -ring; j <= ring; j++) {
+                if (Math.max(Math.abs(i), Math.abs(j)) != ring) continue;
+                int x = (gx + i) * GoblinRavine.GRID, z = GoblinRavine.ANCHOR_Z + (gz + j) * GoblinRavine.GRID;
+                double d = (x - from.getX()) * (double) (x - from.getX()) + (z - from.getZ()) * (double) (z - from.getZ());
+                if (d >= bestDist || world.getBiomeProvider().getBiome(new BlockPos(x, 0, z), null) != wanted) continue;
+                if (GoblinCliffHamlet.built(world, x, z) || GoblinCliffHamlet.fits(world, x, z)) { bestDist = d; best = new BlockPos(x, 0, z); }
+            }
+            if (best != null) return best;
+        }
+        return null;
+    }
+
     static BlockPos findBiome(World world, BlockPos from) {
         Biome wanted = GoblinWilds.biome();
         BiomeProvider provider = world.getBiomeProvider();
@@ -69,6 +89,24 @@ final class GoblinCommand extends CommandBase {
             player.setPositionAndUpdate(found.getX() + .5, y, found.getZ() + .5);
             player.fallDistance = 0;
             sender.sendMessage(new TextComponentTranslation("necrocraft.goblin.go", found.getX(), y, found.getZ()));
+            return;
+        }
+        if (args.length == 1 && args[0].equals("village")) {
+            BlockPos center = findVillage(player.world, player.getPosition());
+            if (center == null) {
+                sender.sendMessage(new TextComponentTranslation("necrocraft.goblin.village_none"));
+                return;
+            }
+            boolean built = GoblinCliffHamlet.built(player.world, center.getX(), center.getZ());
+            // Down the ravine floor, 70 blocks along the trench: near enough for the hamlet to rise, outside the ground it is built on.
+            int x = center.getX(), z = center.getZ() + 70;
+            player.world.getChunkFromChunkCoords(x >> 4, z >> 4);
+            int y = GoblinCamp.floor(player.world, x, z) + 1;
+            player.dismountRidingEntity();
+            player.connection.setPlayerLocation(x + .5, y, z + .5, 180, 10);
+            player.fallDistance = 0;
+            GoblinCliffHamlet.propose(player.world, center.getX(), center.getZ());
+            sender.sendMessage(new TextComponentTranslation(built ? "necrocraft.goblin.village_built" : "necrocraft.goblin.village_new", center.getX(), center.getZ()));
             return;
         }
         if (args.length == 1 && args[0].equals("id")) {

@@ -28,7 +28,7 @@ final class GoblinSites {
 
     /** Called for every chunk of the goblin jungle; {@code chunk} is its corner, and the site stands in the ground ready beyond it. */
     static void maybe(World world, Random random, BlockPos chunk) {
-        // one work to every square of five chunks, so that the works lie far apart but the wilds are never empty
+        // At most one work per five-chunk square. Leave some squares empty.
         if (Math.floorMod(chunk.getX() >> 4, 5) != 0 || Math.floorMod(chunk.getZ() >> 4, 5) != 0) return;
         int cx = chunk.getX() + 16, cz = chunk.getZ() + 16;
         // the slate slopes are steep: the flattest dry spot near the middle is taken, a ledge, the floor of the ravine or a ridge
@@ -61,10 +61,11 @@ final class GoblinSites {
         if (spot == null) return;
         int x = spot.getX(), y = spot.getY(), z = spot.getZ();
         int pick = random.nextInt(10);
-        String kind = pick < 3 ? "small" : pick < 5 ? "pit" : pick < 7 ? "mine" : pick < 9 ? "outpost" : "market";
-        if (spread > 3 && !kind.equals("mine")) kind = "small";
-        // A tent camp can grade a gentle slope, but must not build a shelf above a ravine.
-        if (kind.equals("small") && spread > 6) return;
+        // Leave the former tent-camp rolls empty instead of changing the mix of the other works.
+        // Tent camps are still available through the explicit /necro_goblins small command.
+        if (pick < 3) return;
+        String kind = pick < 5 ? "pit" : pick < 7 ? "mine" : pick < 9 ? "outpost" : "market";
+        if (spread > 3 && !kind.equals("mine")) return;
         // a great mine reaches beyond the ground that is ready: it is noted, and built when somebody comes near
         if (kind.equals("mine")) GoblinDeep.propose(world, new BlockPos(x, y, z));
         else build(world, new BlockPos(x, y, z), kind, random);

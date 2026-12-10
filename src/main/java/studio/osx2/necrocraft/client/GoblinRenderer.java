@@ -109,6 +109,7 @@ final class GoblinRenderer<T extends EntityGoblin> extends Render<T> {
     }
 
     @Override public void doRender(T goblin, double x, double y, double z, float yaw, float partial) {
+        if(goblin instanceof EntityGoblinKing&&((EntityGoblinKing)goblin).hiddenInMine())return;
         SandWormRig rig = SandWormRig.of(name);
         if (mesh == null) mesh = new RigMesh(rig);
         float body = goblin.prevRenderYawOffset + MathHelper.wrapDegrees(goblin.renderYawOffset - goblin.prevRenderYawOffset) * partial;

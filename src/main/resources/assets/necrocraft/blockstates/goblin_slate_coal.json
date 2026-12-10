@@ -1,0 +1,15 @@
+{
+  "variants": {
+    "normal": [
+      {
+        "model": "necrocraft:goblin_slate_coal_0"
+      },
+      {
+        "model": "necrocraft:goblin_slate_coal_1"
+      },
+      {
+        "model": "necrocraft:goblin_slate_coal_2"
+      }
+    ]
+  }
+}

@@ -1831,3 +1831,51 @@ item.necrocraft.goblin_prop.map_table.name=Военный стол
 item.necrocraft.goblin_prop.banner_pole.name=Знамя племени
 item.necrocraft.goblin_prop.rune_stone.name=Рунический камень
 item.necrocraft.goblin_prop.bedroll.name=Лежанка из шкур
+
+goblin.prop.light.on=Огонь разгорелся.
+goblin.prop.light.off=Огонь погашен.
+goblin.prop.gold.count=В куче золота: %s из %s слитков. Возьми пустой рукой или добавь слиток.
+goblin.prop.gold.deposited=Добавлен слиток. В куче: %s из %s.
+goblin.prop.gold.withdrawn=Взят слиток. В куче осталось: %s.
+goblin.prop.gold.full=Куча золота полна.
+goblin.prop.map.created=Карта этой местности готова.
+goblin.prop.map.here=Стол картографа: %s, %s, %s. Возьми пустую карту, чтобы её заполнить.
+goblin.prop.map.rally=Метка знамени: %s, %s, %s.
+goblin.prop.banner.set=Знамя отмечено: %s, %s, %s. Метку можно посмотреть у стола картографа.
+goblin.prop.rune.active=Руны на миг обостряют зрение в темноте.
+goblin.prop.rune.already=Зрение уже обострено.
+goblin.prop.bedroll.hint=Присядь и нажми ПКМ, чтобы отметить место возрождения.
+goblin.prop.bedroll.dimension=Здесь нельзя отметить место возрождения.
+goblin.prop.bedroll.unsafe=Рядом с лежанкой нет безопасного места.
+goblin.prop.bedroll.set=Место возрождения отмечено: %s, %s, %s.
+goblin.prop.inventory.cart=Шахтёрская вагонетка
+goblin.prop.inventory.stash=Тайник гоблинов
+
+# Goblin bridge and mining rig
+tile.necrocraft.goblin_rig.straight.name=Несущая цепь
+tile.necrocraft.goblin_rig.rise.name=Подъём цепи
+tile.necrocraft.goblin_rig.fall.name=Спуск цепи
+tile.necrocraft.goblin_rig.tee.name=Узел подвеса
+tile.necrocraft.goblin_rig.bridle.name=Серьга подвеса
+tile.necrocraft.goblin_rig.shoe.name=Башмак балки
+tile.necrocraft.goblin_rig.crosshead.name=Оголовок опоры
+tile.necrocraft.goblin_rig.tackle.name=Блок полиспаста
+tile.necrocraft.goblin_rig.cradle.name=Грузовая люлька
+
+tile.necrocraft.goblin_slate_coal.name=Угольная жила в сланце
+
+tile.necrocraft.goblin_slate_iron.name=Железная жила в сланце
+
+tile.necrocraft.goblin_slate_gold.name=Золотая жила в сланце
+
+subtitles.necrocraft.goblin.mine_chain=Лязг цепей в шахте
+
+necrocraft.goblin_hoist.board=Зайди на платформу и нажми ПКМ пустой рукой по светлой доске в центре.
+necrocraft.goblin_hoist.called=Подъёмник вызван.
+necrocraft.goblin_hoist.moving=Подъёмник уже движется.
+necrocraft.goblin_hoist.up=Подъёмник идёт наверх.
+necrocraft.goblin_hoist.down=Подъёмник спускается.
+
+necrocraft.goblin_hoist.riding=Подъёмник движется. Выход откроется на остановке.
+
+tile.necrocraft.goblin_rig.hoist_shoe.name=Проушина грузового подъёмника

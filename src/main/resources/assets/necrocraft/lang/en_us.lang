@@ -1831,3 +1831,51 @@ item.necrocraft.goblin_prop.map_table.name=War Table
 item.necrocraft.goblin_prop.banner_pole.name=Tribal Banner
 item.necrocraft.goblin_prop.rune_stone.name=Rune Stone
 item.necrocraft.goblin_prop.bedroll.name=Hide Bedroll
+
+goblin.prop.light.on=The fire is lit.
+goblin.prop.light.off=The fire is out.
+goblin.prop.gold.count=%s of %s ingots stored. Use an empty hand to take one, or an ingot to add one.
+goblin.prop.gold.deposited=Ingot stored: %s of %s.
+goblin.prop.gold.withdrawn=Ingot taken. %s remain.
+goblin.prop.gold.full=The gold pile is full.
+goblin.prop.map.created=Your map of this area is ready.
+goblin.prop.map.here=Map table: %s, %s, %s. Use an empty map here to fill it.
+goblin.prop.map.rally=Marked banner: %s, %s, %s.
+goblin.prop.banner.set=Banner marked: %s, %s, %s. Check the map table to review it.
+goblin.prop.rune.active=The runes sharpen your sight in the dark.
+goblin.prop.rune.already=Your sight is already sharpened.
+goblin.prop.bedroll.hint=Sneak and use the bedroll to set your respawn point.
+goblin.prop.bedroll.dimension=You cannot set a respawn point here.
+goblin.prop.bedroll.unsafe=There is no safe spot by the bedroll.
+goblin.prop.bedroll.set=Respawn point marked: %s, %s, %s.
+goblin.prop.inventory.cart=Mining Cart
+goblin.prop.inventory.stash=Goblin Stash
+
+# Goblin bridge and mining rig
+tile.necrocraft.goblin_rig.straight.name=Load Chain
+tile.necrocraft.goblin_rig.rise.name=Rising Load Chain
+tile.necrocraft.goblin_rig.fall.name=Falling Load Chain
+tile.necrocraft.goblin_rig.tee.name=Hanger Junction
+tile.necrocraft.goblin_rig.bridle.name=Chain Bridle
+tile.necrocraft.goblin_rig.shoe.name=Riveted Beam Shoe
+tile.necrocraft.goblin_rig.crosshead.name=Bridge Crosshead
+tile.necrocraft.goblin_rig.tackle.name=Hoist Tackle
+tile.necrocraft.goblin_rig.cradle.name=Ore Cradle
+
+tile.necrocraft.goblin_slate_coal.name=Slate Coal Ore
+
+tile.necrocraft.goblin_slate_iron.name=Slate Iron Ore
+
+tile.necrocraft.goblin_slate_gold.name=Slate Gold Ore
+
+subtitles.necrocraft.goblin.mine_chain=Mine chains clank
+
+necrocraft.goblin_hoist.board=Board the platform and right-click the pale center plank with an empty hand.
+necrocraft.goblin_hoist.called=Hoist called.
+necrocraft.goblin_hoist.moving=The hoist is already moving.
+necrocraft.goblin_hoist.up=Hoist ascending.
+necrocraft.goblin_hoist.down=Hoist descending.
+
+necrocraft.goblin_hoist.riding=Hoist in motion. The gate will open at the landing.
+
+tile.necrocraft.goblin_rig.hoist_shoe.name=Cargo Hoist Eye

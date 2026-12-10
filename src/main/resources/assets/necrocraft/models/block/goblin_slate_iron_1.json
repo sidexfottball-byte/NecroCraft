@@ -1,0 +1,8 @@
+{
+  "parent": "block/cube_bottom_top",
+  "textures": {
+    "side": "necrocraft:blocks/slate/goblin_slate_iron_1_side",
+    "top": "necrocraft:blocks/slate/goblin_slate_iron_1_face",
+    "bottom": "necrocraft:blocks/slate/goblin_slate_iron_1_face"
+  }
+}

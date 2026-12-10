@@ -101,6 +101,7 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinSpear.class, GoblinSpearRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityBellionSpike.class, BellionSpikeRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinProp.class, GoblinPropRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinHoist.class, GoblinHoistRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityPebble.class,
                 manager -> new net.minecraft.client.renderer.entity.RenderSnowball<studio.osx2.necrocraft.EntityPebble>(
                         manager, net.minecraft.init.Items.FLINT, Minecraft.getMinecraft().getRenderItem()));
@@ -189,11 +190,20 @@ public final class BestiaryClient {
         }
     }
 
+    private static boolean hoistRiding;
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         Minecraft client = Minecraft.getMinecraft();
         if (event.phase == TickEvent.Phase.START) return;
         EntityPlayerSP player = client.world != null && client.getConnection() != null ? client.player : null;
+        boolean onHoist = player != null && player.getRidingEntity() instanceof studio.osx2.necrocraft.EntityGoblinHoist;
+        if (hoistRiding != onHoist) {
+            hoistRiding = onHoist;
+            client.ingameGUI.setOverlayMessage(onHoist
+                    ? new net.minecraft.util.text.TextComponentTranslation("necrocraft.goblin_hoist.riding").getFormattedText()
+                    : "", false);
+        }
         if (player == null) {
             PENDING_REVEALS.clear();
             if (client.getConnection() == null) ritualUnlockConnection = null;

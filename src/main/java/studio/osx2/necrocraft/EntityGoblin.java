@@ -371,6 +371,7 @@ public abstract class EntityGoblin extends EntityMob {
     @Override public void onLivingUpdate() {
         super.onLivingUpdate();
         if (world.isRemote || getHealth() <= 0) return;
+        if(this instanceof EntityGoblinKing&&((EntityGoblinKing)this).mineIntroActive())return;
         if (rest > 0) rest--;
         if (getAttackTarget() != null && truce(getAttackTarget())) setAttackTarget(null);
         dataManager.set(ALERT, getAttackTarget() != null);

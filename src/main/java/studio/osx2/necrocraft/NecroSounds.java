@@ -27,6 +27,7 @@ public final class NecroSounds {
             QUEEN_DEPTHS = event("music.queen_depths"), QUEEN_FIGHT = event("music.queen_fight"), PENALTY = event("music.penalty"),
             TOWER = event("music.tower");
 
+    static final SoundEvent GOBLIN_MINE_CHAIN=event("goblin.mine_chain");
     private static SimpleNetworkWrapper channel;
     /** Client: until when (by the system clock) the server says the gate's monsters are alive around the player. */
     public static volatile long fightUntil;
@@ -66,6 +67,6 @@ public final class NecroSounds {
     public static void register(RegistryEvent.Register<SoundEvent> event) {
         event.getRegistry().registerAll(AMBIENT, BATTLE, IGRIS_THEME, SLASH, BLOW, STEP, SLAM, CHOKE, WAKE, RUNE, OPEN);
         event.getRegistry().registerAll(GOBLIN_IDLE, GOBLIN_HURT, GOBLIN_DEATH, GOBLIN_LAUGH, GOBLIN_CRY, GOBLIN_KING, GOBLIN_TRADE,
-                GOBLIN_CAMP, GOBLIN_WAR, QUEEN_DEPTHS, QUEEN_FIGHT, PENALTY, TOWER);
+                GOBLIN_CAMP, GOBLIN_WAR, QUEEN_DEPTHS, QUEEN_FIGHT, PENALTY, TOWER, GOBLIN_MINE_CHAIN);
     }
 }

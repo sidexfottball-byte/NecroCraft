@@ -31,7 +31,7 @@ final class GoblinPropRenderer extends Render<EntityGoblinProp> {
         bindEntityTexture(prop);
         float length = rig.length("sway");
         float[][] pose = rig.pose(length > 0 ? "sway" : "", length > 0 ? ((prop.ticksExisted + partial) / 20 + prop.getEntityId() * .37F) % length : 0);
-        for (int i = 0; i < rig.bones.length; i++) if (rig.bones[i].parent < 0) meshes[kind].draw(i, pose);
+        for (int i = 0; i < rig.bones.length; i++) if (rig.bones[i].parent < 0) meshes[kind].draw(i, pose, prop.isFurnishingLit());
         GlStateManager.disableNormalize();
         GlStateManager.popMatrix();
     }

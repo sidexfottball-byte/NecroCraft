@@ -56,7 +56,9 @@ final class RigMesh {
     boolean shadedGlow;
 
     /** Draws the bone and everything hanging from it, in model units. */
-    void draw(int bone, float[][] pose) {
+    void draw(int bone, float[][] pose) { draw(bone, pose, true); }
+
+    void draw(int bone, float[][] pose, boolean emissive) {
         float[] p = pose[bone];
         if (Math.abs(p[6]) < .001F && Math.abs(p[7]) < .001F && Math.abs(p[8]) < .001F) return;
         SandWormRig.Bone b = rig.bones[bone];
@@ -68,7 +70,11 @@ final class RigMesh {
         GlStateManager.scale(p[6], p[7], p[8]);
         GlStateManager.translate(-b.origin[0], -b.origin[1], -b.origin[2]);
         if (solid[bone] != 0) GlStateManager.callList(solid[bone]);
-        if (glow[bone] != 0) {
+        if (glow[bone] != 0 && !emissive) {
+            GlStateManager.color(.26F, .24F, .22F, 1F);
+            GlStateManager.callList(glow[bone]);
+            GlStateManager.color(1F, 1F, 1F, 1F);
+        } else if (glow[bone] != 0) {
             float x = OpenGlHelper.lastBrightnessX, y = OpenGlHelper.lastBrightnessY;
             if (!shadedGlow) GlStateManager.disableLighting();
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
@@ -76,7 +82,7 @@ final class RigMesh {
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, x, y);
             GlStateManager.enableLighting();
         }
-        for (int child : children.get(bone)) draw(child, pose);
+        for (int child : children.get(bone)) draw(child, pose, emissive);
         GlStateManager.popMatrix();
     }
 }

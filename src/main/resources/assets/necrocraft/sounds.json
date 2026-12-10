@@ -10,6 +10,7 @@
   "gate.wake": {"sounds":["necrocraft:gate/wake"]},
   "gate.rune": {"sounds":["necrocraft:gate/rune"]},
   "gate.open": {"sounds":["necrocraft:gate/open"]},
+  "goblin.mine_chain": {"subtitle":"subtitles.necrocraft.goblin.mine_chain","sounds":["necrocraft:goblin/mine_chain"]},
   "goblin.idle": {"sounds":[]},
   "goblin.hurt": {"sounds":[{"name":"entity.generic.hurt","type":"event"}]},
   "goblin.death": {"sounds":[{"name":"entity.generic.death","type":"event"}]},

@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.MoverType;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.EntityAIBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -17,6 +18,8 @@ import net.minecraft.network.datasync.EntityDataManager;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.SoundCategory;
+import net.minecraft.util.SoundEvent;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.World;
@@ -34,10 +37,15 @@ public final class EntityGoblinKing extends EntityGoblin {
     public static final float SIZE = 2F;
     public static final float THRONE_SIZE = SIZE / 1.15F;
     private static final DataParameter<Boolean> SEATED = EntityDataManager.createKey(EntityGoblinKing.class, DataSerializers.BOOLEAN);
+    private static final DataParameter<Boolean> MINE_HIDDEN = EntityDataManager.createKey(EntityGoblinKing.class, DataSerializers.BOOLEAN);
     /** The ticks of a meal between which a hard enough beating makes the king spit it out. */
     private static final int GRABBED = 14, SWALLOWED = 41;
     private static final int THROWN = 23, LANDS = 20;
     private BlockPos throne;
+    // This state belongs to the persistent king entity, not to a client or a global timer.
+    private static final int WAITING=1, CLANK=2, WALKING=3;
+    private BlockPos mineOrigin;
+    private int mineStage, mineTicks;
     private float throneYaw;
     private int nextOrder = 40, nextMeal = 100, nextThrow = 60, nextRoll = 120, nextBelch = 90, nextSlam = 70, calm;
     /** Spare goblins in the cage on the back: one more climbs in now and then, and it is full again once all is quiet. */
@@ -62,6 +70,14 @@ public final class EntityGoblinKing extends EntityGoblin {
     @Override protected void entityInit() {
         super.entityInit();
         dataManager.register(SEATED, false);
+        dataManager.register(MINE_HIDDEN,false);
+    }
+
+    public boolean hiddenInMine(){return dataManager.get(MINE_HIDDEN);}
+
+    private void hideMineModel(boolean hidden){
+        dataManager.set(MINE_HIDDEN,hidden);
+        setInvisible(hidden);
     }
 
     public boolean seated() { return dataManager.get(SEATED); }
@@ -70,6 +86,60 @@ public final class EntityGoblinKing extends EntityGoblin {
         throne = at;
         throneYaw = yaw;
         dataManager.set(SEATED, true);
+    }
+
+    void hideInMine(BlockPos origin) {
+        mineOrigin=origin.toImmutable();
+        mineStage=WAITING;
+        mineTicks=0;
+        setNoAI(true);
+        hideMineModel(true);
+    }
+
+    boolean mineIntroActive() { return mineStage!=0&&mineOrigin!=null; }
+
+    private void tickMineIntro() {
+        if(mineStage==WAITING) {
+            if(ticksExisted%4!=0)return;
+            for(EntityPlayer p:world.playerEntities) {
+                if(!p.isEntityAlive()||p.isSpectator())continue;
+                double x=p.posX-mineOrigin.getX(), z=p.posZ-mineOrigin.getZ();
+                if(p.posY<33.5||p.posY>39.0)continue;
+                boolean across=x>=-24&&x<=-16&&z>=8&&z<=24;
+                boolean close=x>=18&&x<=32&&z>=12&&z<=21;
+                if(!across&&!close)continue;
+                mineStage=CLANK;mineTicks=0;
+                BlockPos mouth=mineOrigin.add(26,36,16);
+                world.playSound(null,mouth,NecroSounds.GOBLIN_MINE_CHAIN,SoundCategory.BLOCKS,4.25F,1F);
+                ((WorldServer)world).spawnParticle(EnumParticleTypes.SMOKE_NORMAL,
+                    mouth.getX()+.3,mouth.getY()+2.5,mouth.getZ()+.5,8,.32,.12,.95,.008);
+                org.apache.logging.log4j.LogManager.getLogger("NecroCraft").info("Mine king: chain cue at {} for {}",mouth,p.getName());
+                break;
+            }
+            return;
+        }
+        if(mineStage==CLANK) {
+            if(++mineTicks>=33){mineStage=WALKING;mineTicks=0;hideMineModel(false);}
+            return;
+        }
+        if(mineStage==WALKING) {
+            rotationYaw=90;rotationYawHead=90;renderYawOffset=90;
+            double targetX=mineOrigin.getX()+23.55;
+            double targetZ=mineOrigin.getZ()+16.5;
+            double step=Math.min(.133,Math.max(0,posX-targetX));
+            double side=Math.max(-.055,Math.min(.055,targetZ-posZ));
+            move(MoverType.SELF,-step,0,side); // ground motion, observes real obstruction and network interpolation
+            // If players obstruct the exit after generation, release normal AI rather than teleport or stay invulnerable.
+            if(posX<=targetX+.04||++mineTicks>=145){
+                mineStage=0;mineTicks=0;setNoAI(false);hideMineModel(false);
+                settle(mineOrigin.add(23,34,16),20);
+                org.apache.logging.log4j.LogManager.getLogger("NecroCraft").info("Mine king: combat released at ({}, {}, {})",posX,posY,posZ);
+            }
+        }
+    }
+
+    @Override protected SoundEvent getAmbientSound(){
+        return mineIntroActive()?null:super.getAmbientSound();
     }
 
     @Override protected void applyEntityAttributes() {
@@ -110,6 +180,7 @@ public final class EntityGoblinKing extends EntityGoblin {
     @Override public void onLivingUpdate() {
         super.onLivingUpdate();
         if (world.isRemote || getHealth() <= 0) return;
+        if(mineIntroActive()){tickMineIntro();return;}
         SpiderCombat.noticeCreative(this);
         calm = getAttackTarget() == null ? calm + 1 : 0;
         if (calm > 400) cage = CAGE;
@@ -473,6 +544,7 @@ public final class EntityGoblinKing extends EntityGoblin {
     }
 
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
+        if(mineIntroActive()&&source!=DamageSource.OUT_OF_WORLD)return false;
         // Sitting dazed against a wall, the king takes half as much again.
         if (move() == DIZZY) amount *= 1.5F;
         float before = getHealth();
@@ -518,6 +590,11 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     @Override public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
+        if(mineIntroActive()){
+            tag.setLong("MineIntroOrigin",mineOrigin.toLong());
+            tag.setInteger("MineIntroStage",mineStage);
+            tag.setInteger("MineIntroTicks",mineTicks);
+        }
         if (throne != null) {
             tag.setLong("Throne", throne.toLong());
             tag.setFloat("ThroneYaw", throneYaw);
@@ -526,6 +603,13 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     @Override public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
+        if(tag.hasKey("MineIntroOrigin")&&tag.getInteger("MineIntroStage")>=WAITING&&tag.getInteger("MineIntroStage")<=WALKING){
+            mineOrigin=BlockPos.fromLong(tag.getLong("MineIntroOrigin"));
+            mineStage=tag.getInteger("MineIntroStage");
+            mineTicks=Math.max(0,tag.getInteger("MineIntroTicks"));
+            setNoAI(true);
+            hideMineModel(mineStage!=WALKING);
+        }
         if (tag.hasKey("Throne")) enthrone(BlockPos.fromLong(tag.getLong("Throne")), tag.getFloat("ThroneYaw"));
     }
 

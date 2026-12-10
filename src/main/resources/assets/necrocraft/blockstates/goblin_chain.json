@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "axis=x,hoist=false": {
+      "model": "necrocraft:goblin_chain",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,hoist=true": {
+      "model": "necrocraft:goblin_hoist_chain",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y,hoist=false": {
+      "model": "necrocraft:goblin_chain"
+    },
+    "axis=y,hoist=true": {
+      "model": "necrocraft:goblin_hoist_chain"
+    },
+    "axis=z,hoist=false": {
+      "model": "necrocraft:goblin_chain",
+      "x": 90
+    },
+    "axis=z,hoist=true": {
+      "model": "necrocraft:goblin_hoist_chain",
+      "x": 90
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "variants": {
+    "kind=straight": {
+      "model": "necrocraft:goblin_rig_straight"
+    },
+    "kind=rise": {
+      "model": "necrocraft:goblin_rig_rise"
+    },
+    "kind=fall": {
+      "model": "necrocraft:goblin_rig_fall"
+    },
+    "kind=tee": {
+      "model": "necrocraft:goblin_rig_tee"
+    },
+    "kind=bridle": {
+      "model": "necrocraft:goblin_rig_bridle"
+    },
+    "kind=shoe": {
+      "model": "necrocraft:goblin_rig_shoe"
+    },
+    "kind=crosshead": {
+      "model": "necrocraft:goblin_rig_crosshead"
+    },
+    "kind=tackle": {
+      "model": "necrocraft:goblin_rig_tackle"
+    },
+    "kind=cradle": {
+      "model": "necrocraft:goblin_rig_cradle"
+    },
+    "kind=hoist_shoe": {
+      "model": "necrocraft:goblin_rig_hoist_shoe"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "variants": {
+    "post=east,riser=false": {
+      "model": "necrocraft:goblin_chain_anchor"
+    },
+    "post=east,riser=true": {
+      "model": "necrocraft:goblin_chain_anchor_riser"
+    },
+    "post=west,riser=false": {
+      "model": "necrocraft:goblin_chain_anchor",
+      "y": 180
+    },
+    "post=west,riser=true": {
+      "model": "necrocraft:goblin_chain_anchor_riser",
+      "y": 180
+    },
+    "post=up,riser=false": {
+      "model": "necrocraft:goblin_chain_anchor_top"
+    },
+    "post=up,riser=true": {
+      "model": "necrocraft:goblin_chain_anchor_top"
+    }
+  }
+}

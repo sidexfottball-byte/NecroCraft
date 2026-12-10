@@ -1,0 +1,456 @@
+{
+  "baseCommit": "760a0d16e8893e617f2046869bdb653d75f29b07",
+  "files": {
+    "src/main/resources/assets/necrocraft/lang/ru_ru.lang": {
+      "baseSha256": "5ff75fedaa32a35252eb0aa2438c4daf85d3c13da383bc5191620bddb6663240",
+      "sha256": "41967459c16109847922a313707128ebe30b07ed7edf7db10172039aad890535"
+    },
+    "src/main/resources/assets/necrocraft/lang/en_us.lang": {
+      "baseSha256": "4edd13febcd6908d946c553f1d52eeb4783a5dd1029a862e4da5beb590cf749a",
+      "sha256": "4a1b1de03c9cba0d854d89f8bb1b21caadff349fc7aae9e52c016d34a44038ad"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_bedroll.json.gz": {
+      "baseSha256": "1fa3ab3fd204167724bf5d057cb072d1e20ce8a594a4722647924c49a507d116",
+      "sha256": "26844061e45f1836819febf9eb79e4cc3830a756258722e398ecfe89605da69b"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_totem.json.gz": {
+      "baseSha256": "45a2ff86b72a9c12467592c2042f5523cef154627e2c1f9ee78e7926fc809514",
+      "sha256": "03008205803d0431556b3c742b5effc2b88604f09128d24e11e4f0b4aef6fd8c"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_loot.json.gz": {
+      "baseSha256": "99a2443c6ec613fec618c0b59b8e5fe71235e1ac03d9c75ab69a4c63cf2af1ac",
+      "sha256": "5f4dc3acaf50dcaf196e83ccc84c736dbcc44299ff01d0164f2c93d0e75c17cb"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_gold_pile.json.gz": {
+      "baseSha256": "da051e7a4c8c474cab587608066f4d195faabc9988058420780d5673bf349d39",
+      "sha256": "802d3cbd3f65edf0c1a5d9234638e454ec2584c4176ee4e264395cd12317fa1a",
+      "previousDecorSha256": "645a06dc833194a31b8823f4d6013bf1275975f01c6e3b2c4d186a3ca53b65c1"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_lamp_post.json.gz": {
+      "baseSha256": "cf2c4b2b38d00ce9225d68d99b2e0e13689474dfd398728bf40f3473a08e7f8e",
+      "sha256": "af83b678f2863d32502d282770fc1aab582a788ea0237aedc70f5ee6fc6e85fb"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_cauldron.json.gz": {
+      "baseSha256": "5bcdaad29522b2d60103d578beb15cf7248a5439ff2ec24fae54bad7eccf4972",
+      "sha256": "50f9c015016ce670832d662d70b8c1355ffb4f891dac16af5bd4623942f4a587",
+      "previousDecorSha256": "e274c5b96e16db7c6f8a5a01e6ffcf387f3fdf0efa34d3748ff780af4af00548"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_great_throne.json.gz": {
+      "baseSha256": "2241a12404e244f2bfe4dd6ee1bc26063a676e33ad35099b2ec500ab212d01cc",
+      "sha256": "ea8313bcf5bea81f69f12ad75bbba31490e055676b49f821616a83cd5fa186d9"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_brazier.json.gz": {
+      "baseSha256": "47262fff340d28e3b715eb254e5dbef5032f18796002924f5bfaaf5c4cf70cfd",
+      "sha256": "7cb6ec69697cd455118490a2aa22314eb9d7ff7691a081e00374a30c8bf5919d"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_drum.json.gz": {
+      "baseSha256": "80a38d747b28aadfb86436af801662850a62b47f318363e854cac34b78b555ed",
+      "sha256": "b0ecb81be3e688bd0daab2184d958b48ce29f203899634850e8b5451e9220ccb",
+      "previousDecorSha256": "48c9616861cd307963fac91dea56a85bb347e6ea06dee2c7dd86148a79283827"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_map_table.json.gz": {
+      "baseSha256": "7cdb66aeca504ea70d1fa79efc1a66a289df50f7c69e0c9a5f4b2b8b106ec4ab",
+      "sha256": "0f68d0e8eef86f8e22fe146d9dbdf7f499e847c9c37f6896bf62fda2f78adba0"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_rune_stone.json.gz": {
+      "baseSha256": "17f02f01497247a0ec8830878e0956a4b252c226255dddf7efbaa46de2ff3bbc",
+      "sha256": "e71504886d7e33e98877acb4288bd6b2e82ffb29d8a2ac8a0ab6722125b0e62e"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_pen.json.gz": {
+      "baseSha256": "d3e33041f875ae4e08292b80a76599eff93bbd8d030cbbc55857d75064046edc",
+      "sha256": "3a126a87f249e7314689b8cae00cd8a78f5417fe25190543e70db70f92365f4b"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_rack.json.gz": {
+      "baseSha256": "011fcc9591645b74d3e3e4d6ce0a0f7cd129275411874dc65e28bad154841c79",
+      "sha256": "026de7b67de8863a32e360af4da80c0578e222675f1d4ca2f8a2b1cadb9c7590"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_bones.json.gz": {
+      "baseSha256": "d88d5011bb49a3b14e17ea3bb0878b40c7136ab60812c3f79f7b6ccdabbb0892",
+      "sha256": "2da263e6ad9892f18fdced8823e2675e3f46f1db0c375eef723a43fac41f3029"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_hanging.json.gz": {
+      "baseSha256": "eb5a0f608d2a206b6316b57b8152eb49d7a9dea8192bb87e0c3df76eddb82477",
+      "sha256": "1ca69f9e77acdda0b905df28586007ec918c05240de5b1c9ba1a805573e83d73"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_stash.json.gz": {
+      "baseSha256": "3b71b85cdf17aa1d35abda79edcbf993a07780cdbc8facd5a18105d8f9cdc885",
+      "sha256": "9fff295ff66133bb66ba72cacb4a074e1e6ed771344e4c838cc359aafb39a19a"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_ore_cart.json.gz": {
+      "baseSha256": "3312c6f8d81aa43454ef103ef2a282979d2624f45df24f982f3f559769875c49",
+      "sha256": "d72aba174ec78ff05d62a349414655a224a24aa59217543c9a20c5368d3ae761"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_scarecrow.json.gz": {
+      "baseSha256": "fa49567695136a4c89c355e3d8157936883e09be72ecea5087e80549e3bf1e2b",
+      "sha256": "9a6a98a1ba2736da48371638bf7373cb2c347a15bd722930a8739d7295465957"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_skulls.json.gz": {
+      "baseSha256": "3bf2578cc4ff9807daf649cd99ba5cc299d2dff2fccc0b715b650c18ebc57dd7",
+      "sha256": "3035b5ea7f031e1da8dc54d96d8bc77e0e5601bd7d6e529ae6a1c44ffb95b2bb"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_cage.json.gz": {
+      "baseSha256": "4af6f79820712d09318092ca51d9658aa7958d5ae05b0f411fe3f1f838701db4",
+      "sha256": "61d68e2294a14e51f79231a55bb305b916cfc158b7ce58d0fc503398d0a95f84"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_throne.json.gz": {
+      "baseSha256": "c8a206d3a04207edfee75c3fa3aefff525cbcd9e0cc23e08031663f52c723abf",
+      "sha256": "240c90b936641eeeb5502c1dc7888a9b0c0e832540f9e7780ceb830078044709"
+    },
+    "src/main/resources/assets/necrocraft/models/entity/goblin_prop_banner_pole.json.gz": {
+      "baseSha256": "3d2bb211269a4e80125d6767369c058989e3438ec44570c8aecbae3ae3243616",
+      "sha256": "c08bee7fb7919988f22663ebbfb97c89e6e9f7cb599332985469791fe81c7351"
+    },
+    "src/main/resources/assets/necrocraft/models/block/goblin_stake.json": {
+      "baseSha256": "4cd78dcf6e7e7a8e508baf6cfb7bb6af90dd9b32a42c6eab622455ae3d8005a9",
+      "sha256": "af695f8a4ee0cc70d953267b5e73d8a4753d3e58f0d99a628074bbff17a4518d"
+    },
+    "src/main/resources/assets/necrocraft/models/block/goblin_spikes.json": {
+      "baseSha256": "273423d05f15ed8519cc08ac44fa7324112adee8ab87fe4889741602bc3cb943",
+      "sha256": "459fb089b01184c3862c9a3641a5a57d219b43aafd67899ca66d219ed080031c"
+    },
+    "src/main/resources/assets/necrocraft/models/block/goblin_pike.json": {
+      "baseSha256": "0eb2bfa6087aff0cb0518e380238d7cdcb5b08d44a34f1d25745d904975d09f8",
+      "sha256": "36def20de32f6dcd177c9b95bb2e5b062d5904592eeddf8d87c4ef041cbee2c4"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_map_table.png": {
+      "baseSha256": "69fa4cba4c70d8b36519fed6d43ea75fcd6f018d09d194792cd2610f04ff950a",
+      "sha256": "cef99102579330bae1f0b129699a7e7de92f6b77f33d8790fbbfcf74f25d8f83"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_rack.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "90268f9e33e08141adb8e738b7ab20c19715078fc08d68e3edf24351150877e9"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_hanging.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "bda9d25160d49ab4331d4c5df0a20202f2c8a1e896e146fa20f1f23a6959aac4"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_scarecrow.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "9c648929f955a7712364265e5a02790b6284be49869ec918f7d9daf91ace3448"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_lamp_post.png": {
+      "baseSha256": "69fa4cba4c70d8b36519fed6d43ea75fcd6f018d09d194792cd2610f04ff950a",
+      "sha256": "ace0b9cce380cce5abb6279abc184a11dbed29701f482fbc35d99358fc2daac4"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_gold_pile.png": {
+      "baseSha256": "69fa4cba4c70d8b36519fed6d43ea75fcd6f018d09d194792cd2610f04ff950a",
+      "sha256": "e5d36db333f81fd66cbe47f9e21b1af612796fab960bbf0fee0441ea04a79962",
+      "previousDecorSha256": "cef99102579330bae1f0b129699a7e7de92f6b77f33d8790fbbfcf74f25d8f83"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_skulls.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "bda9d25160d49ab4331d4c5df0a20202f2c8a1e896e146fa20f1f23a6959aac4"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_totem.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "90268f9e33e08141adb8e738b7ab20c19715078fc08d68e3edf24351150877e9"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_rune_stone.png": {
+      "baseSha256": "69fa4cba4c70d8b36519fed6d43ea75fcd6f018d09d194792cd2610f04ff950a",
+      "sha256": "08478a9431c5b4df2fe5da7c3c9ad525639cc64da974a2fdb36140a49413e169"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_great_throne.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "90268f9e33e08141adb8e738b7ab20c19715078fc08d68e3edf24351150877e9"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_drum.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "697e55eb2f438f485a138a813d35fb7ab4a190e9a6985d650f14da30e350c7f5",
+      "previousDecorSha256": "9c648929f955a7712364265e5a02790b6284be49869ec918f7d9daf91ace3448"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_bedroll.png": {
+      "baseSha256": "69fa4cba4c70d8b36519fed6d43ea75fcd6f018d09d194792cd2610f04ff950a",
+      "sha256": "a235e9facc27098c10e8187a88fe1814692be258bf9eb4601b046d170820d853"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_brazier.png": {
+      "baseSha256": "69fa4cba4c70d8b36519fed6d43ea75fcd6f018d09d194792cd2610f04ff950a",
+      "sha256": "237f59920b130e66318320a8caca9ad3cf4240c7f105de3db25a4b02654589c6"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_stash.png": {
+      "baseSha256": "69fa4cba4c70d8b36519fed6d43ea75fcd6f018d09d194792cd2610f04ff950a",
+      "sha256": "cef99102579330bae1f0b129699a7e7de92f6b77f33d8790fbbfcf74f25d8f83"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_cage.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "bda9d25160d49ab4331d4c5df0a20202f2c8a1e896e146fa20f1f23a6959aac4"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_throne.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "90268f9e33e08141adb8e738b7ab20c19715078fc08d68e3edf24351150877e9"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_ore_cart.png": {
+      "baseSha256": "69fa4cba4c70d8b36519fed6d43ea75fcd6f018d09d194792cd2610f04ff950a",
+      "sha256": "fa67d04845973b84564dad73389c8a6f8b8513422a101b165897f44af11580f9"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_pen.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "bda9d25160d49ab4331d4c5df0a20202f2c8a1e896e146fa20f1f23a6959aac4"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_bones.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "bda9d25160d49ab4331d4c5df0a20202f2c8a1e896e146fa20f1f23a6959aac4"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_loot.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "9c648929f955a7712364265e5a02790b6284be49869ec918f7d9daf91ace3448"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_cauldron.png": {
+      "baseSha256": "6287c67923d55bd7514f52f30fce5d39f879e9c932170c256a2652cf837c8579",
+      "sha256": "358ec62fee96d9c7c5fb5243dcbfab1697a25cf2793c34ae6da1ad43e7bf4c08",
+      "previousDecorSha256": "9c648929f955a7712364265e5a02790b6284be49869ec918f7d9daf91ace3448"
+    },
+    "src/main/resources/assets/necrocraft/textures/entity/goblin_prop_banner_pole.png": {
+      "baseSha256": "69fa4cba4c70d8b36519fed6d43ea75fcd6f018d09d194792cd2610f04ff950a",
+      "sha256": "208d0d0cdde5ddfb3067b9d0aac8ebaf1578270c29ad03592e45badcc52c6deb"
+    },
+    "src/main/resources/assets/necrocraft/textures/blocks/goblin_field_iron.png": {
+      "baseSha256": null,
+      "sha256": "b97901fc0df873c4e8f9f02edfbaf334b657bf2ce4374b295918beb02c1e85f1"
+    },
+    "src/main/resources/assets/necrocraft/textures/blocks/goblin_field_rope.png": {
+      "baseSha256": null,
+      "sha256": "5796dba43dd34ee49f759b37f812cda5b473928e4853eea31123dbb8a8f557ca"
+    },
+    "src/main/resources/assets/necrocraft/textures/blocks/goblin_field_cut.png": {
+      "baseSha256": null,
+      "sha256": "ec1d5749d22c116efd50bf7c2c15039c43b6d1c5a0034ec065fa36a2d856d70a"
+    },
+    "src/main/resources/assets/necrocraft/textures/blocks/goblin_field_bone.png": {
+      "baseSha256": null,
+      "sha256": "6a7e3f244763253a00f2c58e58efe9637d4a53d9a7b6d97f30bca282dcba5de3"
+    },
+    "src/main/resources/assets/necrocraft/textures/blocks/goblin_field_rivet.png": {
+      "baseSha256": null,
+      "sha256": "a8cfb8d85754e54ac2ddb925c9681e96e6ce011ad7bd2e8f62bae37c027b5d1f"
+    },
+    "src/main/resources/assets/necrocraft/textures/blocks/goblin_field_oak.png": {
+      "baseSha256": null,
+      "sha256": "7131c31dab286d52a61076aaff0482c654e6e73fd6e23344a732e9ac34cecb90"
+    },
+    "src/main/resources/assets/necrocraft/textures/blocks/goblin_field_iron_edge.png": {
+      "baseSha256": null,
+      "sha256": "b54da160635d3865daf3d5a19adf6be2f52dbe95b612bb7f70c7169a192a8b9c"
+    },
+    "src/main/resources/assets/necrocraft/textures/blocks/goblin_field_tooth.png": {
+      "baseSha256": null,
+      "sha256": "359152f8ca32fe2b1815bcb19625ef17531cf5ec9644e6fc1fd79ea5d6892979"
+    },
+    "src/main/resources/assets/necrocraft/textures/blocks/goblin_field_dark.png": {
+      "baseSha256": null,
+      "sha256": "b67c076ff4b7b8e7ad6db832acce60bd0d264064067da945f3e7ea72f7244f3c"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_map_table.png": {
+      "baseSha256": "fbd304684944c3f52f84f3a4857f987b1684bbf15b1dba8d2a62875c14b6579b",
+      "sha256": "52753b6757838686d2d03d4784aacfe84be78684453cb30f51f8d5085ed3b661"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_rack.png": {
+      "baseSha256": "719a11c98580fbec90fa6f297cf94f9e3e6c807b8f1f0bd13fac335645498d87",
+      "sha256": "c6cbdb812499a237695d1b635bd231a668f6b6e975d9385a8016a091b51bf517"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_hanging.png": {
+      "baseSha256": "242cf4f70feb3d4ce71e82c548a78f53a8452e0c538f448068606c4d59dfc4d3",
+      "sha256": "14e1586b73ec6583b182742dc6e5df9adab79630a82d3c7495ff0bf31fc9b4d1"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_scarecrow.png": {
+      "baseSha256": "500de5009155022c8f08be4f3dd13615a0c89d8b346de197ec2cfe164bf9953a",
+      "sha256": "ce9f47edf1b83fa7d1cb1b367863d323a665987e4e1c9f2739e33d6555bd6a8e"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_lamp_post.png": {
+      "baseSha256": "0e0b5e61d599499afd49ecb692fc9a47643fcfca5fb34d5b48b0b27c9ab54620",
+      "sha256": "83045050805f80ca4a2aef72096e3017d858af478098e8e609c82c2f144e68d9"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_gold_pile.png": {
+      "baseSha256": "911818a3a05bf69eb05910871f10beaf60c16428279fa6a351e23f3c766848d7",
+      "sha256": "f4f20cdd10ca47e281e60fe407cbe914a334e45376ba5c8754f650eda84a2a7f",
+      "previousDecorSha256": "1db19fb5cea3474da287b4a63230fe566838d7cd131b0e25c18e7c9ecaa82678"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_skulls.png": {
+      "baseSha256": "c26a6f3f46bcaaf56d528f5eccce6f58797f7faba6b2130bcc8c8ba381d610a8",
+      "sha256": "8f137f7f1cd17af4afd6bb2180376d51bf1bfd39b4deed67fc142c54f78117b7"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_totem.png": {
+      "baseSha256": "b4036584a99db7ee406fd305389771110e372f5b6de8f983103e0c9feab5d2a0",
+      "sha256": "04e85dbc138e9f6b970c0b8cec69518d984c2b30cc47506cad237c669ff9adc1"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_rune_stone.png": {
+      "baseSha256": "54069bac42afd127935271d751a3846757005d837f9d3aa5b514e3694211fab3",
+      "sha256": "21e6960ce91f5d898961f6a2f65fec0f8dc00c4ab0a7b7f89954af1263c62102"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_great_throne.png": {
+      "baseSha256": "248d773270da3a1444ddd17a74e7c93f132ab52189491e8f5c90af4e2a5222c7",
+      "sha256": "1b4ff8c0e68f14f177411d25fba466bd19ed1e2adaff4f3213d5064084c2161a"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_drum.png": {
+      "baseSha256": "2dfe78889c5cda6431ef128e3ba29b47ef190934935214b6435022f81c123871",
+      "sha256": "94749fff797ea367550a26430334f6412722b44648e37dea44d445523895e5df",
+      "previousDecorSha256": "788bdd5b2635a995f5e7495d900638df2a34a94e2dc648e99e1044380128cfd8"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_bedroll.png": {
+      "baseSha256": "9a8806f0fd96eced15a2b28cbee2a8a2317fafdf1eec04958c6b4e9cac105326",
+      "sha256": "68663af664ce94135990e8c51f34ca8ba61a3b0a58a7ec4c9dbe4cecdb5feea3"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_brazier.png": {
+      "baseSha256": "a1572ee728a7538d38b52c01ea94b0630dbdcf4ba1e1e063c095d06d21af280f",
+      "sha256": "2a1ad9b322664f58ad9d1c042db6ead0554c4534e60cf2bd659f652a79f5e8fd"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_stash.png": {
+      "baseSha256": "fd12ff1159a3e83fb4e31e5f4ee4eaa3fc35b05fc179b591881f9b3b0164d449",
+      "sha256": "ece9e8402b5f9cf5919d9b569d870ad17e86f14547bafab424b6e2937d78c786"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_cage.png": {
+      "baseSha256": "ecd4bc83f241fd0d6cc59045f7e143c1a388ed7f6bc68affcb70c29357ad49ec",
+      "sha256": "6ad00e9584d4c59f2839d2d684e799f613ce1b4c3c4f558d757f801d3d45526d"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_throne.png": {
+      "baseSha256": "606c9bf1d130dea19b7cfe7418b07038e2861731b396206b430aba0c673a1a82",
+      "sha256": "d37526ad32cbe8e9c4964b960bf08c252824a6fc298b2ef68a2b34bb0177713e"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_ore_cart.png": {
+      "baseSha256": "7cb2b945c83c5eb3dfdcdc302d00083e89df1e8e9812458cd916b82ac425fec1",
+      "sha256": "9c7b4a29bcb9bfd8d5cb14c37c31b554d18704f2471ea8c8f3ee877875737384"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_pen.png": {
+      "baseSha256": "103e2961a07713d1f2949a0b1dcd4dffd2bed5f3dea8f3dd09f2b2c732b330a9",
+      "sha256": "a512018682bf03e1c1f656feee1066bbdf144bcc6ff8eaae2ed7787f6a191e4c"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_bones.png": {
+      "baseSha256": "9c0677ebf429b7ff25ff9a633e20c99defbb41f438253606cbbf76d7f84f6871",
+      "sha256": "36112f49e897c5d7023521029776f4b50575b43381201385304af1ef3cdf34f2"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_loot.png": {
+      "baseSha256": "8802bd6a4ee5b11a697cd9d3db6cadbdb05e72dfc5a12d31665d9f9c1a896ae7",
+      "sha256": "68f0740398bee0bf1d6ca7a3c3ff2eafb8382a03376bdf5cdf2f15cc23aa0327"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_cauldron.png": {
+      "baseSha256": "1b000486fbe416c119ea9e73ee89a45bb93824ea07b443e3419a74ef54fe14d3",
+      "sha256": "6d1bde40a04b3fa9b842b5ef403b88fc882b11013da078330a2c8bccdf872017",
+      "previousDecorSha256": "f188b93008be6e7b707a599cb9dd58ebbadde9baa7b69d552a3e33799a7cf418"
+    },
+    "src/main/resources/assets/necrocraft/textures/items/goblin_prop_banner_pole.png": {
+      "baseSha256": "b7b3548894f1ee483f6753eef71a8b751c0307a09ad495a738e25471358be209",
+      "sha256": "25c723d43d0e74b513fc5242ea7ddfdf8711ece2ace423a731a15d77ba53f323"
+    },
+    "src/main/java/studio/osx2/necrocraft/GoblinFurnishingUses.java": {
+      "baseSha256": null,
+      "sha256": "0d9520341b20b8e14ae70567298517c71d42a8a22d0712e393f97b8012f667b3"
+    },
+    "src/main/java/studio/osx2/necrocraft/EntityGoblinProp.java": {
+      "baseSha256": "a37f06297c1a99e5b4865a5ce0b1bd3cbe33c1ae082424fbce31ee8e0ef21c7b",
+      "sha256": "413b0742b5b5f9b97c753721b066098e8d5891ddc6cca569d9e131cfebb96eed"
+    },
+    "src/main/java/studio/osx2/necrocraft/GoblinFixtureLight.java": {
+      "baseSha256": null,
+      "sha256": "c4a8674d34723f453ccf6aacaa6c8411c6db3864510bd958b1ee6362acd29e0d"
+    },
+    "src/main/java/studio/osx2/necrocraft/client/GoblinPropRenderer.java": {
+      "baseSha256": "604f895afcca7094ce9a77c2daa74da7a83e3be0a22b84af40b35de0e6c2588a",
+      "sha256": "399f441cc693ec62352dc20fd6822938484ec2b0aa4a3fde095550f024879058"
+    },
+    "src/main/java/studio/osx2/necrocraft/client/RigMesh.java": {
+      "baseSha256": "98d1a8a9cbe53ef6ba738bb06351d1fc56b1351d352a4b2dce686807e9c1b8f9",
+      "sha256": "02e478c36727586fd669dbae26b2df20de134f143e9ff7c7d31a78baf23e39d0"
+    },
+    "models/blockbench/goblin_prop_hanging.bbmodel": {
+      "baseSha256": null,
+      "sha256": "89fa4e62d27bbbdbd879d181224f33f0ef678458da24585fbfb0d282a0d9b017"
+    },
+    "models/blockbench/goblin_prop_drum.bbmodel": {
+      "baseSha256": null,
+      "sha256": "ec960e3a73bf672e1824a78aeac324a7f84f44143d472482dc349329a4940bc2",
+      "previousDecorSha256": "ac5cc1b2faab0805a8f0f4bf2c17d5e14c9cdc3759441c7d3be04b40e9e415ce"
+    },
+    "models/blockbench/goblin_prop_throne.bbmodel": {
+      "baseSha256": null,
+      "sha256": "d1ac8730ef51f59d6739d72bd8572fafa35a1283faa911142aace1567c832173"
+    },
+    "models/blockbench/goblin_prop_cage.bbmodel": {
+      "baseSha256": null,
+      "sha256": "9c8535339a0c23f8410a0a9e1d0e5f139e893a398af965bd04424c246099808d"
+    },
+    "models/blockbench/goblin_prop_totem.bbmodel": {
+      "baseSha256": null,
+      "sha256": "8678d8c53216a383e7ea0fc3e55972ee56bdd03a6e43598f619ef405807acfa3"
+    },
+    "models/blockbench/goblin_prop_rune_stone.bbmodel": {
+      "baseSha256": "8d433bdefb2d7b4560c460eab6735803182b3ca8169e69820e82a8ec55406d37",
+      "sha256": "c2ac94223057af0420b0f5b6e570f52d6e021b4d0f6b2bb6038dd87cd3259ff0"
+    },
+    "models/blockbench/goblin_prop_banner_pole.bbmodel": {
+      "baseSha256": "68b958a828a9e09cb5101844d2d6311845cde51f701ee5f98bb667f5ed8d39a6",
+      "sha256": "b2e78d4785485c964c068d281ac2ec9e99191f9b48779c7bf2359d856ba88447"
+    },
+    "models/blockbench/goblin_prop_lamp_post.bbmodel": {
+      "baseSha256": "d1705d581983af0820764c1186326ccf61d0e872ddaaf8bb5bdc4cd43fd803ec",
+      "sha256": "2e5184bfb6729888bf54a37f91fa82607149c4b91310c72231ebdc01ad43f5c7"
+    },
+    "models/blockbench/goblin_prop_map_table.bbmodel": {
+      "baseSha256": "c8deb7f02c7b2e8b1b2db82e47ae71c2388fb47c196926be07b6653cab3fe50a",
+      "sha256": "4d483f0ea9efb3c53eff22f811a15ac68472fc339e40ef81d4f8106cbcfac64b"
+    },
+    "models/blockbench/goblin_prop_great_throne.bbmodel": {
+      "baseSha256": null,
+      "sha256": "c655d6713f30f89ea4b4e3c2c416271eec258228fe14538cf1394b61ae5acf26"
+    },
+    "models/blockbench/goblin_prop_stash.bbmodel": {
+      "baseSha256": "5415644392615bc1e9ba70f64ee8b48e448dfeecc3a72a09d3686d42abbfc698",
+      "sha256": "983177f9aedbaa34e7f498341f81cd5ec7a2b445ef0f484a59e7b6d78ad83deb"
+    },
+    "models/blockbench/goblin_prop_brazier.bbmodel": {
+      "baseSha256": "e5bcaf78901ba9488cffa85eaab655e8006662fd975bb8a1221475b115ba7293",
+      "sha256": "c63b6ed39c8bfab4b0faff21ab1fb724f945616faaad60d95da56893ae859239"
+    },
+    "models/blockbench/goblin_prop_cauldron.bbmodel": {
+      "baseSha256": null,
+      "sha256": "894edb36d3db5afaa9550d161bc9826eb0244731f4e0354a6ad4fd00e095a1fe",
+      "previousDecorSha256": "8f7c577d52535cb74c0c7bc39bd4c95b42db75341df4eda91dada650e2e6ada8"
+    },
+    "models/blockbench/goblin_prop_rack.bbmodel": {
+      "baseSha256": null,
+      "sha256": "93f79c9b09e4ccf303ca3dbe022dcca15db593f29f7a3d75992cd7e9a537507e"
+    },
+    "models/blockbench/goblin_prop_gold_pile.bbmodel": {
+      "baseSha256": "727d53de1f749ae25323b1cae204bb6320d710a6621f49f0a751f9b7d4e2f50c",
+      "sha256": "a4547e2ef849097731a32d131606f6a1be0006085add0676d61c3f1295472e5e",
+      "previousDecorSha256": "f9479589e07d561bd0edfe9bc59576003c6cfe7b597d5ed0a32c1081193088d7"
+    },
+    "models/blockbench/goblin_prop_pen.bbmodel": {
+      "baseSha256": null,
+      "sha256": "f9149804d996429179888c0a28b56707dae4eb07ac397ddb450fc563765bbde3"
+    },
+    "models/blockbench/goblin_prop_scarecrow.bbmodel": {
+      "baseSha256": null,
+      "sha256": "6973fca376d1bca6a7364dd45da95246cb17387075d34653757d3bac8c2c90be"
+    },
+    "models/blockbench/goblin_prop_bones.bbmodel": {
+      "baseSha256": null,
+      "sha256": "8d0cf4fc606de2774019c7ef8ef066083756f025139a714ec0dd9984e12ec3b5"
+    },
+    "models/blockbench/goblin_prop_ore_cart.bbmodel": {
+      "baseSha256": "e5312fedc90731ac3a91af6260919ad90f3b8a6c7685972b3f8f289231562721",
+      "sha256": "1e1dcb70d3019960cb29b61b0d4ccb4f5053c999c6f85e103d142b655b204777"
+    },
+    "models/blockbench/goblin_prop_loot.bbmodel": {
+      "baseSha256": null,
+      "sha256": "090f833e06e4241775aa4a6f2961c047c8899619fb0c74be39a9663fd3c61311"
+    },
+    "models/blockbench/goblin_prop_bedroll.bbmodel": {
+      "baseSha256": "53a856869e757e9755b343ca6f9ac913a54fbcbd99d1860edd212f3144b20c27",
+      "sha256": "75237df6365c9b74f4719e1af3fe51de1c43a2a8bc119bc2d1fad53f1992f9fc"
+    },
+    "models/blockbench/goblin_prop_skulls.bbmodel": {
+      "baseSha256": null,
+      "sha256": "7b6c8e50d27b7c05fcd917b250db48713af1e6c37aac6791cf16ed360d1ce45f"
+    },
+    "docs/tests/GoblinFurnishingStateCheck.java": {
+      "baseSha256": null,
+      "sha256": "6b44a8ffc2b899af7cb7926dbe5e275fc2678017b8eb93218f458f3a10335a32"
+    }
+  },
+  "deliverable": "editable source overlay; no JAR is bundled",
+  "finalDecorSelection": {
+    "map_table": "retained from the original Full set (БЫЛО)",
+    "gold_pile": "revised, separate ingots (СТАЛО)",
+    "cauldron": "revised",
+    "drum": "revised"
+  }
+}

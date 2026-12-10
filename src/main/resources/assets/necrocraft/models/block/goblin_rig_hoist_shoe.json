@@ -1,0 +1,285 @@
+{
+  "ambientocclusion": true,
+  "textures": {
+    "wood": "minecraft:blocks/planks_big_oak",
+    "particle": "minecraft:blocks/planks_big_oak",
+    "iron": "necrocraft:blocks/goblin_chain_iron",
+    "rim": "necrocraft:blocks/goblin_chain_edge",
+    "bolt": "necrocraft:blocks/goblin_chain_bolt"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        15.825,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#wood"
+        },
+        "south": {
+          "texture": "#wood"
+        },
+        "west": {
+          "texture": "#wood"
+        },
+        "east": {
+          "texture": "#wood"
+        },
+        "up": {
+          "texture": "#wood"
+        },
+        "down": {
+          "texture": "#wood"
+        }
+      }
+    },
+    {
+      "from": [
+        4.3,
+        15.825,
+        4.35
+      ],
+      "to": [
+        11.7,
+        16.0,
+        11.65
+      ],
+      "faces": {
+        "north": {
+          "texture": "#iron"
+        },
+        "south": {
+          "texture": "#iron"
+        },
+        "west": {
+          "texture": "#iron"
+        },
+        "east": {
+          "texture": "#iron"
+        },
+        "up": {
+          "texture": "#iron"
+        }
+      }
+    },
+    {
+      "from": [
+        7.37,
+        16,
+        5.55
+      ],
+      "to": [
+        8.63,
+        19.65,
+        6.65
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim"
+        },
+        "south": {
+          "texture": "#rim"
+        },
+        "west": {
+          "texture": "#rim"
+        },
+        "east": {
+          "texture": "#rim"
+        },
+        "up": {
+          "texture": "#rim"
+        },
+        "down": {
+          "texture": "#rim"
+        }
+      }
+    },
+    {
+      "from": [
+        7.37,
+        16,
+        9.35
+      ],
+      "to": [
+        8.63,
+        19.65,
+        10.45
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim"
+        },
+        "south": {
+          "texture": "#rim"
+        },
+        "west": {
+          "texture": "#rim"
+        },
+        "east": {
+          "texture": "#rim"
+        },
+        "up": {
+          "texture": "#rim"
+        },
+        "down": {
+          "texture": "#rim"
+        }
+      }
+    },
+    {
+      "from": [
+        7.37,
+        19.65,
+        5.55
+      ],
+      "to": [
+        8.63,
+        20.78,
+        10.45
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim"
+        },
+        "south": {
+          "texture": "#rim"
+        },
+        "west": {
+          "texture": "#rim"
+        },
+        "east": {
+          "texture": "#rim"
+        },
+        "up": {
+          "texture": "#rim"
+        },
+        "down": {
+          "texture": "#rim"
+        }
+      }
+    },
+    {
+      "from": [
+        4.8,
+        16,
+        4.85
+      ],
+      "to": [
+        5.75,
+        16.35,
+        5.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bolt"
+        },
+        "south": {
+          "texture": "#bolt"
+        },
+        "west": {
+          "texture": "#bolt"
+        },
+        "east": {
+          "texture": "#bolt"
+        },
+        "up": {
+          "texture": "#bolt"
+        }
+      }
+    },
+    {
+      "from": [
+        4.8,
+        16,
+        10.15
+      ],
+      "to": [
+        5.75,
+        16.35,
+        11.1
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bolt"
+        },
+        "south": {
+          "texture": "#bolt"
+        },
+        "west": {
+          "texture": "#bolt"
+        },
+        "east": {
+          "texture": "#bolt"
+        },
+        "up": {
+          "texture": "#bolt"
+        }
+      }
+    },
+    {
+      "from": [
+        10.2,
+        16,
+        4.85
+      ],
+      "to": [
+        11.149999999999999,
+        16.35,
+        5.8
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bolt"
+        },
+        "south": {
+          "texture": "#bolt"
+        },
+        "west": {
+          "texture": "#bolt"
+        },
+        "east": {
+          "texture": "#bolt"
+        },
+        "up": {
+          "texture": "#bolt"
+        }
+      }
+    },
+    {
+      "from": [
+        10.2,
+        16,
+        10.15
+      ],
+      "to": [
+        11.149999999999999,
+        16.35,
+        11.1
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bolt"
+        },
+        "south": {
+          "texture": "#bolt"
+        },
+        "west": {
+          "texture": "#bolt"
+        },
+        "east": {
+          "texture": "#bolt"
+        },
+        "up": {
+          "texture": "#bolt"
+        }
+      }
+    }
+  ]
+}

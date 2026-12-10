@@ -1,0 +1,15 @@
+{
+  "variants": {
+    "normal": [
+      {
+        "model": "necrocraft:goblin_slate_folded_0"
+      },
+      {
+        "model": "necrocraft:goblin_slate_folded_1"
+      },
+      {
+        "model": "necrocraft:goblin_slate_folded_2"
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "variants": {
+    "normal": [
+      {
+        "model": "necrocraft:goblin_slate_iron_0"
+      },
+      {
+        "model": "necrocraft:goblin_slate_iron_1"
+      },
+      {
+        "model": "necrocraft:goblin_slate_iron_2"
+      }
+    ]
+  }
+}

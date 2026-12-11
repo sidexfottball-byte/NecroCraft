@@ -2304,3 +2304,6 @@ necrocraft.trophy.direction.north=north
 necrocraft.trophy.direction.east=east
 necrocraft.trophy.direction.south=south
 necrocraft.trophy.direction.west=west
+
+entity.crimson_stitcher.name=Crimson Stitcher
+entity.necrocraft.crimson_stitcher.name=Crimson Stitcher

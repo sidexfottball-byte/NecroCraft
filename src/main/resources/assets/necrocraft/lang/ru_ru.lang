@@ -2304,3 +2304,6 @@ necrocraft.trophy.direction.north=север
 necrocraft.trophy.direction.east=восток
 necrocraft.trophy.direction.south=юг
 necrocraft.trophy.direction.west=запад
+
+entity.crimson_stitcher.name=Шовник
+entity.necrocraft.crimson_stitcher.name=Шовник

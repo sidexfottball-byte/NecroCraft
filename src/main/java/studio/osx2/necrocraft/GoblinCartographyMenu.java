@@ -143,10 +143,20 @@ public final class GoblinCartographyMenu extends Container {
         }
 
         @Override public Object getServerGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
+            if (id == GoblinKitchenMenu.ID) return GoblinKitchenMenu.open(player, world, x);
+            if (id == GoblinBannerMenu.ID) return GoblinBannerMenu.open(player, world, x);
             return id==GoblinShopMenu.ID?shop(player,world,x):open(id, player, world, x);
         }
 
         @Override public Object getClientGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
+            if (id == GoblinKitchenMenu.ID) {
+                GoblinKitchenMenu menu = GoblinKitchenMenu.open(player, world, x);
+                return menu == null ? null : new studio.osx2.necrocraft.client.GoblinKitchenScreen(menu);
+            }
+            if (id == GoblinBannerMenu.ID) {
+                GoblinBannerMenu menu = GoblinBannerMenu.open(player, world, x);
+                return menu == null ? null : new studio.osx2.necrocraft.client.GoblinBannerScreen(menu);
+            }
             if(id==GoblinShopMenu.ID){
                 GoblinShopMenu window=shop(player,world,x);
                 return window==null?null:new GoblinShopScreen(window);

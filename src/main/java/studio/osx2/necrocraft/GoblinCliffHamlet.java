@@ -231,6 +231,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
         final Map<BlockPos,IBlockState> blocks=new LinkedHashMap<>();
         final Set<BlockPos> lanterns=new LinkedHashSet<>();
         final java.util.List<Room> rooms=new ArrayList<>();
+        private boolean minersYard;
         final int minY;
         Plan(World w,BlockPos at,boolean north,boolean south){this(w,at,north,south,14);}
         Plan(World w,BlockPos at,boolean north,boolean south,int minY){
@@ -704,6 +705,43 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             drift(1,-3,15);drift(-1,5,-16);
             newWards();
             for(Room room:rooms) room.planFixtures();
+            planMinersYard();
+        }
+
+        /** East lower gallery: a small working balcony, not a second camp. */
+        private void planMinersYard(){
+            // Run after the houses and bridges: never overwrite a planned building.
+            for(int x=6;x<=9;x++) for(int z=-21;z<=-14;z++) for(int y=77;y<=81;y++){
+                BlockPos p=at.add(x,y,z);
+                IBlockState planned=blocks.get(p);
+                if(y>=78 && planned!=null && planned!=AIR)return;
+                if(!w.isBlockLoaded(p,false) || w.getTileEntity(p)!=null ||
+                   !naturalAt(w.getBlockState(p).getBlock(),p.getY()))return;
+            }
+            for(int z=-18;z<=-17;z++){
+                BlockPos p=at.add(10,79,z);
+                IBlockState edge=blocks.get(p);
+                if(edge!=FENCE && edge!=AIR)return;
+            }
+            minersYard=true;
+            for(int x=6;x<=9;x++) for(int z=-21;z<=-14;z++){
+                put(x,78,z,(x==6||z==-21||z==-14)?OAK:SPRUCE);
+                for(int y=79;y<=81;y++)put(x,y,z,AIR);
+                if(x==6||z==-21||z==-14)rail(x,79,z);
+            }
+            // Short braces tie into the gallery; the lower market roof stays untouched.
+            for(int z:new int[]{-21,-14})for(int x=7;x<=10;x++)
+                if(!blocks.containsKey(at.add(x,77,z)))put(x,77,z,FRAME);
+            for(int z=-18;z<=-17;z++)box(10,79,z,10,81,z,AIR);
+            // Hidden wooden water trough keeps four little planters moist; the main aisle stays plank.
+            put(7,77,-20,OAK);
+            put(7,78,-20,Blocks.WATER.getDefaultState());
+            put(7,79,-20,Blocks.WOODEN_SLAB.getStateFromMeta(9));
+            for(int[] cell:new int[][]{{8,-20},{7,-19},{8,-19},{8,-18}}){
+                put(cell[0],78,cell[1],Blocks.FARMLAND.getStateFromMeta(7));
+                put(cell[0],79,cell[1],(cell[1]==-19?Blocks.POTATOES:Blocks.CARROTS).getStateFromMeta(6));
+            }
+            put(7,79,-15,GoblinDecor.SPIKES.getStateFromMeta(1));
         }
         static boolean naturalAt(Block b,int y) {
             // Vanilla carvers/lakes can cut across the new low works after the slate primer.
@@ -790,6 +828,13 @@ public final class GoblinCliffHamlet extends WorldSavedData {
         /** Trade furnishings inside the cabins and market stalls, mine furnishings on the work platforms. */
         void furnish(){
             for(Room room:rooms) room.furnish();
+            if(minersYard){
+                // Keep x=9 as the clear route from the two-block opening to the planters and rack.
+                decor(7,79,-17,EntityGoblinProp.SCARECROW,45);
+                decor(8,79,-16,EntityGoblinProp.RACK,90);
+                org.apache.logging.log4j.LogManager.getLogger("NecroCraft")
+                        .info("Furnished miner balcony at {}",at.add(8,79,-17));
+            }
             for(int s:new int[]{-1,1}){
                 // Market stalls: goods beside the cauldron and a pole on the open edge, clear of the counter and posts.
                 for(int z:new int[]{-15,15}){
@@ -832,6 +877,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             EnumFacing inward(){return side>0?EnumFacing.WEST:EnumFacing.EAST;}
 
             void planFixtures(){
+                planEntry();
                 if(blocks.get(pos(5,0,3))==SPRUCE&&blocks.get(chestPos())==AIR&&blocks.get(chestPos().up())==AIR)
                     put(side*(x+5),y+1,z+3,Blocks.CHEST.getDefaultState()
                             .withProperty(BlockChest.FACING,inward()));
@@ -871,6 +917,26 @@ public final class GoblinCliffHamlet extends WorldSavedData {
                 wallTorch(3,-3,EnumFacing.SOUTH); // above the bedroll
                 wallTorch(3,3,EnumFacing.NORTH);  // on the chest side, not above its lid
             }
+            // Identify the work from across the gallery without making the doorway narrower.
+            void planEntry(){
+                if(type==GoblinRoomStock.TRADER){
+                    for(int dz=-2;dz<=2;dz++){
+                        BlockPos tile=pos(-1,4,dz);
+                        if(blocks.get(tile)==AIR || blocks.get(tile)==null)
+                            put(side*(x-1),y+4,z+dz,Blocks.WOOL.getStateFromMeta(dz%2==0?9:4));
+                    }
+                } else if(type==GoblinRoomStock.MINER || type==GoblinRoomStock.WORKSHOP) {
+                    if(blocks.get(pos(0,3,0))!=AIR)
+                        put(side*x,y+3,z,type==GoblinRoomStock.MINER?GoblinRavine.DARK_SLATE:FRAME);
+                    for(int dz:new int[]{-1,1}){
+                        BlockPos peg=pos(-1,3,dz);
+                        if(blocks.get(peg)==AIR || blocks.get(peg)==null)
+                            put(side*(x-1),y+3,z+dz,type==GoblinRoomStock.MINER?IRON:
+                                Blocks.DARK_OAK_STAIRS.getDefaultState().withProperty(BlockStairs.FACING,inward()));
+                    }
+                }
+            }
+
             void fixture(int depth,int dy,int dz,IBlockState state){
                 BlockPos p=pos(depth,dy,dz);
                 if(blocks.get(p)==AIR&&blocks.get(p.down())!=null&&blocks.get(p.down()).isFullCube())
@@ -898,6 +964,11 @@ public final class GoblinCliffHamlet extends WorldSavedData {
                     decor(side*(x+4),y+1,z+2,EntityGoblinProp.GOLD_PILE,facing);
                 else if(type==GoblinRoomStock.WORKSHOP||type==GoblinRoomStock.PANTRY)
                     decor(side*(x+4),y+1,z+2,EntityGoblinProp.RACK,facing);
+                if(type==GoblinRoomStock.MINER && x==13 && z==-16 && side==1 && minersYard){
+                    BlockPos stop=pos(-2,1,-3);
+                    if(w.getBlockState(stop).getBlock()==Blocks.RAIL && !EntityGoblinRailCart.occupied(w,stop,null))
+                        w.spawnEntity(EntityGoblinRailCart.at(w,stop,0));
+                }
                 BlockPos room=pos(3,1,-2);
                 BlockPos post=type==GoblinRoomStock.TRADER?pos(1,1,1):workPost();
                 if(!walkable(post)||!walkable(room))return;

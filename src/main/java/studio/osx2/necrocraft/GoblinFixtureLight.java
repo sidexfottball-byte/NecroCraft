@@ -54,8 +54,9 @@ public final class GoblinFixtureLight {
             if (!(entity instanceof EntityGoblinProp) || entity.isDead) continue;
             EntityGoblinProp prop = (EntityGoblinProp) entity;
             int kind = prop.kind();
-            if ((kind != EntityGoblinProp.LAMP_POST && kind != EntityGoblinProp.BRAZIER) || !prop.isFurnishingLit()) continue;
-            BlockPos pos = new BlockPos(prop.posX, prop.posY + (kind == EntityGoblinProp.LAMP_POST ? 2.3 : .65), prop.posZ);
+            boolean cage=kind==EntityGoblinProp.CAGE && prop.cageTorchKind()>0;
+            if ((kind != EntityGoblinProp.LAMP_POST && kind != EntityGoblinProp.BRAZIER && !cage) || !prop.isFurnishingLit()) continue;
+            BlockPos pos = new BlockPos(prop.posX, prop.posY + (cage?-1.98D:kind==EntityGoblinProp.LAMP_POST?2.3D:.65D), prop.posZ);
             if (!world.isBlockLoaded(pos, false)) continue;
             Block existing = world.getBlockState(pos).getBlock();
             if (existing == LIGHT || existing == Blocks.AIR && world.setBlockState(pos, LIGHT.getDefaultState(), UPDATE_FLAGS)) {

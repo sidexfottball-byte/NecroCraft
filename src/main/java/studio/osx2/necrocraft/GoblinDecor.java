@@ -6,12 +6,17 @@ import net.minecraft.block.BlockTorch;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.IProperty;
+import net.minecraft.block.properties.PropertyBool;
 import net.minecraft.block.state.BlockFaceShape;
 import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
+import net.minecraft.init.SoundEvents;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.util.BlockRenderLayer;
@@ -19,6 +24,8 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.Rotation;
+import net.minecraft.util.NonNullList;
+import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.IBlockAccess;
@@ -64,10 +71,17 @@ public final class GoblinDecor {
 
     @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
     public static final class Models {
+        public static final net.minecraft.client.renderer.block.model.ModelResourceLocation RACK_STEAK =
+                new net.minecraft.client.renderer.block.model.ModelResourceLocation(NecroCraft.ID + ":goblin_rack_steak", "inventory");
+        public static final net.minecraft.client.renderer.block.model.ModelResourceLocation RACK_HOOK =
+                new net.minecraft.client.renderer.block.model.ModelResourceLocation(NecroCraft.ID + ":goblin_rack_hook", "inventory");
         @SubscribeEvent
         public static void register(ModelRegistryEvent event) {
             ModelLoader.setCustomModelResourceLocation(RAVINE_MAP_DRAFT, 0,
                     new net.minecraft.client.renderer.block.model.ModelResourceLocation(RAVINE_MAP_DRAFT.getRegistryName(), "inventory"));
+            ModelLoader.setCustomModelResourceLocation(GoblinDomesticProps.RATION,0,
+                    new net.minecraft.client.renderer.block.model.ModelResourceLocation(GoblinDomesticProps.RATION.getRegistryName(),"inventory"));
+            ModelLoader.registerItemVariants(GoblinDomesticProps.RATION,RACK_STEAK,RACK_HOOK);
             for (Block block : BLOCKS)
                 ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(block), 0,
                         new net.minecraft.client.renderer.block.model.ModelResourceLocation(block.getRegistryName(), "inventory"));
@@ -118,11 +132,63 @@ public final class GoblinDecor {
     }
 
     private static final class Stakes extends Wooden {
+        private static final PropertyBool ADJUSTED=PropertyBool.create("adjusted");
         private final float harm;
 
         Stakes(String name, float harm) {
             super(name, harm > 0 ? new AxisAlignedBB(0, 0, 0, 1, .75, 1) : new AxisAlignedBB(.12, 0, .12, .88, 1, .88));
             this.harm = harm;
+            setDefaultState(blockState.getBaseState().withProperty(ADJUSTED,false));
+        }
+
+        @Override protected BlockStateContainer createBlockState() {
+            return new BlockStateContainer(this,ADJUSTED);
+        }
+
+        @Override public IBlockState getStateFromMeta(int meta) {
+            return getDefaultState().withProperty(ADJUSTED,(meta&1)!=0);
+        }
+
+        @Override public int getMetaFromState(IBlockState state) { return state.getValue(ADJUSTED)?1:0; }
+
+        @Override public AxisAlignedBB getBoundingBox(IBlockState state,IBlockAccess world,BlockPos pos) {
+            return harm>0 && state.getValue(ADJUSTED) ? new AxisAlignedBB(0,0,0,1,.21,1)
+                    : super.getBoundingBox(state,world,pos);
+        }
+
+        @Override public float getBlockHardness(IBlockState state,World world,BlockPos pos) {
+            return harm==0 && state.getValue(ADJUSTED) ? 3.2F : super.getBlockHardness(state,world,pos);
+        }
+
+        @Override public boolean onBlockActivated(World world,BlockPos pos,IBlockState state,
+                EntityPlayer p,EnumHand hand,EnumFacing face,float x,float y,float z) {
+            if(hand!=EnumHand.MAIN_HAND || p.isSpectator()) return false;
+            ItemStack held=p.getHeldItem(hand);
+            boolean adjusted=state.getValue(ADJUSTED);
+            boolean bare=held.isEmpty();
+            if(harm>0 ? !(bare && p.isSneaking()) :
+                        !(held.getItem()==Items.IRON_INGOT || bare && p.isSneaking())) return false;
+            if(world.isRemote) return true;
+            if(!world.isBlockModifiable(p,pos) || !p.canPlayerEdit(pos,face,held)) return true;
+            if(harm==0 && (adjusted == !bare)) {
+                GoblinFurnishingUses.message(p,adjusted?"stake.already":"stake.hint");
+                return true;
+            }
+            if (!world.setBlockState(pos,state.withProperty(ADJUSTED,!adjusted),3)) return true;
+            if(harm==0) {
+                if(adjusted) GoblinFurnishingUses.giveOrDrop(p,new ItemStack(Items.IRON_INGOT));
+                else held.shrink(1); // The band is material, even in creative.
+            }
+            world.playSound(null,pos,harm>0?SoundEvents.BLOCK_WOODEN_TRAPDOOR_CLOSE:SoundEvents.BLOCK_ANVIL_PLACE,
+                    SoundCategory.BLOCKS,.56F,harm>0?(adjusted?.82F:1.04F):1.23F);
+            GoblinFurnishingUses.message(p,harm>0?(adjusted?"spikes.raised":"spikes.folded") :
+                    (adjusted?"stake.unbanded":"stake.banded"));
+            return true;
+        }
+
+        @Override public void getDrops(NonNullList<ItemStack> drops,IBlockAccess world,BlockPos pos,IBlockState state,int fortune) {
+            super.getDrops(drops,world,pos,state,fortune);
+            if(harm==0 && state.getValue(ADJUSTED)) drops.add(new ItemStack(Items.IRON_INGOT));
         }
 
         @Override public AxisAlignedBB getCollisionBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
@@ -130,7 +196,7 @@ public final class GoblinDecor {
         }
 
         @Override public void onEntityCollidedWithBlock(World world, BlockPos pos, IBlockState state, Entity entity) {
-            if (harm <= 0 || !(entity instanceof EntityLivingBase) || entity instanceof EntityGoblin) return;
+            if (harm <= 0 || state.getValue(ADJUSTED) || !(entity instanceof EntityLivingBase) || entity instanceof EntityGoblin) return;
             entity.motionX *= .5;
             entity.motionZ *= .5;
             if (!world.isRemote) entity.attackEntityFrom(DamageSource.CACTUS, harm);
@@ -151,6 +217,11 @@ public final class GoblinDecor {
 
         @Override public IBlockState withRotation(IBlockState state, Rotation rotation) {
             return state.withProperty(BlockHorizontal.FACING, rotation.rotate(state.getValue(BlockHorizontal.FACING)));
+        }
+
+        @Override public boolean onBlockActivated(World world,BlockPos pos,IBlockState state,EntityPlayer player,
+                EnumHand hand,EnumFacing side,float x,float y,float z) {
+            return GoblinTrophyUses.usePike(world,pos,state,player,hand,side);
         }
 
         /** The skull looks at whoever puts it down. */

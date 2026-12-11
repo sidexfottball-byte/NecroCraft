@@ -1,1 +1,1 @@
-{"variants":{"normal":{"model":"necrocraft:goblin_stake"}}}
+{"variants":{"adjusted=false":{"model":"necrocraft:goblin_stake"},"adjusted=true":{"model":"necrocraft:goblin_stake_banded"}}}

@@ -107,6 +107,7 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"bellion"),EntityBellion.class,"bellion",44,this,80,1,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"bellion_spike"),EntityBellionSpike.class,"bellion_spike",45,this,64,10,false);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_hoist_car"),EntityGoblinHoist.class,"goblin_hoist_car",50,this,80,1,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"goblin_rail_cart"),EntityGoblinRailCart.class,"goblin_rail_cart",51,this,80,1,true);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
         // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
         // (NecromancerTower.Generator is kept for old worlds' sake but not registered.)

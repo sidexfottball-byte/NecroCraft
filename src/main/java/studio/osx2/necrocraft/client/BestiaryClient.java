@@ -101,6 +101,7 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinSpear.class, GoblinSpearRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityBellionSpike.class, BellionSpikeRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinProp.class, GoblinPropRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinRailCart.class, GoblinRailCartRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinHoist.class, GoblinHoistRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityPebble.class,
                 manager -> new net.minecraft.client.renderer.entity.RenderSnowball<studio.osx2.necrocraft.EntityPebble>(

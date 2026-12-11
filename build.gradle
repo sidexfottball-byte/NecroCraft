@@ -36,6 +36,10 @@ sourceSets.each {
 }
 
 processResources {
+    // Keep generated PNG variants packed in source; preserve their original game resource paths.
+    fileTree('assets-source/drying-rack-3d') { include 'textures-*.zip' }.files.sort().each { bundle ->
+        from(zipTree(bundle))
+    }
     // The Blockbench source of the Necromancer is the model the game loads.
     from('models/blockbench') {
         include 'necromancer.bbmodel'

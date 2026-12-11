@@ -36,6 +36,8 @@ public final class EntityGoblinProp extends Entity {
             {.8F, 2.9F}, {1.5F, 1F}, {1.1F, .8F}, {.9F, 1.7F}, {1.5F, 1F}, {1.3F, 1F}, {1.2F, 3.8F}, {.9F, 3.1F}, {1.2F, .45F}};
     /** A stash that was opened holds nothing more; one a player puts down is empty from the start. */
     private boolean looted;
+    private static final DataParameter<Integer> BANNER_PATTERN = EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> BANNER_DYE = EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT);
     private static final DataParameter<Integer> KIND = EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT);
     private static final DataParameter<Boolean> LIT = EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.BOOLEAN);
     // Stable server-assigned slots: rebuilding the passenger list on clients must not shuffle riders.
@@ -46,9 +48,50 @@ public final class EntityGoblinProp extends Entity {
     private static final double[] GREAT_SEAT_SIDE = {0, -.95, .95};
     private final int[] facingInitialized = {-1, -1, -1};
     private static final int GOLD_LIMIT = 32;
+    private GoblinCauldron cauldron;
+    GoblinCauldron kitchen() {
+        if (cauldron == null) cauldron = new GoblinCauldron();
+        return cauldron;
+    }
     private InventoryBasic storage;
-    private int gold;
+    private static final DataParameter<Integer> STORED_GOLD = EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT);
+
+    private static final DataParameter<ItemStack> DOMESTIC_ITEM =
+            EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.ITEM_STACK);
+    private static final DataParameter<Integer> CAGE_TORCH =
+            EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT);
+    private static final byte TROPHY_MOVE=71;
+    private int lastTrophyMove=-1000;
+    private long nextTrophyMove;
+
+    public ItemStack domesticDisplay() {return dataManager.get(DOMESTIC_ITEM);}
+    void setDomesticDisplay(ItemStack stack) {dataManager.set(DOMESTIC_ITEM,stack);}
+    public int cageTorchKind() {return dataManager.get(CAGE_TORCH);}
+    void setCageTorchKind(int kind) {dataManager.set(CAGE_TORCH,Math.max(0,Math.min(2,kind)));}
+    public ItemStack cageTorchVisual() {
+        int kind=cageTorchKind();
+        return kind==0?ItemStack.EMPTY:new ItemStack(kind==2?GoblinDecor.ROOM_TORCH:net.minecraft.init.Blocks.TORCH);
+    }
+    void setCageLit(boolean lit) {dataManager.set(LIT,lit);}
+    boolean swingTrophy() {
+        long now=world.getTotalWorldTime();
+        if(world.isRemote || now<nextTrophyMove)return false;
+        nextTrophyMove=now+36;
+        world.setEntityState(this,TROPHY_MOVE);
+        return true;
+    }
+    public float trophySwing(float partial) {
+        float age=ticksExisted-lastTrophyMove+partial;
+        return age<0 || age>30?0F:(float)(Math.sin(age*.46F)*13.5F*(1F-age/30F));
+    }
+
+    public int storedGold() { return dataManager.get(STORED_GOLD); }
+
+    private void setStoredGold(int amount) { dataManager.set(STORED_GOLD, Math.max(0, Math.min(GOLD_LIMIT, amount))); }
     private Entity throneRider;
+    private static final byte DRUM_HIT = 70;
+    private long nextDrumHit;
+    private int lastDrumStrike = -1000;
 
     public EntityGoblinProp(World world) {
         super(world);
@@ -65,8 +108,13 @@ public final class EntityGoblinProp extends Entity {
 
     @Override protected void entityInit() {
         dataManager.register(KIND, 0);
+        dataManager.register(BANNER_PATTERN, 0);
+        dataManager.register(BANNER_DYE, 0);
         dataManager.register(LIT, true);
         for (DataParameter<Integer> key : GREAT_SEATS) dataManager.register(key, -1);
+        dataManager.register(STORED_GOLD, 0);
+        dataManager.register(DOMESTIC_ITEM,ItemStack.EMPTY);
+        dataManager.register(CAGE_TORCH,0);
     }
 
     public int kind() { return Math.max(0, Math.min(KINDS.length - 1, dataManager.get(KIND))); }
@@ -106,6 +154,15 @@ public final class EntityGoblinProp extends Entity {
         prevPosX = posX;
         prevPosY = posY;
         prevPosZ = posZ;
+        GoblinDomesticProps.tick(this);
+        if(world.isRemote && kind()==CAGE && cageTorchKind()>0 && isFurnishingLit() && rand.nextInt(7)==0)
+            {
+                double turn=Math.toRadians(180F-rotationYaw);
+                world.spawnParticle(net.minecraft.util.EnumParticleTypes.FLAME,
+                        posX+.23*Math.cos(turn)+.24*Math.sin(turn),posY-1.93D,
+                        posZ-.23*Math.sin(turn)+.24*Math.cos(turn),0,.012,0);
+            }
+        if (!world.isRemote && kind() == CAULDRON && cauldron != null) cauldron.tick(this);
         if (world.isRemote && (kind() == BRAZIER || kind() == LAMP_POST) && isFurnishingLit()
                 && rand.nextInt(kind() == BRAZIER ? 3 : 10) == 0)
             world.spawnParticle(kind() == BRAZIER ? net.minecraft.util.EnumParticleTypes.FLAME : net.minecraft.util.EnumParticleTypes.SMOKE_NORMAL,
@@ -116,16 +173,45 @@ public final class EntityGoblinProp extends Entity {
         if (world.isRemote || !hung(kind()) || ticksExisted % 20 != 19) return;
         BlockPos hold = new BlockPos(posX, posY, posZ);
         if (world.isBlockLoaded(hold) && world.isAirBlock(hold) && world.isAirBlock(hold.down())) {
+            GoblinCageLamp.spill(this);
             entityDropItem(item(), 0);
             setDead();
         }
     }
 
-    private ItemStack item() { return new ItemStack(GoblinDecor.PROP, 1, kind()); }
+    public int bannerPattern() { return dataManager.get(BANNER_PATTERN); }
+    public int bannerDye() { return dataManager.get(BANNER_DYE); }
+    void setBannerPattern(int pattern) {
+        if (kind() == BANNER_POLE && !world.isRemote && pattern >= 0 && pattern < GoblinBannerMenu.PATTERN_COUNT)
+            dataManager.set(BANNER_PATTERN, pattern);
+    }
+    void readBanner(NBTTagCompound tag) {
+        if (kind() != BANNER_POLE || tag == null) return;
+        int p = tag.getInteger("BannerPattern"), d = tag.getInteger("BannerDye");
+        dataManager.set(BANNER_PATTERN, p >= 0 && p < GoblinBannerMenu.PATTERN_COUNT ? p : 0);
+        dataManager.set(BANNER_DYE, d >= 0 && d <= 16 ? d : 0);
+    }
+    private void saveBanner(NBTTagCompound tag) {
+        tag.setInteger("BannerPattern", bannerPattern());
+        tag.setInteger("BannerDye", bannerDye());
+    }
+    private ItemStack item() {
+        ItemStack stack = new ItemStack(GoblinDecor.PROP, 1, kind());
+        if (kind() == BANNER_POLE && (bannerPattern() != 0 || bannerDye() != 0)) {
+            NBTTagCompound tag = new NBTTagCompound();
+            saveBanner(tag);
+            stack.setTagCompound(tag);
+        }
+        return stack;
+    }
 
     @Override public ItemStack getPickedResult(RayTraceResult target) { return item(); }
 
     @Override public boolean canBeCollidedWith() { return !isDead; }
+    // Hung props are anchored at the ceiling. Test visibility at their hanging body,
+    // not in the supporting solid block above it.
+    @Override public float getEyeHeight() { return hung(kind()) ? -.58F*height : super.getEyeHeight(); }
+
 
     private boolean isThrone() { return kind() == THRONE || kind() == GREAT_THRONE; }
 
@@ -212,6 +298,29 @@ public final class EntityGoblinProp extends Entity {
 
     @Override public boolean processInitialInteract(EntityPlayer player, EnumHand hand) {
         if (hand != EnumHand.MAIN_HAND || isDead) return false;
+        if (GoblinDomesticProps.handles(kind())) return GoblinDomesticProps.interact(this,player);
+        if (GoblinTrophyUses.use(this,player,hand)) return true;
+        if (kind()==CAGE) return GoblinCageLamp.use(this,player);
+        if (kind() == CAULDRON) {
+            if (player.isSpectator()) return false;
+            if (!world.isRemote) {
+                ItemStack held = player.getHeldItemMainhand();
+                if (held.getItem() == net.minecraft.init.Items.BOOK || (held.isEmpty() && player.isSneaking()))
+                    player.openGui(NecroCraft.instance, GoblinKitchenMenu.ID, world, getEntityId(), 0, 0);
+                else kitchen().use(this, player);
+            }
+            return true;
+        }
+        if (kind() == DRUM) {
+            if (player.isSpectator()) return false;
+            if (!world.isRemote && world.getTotalWorldTime() >= nextDrumHit) {
+                nextDrumHit = world.getTotalWorldTime() + 24;
+                world.setEntityState(this, DRUM_HIT);
+                playSound(SoundEvents.BLOCK_NOTE_BASEDRUM, 1F, .72F + rand.nextFloat() * .10F);
+                GoblinWarDrum.heard(this);
+            }
+            return true;
+        }
         if (isThrone()) {
             if (player.isSpectator() || player.isSneaking() || player.isRiding()) return false;
             if (!world.isRemote && (kind() != GREAT_THRONE || !kingInSeat())) player.startRiding(this);
@@ -239,6 +348,27 @@ public final class EntityGoblinProp extends Entity {
                     playSound(SoundEvents.BLOCK_CHEST_OPEN, 1F, 1F);
                     return true;
                 case ORE_CART:
+                    if (player.isSneaking()) {
+                        BlockPos rail = getPosition();
+                        if (!EntityGoblinRailCart.onRail(world,rail)) rail = rail.down();
+                        if (!EntityGoblinRailCart.onRail(world,rail)) {
+                            GoblinFurnishingUses.message(player,"cart.need_track");
+                            return true;
+                        }
+                        if (EntityGoblinRailCart.occupied(world,rail,this)) {
+                            GoblinFurnishingUses.message(player,"cart.track_busy");
+                            return true;
+                        }
+                        EntityGoblinRailCart cart = EntityGoblinRailCart.at(world,rail,rotationYaw);
+                        for (int i=0;i<storage().getSizeInventory();i++)
+                            cart.setInventorySlotContents(i,storage().getStackInSlot(i).copy());
+                        if (world.spawnEntity(cart)) {
+                            storage().clear();
+                            setDead();
+                            cart.push(player);
+                        }
+                        return true;
+                    }
                     player.displayGUIChest(storage());
                     return true;
                 case GOLD_PILE:
@@ -249,7 +379,15 @@ public final class EntityGoblinProp extends Entity {
                         player.openGui(NecroCraft.instance, GoblinCartographyMenu.ID, world, getEntityId(), 0, 0);
                     return true;
                 case BANNER_POLE:
-                    GoblinFurnishingUses.markBanner(this, player);
+                    ItemStack dye = player.getHeldItemMainhand();
+                    if (dye.getItem() == net.minecraft.init.Items.DYE) {
+                        int tint = dye.getMetadata() + 1;
+                        if (tint >= 1 && tint <= 16 && tint != bannerDye()) {
+                            dataManager.set(BANNER_DYE, tint);
+                            if (!player.isCreative()) dye.shrink(1);
+                            GoblinFurnishingUses.message(player, "banner.dyed");
+                        }
+                    } else player.openGui(NecroCraft.instance, GoblinBannerMenu.ID, world, getEntityId(), 0, 0);
                     return true;
                 case RUNE_STONE:
                     GoblinFurnishingUses.touchRunes(player);
@@ -267,6 +405,20 @@ public final class EntityGoblinProp extends Entity {
         return true;
     }
 
+    @Override public void handleStatusUpdate(byte id) {
+        if (id == DRUM_HIT) lastDrumStrike = ticksExisted;
+        else if(id==TROPHY_MOVE) lastTrophyMove=ticksExisted;
+        else super.handleStatusUpdate(id);
+    }
+
+    /** Client model-unit deflection; the save contains no animation or cooldown. */
+    public float drumDeflection(float partial) {
+        float ticks = ticksExisted - lastDrumStrike + partial;
+        if (ticks < 0 || ticks >= 12) return 0;
+        float fade = 1 - ticks / 12;
+        return -.48F * fade * fade * (float) Math.cos(ticks * 1.28F);
+    }
+
     private InventoryBasic storage() {
         if (storage == null) {
             final String key = kind() == ORE_CART ? "inventory.cart" : "inventory.stash";
@@ -281,18 +433,19 @@ public final class EntityGoblinProp extends Entity {
 
     private void interactWithGold(EntityPlayer player) {
         ItemStack held = player.getHeldItemMainhand();
+        int gold = storedGold();
         if (held.getItem() == Items.GOLD_INGOT) {
             if (gold >= GOLD_LIMIT) {
                 GoblinFurnishingUses.message(player, "gold.full");
                 return;
             }
-            // The visible pile is decorative; only gold actually added by a player is withdrawable.
+            // Only deposited gold is withdrawable. The client shows its current volume.
             held.shrink(1);
-            ++gold;
+            setStoredGold(++gold);
             playSound(SoundEvents.ENTITY_ITEM_PICKUP, .65F, .85F);
             GoblinFurnishingUses.message(player, "gold.deposited", gold, GOLD_LIMIT);
         } else if (held.isEmpty() && gold > 0) {
-            --gold;
+            setStoredGold(--gold);
             GoblinFurnishingUses.giveOrDrop(player, new ItemStack(Items.GOLD_INGOT));
             GoblinFurnishingUses.message(player, "gold.withdrawn", gold);
         } else {
@@ -307,9 +460,9 @@ public final class EntityGoblinProp extends Entity {
                 if (!stack.isEmpty()) entityDropItem(stack, .2F);
             }
         }
-        if (gold > 0) {
-            int amount = gold;
-            gold = 0;
+        int amount = storedGold();
+        if (amount > 0) {
+            setStoredGold(0);
             entityDropItem(new ItemStack(Items.GOLD_INGOT, amount), .2F);
         }
     }
@@ -322,9 +475,13 @@ public final class EntityGoblinProp extends Entity {
                 Desertion.open((net.minecraft.entity.player.EntityPlayerMP) source.getTrueSource(), this);
             return true;
         }
+        EntityPlayer player = (EntityPlayer) source.getTrueSource();
+        if(!GoblinDomesticProps.mayBreak(this,player))return false;
+        GoblinDomesticProps.dropContents(this);
+        GoblinCageLamp.spill(this);
         if (isThrone()) removePassengers();
         playSound(SoundEvents.ENTITY_ARMORSTAND_BREAK, 1F, .8F);
-        EntityPlayer player = (EntityPlayer) source.getTrueSource();
+        if (kind() == CAULDRON && cauldron != null) cauldron.spill(this);
         dropStoredItems();
         if (!player.isCreative()) {
             // dropped at the player's feet if it hung out of reach
@@ -340,10 +497,13 @@ public final class EntityGoblinProp extends Entity {
 
     @Override protected void readEntityFromNBT(NBTTagCompound tag) {
         setKind(tag.getInteger("Kind"));
+        readBanner(tag);
         looted = tag.getBoolean("Looted");
+        cauldron = kind() == CAULDRON ? GoblinCauldron.load(tag) : null;
         // Legacy lamps and braziers have no light flag and start lit.
         dataManager.set(LIT, !tag.hasKey("FurnishingLit", Constants.NBT.TAG_BYTE) || tag.getBoolean("FurnishingLit"));
-        gold = kind() == GOLD_PILE ? Math.max(0, Math.min(GOLD_LIMIT, tag.getInteger("StoredGold"))) : 0;
+        setStoredGold(kind() == GOLD_PILE ? tag.getInteger("StoredGold") : 0);
+        if(kind()==CAGE) setCageTorchKind(tag.getInteger("CageTorch"));
         storage = null;
         if ((kind() == ORE_CART || kind() == STASH) && tag.hasKey("FurnishingItems", Constants.NBT.TAG_LIST)) {
             NBTTagList items = tag.getTagList("FurnishingItems", Constants.NBT.TAG_COMPOUND);
@@ -360,9 +520,12 @@ public final class EntityGoblinProp extends Entity {
 
     @Override protected void writeEntityToNBT(NBTTagCompound tag) {
         tag.setInteger("Kind", kind());
+        if (kind() == BANNER_POLE) saveBanner(tag);
         tag.setBoolean("Looted", looted);
-        if (kind() == LAMP_POST || kind() == BRAZIER) tag.setBoolean("FurnishingLit", isFurnishingLit());
-        if (kind() == GOLD_PILE && gold > 0) tag.setInteger("StoredGold", gold);
+        if (kind() == CAULDRON && cauldron != null) cauldron.save(tag);
+        if (kind() == LAMP_POST || kind() == BRAZIER || kind()==CAGE) tag.setBoolean("FurnishingLit", isFurnishingLit());
+        if (kind()==CAGE && cageTorchKind()!=0) tag.setInteger("CageTorch",cageTorchKind());
+        if (kind() == GOLD_PILE && storedGold() > 0) tag.setInteger("StoredGold", storedGold());
         if (storage != null && !storage.isEmpty()) {
             NBTTagList items = new NBTTagList();
             for (int i = 0; i < storage.getSizeInventory(); i++) {

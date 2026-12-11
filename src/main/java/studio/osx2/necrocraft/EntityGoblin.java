@@ -54,6 +54,8 @@ public abstract class EntityGoblin extends EntityMob {
     private long noiseExpires, investigateUntil;
     private BlockPos noiseAt;
     private EntityPlayer noiseSource;
+    private BlockPos drumAt;
+    private long drumUntil, drumReturnUntil;
 
     private int counter, moveStarted, moveUntil, rest;
     /** The middle of the camp it belongs to; null for those met elsewhere. */
@@ -511,6 +513,25 @@ public abstract class EntityGoblin extends EntityMob {
         sleepNoise=0;
     }
 
+    void hearWarDrum(BlockPos where, boolean day) {
+        if (!isEntityAlive() || getAttackTarget() != null || afraid() || held() || leading()
+                || isRiding() || isBeingRidden() || Servants.ownerOf(this) != null) return;
+        long now = world.getTotalWorldTime();
+        if (day) {
+            if (!hamletSleeping()) return;
+            wakeHamlet();
+            noiseAt = where;
+            noiseSource = null;
+            investigateUntil = now + 120;
+            playSound(NecroSounds.GOBLIN_IDLE, .65F, 1.12F);
+        } else if (camp != null && !busy() && (this instanceof EntityGoblinDefender || this instanceof EntityGoblinWarrior)) {
+            drumAt = where;
+            drumUntil = now + 140;
+            drumReturnUntil = drumUntil + 160;
+            atNightPost = false;
+        }
+    }
+
     void hearHamletNoise(EntityPlayer player,BlockPos where,int points){
         if(!hamletSleeping()||truce(player))return;
         long now=world.getTotalWorldTime();
@@ -545,12 +566,20 @@ public abstract class EntityGoblin extends EntityMob {
 
         HamletShift(){setMutexBits(3);}
 
+        private boolean checkingDrum(){
+            return drumAt != null && world.getTotalWorldTime() < drumUntil && !hamletRestHours(world.getWorldTime());
+        }
+
+        private boolean returningFromDrum(){
+            return camp != null && !hasHamletRoom() && drumReturnUntil > world.getTotalWorldTime();
+        }
+
         @Override public boolean shouldExecute(){
-            if(!hasHamletRoom()||isBeingRidden()||isRiding()||held()||busy()||leading()||afraid()
+            if(isBeingRidden()||isRiding()||held()||busy()||leading()||afraid()
                     ||getAttackTarget()!=null||Servants.ownerOf(EntityGoblin.this)!=null
                     ||EntityGoblin.this instanceof EntityGoblinTrader&&((EntityGoblinTrader)EntityGoblin.this).getCustomer()!=null)return false;
             if(restingHere())atNightPost=false;
-            return restingHere()||!atNightPost;
+            return checkingDrum() || returningFromDrum() || hasHamletRoom() && (restingHere() || !atNightPost);
         }
 
         @Override public void startExecuting(){repath=0;lastDestination=null;}
@@ -559,13 +588,16 @@ public abstract class EntityGoblin extends EntityMob {
         @Override public void updateTask(){
             boolean day=restingHere();
             if(!day&&hamletSleeping())wakeHamlet();
-            boolean check=day&&noiseAt!=null&&world.getTotalWorldTime()<investigateUntil;
-            if(check&&noiseSource!=null&&noiseSource.isEntityAlive()&&!noiseSource.isSneaking()&&!truce(noiseSource)
+            boolean daylightNoise = day && noiseAt != null && world.getTotalWorldTime() < investigateUntil;
+            boolean drumNoise = checkingDrum();
+            boolean check = daylightNoise || drumNoise;
+            if(daylightNoise&&noiseSource!=null&&noiseSource.isEntityAlive()&&!noiseSource.isSneaking()&&!truce(noiseSource)
                     &&getDistanceSq(noiseSource)<22&&getEntitySenses().canSee(noiseSource)){
                 if(!(EntityGoblin.this instanceof EntityGoblinTrader))setAttackTarget(noiseSource);
             }
-            if(!check){noiseAt=null;noiseSource=null;}
-            BlockPos to=check?noiseAt:day?hamletRoom:camp;
+            if(!daylightNoise){noiseAt=null;noiseSource=null;}
+            if(!drumNoise)drumAt=null;
+            BlockPos to=drumNoise?drumAt:daylightNoise?noiseAt:day?hamletRoom:camp;
             if(to==null||!world.isBlockLoaded(to)||getDistanceSqToCenter(to)>36*36)return;
             if(!to.equals(lastDestination)){lastDestination=to;repath=0;}
             double distance=getDistanceSq(to.getX()+.5,to.getY(),to.getZ()+.5);
@@ -576,7 +608,7 @@ public abstract class EntityGoblin extends EntityMob {
             }
             if(!check&&distance<.70){
                 getNavigator().clearPath();
-                if(!day){atNightPost=true;return;}
+                if(!day){atNightPost=true;drumReturnUntil=0;return;}
                 if(hasBedroll()&&!hamletSleeping()&&onGround){
                     // Once the last stride reaches the bed, square up the resting pose with it.
                     setPosition(to.getX()+.5,to.getY(),to.getZ()+.5);

@@ -1882,3 +1882,6 @@ necrocraft.goblin_hoist.down=Подъёмник спускается.
 necrocraft.goblin_hoist.riding=Подъёмник движется. Выход откроется на остановке.
 
 tile.necrocraft.goblin_rig.hoist_shoe.name=Проушина грузового подъёмника
+
+entity.crimson_stitcher.name=Шовник
+entity.necrocraft.crimson_stitcher.name=Шовник

@@ -75,6 +75,8 @@ public final class NecroCraft {
                 "stone_queen_object", 24, this, 64, 1, false);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"overflow_pendulum"),OverflowPendulum.class,
                 "overflow_pendulum",25,this,64,Integer.MAX_VALUE,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"crimson_stitcher"),EntityCrimsonStitcher.class,
+                "crimson_stitcher",51,this,64,2,true,0x36212a,0xe34954);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"shieldbearer_spider"),EntityShieldbearerSpider.class,
                 "shieldbearer_spider",26,this,64,2,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"hook_spider"),EntityHookSpider.class,

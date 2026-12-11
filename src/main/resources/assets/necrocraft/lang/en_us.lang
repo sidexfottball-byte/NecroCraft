@@ -1882,3 +1882,6 @@ necrocraft.goblin_hoist.down=Hoist descending.
 necrocraft.goblin_hoist.riding=Hoist in motion. The gate will open at the landing.
 
 tile.necrocraft.goblin_rig.hoist_shoe.name=Cargo Hoist Eye
+
+entity.crimson_stitcher.name=Crimson Stitcher
+entity.necrocraft.crimson_stitcher.name=Crimson Stitcher

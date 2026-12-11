@@ -2307,3 +2307,7 @@ necrocraft.trophy.direction.west=запад
 
 entity.crimson_stitcher.name=Шовник
 entity.necrocraft.crimson_stitcher.name=Шовник
+necrocraft.stitch.wave=§cШовники §f• Волна %s/3
+necrocraft.stitch.jump=§cНизкая нить §f• Перепрыгни при приближении!
+necrocraft.stitch.duck=§6Золотая нить §f• Пригнись и держи Shift!
+necrocraft.stitch.open=§aПанцирь открыт! §fБей Шовников!

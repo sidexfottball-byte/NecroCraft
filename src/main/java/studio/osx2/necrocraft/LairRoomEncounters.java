@@ -27,7 +27,6 @@ import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
@@ -55,12 +54,11 @@ import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class LairRoomEncounters {
-    private static final String ROOM = "necrocraft.lair_wave";
+    static final String ROOM = "necrocraft.lair_wave";
     private static final int VACANCY_TICKS = 60 * 20;
     private static final int NEST_ROOM = 3;
     private static final double[] GUARD_HANG_HEIGHTS = {1.10, 4.3, 2.35};
     private static final double[] NEST_HANG_HEIGHTS = {.48, 4.70, 8.4, 2.05, 6.55, .90, 3.5, 9.1, 1.45, 5.25};
-    private static final int[][] POOLS = {{-5, 9}, {5, 14}, {-4, 20}, {5, 22}};
 
     private LairRoomEncounters() {}
 
@@ -74,7 +72,7 @@ public final class LairRoomEncounters {
         }
         if (door.equals(data.layout.arenaGateRoot(data))) required = data.layout.rooms.length;
         for (int i = 0; i < required; i++) {
-            if ((data.wavesStarted & (1 << i)) != 0 && data.occupants.get(i).isEmpty()) continue;
+            if ((i != 1 || data.stitchWave == 4) && (data.wavesStarted & (1 << i)) != 0 && data.occupants.get(i).isEmpty()) continue;
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair.wave.blocked"), true);
             return false;
         }
@@ -87,6 +85,15 @@ public final class LairRoomEncounters {
         SpiderGateTile tile = SpiderGate.tile(event.getWorld(), event.getPos());
         SpiderGateTile master = tile == null ? null : tile.master();
         if (master != null && !canPass(event.getWorld(), master.getPos(), event.getPlayer())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void stitchTick(TickEvent.WorldTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)
+                || event.world.getDifficulty() == EnumDifficulty.PEACEFUL) return;
+        WorldServer w = (WorldServer) event.world;
+        LairEntranceData d = LairEntranceData.find(w);
+        if (d != null && d.entrance != null && d.stitchWave != 4) d.stitch.tick(w, d);
     }
 
     @SubscribeEvent
@@ -104,8 +111,6 @@ public final class LairRoomEncounters {
         LairEntranceData data = LairEntranceData.get(world);
         if (data.entrance == null) return;
         long now = world.getTotalWorldTime();
-        if (data.layout.expanded() && world.getDifficulty() != EnumDifficulty.PEACEFUL
-                && !data.occupants.get(1).isEmpty()) poisonPools(world, data, now);
         LairTorchSequence.tick(world, data, now);
         if (now % 20 != 0) return;
         if (data.checkRetiredFixtures) removeRetiredFixtures(world, data);
@@ -128,10 +133,10 @@ public final class LairRoomEncounters {
             placeChests(world, data, room);
             dressSides(world, data, section, room, false);
             placeLootCocoons(world, data, section, room);
-            placeBroodCocoon(world,data,section,room);
+            if (room != 1) placeBroodCocoon(world,data,section,room);
             if (world.getDifficulty() != EnumDifficulty.PEACEFUL
                     && hasVisitor(world, section.bounds(data), true)) {
-                populate(world, data, room);
+                if (room != 1) populate(world, data, room);
             }
             ambience(world, data, section, room, now);
         }
@@ -217,8 +222,7 @@ public final class LairRoomEncounters {
                 wave.add(egg);
             } else {
                 boolean guard = guardRoom && wave.size() == firstSpider;
-                boolean cave = room == 1;
-                EntitySpider spider = makeSpider(world, spot, 0, room, cave, guard);
+                EntitySpider spider = makeSpider(world, spot, 0, room, false, guard);
                 if (spider == null) continue;
                 wave.add(spider);
             }
@@ -716,45 +720,9 @@ public final class LairRoomEncounters {
         float volume = room == 4 ? .78F : room == 3 ? .69F : .59F;
         world.playSound(null, point, LairSoundscape.roomSound(room), SoundCategory.AMBIENT,
                 volume, .93F + world.rand.nextFloat() * .16F);
-        world.spawnParticle(room == 1 ? EnumParticleTypes.SLIME : room >= 3 ? EnumParticleTypes.SPELL_WITCH
+        world.spawnParticle(room == 1 ? EnumParticleTypes.REDSTONE : room >= 3 ? EnumParticleTypes.SPELL_WITCH
                         : EnumParticleTypes.SMOKE_NORMAL, point.getX() + .5, point.getY(), point.getZ() + .5,
                 8, .65, .55, .65, .015);
-    }
-
-    private static void poisonPools(WorldServer world, LairEntranceData data, long now) {
-        SpiderLairLayout.Section room = data.layout.rooms[1];
-        List<EntityPlayer> visitors = world.getEntitiesWithinAABB(EntityPlayer.class, room.bounds(data),
-                player -> player.isEntityAlive() && !player.isCreative() && !player.isSpectator());
-        if (visitors.isEmpty()) return;
-        double radius = 1.8;
-        for (int i = 0; i < POOLS.length; i++) {
-            long cycle = (now + i * 60) % 240;
-            if (cycle >= 140) continue;
-            BlockPos floor = at(data, POOLS[i][0], room.start + POOLS[i][1]);
-            if (!world.isBlockLoaded(floor) || !ServantAi.safeGround(world, floor) || !world.isAirBlock(floor)) continue;
-            Vec3d center = new Vec3d(floor).addVector(.5, .13, .5);
-            boolean active = cycle >= 40;
-            if (cycle == 0 || cycle == 40) {
-                world.playSound(null, floor, SoundEvents.BLOCK_FIRE_EXTINGUISH,
-                        SoundCategory.HOSTILE, active ? .64F : .33F, active ? .84F : 1.12F);
-            }
-            for (int edge = 0; edge < 12; edge++) {
-                double angle = (edge / 12D) * Math.PI * 2 + now * .035;
-                world.spawnParticle(EnumParticleTypes.SLIME, center.x + Math.cos(angle) * radius, center.y,
-                        center.z + Math.sin(angle) * radius, 1, 0, .03, 0, .008);
-            }
-            if (!active) continue;
-            world.spawnParticle(EnumParticleTypes.SLIME, center.x, center.y + .15, center.z, 14, .96, .09, .96, .012);
-            if (now % 20 != 0) continue;
-            for (EntityPlayer player : visitors) {
-                double dx = player.posX - center.x, dz = player.posZ - center.z;
-                if (Math.abs(player.posY - floor.getY()) > .75 || dx * dx + dz * dz > radius * radius) continue;
-                PotionEffect poison = player.getActivePotionEffect(MobEffects.POISON);
-                if (poison == null || poison.getDuration() < 30 && poison.getAmplifier() == 0) {
-                    player.addPotionEffect(new PotionEffect(MobEffects.POISON, 60));
-                }
-            }
-        }
     }
 
     private static void resetExpedition(WorldServer world, LairEntranceData data) {
@@ -765,7 +733,7 @@ public final class LairRoomEncounters {
             }
             wave.clear();
         }
-        data.wavesStarted = 0;
+        data.wavesStarted = 0; data.stitchWave = 0; data.stitch.reset();
         if (data.queenDefeated) {
             data.queenDefeated = false;
             data.queen = null;
@@ -787,6 +755,10 @@ public final class LairRoomEncounters {
         Set<UUID> occupants = occupants(data, room);
         if (occupants.remove(mob.getUniqueID())) {
             data.markDirty();
+            if (room == 2 && occupants.isEmpty()) {
+                data.stitch.cleared(data);
+                if (data.stitchWave != 4) return;
+            }
             if (occupants.isEmpty() && data.entrance != null && room <= data.layout.rooms.length) {
                 BlockPos gate = at(data, 0, data.layout.gates[room - 1]);
                 mob.world.playSound(null, gate, SoundEvents.BLOCK_IRON_TRAPDOOR_OPEN, SoundCategory.BLOCKS, .85F, .72F);

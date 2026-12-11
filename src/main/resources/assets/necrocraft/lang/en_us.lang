@@ -2307,3 +2307,7 @@ necrocraft.trophy.direction.west=west
 
 entity.crimson_stitcher.name=Crimson Stitcher
 entity.necrocraft.crimson_stitcher.name=Crimson Stitcher
+necrocraft.stitch.wave=§cCrimson Stitchers §f• Wave %s/3
+necrocraft.stitch.jump=§cLow silk §f• Jump as it reaches you!
+necrocraft.stitch.duck=§6Golden silk §f• Hold Sneak!
+necrocraft.stitch.open=§aExposed! §fStrike the Stitchers!

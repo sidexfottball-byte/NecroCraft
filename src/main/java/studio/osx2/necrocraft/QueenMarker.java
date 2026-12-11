@@ -316,6 +316,13 @@ public final class QueenMarker extends Entity {
     }
 
     private void tickBrood(WorldServer server) {
+        if (!themedFixture) {
+            LairEntranceData lair = LairEntranceData.find(server);
+            if (lair != null && lair.entrance != null && lair.layout.rooms[1].bounds(lair).contains(getPositionVector())) {
+                setDead();
+                return;
+            }
+        }
         if (server.getDifficulty() == EnumDifficulty.PEACEFUL) {
             expires = 0;
             dataManager.set(CAN_HATCH,false);

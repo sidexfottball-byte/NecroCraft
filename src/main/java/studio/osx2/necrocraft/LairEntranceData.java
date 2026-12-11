@@ -28,6 +28,8 @@ public final class LairEntranceData extends WorldSavedData {
     private static final String[] ROOM_TAGS = {"FirstRoom", "SecondRoom", "ThirdRoom", "FourthRoom"};
     final List<Set<UUID>> occupants = Arrays.asList(new HashSet<>(), new HashSet<>(), new HashSet<>(), new HashSet<>());
     int wavesStarted;
+    int stitchWave;
+    final transient StitchRoom stitch = new StitchRoom();
     int chestsInstalled;
     int bonusChests;
     int enhancedChests;
@@ -79,7 +81,7 @@ public final class LairEntranceData extends WorldSavedData {
             queenDefeated = false;
             arenaGateInstalled = false;
             occupants.forEach(Set::clear);
-            wavesStarted = 0;
+            wavesStarted = 0; stitchWave = 0; stitch.reset();
             chestsInstalled = 0;
             bonusChests = 0;
             enhancedChests = lightingInstalled = 0;
@@ -110,6 +112,8 @@ public final class LairEntranceData extends WorldSavedData {
         queenDefeated = nbt.getBoolean("ArenaQueenDefeated");
         arenaGateInstalled = nbt.getBoolean("ArenaGateInstalled");
         wavesStarted = nbt.getInteger("WavesStarted");
+        stitchWave = nbt.getInteger("StitchWave");
+        stitch.reset();
         chestsInstalled = nbt.getInteger("RoomChests");
         bonusChests = nbt.getInteger("RoomBonusLoot");
         enhancedChests = nbt.getInteger("RoomEnhancedLoot");
@@ -136,6 +140,8 @@ public final class LairEntranceData extends WorldSavedData {
         for (int i = 0; i < placed.tagCount(); i++) playerBlocks.add(placed.getCompoundTagAt(i).getLong("Pos"));
         leftAt = nbt.hasKey("LastExpeditionExit") ? nbt.getLong("LastExpeditionExit") : -1;
         for (int i = 0; i < ROOM_TAGS.length; i++) readRoom(nbt.getTagList(ROOM_TAGS[i], 10), occupants.get(i));
+        // Completed pre-relay expeditions may be resumed from beyond the second gate.
+        if (!nbt.hasKey("StitchWave") && (wavesStarted & 2) != 0 && occupants.get(1).isEmpty()) stitchWave = 4;
     }
 
     @Override
@@ -151,6 +157,7 @@ public final class LairEntranceData extends WorldSavedData {
         nbt.setBoolean("ArenaQueenDefeated", queenDefeated);
         nbt.setBoolean("ArenaGateInstalled", arenaGateInstalled);
         nbt.setInteger("WavesStarted", wavesStarted);
+        nbt.setInteger("StitchWave", stitchWave);
         nbt.setInteger("RoomChests", chestsInstalled);
         nbt.setInteger("RoomBonusLoot", bonusChests);
         nbt.setInteger("RoomEnhancedLoot", enhancedChests);

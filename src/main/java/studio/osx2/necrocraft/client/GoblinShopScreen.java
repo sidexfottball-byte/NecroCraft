@@ -116,7 +116,7 @@ public final class GoblinShopScreen extends GuiContainer {
             fontRenderer.drawString(fontRenderer.trimStringToWidth(tr(offer.key+".name"),116),146,52,INK);
             fontRenderer.drawString(fontRenderer.trimStringToWidth(tr(offer.key+".detail"),116),146,64,0xff694e36);
             if(orders()){
-                center("←",181,80,INK);
+                center("←",192,80,INK);
             }else if(purchaseTab()||smelting()){
                 String stock=smelting()?locked?tr("smelt_used"):I18n.format(KEY+"smelt_fee",GoblinShopMenu.SMELT_FEE):rare?tr(locked?"sold_out":"one"):tr(decor()||selected>=GoblinShopMenu.BREW_START?"decor.exclusive":"in_stock");
                 int sw=Math.min(84,fontRenderer.getStringWidth(stock));
@@ -129,7 +129,7 @@ public final class GoblinShopScreen extends GuiContainer {
                 I18n.format(KEY+(purchaseTab()?"gold_cost":"payout"),purchaseTab()?offer.cost.getCount():offer.goods[0].getCount());
             if(!orders())fontRenderer.drawString(price,146,96,0xff59412d);
             else {
-                center(tr("order.reward"),155,95,INK);
+                center(tr("order.reward"),offer.goods.length==1?155:166,95,INK);
                 center(tr("order.inputs"),228,95,INK);
             }
             String action=orders()?tr(locked?(menu.orderState()==2?"order.used":"order.closed"):"order.deliver"):locked?tr(smelting()?"smelt_used":"sold_out"):tr(purchaseTab()?"purchase":smelting()?"smelt":"sell");

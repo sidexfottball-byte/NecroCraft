@@ -1,6 +1,7 @@
 package studio.osx2.necrocraft;
 
 import net.minecraft.enchantment.Enchantment;
+import net.minecraft.enchantment.EnchantmentData;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Enchantments;
@@ -10,25 +11,27 @@ import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IContainerListener;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemEnchantedBook;
 import net.minecraft.potion.PotionType;
 import net.minecraft.potion.PotionUtils;
 import net.minecraft.util.SoundCategory;
 
 /** Server-owned shop. A transaction first uses a copy of the main inventory, then commits. */
 public final class GoblinShopMenu extends Container {
-    public static final int ID=1, RARE=3, SELL_START=8, SMELT_START=16, DECOR_START=18, POTION_START=38, BREW_START=42, ORE_EYE_DEAL=46, ORDER=47, OFFER_COUNT=48;
+    public static final int ID=1, RARE=3, SELL_START=8, SMELT_START=16, DECOR_START=18, POTION_START=38, BREW_START=42, ORE_EYE_DEAL=46, ORDER=47, ORDER_COUNT=3, OFFER_COUNT=ORDER+ORDER_COUNT;
     public static final int RARE_VARIANTS=6, SMELT_FEE=5;
     public static final int BUY_TAB=0, SELL_TAB=1, SMELT_TAB=2, DECOR_TAB=3, ORDER_TAB=4;
     private static final int[] TAB_START={0,SELL_START,SMELT_START,DECOR_START,POTION_START,ORDER,OFFER_COUNT};
+    private static boolean isOrder(int id){return id>=ORDER&&id<OFFER_COUNT;}
     private static boolean isSmelt(int id){return id>=SMELT_START&&id<DECOR_START;}
     private static boolean isSale(int id){return id>=SELL_START&&id<SMELT_START;}
     public static int tabSize(int tab){
-        if(tab==ORDER_TAB)return 1;
+        if(tab==ORDER_TAB)return ORDER_COUNT;
         return TAB_START[tab+1]-TAB_START[tab]+(tab==BUY_TAB?ORDER-POTION_START:0);
     }
     public static int offerId(int tab,int index){
         // The potion page follows the two goods pages without renumbering existing offers.
-        if(tab==ORDER_TAB)return ORDER;
+        if(tab==ORDER_TAB)return ORDER+index;
         return tab==BUY_TAB&&index>=SELL_START?POTION_START+index-SELL_START:TAB_START[tab]+index;
     }
     public static final int READY=0, BOUGHT=1, SOLD=2, LOW=3, FULL=4, EMPTY=5, SMELTED=6, LOW_FEE=7, ORDER_DONE=8;
@@ -123,6 +126,26 @@ public final class GoblinShopMenu extends Container {
             case ORE_EYE_DEAL: return brew("ore_eye",8,GoblinBrews.ORE_EYE_BREW);
             case ORDER:
                 switch(orderVariant){
+                    case 0:return commission("coal",new ItemStack(Items.COAL,32),new ItemStack(Blocks.COBBLESTONE,16),currency(3));
+                    case 1:return commission("timber",new ItemStack(Blocks.LOG,16,1),new ItemStack(Blocks.COBBLESTONE,12),
+                        new ItemStack(Blocks.RAIL,16),new ItemStack(Blocks.LADDER,4));
+                    case 2:return commission("leather",new ItemStack(Items.LEATHER,12),new ItemStack(Items.STRING,8),
+                        new ItemStack(GoblinDecor.PROP,1,EntityGoblinProp.ORE_CART));
+                    default:return null;
+                }
+            case ORDER+1:
+                switch(orderVariant){
+                    case 0:return commission("ore_eye",new ItemStack(Items.QUARTZ,16),currency(4),
+                        PotionUtils.addPotionToItemStack(new ItemStack(Items.POTIONITEM),GoblinBrews.ORE_EYE_BREW));
+                    case 1:return commission("silk",new ItemStack(Items.DYE,32,4),currency(6),
+                        ItemEnchantedBook.getEnchantedItemStack(new EnchantmentData(Enchantments.SILK_TOUCH,1)));
+                    case 2:return commission("anchor",new ItemStack(Items.REDSTONE,24),currency(4),
+                        PotionUtils.addPotionToItemStack(new ItemStack(Items.POTIONITEM),GoblinBrews.ANCHOR_BREW),
+                        PotionUtils.addPotionToItemStack(new ItemStack(Items.POTIONITEM),GoblinBrews.ANCHOR_BREW));
+                    default:return null;
+                }
+            case ORDER+2:
+                switch(orderVariant){
                     case 0:return order("boots",32,Items.COAL,0,2,Items.DIAMOND_BOOTS,Enchantments.FEATHER_FALLING,3);
                     case 1:return order("helmet",24,Items.DYE,4,3,Items.DIAMOND_HELMET,Enchantments.RESPIRATION,2);
                     case 2:return order("chest",32,Items.IRON_INGOT,0,6,Items.DIAMOND_CHESTPLATE,Enchantments.PROTECTION,2);
@@ -130,6 +153,10 @@ public final class GoblinShopMenu extends Container {
                 }
             default:return decorOffer(id-DECOR_START);
         }
+    }
+
+    private static Offer commission(String key,ItemStack material,ItemStack extra,ItemStack... reward){
+        return new Offer("order."+key,material,ItemStack.EMPTY,extra,reward);
     }
 
     private static Offer order(String key,int quantity,net.minecraft.item.Item material,int meta,int diamonds,
@@ -189,7 +216,7 @@ public final class GoblinShopMenu extends Container {
     public boolean smeltUsed(){return smelted;}
     private int serverOrderState(){return !trader.hasOrder(night)?2:trader.orderHours()?1:0;}
     public int orderState(){return trader.world.isRemote?orderState:serverOrderState();}
-    public boolean unavailable(int id){return id==ORDER?orderState()!=1:id==RARE?sold:isSmelt(id)&&smelted;}
+    public boolean unavailable(int id){return isOrder(id)?orderState()!=1:id==RARE?sold:isSmelt(id)&&smelted;}
     public int countExtra(Offer offer){return count(new Offer("",offer.extra));}
     public int count(Offer offer){
         int n=0;
@@ -231,7 +258,7 @@ public final class GoblinShopMenu extends Container {
         if(id==RARE&&!trader.hasRare(night)){
             sold=true;status=EMPTY;detectAndSendChanges();return false;
         }
-        if(id==ORDER&&serverOrderState()!=1){status=EMPTY;detectAndSendChanges();return false;}
+        if(isOrder(id)&&serverOrderState()!=1){status=EMPTY;detectAndSendChanges();return false;}
         if(isSmelt(id)&&!trader.hasSmelt(night)){
             smelted=true;status=EMPTY;detectAndSendChanges();return false;
         }
@@ -244,9 +271,9 @@ public final class GoblinShopMenu extends Container {
             }
         }
         if(debt>0){status=LOW;detectAndSendChanges();return false;}
-        if(isSmelt(id)||id==ORDER){
+        if(isSmelt(id)||isOrder(id)){
             // Both inputs are reserved in the same inventory snapshot, before adding any output.
-            ItemStack fee=id==ORDER?offer.extra:currency(SMELT_FEE);
+            ItemStack fee=isOrder(id)?offer.extra:currency(SMELT_FEE);
             int balanceDue=fee.getCount();
             for(ItemStack slot:slots){
                 if(balanceDue==0)break;
@@ -256,7 +283,7 @@ public final class GoblinShopMenu extends Container {
                     balanceDue-=paid;
                 }
             }
-            if(balanceDue>0){status=id==ORDER?LOW:LOW_FEE;detectAndSendChanges();return false;}
+            if(balanceDue>0){status=isOrder(id)?LOW:LOW_FEE;detectAndSendChanges();return false;}
         }
         for(ItemStack item:offer.goods)if(!insert(slots,item)){
             status=FULL;detectAndSendChanges();return false;
@@ -265,8 +292,8 @@ public final class GoblinShopMenu extends Container {
         player.inventory.markDirty();
         if(id==RARE){trader.markRareSold(night);sold=true;}
         if(isSmelt(id)){trader.markSmelted(night);smelted=true;}
-        if(id==ORDER)trader.markOrder(night);
-        status=id==ORDER?ORDER_DONE:isSmelt(id)?SMELTED:isSale(id)?SOLD:BOUGHT;
+        if(isOrder(id))trader.markOrder(night);
+        status=isOrder(id)?ORDER_DONE:isSmelt(id)?SMELTED:isSale(id)?SOLD:BOUGHT;
         trader.world.playSound(null,trader.posX,trader.posY,trader.posZ,NecroSounds.GOBLIN_LAUGH,SoundCategory.NEUTRAL,.65F,1.1F);
         detectAndSendChanges();
         return true;

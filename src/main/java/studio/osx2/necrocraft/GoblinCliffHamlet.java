@@ -7,6 +7,12 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockStairs;
+import net.minecraft.block.BlockChest;
+import net.minecraft.block.BlockFurnace;
+import net.minecraft.block.BlockRail;
+import net.minecraft.block.BlockRailBase;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.block.BlockTorch;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.EntityLiving;
@@ -16,6 +22,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
@@ -35,10 +42,10 @@ public final class GoblinCliffHamlet extends WorldSavedData {
     private static final IBlockState FENCE=Blocks.DARK_OAK_FENCE.getDefaultState(), IRON=Blocks.IRON_BARS.getDefaultState();
     private static final IBlockState TYRIAN=Blocks.STAINED_HARDENED_CLAY.getStateFromMeta(12), OCHRE=Blocks.STAINED_HARDENED_CLAY.getStateFromMeta(1);
     private static final IBlockState TEAL=Blocks.STAINED_HARDENED_CLAY.getStateFromMeta(9);
-    private static final IBlockState AMBER=Blocks.STAINED_GLASS.getStateFromMeta(1), LAMP=Blocks.GLOWSTONE.getDefaultState();
+    private static final IBlockState AMBER=Blocks.STAINED_GLASS.getStateFromMeta(1);
     private static final IBlockState TORCH=Blocks.TORCH.getDefaultState().withProperty(BlockTorch.FACING, EnumFacing.UP);
     private static final IBlockState NETH=Blocks.NETHERRACK.getDefaultState(), EMBER=Blocks.MAGMA.getDefaultState();
-    private final Set<BlockPos> pending=new LinkedHashSet<>(), finished=new LinkedHashSet<>();
+    private final Set<BlockPos> pending=new LinkedHashSet<>(), finished=new LinkedHashSet<>(), relit=new LinkedHashSet<>();
     public GoblinCliffHamlet(String key){super(key);}
     private static GoblinCliffHamlet get(World w) {
         GoblinCliffHamlet h=(GoblinCliffHamlet)w.getPerWorldStorage().getOrLoadData(GoblinCliffHamlet.class,KEY);
@@ -79,6 +86,13 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             for(EntityPlayer player:w.playerEntities)
                 if(Math.abs(player.posX-a.getX())<95&&Math.abs(player.posZ-a.getZ())<95){seen=true;break;}
             if(!seen)continue;
+            if(w.getTotalWorldTime()%80==0&&!h.relit.contains(a)&&ready(w,a,-56,56)){
+                int bulbs=replaceOldLanterns(w,a);
+                h.relit.add(a);
+                h.markDirty();
+                org.apache.logging.log4j.LogManager.getLogger("NecroCraft")
+                        .info("Replaced {} old ravine lamps at {}",bulbs,a);
+            }
             for(int side:new int[]{-1,1}) {
                 smoke(w,a.add(side*8,72,5*side));
                 smoke(w,a.add(side*25,92,22*side));
@@ -129,9 +143,94 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             }
         return true;
     }
+    /** Only the exact coordinates and intact signatures emitted by old hamlet plans are eligible. */
+    private static int replaceOldLanterns(WorldServer w,BlockPos at){
+        Set<BlockPos> street=new LinkedHashSet<>();
+        for(int bank:new int[]{-1,1}){
+            for(int z=-48;z<=48;z+=12){
+                street.add(at.add(bank*10,80,z));
+                street.add(at.add(bank*23,93,z));
+            }
+            for(int wing:new int[]{-1,1}){
+                street.add(at.add(bank*10,80,wing*48));
+                street.add(at.add(bank*23,93,wing*42));
+                street.add(at.add(bank*10,80,wing*22));
+            }
+            for(int z:new int[]{-11,19})street.add(at.add(bank*8,73,z));
+        }
+        for(int x:new int[]{-4,4})for(int z:new int[]{-54,-29,29,54})street.add(at.add(x,75,z));
+        int changed=0;
+        for(BlockPos base:street){
+            if(w.getBlockState(base.down()).getBlock()!=Blocks.COBBLESTONE_WALL
+                    ||w.getBlockState(base).getBlock()!=Blocks.DARK_OAK_FENCE
+                    ||w.getBlockState(base.up()).getBlock()!=Blocks.GLOWSTONE
+                    ||w.getBlockState(base.up(2))!=Blocks.WOODEN_SLAB.getStateFromMeta(1))continue;
+            clearAndLight(w,base);
+            changed++;
+        }
+        for(int side:new int[]{-1,1}){
+            int shaft=side>0?-3:5;
+            BlockPos framing=at.add(side*24,80,shaft+2);
+            if(w.getBlockState(framing.down())==FRAME&&w.getBlockState(framing)==FRAME
+                    &&w.getBlockState(framing.up())==FRAME&&w.getBlockState(framing.up(2)).getBlock()==Blocks.GLOWSTONE
+                    &&w.getBlockState(framing.up(3))==FRAME){
+                clearAndLight(w,framing); changed++;
+            } else if(w.getBlockState(framing.down())==GoblinRavine.DARK_SLATE
+                    &&w.getBlockState(framing)==GoblinRavine.DARK_SLATE
+                    &&w.getBlockState(framing.up())==GoblinRavine.DARK_SLATE
+                    &&w.getBlockState(framing.up(2)).getBlock()==Blocks.GLOWSTONE
+                    &&w.getBlockState(framing.up(3))==FRAME
+                    &&light(w,at.add(side*25,79,shaft+1))){
+                // The side passage can fold around the lamp's frame. Keep the rock buttress intact.
+                w.setBlockState(framing.up(2),GoblinRavine.DARK_SLATE,2);
+                changed++;
+            }
+            BlockPos lookout=at.add(side*25,98,-7);
+            if(w.getBlockState(lookout.down())==OAK&&w.getBlockState(lookout)==TORCH
+                    &&w.isAirBlock(lookout.up())&&w.isAirBlock(lookout.up(2))
+                    &&w.getBlockState(lookout.up(3)).getBlock()==Blocks.GLOWSTONE){
+                w.setBlockState(lookout.up(3),AIR,2);
+                clearAndLight(w,lookout); changed++;
+            }
+            int target=side>0?15:-16, dir=Integer.signum(target-shaft);
+            for(int i=1;i<=Math.abs(target-shaft);i+=5){
+                int depth=i>=6&&i<=10?24:22;
+                BlockPos drift=at.add(side*(depth+1),79,shaft+dir*i);
+                if(w.getBlockState(drift.down())==GoblinRavine.DARK_SLATE&&w.isAirBlock(drift)&&w.isAirBlock(drift.up())
+                        &&w.getBlockState(drift.up(2)).getBlock()==Blocks.GLOWSTONE&&w.getBlockState(drift.up(3))==FRAME){
+                    clearAndLight(w,drift); changed++;
+                }
+            }
+        }
+        for(int i=2;i<=36;i+=6)for(int x:new int[]{-11,-5}){
+            BlockPos base=at.add(x,72-i,-39+i);
+            if(w.getBlockState(base.down())!=FRAME||w.getBlockState(base).getBlock()!=Blocks.GLOWSTONE
+                    ||w.getBlockState(base.up())!=FRAME||w.getBlockState(base.up(2))!=FRAME
+                    ||w.getBlockState(base.up(3))!=FRAME)continue;
+            clearAndLight(w,base);
+            changed++;
+        }
+        return changed;
+    }
+
+    private static void clearAndLight(World w,BlockPos base){
+        for(int dy=0;dy<3;dy++)w.setBlockState(base.up(dy),AIR,2);
+        light(w,base);
+    }
+
+    private static boolean light(World w,BlockPos base){
+        if(!w.isBlockLoaded(base)||w.isAirBlock(base.down()))return false;
+        for(int dy=0;dy<3;dy++)if(!w.isAirBlock(base.up(dy)))return false;
+        for(EntityGoblinProp prop:w.getEntitiesWithinAABB(EntityGoblinProp.class,new AxisAlignedBB(base)))
+            if(prop.kind()==EntityGoblinProp.LAMP_POST)return false;
+        return w.spawnEntity(new EntityGoblinProp(w,EntityGoblinProp.LAMP_POST,base.getX()+.5,base.getY(),base.getZ()+.5,0));
+    }
+
     private static class Plan {
         final World w; final BlockPos at; final boolean north,south;
         final Map<BlockPos,IBlockState> blocks=new LinkedHashMap<>();
+        final Set<BlockPos> lanterns=new LinkedHashSet<>();
+        final java.util.List<Room> rooms=new ArrayList<>();
         final int minY;
         Plan(World w,BlockPos at,boolean north,boolean south){this(w,at,north,south,14);}
         Plan(World w,BlockPos at,boolean north,boolean south,int minY){
@@ -158,8 +257,12 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             for(EnumFacing f:EnumFacing.HORIZONTALS)put(x+f.getFrontOffsetX(),y-1,z+f.getFrontOffsetZ(),STONE);
         }
         void lamp(int x,int y,int z){
-            put(x,y,z,WALL);put(x,y+1,z,FENCE);put(x,y+2,z,LAMP);
-            put(x,y+3,z,Blocks.WOODEN_SLAB.getStateFromMeta(1));
+            put(x,y,z,WALL);
+            lantern(x,y+1,z);
+        }
+        void lantern(int x,int y,int z){
+            for(int dy=0;dy<3;dy++)put(x,y+dy,z,AIR);
+            lanterns.add(at.add(x,y,z));
         }
         void bridge(int half,int level,int z,int sag){
             for(int x=-half;x<=half;x++){
@@ -177,6 +280,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             }
         }
         void house(int side,int x,int y,int z,IBlockState trim){
+            rooms.add(new Room(side,x,y,z));
             int front=side*x,back=side*(x+6);
             box(front,y+1,z-4,back,y+8,z+4,AIR);
             box(front,y,z-4,back,y,z+4,SPRUCE);
@@ -187,10 +291,10 @@ public final class GoblinCliffHamlet extends WorldSavedData {
                     put(xx,y+dy,zz,frame&&Math.abs(dz)==4 ? FRAME : dy==1 ? STONE : dy==4 ? OAK : trim);
                 if(d==0||d==6) for(int a=-3;a<=3;a+=6)footing(xx,y-1,z+a,FRAME);
             }
-            // Inward-facing door and lantern windows. The stone-backed rear of the cabin adjoins the slope.
+            // Keep the amber windows without any glowstone behind them.
             for(int dy=1;dy<=2;dy++)put(front,y+dy,z,AIR);
             for(int dz:new int[]{-2,2}){
-                put(front,y+2,z+dz,AMBER);put(front+side,y+2,z+dz,LAMP);
+                put(front,y+2,z+dz,AMBER);
                 put(front,y+1,z+dz,Blocks.WOODEN_SLAB.getStateFromMeta(1));
             }
             for(int dz=-5;dz<=5;dz++){
@@ -282,7 +386,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             }
             put(side*19,81,z-2,Blocks.TORCH.getDefaultState().withProperty(BlockTorch.FACING,EnumFacing.SOUTH));
             put(side*19,81,z+2,Blocks.TORCH.getDefaultState().withProperty(BlockTorch.FACING,EnumFacing.NORTH));
-            put(side*24,82,z+2,LAMP);
+            lantern(side*24,80,z+2);
             box(side*32,79,z-2,side*33,82,z+2,GoblinRavine.DARK_SLATE);
             put(side*31,79,z+1,Blocks.COBBLESTONE.getDefaultState());
             put(side*32,79,z-1,MOSS);
@@ -364,8 +468,8 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             }
             // Inward opening joins the chain bridge at deck height, away from the ladder.
             box(x-2*side,98,z-1,x-2*side,100,z+1,AIR);
-            put(x+side,101,z+1,LAMP);
-            put(x+side,98,z+1,TORCH);
+            put(x+side,101,z+1,AIR);
+            lantern(x+side,98,z+1);
             // On each rail the bolt plate sits flush to the log corner, with a swivelling eye.
             EnumFacing post=side>0?EnumFacing.EAST:EnumFacing.WEST;
             put(x-side*3,99,z-2,GoblinChainAnchor.fitting(post,false));
@@ -382,7 +486,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
                 put(x+q,82,z,beam?FRAME:GoblinRavine.DARK_SLATE);
             }
             for(int q:new int[]{-2,2})box(x+q,78,z,x+q,81,z,beam?FRAME:GoblinRavine.DARK_SLATE);
-            if(beam)put(x+d,81,z,LAMP);
+            if(beam)lantern(x+d,79,z);
         }
         void drift(int side,int shaft,int houseZ){
             // Stage independently, so a wet/lava-filled side passage cannot veto the main settlement.
@@ -413,7 +517,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
                     }
                 }
             }
-            blocks.putAll(addition.blocks); drifts++;
+            blocks.putAll(addition.blocks); lanterns.addAll(addition.lanterns); drifts++;
         }
         static int cableHeight(int x){return 101+(5*x*x)/(20*20);}
         static boolean hungAt(int x){
@@ -493,6 +597,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
                     }
                 }
                 blocks.putAll(lower.blocks);
+                lanterns.addAll(lower.lanterns);
                 royalHall=true;
             }
         }
@@ -531,8 +636,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
                     if(i%6==2){
                         // Visible buttresses under the open section, shorter piers in the rock tunnel.
                         box(wall,Math.max(33,y-7),z,wall,y+4,z,FRAME);
-                        put(wall,y+2,z,Blocks.GLOWSTONE.getDefaultState());
-                        put(wall,y+3,z,FRAME);
+                        lantern(wall,y+2,z);
                     }
                 }
                 if(i%6==2)box(-11,y+5,z,-5,y+5,z,FRAME);
@@ -599,6 +703,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             suspension(-8);
             drift(1,-3,15);drift(-1,5,-16);
             newWards();
+            for(Room room:rooms) room.planFixtures();
         }
         static boolean naturalAt(Block b,int y) {
             // Vanilla carvers/lakes can cut across the new low works after the slate primer.
@@ -640,7 +745,7 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             if(lowerWard){
                 inhabit(new EntityGoblinTrader(w),at.add(7,71,42*gate));
                 inhabit(new EntityGoblinWarrior(w),at.add(-11,75,46*gate));
-            } else inhabit(new EntityGoblinTrader(w),at.add(-16,79,-16));
+            }
             if(royalHall){
                 BlockPos quarters=upperWorks?at.add(31,34,16):
                         at.add(GoblinDeepWard.KING_X,GoblinDeepWard.KING_Y,GoblinDeepWard.KING_Z);
@@ -665,6 +770,18 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             if(north){inhabit(new EntityGoblinWarrior(w),at.add(-11,79,-43));inhabit(new EntityGoblinGatherer(w),at.add(24,92,-42));}
             if(south){inhabit(new EntityGoblinWarrior(w),at.add(11,79,43));inhabit(new EntityGoblinGatherer(w),at.add(-24,92,42));}
             furnish();
+            Set<BlockPos> placed=new LinkedHashSet<>();
+            for(BlockPos base:lanterns)if(light(w,base))placed.add(base);
+            for(int side:new int[]{-1,1}){
+                int shaft=side>0?-3:5;
+                BlockPos framing=at.add(side*24,80,shaft+2);
+                BlockPos spare=at.add(side*25,79,shaft+1);
+                if(lanterns.contains(framing)&&!placed.contains(framing)&&light(w,spare))placed.add(spare);
+            }
+            int newLights=placed.size();
+            if(get(w).relit.add(at))get(w).markDirty();
+            org.apache.logging.log4j.LogManager.getLogger("NecroCraft")
+                    .info("Placed {} lit goblin lanterns at {}",newLights,at);
             int wings=(north?1:0)+(south?1:0);
             org.apache.logging.log4j.LogManager.getLogger("NecroCraft")
                     .info("Built cliff hamlet at {} (houses {}, bridges {}, lookouts 2, drifts {}, blocks {}, lower ward {}, royal hall {}, decor {})",at,8+4*wings,6+2*wings,drifts,blocks.size(),lowerWard,royalHall,furnished);
@@ -672,16 +789,8 @@ public final class GoblinCliffHamlet extends WorldSavedData {
         int furnished;
         /** Trade furnishings inside the cabins and market stalls, mine furnishings on the work platforms. */
         void furnish(){
+            for(Room room:rooms) room.furnish();
             for(int s:new int[]{-1,1}){
-                hutDecor(s,13,78,-16,EntityGoblinProp.MAP_TABLE,EntityGoblinProp.STASH,EntityGoblinProp.BEDROLL);
-                hutDecor(s,13,78,15,EntityGoblinProp.GOLD_PILE,EntityGoblinProp.LOOT,EntityGoblinProp.BEDROLL);
-                hutDecor(s,25,91,-17,EntityGoblinProp.STASH,EntityGoblinProp.GOLD_PILE,EntityGoblinProp.BEDROLL);
-                hutDecor(s,25,91,14,EntityGoblinProp.MAP_TABLE,EntityGoblinProp.LOOT,EntityGoblinProp.BEDROLL);
-                for(int wing:new int[]{-1,1}){
-                    if(wing<0?!north:!south)continue;
-                    for(int z:new int[]{wing*37,wing*28})hutDecor(s,13,78,z,EntityGoblinProp.STASH,-1,-1);
-                    hutDecor(s,25,91,wing*46,EntityGoblinProp.GOLD_PILE,-1,-1);
-                }
                 // Market stalls: goods beside the cauldron and a pole on the open edge, clear of the counter and posts.
                 for(int z:new int[]{-15,15}){
                     decor(s*9,72,z+1,z<0?EntityGoblinProp.STASH:EntityGoblinProp.GOLD_PILE,s>0?90:270);
@@ -710,18 +819,112 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             decor(17,34,-14,EntityGoblinProp.ORE_CART,90);
             decor(16,34,-10,EntityGoblinProp.LAMP_POST,0);
         }
-        /** A cabin with its door facing the ravine: the first piece at the back wall, the others in the back corner and by the side wall. */
-        void hutDecor(int side,int x,int y,int z,int back,int corner,int wall){
-            if(w.getBlockState(at.add(side*x,y+1,z+4)).getBlock()!=Blocks.LOG2||w.getBlockState(at.add(side*(x+6),y+1,z-4)).getBlock()!=Blocks.LOG2)return;
-            float facing=side>0?90:270;
-            decor(side*(x+4),y+1,z,back,facing);
-            if(corner>=0)decor(side*(x+5),y+1,z+3,corner,facing);
-            if(wall>=0)decor(side*(x+2),y+1,z-3,wall,0);
+        /** Role-specific furniture along the walls; the entrance and the central aisle stay empty. */
+        final class Room {
+            final int side,x,y,z;
+            final GoblinRoomStock type;
+            Room(int side,int x,int y,int z){
+                this.side=side;this.x=x;this.y=y;this.z=z;
+                type=GoblinRoomStock.forHouse(side,x,z);
+            }
+            BlockPos pos(int depth,int dy,int dz){return at.add(side*(x+depth),y+dy,z+dz);}
+            BlockPos chestPos(){return pos(5,1,3);}
+            EnumFacing inward(){return side>0?EnumFacing.WEST:EnumFacing.EAST;}
+
+            void planFixtures(){
+                if(blocks.get(pos(5,0,3))==SPRUCE&&blocks.get(chestPos())==AIR&&blocks.get(chestPos().up())==AIR)
+                    put(side*(x+5),y+1,z+3,Blocks.CHEST.getDefaultState()
+                            .withProperty(BlockChest.FACING,inward()));
+                switch(type){
+                    case MINER:
+                        // A short unloading siding on the gallery's outer lane. The inner lane and threshold stay clear.
+                        IBlockState rail=Blocks.RAIL.getDefaultState().withProperty(BlockRail.SHAPE,
+                                BlockRailBase.EnumRailDirection.NORTH_SOUTH);
+                        for(int dz=-4;dz<=-2;dz++)fixture(-2,1,dz,rail);
+                        fixture(5,1,-3,Blocks.COAL_BLOCK.getDefaultState());
+                        fixture(4,1,-3,Blocks.IRON_ORE.getDefaultState());
+                        fixture(2,1,3,Blocks.FURNACE.getDefaultState().withProperty(BlockFurnace.FACING,EnumFacing.NORTH));
+                        fixture(3,1,3,Blocks.CRAFTING_TABLE.getDefaultState());
+                        break;
+                    case TRADER:
+                        fixture(1,1,3,OAK);
+                        fixture(2,1,3,Blocks.WOODEN_SLAB.getStateFromMeta(5));
+                        fixture(5,1,-3,Blocks.BOOKSHELF.getDefaultState());
+                        break;
+                    case WORKSHOP:
+                        fixture(1,1,3,Blocks.CRAFTING_TABLE.getDefaultState());
+                        fixture(2,1,3,Blocks.ANVIL.getStateFromMeta(4+(side>0?1:3)));
+                        fixture(5,1,-3,FRAME);
+                        fixture(5,2,-3,Blocks.WOODEN_SLAB.getStateFromMeta(1));
+                        break;
+                    case GUARD:
+                        fixture(1,1,3,STONE);
+                        fixture(2,1,3,Blocks.CAULDRON.getDefaultState());
+                        fixture(5,1,-3,OAK);
+                        break;
+                    case PANTRY:
+                        fixture(1,1,3,SPRUCE);
+                        fixture(2,1,3,Blocks.HAY_BLOCK.getDefaultState());
+                        fixture(5,1,-3,Blocks.CAULDRON.getDefaultState());
+                        break;
+                }
+                wallTorch(3,-3,EnumFacing.SOUTH); // above the bedroll
+                wallTorch(3,3,EnumFacing.NORTH);  // on the chest side, not above its lid
+            }
+            void fixture(int depth,int dy,int dz,IBlockState state){
+                BlockPos p=pos(depth,dy,dz);
+                if(blocks.get(p)==AIR&&blocks.get(p.down())!=null&&blocks.get(p.down()).isFullCube())
+                    put(side*(x+depth),y+dy,z+dz,state);
+            }
+            void wallTorch(int depth,int dz,EnumFacing facing){
+                BlockPos candle=pos(depth,2,dz);
+                IBlockState wall=blocks.get(candle.offset(facing.getOpposite()));
+                if(blocks.get(candle)==AIR&&wall!=null&&wall.isFullCube()){
+                    // BlockTorch checks its support on addition; build both walls first.
+                    blocks.remove(candle);
+                    put(side*(x+depth),y+2,z+dz,GoblinDecor.ROOM_TORCH.getDefaultState()
+                            .withProperty(BlockTorch.FACING,facing));
+                }
+            }
+            void furnish(){
+                float facing=side>0?90:270;
+                decor(side*(x+3),y+1,z-3,EntityGoblinProp.BEDROLL,0);
+                TileEntity tile=w.getTileEntity(chestPos());
+                if(tile instanceof TileEntityChest)
+                    type.fill((TileEntityChest)tile,new java.util.Random(w.getSeed()^chestPos().toLong()));
+                if(x==13&&z==-16||x==25&&z==14)
+                    decor(side*(x+4),y+1,z+2,EntityGoblinProp.MAP_TABLE,facing);
+                else if(x==13&&z==15||x==25&&(z==-17||Math.abs(z)==46))
+                    decor(side*(x+4),y+1,z+2,EntityGoblinProp.GOLD_PILE,facing);
+                else if(type==GoblinRoomStock.WORKSHOP||type==GoblinRoomStock.PANTRY)
+                    decor(side*(x+4),y+1,z+2,EntityGoblinProp.RACK,facing);
+                BlockPos room=pos(3,1,-2);
+                BlockPos post=type==GoblinRoomStock.TRADER?pos(1,1,1):workPost();
+                if(!walkable(post)||!walkable(room))return;
+                EntityGoblin resident=type==GoblinRoomStock.TRADER?new EntityGoblinTrader(w):
+                        type==GoblinRoomStock.GUARD?new EntityGoblinDefender(w):new EntityGoblinGatherer(w);
+                resident.setLocationAndAngles(post.getX()+.5,post.getY(),post.getZ()+.5,facing,0);
+                resident.enablePersistence();
+                resident.settleWithRoom(post,room);
+                w.spawnEntity(resident);
+            }
+            BlockPos workPost(){
+                if(type==GoblinRoomStock.MINER)
+                    for(int dz:new int[]{-3,3,-2,2,-1,1,0}){
+                        BlockPos p=pos(-1,1,dz);
+                        if(walkable(p)&&w.getBlockState(p.offset(inward())).getBlock()==Blocks.RAIL)return p;
+                    }
+                return pos(-1,1,0);
+            }
+            boolean walkable(BlockPos p){
+                return w.isBlockLoaded(p)&&w.isAirBlock(p)&&w.isAirBlock(p.up())
+                        &&w.getBlockState(p.down()).isSideSolid(w,p.down(),EnumFacing.UP);
+            }
         }
         void decor(int x,int y,int z,int kind,float yaw){
             BlockPos p=at.add(x,y,z);
             if(!w.isBlockLoaded(p)||w.getBlockState(p.down()).getBlock()!=Blocks.PLANKS)return;
-            int clear=kind==EntityGoblinProp.BANNER_POLE?4:kind==EntityGoblinProp.LAMP_POST?3:2;
+            int clear=kind==EntityGoblinProp.BANNER_POLE?4:kind==EntityGoblinProp.LAMP_POST?3:kind==EntityGoblinProp.BEDROLL?1:2;
             for(int k=0;k<clear;k++)if(!w.isAirBlock(p.up(k)))return;
             if(!w.getEntitiesWithinAABB(EntityGoblinProp.class,new net.minecraft.util.math.AxisAlignedBB(p)).isEmpty())return;
             GoblinCamp.prop(w,p,kind,yaw);
@@ -734,11 +937,11 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             w.spawnEntity(e);
         }
     }
-    @Override public void readFromNBT(NBTTagCompound n){ read(n.getIntArray("Pending"),pending);read(n.getIntArray("Finished"),finished); }
+    @Override public void readFromNBT(NBTTagCompound n){ read(n.getIntArray("Pending"),pending);read(n.getIntArray("Finished"),finished);read(n.getIntArray("Relit"),relit); }
     private static void read(int[] data,Set<BlockPos> out){
         out.clear();for(int i=0;i+1<data.length;i+=2)out.add(new BlockPos(data[i],0,data[i+1]));
     }
-    @Override public NBTTagCompound writeToNBT(NBTTagCompound n){n.setIntArray("Pending",pack(pending));n.setIntArray("Finished",pack(finished));return n;}
+    @Override public NBTTagCompound writeToNBT(NBTTagCompound n){n.setIntArray("Pending",pack(pending));n.setIntArray("Finished",pack(finished));n.setIntArray("Relit",pack(relit));return n;}
     private static int[] pack(Set<BlockPos> in){
         int[] out=new int[in.size()*2];int i=0;
         for(BlockPos p:in){out[i++]=p.getX();out[i++]=p.getZ();}return out;

@@ -38,6 +38,8 @@ final class GoblinCamp {
     /** Their own chests, which their gatherers leave alone. */
     static boolean owns(TileEntity chest) { return chest.getTileData().getBoolean(MARK); }
 
+    static void markOwned(TileEntity chest) { chest.getTileData().setBoolean(MARK, true); }
+
     /** The height of the ground at a column: below trees, plants and snow. */
     static int floor(World world, int x, int z) {
         BlockPos pos = world.getHeight(new BlockPos(x, 0, z));

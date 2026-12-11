@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "facing=up": {
+      "model": "necrocraft:goblin_room_torch"
+    },
+    "facing=east": {
+      "model": "necrocraft:goblin_room_torch_wall"
+    },
+    "facing=south": {
+      "model": "necrocraft:goblin_room_torch_wall",
+      "y": 90
+    },
+    "facing=west": {
+      "model": "necrocraft:goblin_room_torch_wall",
+      "y": 180
+    },
+    "facing=north": {
+      "model": "necrocraft:goblin_room_torch_wall",
+      "y": 270
+    }
+  }
+}

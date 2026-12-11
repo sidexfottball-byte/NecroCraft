@@ -2,6 +2,7 @@ package studio.osx2.necrocraft;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockHorizontal;
+import net.minecraft.block.BlockTorch;
 import net.minecraft.block.SoundType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.properties.IProperty;
@@ -41,9 +42,14 @@ public final class GoblinDecor {
     public static final Block PIKE = new Pike();
     /** The sharpened head of a palisade log. */
     public static final Block STAKE = new Stakes("goblin_stake", 0);
+    public static final Block ROOM_TORCH = new GoblinTorch();
     public static final Item PROP = new ItemGoblinProp();
+    public static final Item RAVINE_MAP_DRAFT = new Item()
+            .setRegistryName(NecroCraft.ID, "ravine_map_draft")
+            .setUnlocalizedName(NecroCraft.ID + ".ravine_map_draft")
+            .setCreativeTab(CreativeTabs.MISC).setMaxStackSize(16);
 
-    private static final Block[] BLOCKS = {SPIKES, PIKE, STAKE};
+    private static final Block[] BLOCKS = {SPIKES, PIKE, STAKE, ROOM_TORCH};
 
     private GoblinDecor() {}
 
@@ -52,7 +58,7 @@ public final class GoblinDecor {
 
     @SubscribeEvent
     public static void items(RegistryEvent.Register<Item> event) {
-        event.getRegistry().register(PROP);
+        event.getRegistry().registerAll(PROP, RAVINE_MAP_DRAFT);
         for (Block block : BLOCKS) event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
     }
 
@@ -60,12 +66,26 @@ public final class GoblinDecor {
     public static final class Models {
         @SubscribeEvent
         public static void register(ModelRegistryEvent event) {
+            ModelLoader.setCustomModelResourceLocation(RAVINE_MAP_DRAFT, 0,
+                    new net.minecraft.client.renderer.block.model.ModelResourceLocation(RAVINE_MAP_DRAFT.getRegistryName(), "inventory"));
             for (Block block : BLOCKS)
                 ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(block), 0,
                         new net.minecraft.client.renderer.block.model.ModelResourceLocation(block.getRegistryName(), "inventory"));
             for (int kind = 0; kind < EntityGoblinProp.KINDS.length; kind++)
                 ModelLoader.setCustomModelResourceLocation(PROP, kind, new net.minecraft.client.renderer.block.model.ModelResourceLocation(
                         NecroCraft.ID + ":goblin_prop_" + EntityGoblinProp.KINDS[kind], "inventory"));
+        }
+    }
+
+    /** A small iron-bracket torch for goblin rooms, with vanilla attachment and drops. */
+    private static final class GoblinTorch extends BlockTorch {
+        GoblinTorch() {
+            setRegistryName(NecroCraft.ID, "goblin_room_torch");
+            setUnlocalizedName(NecroCraft.ID + ".goblin_room_torch");
+            setLightLevel(14F / 15F);
+            setHardness(0);
+            setSoundType(SoundType.WOOD);
+            setCreativeTab(CreativeTabs.DECORATIONS);
         }
     }
 

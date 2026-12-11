@@ -38,9 +38,17 @@ public final class EntityGoblinProp extends Entity {
     private boolean looted;
     private static final DataParameter<Integer> KIND = EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT);
     private static final DataParameter<Boolean> LIT = EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.BOOLEAN);
+    // Stable server-assigned slots: rebuilding the passenger list on clients must not shuffle riders.
+    private static final java.util.List<DataParameter<Integer>> GREAT_SEATS = java.util.Arrays.asList(
+            EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT),
+            EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT),
+            EntityDataManager.createKey(EntityGoblinProp.class, DataSerializers.VARINT));
+    private static final double[] GREAT_SEAT_SIDE = {0, -.95, .95};
+    private final int[] facingInitialized = {-1, -1, -1};
     private static final int GOLD_LIMIT = 32;
     private InventoryBasic storage;
     private int gold;
+    private Entity throneRider;
 
     public EntityGoblinProp(World world) {
         super(world);
@@ -58,6 +66,7 @@ public final class EntityGoblinProp extends Entity {
     @Override protected void entityInit() {
         dataManager.register(KIND, 0);
         dataManager.register(LIT, true);
+        for (DataParameter<Integer> key : GREAT_SEATS) dataManager.register(key, -1);
     }
 
     public int kind() { return Math.max(0, Math.min(KINDS.length - 1, dataManager.get(KIND))); }
@@ -87,6 +96,10 @@ public final class EntityGoblinProp extends Entity {
     @Override public void notifyDataManagerChange(DataParameter<?> key) {
         super.notifyDataManagerChange(key);
         if (KIND.equals(key)) reshape();
+        else {
+            int seat = GREAT_SEATS.indexOf(key);
+            if (seat >= 0 && facingInitialized != null) facingInitialized[seat] = -1;
+        }
     }
 
     @Override public void onUpdate() {
@@ -97,6 +110,8 @@ public final class EntityGoblinProp extends Entity {
                 && rand.nextInt(kind() == BRAZIER ? 3 : 10) == 0)
             world.spawnParticle(kind() == BRAZIER ? net.minecraft.util.EnumParticleTypes.FLAME : net.minecraft.util.EnumParticleTypes.SMOKE_NORMAL,
                     posX + (rand.nextDouble() - .5) * .3, posY + (kind() == BRAZIER ? .79 : 2.3), posZ + (rand.nextDouble() - .5) * .3, 0, .02, 0);
+        if (!world.isRemote && kind() == GREAT_THRONE && !getPassengers().isEmpty()
+                && ticksExisted % 5 == 0 && kingInSeat()) removePassengers();
         // whatever it hung from is gone: it comes down
         if (world.isRemote || !hung(kind()) || ticksExisted % 20 != 19) return;
         BlockPos hold = new BlockPos(posX, posY, posZ);
@@ -112,8 +127,96 @@ public final class EntityGoblinProp extends Entity {
 
     @Override public boolean canBeCollidedWith() { return !isDead; }
 
+    private boolean isThrone() { return kind() == THRONE || kind() == GREAT_THRONE; }
+
+    private float seatScale() { return kind() == GREAT_THRONE ? EntityGoblinKing.THRONE_SIZE : 1F; }
+
+    /** The king's own seated animation is not a riding entity. Keep his chair clear when he is sitting. */
+    private boolean kingInSeat() {
+        return !world.getEntitiesWithinAABB(EntityGoblinKing.class, getEntityBoundingBox(), king ->
+                king.isEntityAlive() && king.seated() && Math.abs(king.posY - posY) < 1.5
+                        && king.getDistanceSq(posX, king.posY, posZ) <= 2.25).isEmpty();
+    }
+
+    // Only the throne model scales; the player's hip height stays the same on both chairs.
+    @Override public double getMountedYOffset() {
+        return isThrone() ? (8.99 * seatScale() - 12.0) / 16.0 + .35 : super.getMountedYOffset();
+    }
+
+    private int greatSeatOf(Entity passenger) {
+        for (int i = 0; i < GREAT_SEATS.size(); ++i)
+            if (dataManager.get(GREAT_SEATS.get(i)) == passenger.getEntityId()) return i;
+        return -1;
+    }
+
+    private int openGreatSeat() {
+        for (int i = 0; i < GREAT_SEATS.size(); ++i)
+            if (dataManager.get(GREAT_SEATS.get(i)) == -1) return i;
+        return -1;
+    }
+
+    @Override protected boolean canFitPassenger(Entity passenger) {
+        if (kind() != GREAT_THRONE) return super.canFitPassenger(passenger);
+        return passenger instanceof EntityPlayer && getPassengers().size() < GREAT_SEATS.size()
+                && openGreatSeat() >= 0;
+    }
+
+    @Override protected void addPassenger(Entity passenger) {
+        super.addPassenger(passenger);
+        if (!world.isRemote && kind() == GREAT_THRONE && greatSeatOf(passenger) < 0) {
+            int seat = openGreatSeat();
+            if (seat >= 0) dataManager.set(GREAT_SEATS.get(seat), passenger.getEntityId());
+        }
+    }
+
+    @Override public void updatePassenger(Entity passenger) {
+        if (!isThrone()) {
+            super.updatePassenger(passenger);
+            return;
+        }
+        if (!isPassenger(passenger)) return;
+        boolean great = kind() == GREAT_THRONE;
+        int seat = great ? greatSeatOf(passenger) : 0;
+        // The metadata packet may follow the mount packet on a client. Never stack riders in the meantime.
+        if (seat < 0) return;
+        double direction = Math.toRadians(rotationYaw);
+        double forward = great ? .70 : .06;
+        double lateral = great ? GREAT_SEAT_SIDE[seat] : 0;
+        passenger.setPosition(posX - Math.sin(direction) * forward + Math.cos(direction) * lateral,
+                posY + getMountedYOffset() + passenger.getYOffset(),
+                posZ + Math.cos(direction) * forward + Math.sin(direction) * lateral);
+        if (great ? facingInitialized[seat] != passenger.getEntityId() : throneRider != passenger) {
+            if (great) facingInitialized[seat] = passenger.getEntityId();
+            else throneRider = passenger;
+            // Face out of the chair once on entering, without locking the player's view.
+            passenger.rotationYaw = passenger.prevRotationYaw = rotationYaw;
+            if (passenger instanceof EntityPlayer) {
+                EntityPlayer player = (EntityPlayer) passenger;
+                player.renderYawOffset = player.prevRenderYawOffset = rotationYaw;
+                player.rotationYawHead = player.prevRotationYawHead = rotationYaw;
+            }
+        }
+    }
+
+    @Override protected void removePassenger(Entity passenger) {
+        super.removePassenger(passenger);
+        if (throneRider == passenger) throneRider = null;
+        if (!world.isRemote && kind() == GREAT_THRONE) {
+            int seat = greatSeatOf(passenger);
+            if (seat >= 0) {
+                dataManager.set(GREAT_SEATS.get(seat), -1);
+                facingInitialized[seat] = -1;
+            }
+        }
+    }
+
     @Override public boolean processInitialInteract(EntityPlayer player, EnumHand hand) {
         if (hand != EnumHand.MAIN_HAND || isDead) return false;
+        if (isThrone()) {
+            if (player.isSpectator() || player.isSneaking() || player.isRiding()) return false;
+            if (!world.isRemote && (kind() != GREAT_THRONE || !kingInSeat())) player.startRiding(this);
+            return true;
+        }
         if (kind() >= LAMP_POST) {
             if (player.isSpectator()) return false;
             if (world.isRemote) return true;
@@ -142,7 +245,8 @@ public final class EntityGoblinProp extends Entity {
                     interactWithGold(player);
                     return true;
                 case MAP_TABLE:
-                    GoblinFurnishingUses.useMapTable(this, player);
+                    if (!player.isSneaking() || !GoblinFurnishingUses.mapTableShortcut(this, player))
+                        player.openGui(NecroCraft.instance, GoblinCartographyMenu.ID, world, getEntityId(), 0, 0);
                     return true;
                 case BANNER_POLE:
                     GoblinFurnishingUses.markBanner(this, player);
@@ -218,6 +322,7 @@ public final class EntityGoblinProp extends Entity {
                 Desertion.open((net.minecraft.entity.player.EntityPlayerMP) source.getTrueSource(), this);
             return true;
         }
+        if (isThrone()) removePassengers();
         playSound(SoundEvents.ENTITY_ARMORSTAND_BREAK, 1F, .8F);
         EntityPlayer player = (EntityPlayer) source.getTrueSource();
         dropStoredItems();

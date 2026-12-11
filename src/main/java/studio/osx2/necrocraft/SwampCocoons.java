@@ -183,7 +183,7 @@ public final class SwampCocoons {
             double step = Math.hypot(player.posX - player.prevPosX, player.posZ - player.prevPosZ);
             double lift = player.posY - player.prevPosY;
             if (!player.onGround && lift > .3) noise(world, player.getPositionVector(), 12, 3);
-            else if (player.isSneaking()) continue;
+            else if (player.isSneaking() || GoblinBrews.softWalk(player)) continue;
             else if (step > .2) noise(world, player.getPositionVector(), 14, 3);
             else if (step > .05) noise(world, player.getPositionVector(), 8, 2);
         }

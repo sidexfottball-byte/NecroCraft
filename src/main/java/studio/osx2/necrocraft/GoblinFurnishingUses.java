@@ -14,6 +14,8 @@ import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.World;
+import net.minecraft.world.storage.MapData;
+import net.minecraft.world.storage.MapDecoration;
 import net.minecraftforge.common.util.Constants;
 
 /** Server-only uses for the lighter-weight camp furnishings. */
@@ -35,22 +37,34 @@ final class GoblinFurnishingUses {
         if (!player.inventory.addItemStackToInventory(stack) && !stack.isEmpty()) player.dropItem(stack, false);
     }
 
-    static void useMapTable(EntityGoblinProp table, EntityPlayer player) {
-        ItemStack blank = player.getHeldItemMainhand();
-        if (blank.getItem() == Items.MAP) {
+    /** Preserve the old, ordinary local map and banner lookup as explicit Shift shortcuts. */
+    static boolean mapTableShortcut(EntityGoblinProp table, EntityPlayer player) {
+        ItemStack held = player.getHeldItemMainhand();
+        if (held.getItem() == Items.MAP) {
             ItemStack map = ItemMap.setupNewMap(table.world, table.posX, table.posZ, (byte) 0, true, false);
-            if (!player.isCreative()) blank.shrink(1);
+            if (!player.isCreative()) held.shrink(1);
             giveOrDrop(player, map);
             message(player, "map.created");
-            return;
+            return true;
         }
+        if (!held.isEmpty()) return false;
         NBTTagCompound marker = player.getEntityData().getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG)
                 .getCompoundTag(BANNER_KEY);
-        if (marker.hasKey("Pos", Constants.NBT.TAG_LONG) && marker.getInteger("Dim") == player.dimension) {
-            coordinates(player, "map.rally", BlockPos.fromLong(marker.getLong("Pos")));
-        } else {
-            coordinates(player, "map.here", table.getPosition());
-        }
+        if (!marker.hasKey("Pos", Constants.NBT.TAG_LONG) || marker.getInteger("Dim") != player.dimension) return false;
+        coordinates(player, "map.rally", BlockPos.fromLong(marker.getLong("Pos")));
+        return true;
+    }
+
+    /** Server-side only. Failed searches do not charge the recipe or create a map record. */
+    static ItemStack makeRavineMap(EntityGoblinProp table) {
+        if (table.world.isRemote || table.world.provider.getDimension() != 0) return ItemStack.EMPTY;
+        // The biome layer can locate the destination without generating it.
+        BlockPos target = GoblinCommand.findBiome(table.world, table.getPosition());
+        if (target == null) return ItemStack.EMPTY;
+        ItemStack map = ItemMap.setupNewMap(table.world, target.getX(), target.getZ(), (byte) 2, true, true);
+        ItemMap.renderBiomePreviewMap(table.world, map);
+        MapData.addTargetDecoration(map, target, "necrocraft_goblin_wilds", MapDecoration.Type.TARGET_X);
+        return map.setTranslatableName(KEY + "map.ravine.name");
     }
 
     static void markBanner(EntityGoblinProp banner, EntityPlayer player) {

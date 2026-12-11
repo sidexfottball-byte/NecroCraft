@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:recipes/root",
+  "rewards": { "recipes": ["necrocraft:goblin_map_table"] },
+  "criteria": {
+    "paper": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [{ "item": "minecraft:paper" }] } },
+    "recipe": { "trigger": "minecraft:recipe_unlocked", "conditions": { "recipe": "necrocraft:goblin_map_table" } }
+  },
+  "requirements": [["paper", "recipe"]]
+}

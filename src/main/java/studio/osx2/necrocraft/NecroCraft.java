@@ -19,6 +19,9 @@ public final class NecroCraft {
     public static final String NAME = "2OSXStudio's NecroCraft";
     public static final String VERSION = "0.3.53";
 
+    @Mod.Instance(ID)
+    public static NecroCraft instance;
+
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
         HeldTorchLight.clearBeforeSave();
@@ -115,6 +118,7 @@ public final class NecroCraft {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
+        net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(this, new GoblinCartographyMenu.Handler());
         InfectedSwamp.enableGeneration();
         GoblinWilds.enableGeneration();
         GoblinVeins.smelting();

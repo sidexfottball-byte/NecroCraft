@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["PFP", "WWW", "W W"],
+  "key": {
+    "P": { "item": "minecraft:paper" },
+    "F": { "item": "minecraft:feather" },
+    "W": { "item": "minecraft:planks", "data": 32767 }
+  },
+  "result": { "item": "necrocraft:goblin_prop", "data": 18 }
+}

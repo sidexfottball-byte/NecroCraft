@@ -1,0 +1,4 @@
+{
+  "parent": "item/generated",
+  "textures": { "layer0": "necrocraft:items/ravine_map_draft" }
+}

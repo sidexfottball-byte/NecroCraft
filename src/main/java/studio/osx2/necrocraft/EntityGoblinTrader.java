@@ -1,27 +1,19 @@
 package studio.osx2.necrocraft;
 
-import net.minecraft.entity.IMerchant;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.EntityAIBase;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Items;
-import net.minecraft.init.SoundEvents;
-import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumHand;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.text.ITextComponent;
-import net.minecraft.village.MerchantRecipe;
-import net.minecraft.village.MerchantRecipeList;
 import net.minecraft.world.World;
 
 /**
- * The trader does not look for a fight: right click opens the stall, where hides and gold go for emeralds and emeralds
- * for rare things. A blow ends the trading and brings the tribe down on whoever struck it.
+ * Right click opens a stall that takes and pays out gold ingots.
+ * A blow ends the trading and brings the tribe down on whoever struck it.
  */
-public final class EntityGoblinTrader extends EntityGoblin implements IMerchant {
+public final class EntityGoblinTrader extends EntityGoblin {
     private EntityPlayer customer;
-    private MerchantRecipeList wares;
+    private long lastRareSale=Long.MIN_VALUE, lastSmelt=Long.MIN_VALUE, lastOrder=Long.MIN_VALUE;
     private int nextGreet;
 
     public EntityGoblinTrader(World world) { super(world); }
@@ -37,63 +29,58 @@ public final class EntityGoblinTrader extends EntityGoblin implements IMerchant 
 
     @Override void habits() { tasks.addTask(2, new Stall()); }
 
+    boolean canShop(EntityPlayer player){
+        return isEntityAlive()&&player.isEntityAlive()&&!player.isSpectator()&&player.world==world
+                &&player.getDistanceSq(this)<=64&&!restingHere()&&!hamletSleeping()
+                &&getAttackTarget()==null&&!afraid()&&Servants.ownerOf(this)==null;
+    }
+
     @Override public boolean processInteract(EntityPlayer player, EnumHand hand) {
-        if (!isEntityAlive() || getAttackTarget() != null || afraid() || customer != null || Servants.ownerOf(this) != null) return false;
-        if (!world.isRemote) {
-            setCustomer(player);
-            perform(GREET);
-            playSound(NecroSounds.GOBLIN_TRADE, 1F, 1F);
-            player.displayVillagerTradeGui(this);
+        if(!canShop(player)||customer!=null)return false;
+        if(!world.isRemote){
+            customer=player;
+            player.openGui(NecroCraft.instance,GoblinShopMenu.ID,world,getEntityId(),0,0);
+            if(player.openContainer instanceof GoblinShopMenu){
+                perform(GREET);
+                playSound(NecroSounds.GOBLIN_TRADE,.85F,1F);
+            } else customer=null;
         }
         return true;
     }
 
-    private static MerchantRecipe offer(ItemStack price, ItemStack ware, int times) {
-        return new MerchantRecipe(price, ItemStack.EMPTY, ware, 0, times);
+    public EntityPlayer getCustomer(){return customer;}
+    void releaseShop(EntityPlayer player){if(customer==player)customer=null;}
+
+    long shopNight(){return Math.floorDiv(world.getWorldTime(),24000L);}
+    int rareVariant(long night){
+        int n=GoblinShopMenu.RARE_VARIANTS;
+        return Math.floorMod((int)Math.floorMod(night,(long)n)+getUniqueID().hashCode()%n,n);
     }
+    boolean hasRare(long night){return lastRareSale<night;}
+    void markRareSold(long night){lastRareSale=Math.max(lastRareSale,night);}
 
-    @Override public MerchantRecipeList getRecipes(EntityPlayer player) {
-        if (wares == null) {
-            wares = new MerchantRecipeList();
-            wares.add(offer(new ItemStack(Items.LEATHER, 8), new ItemStack(Items.EMERALD), 16));
-            wares.add(offer(new ItemStack(Items.GOLD_NUGGET, 18), new ItemStack(Items.EMERALD), 16));
-            wares.add(offer(new ItemStack(Items.EMERALD, 2), new ItemStack(Items.EXPERIENCE_BOTTLE, 3), 8));
-            wares.add(offer(new ItemStack(Items.EMERALD, 5), new ItemStack(Items.ENDER_PEARL, 2), 4));
-            wares.add(offer(new ItemStack(Items.EMERALD, 7), new ItemStack(Items.NAME_TAG), 2));
-            wares.add(offer(new ItemStack(Items.EMERALD, 8), new ItemStack(Items.SADDLE), 1));
-            wares.add(offer(new ItemStack(Items.EMERALD, 10), new ItemStack(Items.GOLDEN_APPLE), 3));
-            wares.add(offer(new ItemStack(Items.EMERALD, 14), new ItemStack(Items.DIAMOND), 3));
-        }
-        return wares;
+    boolean hasSmelt(long night){return lastSmelt<night;}
+    void markSmelted(long night){lastSmelt=Math.max(lastSmelt,night);}
+
+    boolean orderHours(){
+        long tick=Math.floorMod(world.getWorldTime(),24000L);
+        return tick>=13000&&tick<23000;
     }
-
-    @Override public void useRecipe(MerchantRecipe recipe) {
-        recipe.incrementToolUses();
-        playSound(NecroSounds.GOBLIN_LAUGH, .8F, 1.1F);
-    }
-
-    @Override public void setCustomer(EntityPlayer player) { customer = player; }
-
-    @Override public EntityPlayer getCustomer() { return customer; }
-
-    @Override public void setRecipes(MerchantRecipeList list) {}
-
-    @Override public void verifySellingItem(ItemStack stack) {}
-
-    @Override public World getWorld() { return world; }
-
-    @Override public BlockPos getPos() { return new BlockPos(this); }
-
-    @Override public ITextComponent getDisplayName() { return super.getDisplayName(); }
+    boolean hasOrder(long night){return lastOrder<night;}
+    void markOrder(long night){lastOrder=Math.max(lastOrder,night);}
 
     @Override public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
-        if (wares != null) tag.setTag("Wares", wares.getRecipiesAsTags());
+        if(lastRareSale!=Long.MIN_VALUE)tag.setLong("GoblinShopRareSale",lastRareSale);
+        if(lastOrder!=Long.MIN_VALUE)tag.setLong("GoblinShopOrder",lastOrder);
+        if(lastSmelt!=Long.MIN_VALUE)tag.setLong("GoblinShopSmelt",lastSmelt);
     }
 
     @Override public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
-        if (tag.hasKey("Wares", 10)) wares = new MerchantRecipeList(tag.getCompoundTag("Wares"));
+        lastOrder=tag.hasKey("GoblinShopOrder",4)?tag.getLong("GoblinShopOrder"):Long.MIN_VALUE;
+        lastSmelt=tag.hasKey("GoblinShopSmelt",4)?tag.getLong("GoblinShopSmelt"):Long.MIN_VALUE;
+        lastRareSale=tag.hasKey("GoblinShopRareSale",4)?tag.getLong("GoblinShopRareSale"):Long.MIN_VALUE;
     }
 
     /** Stands still before a customer, and bows to whoever comes up with an emerald. */
@@ -103,6 +90,7 @@ public final class EntityGoblinTrader extends EntityGoblin implements IMerchant 
         @Override public boolean shouldExecute() {
             if (move() == GREET) return true;
             if (customer != null) return true;
+            if (restingHere()) return false;
             if (ticksExisted < nextGreet || getAttackTarget() != null) return false;
             EntityPlayer near = world.getClosestPlayerToEntity(EntityGoblinTrader.this, 5);
             return near != null && truce(near);
@@ -121,7 +109,7 @@ public final class EntityGoblinTrader extends EntityGoblin implements IMerchant 
         @Override public void updateTask() {
             if (customer == null) return;
             // The window has been closed, or the customer has gone.
-            if (!customer.isEntityAlive() || customer.openContainer == customer.inventoryContainer || getDistance(customer) > 8) customer = null;
+            if (!customer.isEntityAlive() || !(customer.openContainer instanceof GoblinShopMenu) || !canShop(customer)) customer = null;
             else {
                 getNavigator().clearPath();
                 getLookHelper().setLookPositionWithEntity(customer, 30, 30);

@@ -42,6 +42,11 @@ public final class EntityGoblinGatherer extends EntityGoblin {
 
     public EntityGoblinGatherer(World world) { super(world); }
 
+    @Override void hunt() {
+        targetTasks.addTask(2, new net.minecraft.entity.ai.EntityAINearestAttackableTarget<>(
+                this, EntityPlayer.class, 10, true, false, player -> !hasHamletRoom() && !truce(player) && !GoblinBrews.hidesFrom(this,player)));
+    }
+
     private boolean inGate() { return world.provider.getDimension() == GateSystem.ID; }
 
     @Override void habits() {
@@ -276,7 +281,7 @@ public final class EntityGoblinGatherer extends EntityGoblin {
     /** Whether there is leisure to rummage: nobody to fight right here. */
     private boolean leisure() {
         EntityLivingBase target = getAttackTarget();
-        return pause <= 0 && bag.size() < FULL && (target == null || getDistance(target) > 5);
+        return !hasHamletRoom() && pause <= 0 && bag.size() < FULL && (target == null || getDistance(target) > 5);
     }
 
     @Override public void onLivingUpdate() {

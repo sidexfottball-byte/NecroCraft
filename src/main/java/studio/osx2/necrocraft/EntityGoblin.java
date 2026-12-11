@@ -47,9 +47,17 @@ public abstract class EntityGoblin extends EntityMob {
 
     private static final DataParameter<Boolean> ALERT = EntityDataManager.createKey(EntityGoblin.class, DataSerializers.BOOLEAN);
 
+    private static final DataParameter<Boolean> HAMLET_SLEEP = EntityDataManager.createKey(EntityGoblin.class, DataSerializers.BOOLEAN);
+    private static final DataParameter<Boolean> HAMLET_STIR = EntityDataManager.createKey(EntityGoblin.class, DataSerializers.BOOLEAN);
+    private boolean atNightPost;
+    private int sleepNoise;
+    private long noiseExpires, investigateUntil;
+    private BlockPos noiseAt;
+    private EntityPlayer noiseSource;
+
     private int counter, moveStarted, moveUntil, rest;
     /** The middle of the camp it belongs to; null for those met elsewhere. */
-    private BlockPos camp;
+    private BlockPos camp, hamletRoom;
     private int fearUntil;
     /** The next tick on which it may start a trick with the others. */
     int nextTrick = 60;
@@ -90,6 +98,13 @@ public abstract class EntityGoblin extends EntityMob {
         this.camp = camp;
         setHomePosAndDistance(camp, radius);
     }
+
+    void settleWithRoom(BlockPos post, BlockPos room) {
+        settle(post, 5);
+        hamletRoom = room;
+    }
+
+    boolean hasHamletRoom() { return hamletRoom != null; }
 
     /** Whether it is in the air, in somebody's hands or on somebody's back. */
     boolean held() { return arcTo != null || carrier != null || host != null; }
@@ -309,11 +324,22 @@ public abstract class EntityGoblin extends EntityMob {
     @Override public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
         if (camp != null) tag.setLong("GoblinCamp", camp.toLong());
+        if (hamletRoom != null) {
+            tag.setLong("GoblinHamletRoom", hamletRoom.toLong());
+            if(hamletSleeping())tag.setBoolean("GoblinHamletAsleep",true);
+        }
     }
 
     @Override public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
-        if (tag.hasKey("GoblinCamp")) settle(BlockPos.fromLong(tag.getLong("GoblinCamp")));
+        hamletRoom = null;
+        if (tag.hasKey("GoblinCamp", 4)) {
+            BlockPos post = BlockPos.fromLong(tag.getLong("GoblinCamp"));
+            if (tag.hasKey("GoblinHamletRoom", 4))
+                settleWithRoom(post, BlockPos.fromLong(tag.getLong("GoblinHamletRoom")));
+            else settle(post);
+        }
+        dataManager.set(HAMLET_SLEEP,hasHamletRoom()&&tag.getBoolean("GoblinHamletAsleep"));
     }
 
     /** Runs from the enemy: the king has fallen. */
@@ -342,6 +368,8 @@ public abstract class EntityGoblin extends EntityMob {
         dataManager.register(MOVE, 0);
         dataManager.register(SNEAK, false);
         dataManager.register(ALERT, false);
+        dataManager.register(HAMLET_SLEEP, false);
+        dataManager.register(HAMLET_STIR, false);
     }
 
     /** The movement and how often one has been started: a new value on the client means it starts again. */
@@ -371,9 +399,20 @@ public abstract class EntityGoblin extends EntityMob {
     @Override public void onLivingUpdate() {
         super.onLivingUpdate();
         if (world.isRemote || getHealth() <= 0) return;
+        if(hamletSleeping()) {
+            if(!restingHere()||getAttackTarget()!=null||afraid()||held()||isRiding()||isBeingRidden()
+                    ||Servants.ownerOf(this)!=null||!hasBedroll()) wakeHamlet();
+            else {
+                if(dataManager.get(HAMLET_STIR)&&world.getTotalWorldTime()>noiseExpires)dataManager.set(HAMLET_STIR,false);
+                getNavigator().clearPath(); motionX=motionZ=0; return;
+            }
+        }
         if(this instanceof EntityGoblinKing&&((EntityGoblinKing)this).mineIntroActive())return;
         if (rest > 0) rest--;
-        if (getAttackTarget() != null && truce(getAttackTarget())) setAttackTarget(null);
+        if (getAttackTarget() != null && (truce(getAttackTarget())||GoblinBrews.hidesFrom(this,getAttackTarget()))) {
+            setAttackTarget(null);
+            getNavigator().clearPath();
+        }
         dataManager.set(ALERT, getAttackTarget() != null);
         if (ticksExisted >= nextTrick && ticksExisted % 5 == 0 && !held() && !leading()) GoblinTactics.consider(this);
         tricks();
@@ -451,11 +490,111 @@ public abstract class EntityGoblin extends EntityMob {
         }
     }
 
+    static boolean hamletRestHours(long worldTime) {
+        return Math.floorMod(worldTime,24000L)<12000;
+    }
+
+    public boolean hamletSleeping(){return dataManager.get(HAMLET_SLEEP);}
+    public boolean hamletStirring(){return dataManager.get(HAMLET_STIR);}
+    boolean restingHere(){return hasHamletRoom()&&hamletRestHours(world.getWorldTime());}
+
+    private boolean hasBedroll(){
+        return hasHamletRoom()&&world.isBlockLoaded(hamletRoom)
+                &&!world.getEntitiesWithinAABB(EntityGoblinProp.class,
+                new net.minecraft.util.math.AxisAlignedBB(hamletRoom.north()).grow(.1,.15,.1),
+                prop->prop.kind()==EntityGoblinProp.BEDROLL&&!prop.isDead).isEmpty();
+    }
+
+    private void wakeHamlet(){
+        dataManager.set(HAMLET_SLEEP,false);
+        dataManager.set(HAMLET_STIR,false);
+        sleepNoise=0;
+    }
+
+    void hearHamletNoise(EntityPlayer player,BlockPos where,int points){
+        if(!hamletSleeping()||truce(player))return;
+        long now=world.getTotalWorldTime();
+        if(now>noiseExpires)sleepNoise=0;
+        noiseExpires=now+45;
+        sleepNoise+=points;
+        if(sleepNoise<3){
+            if(sleepNoise==points){
+                dataManager.set(HAMLET_STIR,true);
+                playSound(NecroSounds.GOBLIN_IDLE,.34F,.78F);
+            }
+            return;
+        }
+        wakeHamlet();
+        noiseAt=where;
+        noiseSource=player;
+        investigateUntil=now+160;
+        playSound(NecroSounds.GOBLIN_IDLE,.78F,1.17F);
+    }
+
+    @Override public void setAttackTarget(EntityLivingBase target) {
+        if(GoblinBrews.hidesFrom(this,target))return;
+        if(target instanceof EntityPlayer&&restingHere()&&world.getTotalWorldTime()>=investigateUntil
+                &&getRevengeTarget()!=target)return;
+        super.setAttackTarget(target);
+    }
+
+    /** Physical paths both ways. Ordinary camps and the goblin king have no room assignment. */
+    private class HamletShift extends EntityAIBase {
+        private int repath;
+        private BlockPos lastDestination;
+
+        HamletShift(){setMutexBits(3);}
+
+        @Override public boolean shouldExecute(){
+            if(!hasHamletRoom()||isBeingRidden()||isRiding()||held()||busy()||leading()||afraid()
+                    ||getAttackTarget()!=null||Servants.ownerOf(EntityGoblin.this)!=null
+                    ||EntityGoblin.this instanceof EntityGoblinTrader&&((EntityGoblinTrader)EntityGoblin.this).getCustomer()!=null)return false;
+            if(restingHere())atNightPost=false;
+            return restingHere()||!atNightPost;
+        }
+
+        @Override public void startExecuting(){repath=0;lastDestination=null;}
+        @Override public void resetTask(){getNavigator().clearPath();}
+
+        @Override public void updateTask(){
+            boolean day=restingHere();
+            if(!day&&hamletSleeping())wakeHamlet();
+            boolean check=day&&noiseAt!=null&&world.getTotalWorldTime()<investigateUntil;
+            if(check&&noiseSource!=null&&noiseSource.isEntityAlive()&&!noiseSource.isSneaking()&&!truce(noiseSource)
+                    &&getDistanceSq(noiseSource)<22&&getEntitySenses().canSee(noiseSource)){
+                if(!(EntityGoblin.this instanceof EntityGoblinTrader))setAttackTarget(noiseSource);
+            }
+            if(!check){noiseAt=null;noiseSource=null;}
+            BlockPos to=check?noiseAt:day?hamletRoom:camp;
+            if(to==null||!world.isBlockLoaded(to)||getDistanceSqToCenter(to)>36*36)return;
+            if(!to.equals(lastDestination)){lastDestination=to;repath=0;}
+            double distance=getDistanceSq(to.getX()+.5,to.getY(),to.getZ()+.5);
+            if(check&&distance<2.1){
+                getNavigator().clearPath();
+                getLookHelper().setLookPosition(to.getX()+.5,to.getY()+.9,to.getZ()+.5,35,30);
+                return;
+            }
+            if(!check&&distance<.70){
+                getNavigator().clearPath();
+                if(!day){atNightPost=true;return;}
+                if(hasBedroll()&&!hamletSleeping()&&onGround){
+                    // Once the last stride reaches the bed, square up the resting pose with it.
+                    setPosition(to.getX()+.5,to.getY(),to.getZ()+.5);
+                    motionX=motionZ=0;
+                    dataManager.set(HAMLET_SLEEP,true);
+                }
+                return;
+            }
+            if(--repath<=0)repath=getNavigator().tryMoveToXYZ(to.getX()+.5,to.getY(),to.getZ()+.5,check?1.13:.92)?35:80;
+        }
+    }
+
     @Override protected void initEntityAI() {
         tasks.addTask(0, new EntityAISwimming(this));
         tasks.addTask(1, new Panic());
         habits();
         tasks.addTask(5, new Fight());
+        tasks.addTask(6, new HamletShift());
         tasks.addTask(7, new EntityAIWanderAvoidWater(this, .8) {
             /** A goblin with a post never strolls away from it. */
             @javax.annotation.Nullable @Override protected net.minecraft.util.math.Vec3d getPosition() {
@@ -466,7 +605,14 @@ public abstract class EntityGoblin extends EntityMob {
                         new net.minecraft.util.math.Vec3d(home.getX() + .5, home.getY(), home.getZ() + .5));
             }
         });
-        tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 10));
+        tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 10) {
+            @Override public boolean shouldExecute(){
+                return super.shouldExecute()&&!GoblinBrews.hidesFrom(EntityGoblin.this,closestEntity);
+            }
+            @Override public boolean shouldContinueExecuting(){
+                return super.shouldContinueExecuting()&&!GoblinBrews.hidesFrom(EntityGoblin.this,closestEntity);
+            }
+        });
         tasks.addTask(9, new EntityAILookIdle(this));
         targetTasks.addTask(1, new EntityAIHurtByTarget(this, true));
         hunt();
@@ -474,7 +620,7 @@ public abstract class EntityGoblin extends EntityMob {
 
     /** Whom it picks a fight with on sight. */
     void hunt() {
-        targetTasks.addTask(2, new EntityAINearestAttackableTarget<>(this, EntityPlayer.class, 10, true, false, player -> !truce(player)));
+        targetTasks.addTask(2, new EntityAINearestAttackableTarget<>(this, EntityPlayer.class, 10, true, false, player -> !restingHere() && !truce(player) && !GoblinBrews.hidesFrom(this,player)));
     }
 
     /** What this kind of goblin does besides fighting; tasks of priority below 5 go before the fight. */
@@ -536,6 +682,10 @@ public abstract class EntityGoblin extends EntityMob {
         if (source.getTrueSource() instanceof EntityGoblin && sameSide((EntityGoblin) source.getTrueSource())) return false;
         boolean hit = super.attackEntityFrom(source, amount);
         if (hit && !world.isRemote) {
+            if(hamletSleeping()){
+                wakeHamlet();
+                investigateUntil=world.getTotalWorldTime()+160;
+            }
             feud(source.getTrueSource());
             // A blow knocks a hanger-on off; a heap holds until it is shaken.
             if (host != null && pileId == 0 && !isInHeap() && source.getTrueSource() != null) release(true);

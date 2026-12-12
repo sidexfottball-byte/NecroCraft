@@ -58,9 +58,11 @@ final class GoblinFurnishingUses {
     /** Server-side only. Failed searches do not charge the recipe or create a map record. */
     static ItemStack makeRavineMap(EntityGoblinProp table) {
         if (table.world.isRemote || table.world.provider.getDimension() != 0) return ItemStack.EMPTY;
-        // The biome layer can locate the destination without generating it.
-        BlockPos target = GoblinCommand.findBiome(table.world, table.getPosition());
+        // The map leads to a great cliff hamlet, on any seed: the nearest one that stands or has room to rise, other than
+        // the one around this table. The biome layer finds it without generating anything; the hamlet rises on arrival.
+        BlockPos target = GoblinCommand.findVillage(table.world, table.getPosition(), 150);
         if (target == null) return ItemStack.EMPTY;
+        GoblinCliffHamlet.propose(table.world, target.getX(), target.getZ());
         ItemStack map = ItemMap.setupNewMap(table.world, target.getX(), target.getZ(), (byte) 2, true, true);
         ItemMap.renderBiomePreviewMap(table.world, map);
         MapData.addTargetDecoration(map, target, "necrocraft_goblin_wilds", MapDecoration.Type.TARGET_X);

@@ -23,7 +23,10 @@ final class GoblinCommand extends CommandBase {
 
     /** Nearest goblin wilds: square rings around the player, sampled from the biome map (no chunks are loaded). */
     /** The nearest point of the ravine grid that holds a hamlet or has room for one, ring by ring outwards. */
-    static BlockPos findVillage(World world, BlockPos from) {
+    static BlockPos findVillage(World world, BlockPos from) { return findVillage(world, from, 0); }
+
+    /** As above, skipping the hamlets closer than {@code skip} blocks: the one the player stands in, for a map drawn there. */
+    static BlockPos findVillage(World world, BlockPos from, int skip) {
         int gx = Math.floorDiv(from.getX() + GoblinRavine.GRID / 2, GoblinRavine.GRID);
         int gz = Math.floorDiv(from.getZ() - GoblinRavine.ANCHOR_Z + GoblinRavine.GRID / 2, GoblinRavine.GRID);
         Biome wanted = GoblinWilds.biome();
@@ -34,7 +37,7 @@ final class GoblinCommand extends CommandBase {
                 if (Math.max(Math.abs(i), Math.abs(j)) != ring) continue;
                 int x = (gx + i) * GoblinRavine.GRID, z = GoblinRavine.ANCHOR_Z + (gz + j) * GoblinRavine.GRID;
                 double d = (x - from.getX()) * (double) (x - from.getX()) + (z - from.getZ()) * (double) (z - from.getZ());
-                if (d >= bestDist || world.getBiomeProvider().getBiome(new BlockPos(x, 0, z), null) != wanted) continue;
+                if (d >= bestDist || d < (double) skip * skip || world.getBiomeProvider().getBiome(new BlockPos(x, 0, z), null) != wanted) continue;
                 if (GoblinCliffHamlet.built(world, x, z) || GoblinCliffHamlet.fits(world, x, z)) { bestDist = d; best = new BlockPos(x, 0, z); }
             }
             if (best != null) return best;

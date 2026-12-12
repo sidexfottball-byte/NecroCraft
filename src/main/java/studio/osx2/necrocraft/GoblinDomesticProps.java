@@ -37,12 +37,12 @@ public final class GoblinDomesticProps {
     private static boolean owner(NBTTagCompound d,EntityPlayer p) {return !d.hasUniqueId("Owner") || d.getUniqueId("Owner").equals(p.getUniqueID());}
     private static boolean dryable(ItemStack s) {
         Item i=s.getItem();
-        return i==Items.BEEF || i==Items.PORKCHOP || i==Items.MUTTON || i==Items.CHICKEN || i==Items.RABBIT;
+        return i==Items.BEEF || i==Items.PORKCHOP || i==Items.MUTTON || i==Items.CHICKEN || i==Items.RABBIT || i==Items.ROTTEN_FLESH;
     }
     private static ItemStack output(EntityGoblinProp p,NBTTagCompound d,ItemStack saved) {
         if(p.kind()==EntityGoblinProp.RACK && !saved.isEmpty() && dryable(saved)
                 && d.getLong("FinishAt")>0 && p.world.getTotalWorldTime()>=d.getLong("FinishAt"))
-            return new ItemStack(RATION);
+            return new ItemStack(RATION,saved.getCount());
         return saved;
     }
     private static void hint(EntityPlayer p,String key,Object... values) {
@@ -56,12 +56,14 @@ public final class GoblinDomesticProps {
     }
     private static void put(EntityGoblinProp p,EntityPlayer who,ItemStack hand) {
         ItemStack in=hand.copy();
-        in.setCount(1);
+        // The rack takes the whole stack in the hand at once (up to 64); the loot pile keeps one thing.
+        int count=p.kind()==EntityGoblinProp.RACK?Math.min(64,hand.getCount()):1;
+        in.setCount(count);
         NBTTagCompound d=new NBTTagCompound();
         d.setTag("Stack",in.writeToNBT(new NBTTagCompound()));
         d.setUniqueId("Owner",who.getUniqueID());
         if (p.kind()==EntityGoblinProp.RACK) d.setLong("FinishAt",p.world.getTotalWorldTime()+DRY_TICKS);
-        hand.shrink(1);
+        hand.shrink(count);
         p.getEntityData().setTag(STATE,d);
         refresh(p);
     }

@@ -106,6 +106,9 @@ public final class EntityLairPortal extends Entity {
 
     void expireAt(long tick) { expiresAt = tick; }
 
+    /** The world tick the portal closes at, or 0 when it stays. */
+    long expiresAt() { return expiresAt; }
+
     void homeward() {
         homeward = true;
         dataManager.set(BACK, true);

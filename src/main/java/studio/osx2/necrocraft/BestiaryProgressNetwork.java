@@ -617,17 +617,22 @@ public final class BestiaryProgressNetwork {
         if (progress == null) return;
         net.minecraft.world.WorldServer overworld = player.getServer().getWorld(0);
         GateList list = new GateList();
-        java.util.List<GateData.Gate> open = new java.util.ArrayList<>();
-        for (GateData.Gate gate : GateData.get(overworld).gates.values()) if (!gate.cleared) open.add(gate);
-        open.sort(java.util.Comparator.comparingDouble(gate -> gate.pos.distanceSq(player.getPosition())));
+        // Rows of {rank, x, y, z, seconds left}: the gates, and the portals into the lairs (a lair is a gate of its rank).
+        java.util.List<int[]> open = new java.util.ArrayList<>();
+        long now = overworld.getTotalWorldTime();
+        for (GateData.Gate gate : GateData.get(overworld).gates.values())
+            if (!gate.cleared) open.add(new int[]{gate.rank, gate.pos.getX(), gate.pos.getY(), gate.pos.getZ(), (int) Math.max(0, (gate.deadline - now) / 20)});
+        for (net.minecraft.entity.Entity entity : overworld.loadedEntityList) {
+            if (!(entity instanceof EntityLairPortal)) continue;
+            EntityLairPortal portal = (EntityLairPortal) entity;
+            if (portal.back() || !portal.available() || !portal.linked() && !portal.isHomeward()) continue;
+            int left = portal.expiresAt() == 0 ? 0 : (int) Math.max(0, (portal.expiresAt() - now) / 20);
+            open.add(new int[]{GateRules.clamp(portal.kind().rank()), (int) Math.floor(portal.posX), (int) Math.floor(portal.posY), (int) Math.floor(portal.posZ), left});
+        }
+        open.sort(java.util.Comparator.comparingDouble(row -> player.getDistanceSq(row[1] + .5, row[2], row[3] + .5)));
         int count = Math.min(open.size(), 6);
         list.gates = new int[count * 5];
-        for (int i = 0; i < count; i++) {
-            GateData.Gate gate = open.get(i);
-            int[] fields = {gate.rank, gate.pos.getX(), gate.pos.getY(), gate.pos.getZ(),
-                    (int) Math.max(0, (gate.deadline - overworld.getTotalWorldTime()) / 20)};
-            System.arraycopy(fields, 0, list.gates, i * 5, 5);
-        }
+        for (int i = 0; i < count; i++) System.arraycopy(open.get(i), 0, list.gates, i * 5, 5);
         for (int rank = 0; rank < GateRules.COUNT; rank++) list.cleared[rank] = progress.system.getInteger("GatesCleared" + rank);
         CHANNEL.sendTo(list, player);
     }

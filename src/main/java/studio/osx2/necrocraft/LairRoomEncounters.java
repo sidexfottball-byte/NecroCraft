@@ -72,7 +72,7 @@ public final class LairRoomEncounters {
         }
         if (door.equals(data.layout.arenaGateRoot(data))) required = data.layout.rooms.length;
         for (int i = 0; i < required; i++) {
-            if ((i != 1 || data.stitchWave == 4) && (data.wavesStarted & (1 << i)) != 0 && data.occupants.get(i).isEmpty()) continue;
+            if ((i != 0 || data.ceilingWave == 4) && (i != 1 || data.stitchWave == 4) && (data.wavesStarted & (1 << i)) != 0 && data.occupants.get(i).isEmpty()) continue;
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair.wave.blocked"), true);
             return false;
         }
@@ -133,10 +133,11 @@ public final class LairRoomEncounters {
             placeChests(world, data, room);
             dressSides(world, data, section, room, false);
             placeLootCocoons(world, data, section, room);
-            if (room != 1) placeBroodCocoon(world,data,section,room);
+            if (room > 1) placeBroodCocoon(world,data,section,room);
             if (world.getDifficulty() != EnumDifficulty.PEACEFUL
                     && hasVisitor(world, section.bounds(data), true)) {
-                if (room != 1) populate(world, data, room);
+                if (room == 0) populateCeilingWave(world, data);
+                else if (room != 1) populate(world, data, room);
             }
             ambience(world, data, section, room, now);
         }
@@ -190,6 +191,80 @@ public final class LairRoomEncounters {
     private static boolean hasVisitor(WorldServer world, AxisAlignedBB area, boolean survivalOnly) {
         return !world.getEntitiesWithinAABB(EntityPlayer.class, area, p -> p.isEntityAlive()
                 && !p.isSpectator() && (!survivalOnly || !p.isCreative())).isEmpty();
+    }
+
+    private static void populateCeilingWave(WorldServer world, LairEntranceData data) {
+        SpiderLairLayout.Section room = data.layout.rooms[0];
+        AxisAlignedBB bounds = room.bounds(data);
+        if (!world.isAreaLoaded(new BlockPos(bounds.minX, bounds.minY, bounds.minZ),
+                new BlockPos(bounds.maxX - 1, bounds.maxY - 1, bounds.maxZ - 1))) return;
+        // Only ordinary hostile spiders in this room are retired. Never remove a player's servant.
+        for (EntitySpider old : world.getEntitiesWithinAABB(EntitySpider.class, bounds,
+                e -> (e.getClass() == EntitySpider.class || e.getClass() == EntityCaveSpider.class)
+                        && Servants.ownerOf(e) == null)) {
+            old.setDead();
+        }
+
+        Set<UUID> alive = data.occupants.get(0);
+        if (data.ceilingWave == 0) {
+            // A completed expedition stays completed. An in-progress legacy room starts wave one.
+            if ((data.wavesStarted & 1) != 0 && alive.isEmpty()) {
+                data.ceilingWave = 4;
+            } else {
+                for (UUID id : alive) {
+                    Entity old = world.getEntityFromUuid(id);
+                    if (old != null) old.setDead();
+                }
+                alive.clear();
+                data.ceilingWave = 1;
+            }
+            data.markDirty();
+        }
+        if (data.ceilingWave == 4 || !alive.isEmpty()) return;
+        int middle = (room.start + room.end) / 2;
+        int[][] anchors = data.ceilingWave == 1 ? new int[][]{{0, middle}}
+                : data.ceilingWave == 2 ? new int[][]{{-4, middle}, {4, middle}}
+                : new int[][]{{-4, middle}, {4, middle}, {0, middle + 4}};
+        List<EntityCeilingSpider> wave = new ArrayList<>(anchors.length);
+        List<BlockPos> chosen = new ArrayList<>(anchors.length);
+        for (int[] anchor : anchors) {
+            EntityCeilingSpider staged = null;
+            // Keep the spawn anchors separated but allow for beams or props in either layout.
+            for (int r = 0; r <= 6 && staged == null; r++) {
+                for (int dz = -r; dz <= r && staged == null; dz++) {
+                    for (int dx = -r; dx <= r; dx++) {
+                        if (Math.abs(dx) + Math.abs(dz) != r) continue;
+                        int x = anchor[0] + dx, z = anchor[1] + dz;
+                        if (x < room.left + 2 || x > room.right - 2 || z < room.start + 3 || z > room.end - 3) continue;
+                        BlockPos feet = at(data, x, z);
+                        if (chosen.stream().anyMatch(pos -> pos.distanceSq(feet) < 9)) continue;
+                        int roof = EntityCeilingSpider.findCeiling(world, feet);
+                        if (roof == 0 || roof > bounds.maxY) continue;
+                        EntityCeilingSpider mob = new EntityCeilingSpider(world);
+                        if (!mob.stage(feet, bounds)) continue;
+                        mob.getEntityData().setInteger(ROOM, 1);
+                        chosen.add(feet);
+                        staged = mob;
+                        break;
+                    }
+                }
+            }
+            if (staged == null) return;
+            wave.add(staged);
+        }
+        for (EntityCeilingSpider mob : wave) {
+            alive.add(mob.getUniqueID());
+            if (!world.spawnEntity(mob)) {
+                for (EntityCeilingSpider spawned : wave) spawned.setDead();
+                alive.clear();
+                return;
+            }
+        }
+        data.wavesStarted |= 1;
+        data.markDirty();
+        for (EntityPlayer player : world.getEntitiesWithinAABB(EntityPlayer.class, bounds)) {
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair.ceiling.wave", data.ceilingWave), true);
+        }
     }
 
     private static void populate(WorldServer world, LairEntranceData data, int room) {
@@ -733,7 +808,7 @@ public final class LairRoomEncounters {
             }
             wave.clear();
         }
-        data.wavesStarted = 0; data.stitchWave = 0; data.stitch.reset();
+        data.wavesStarted = 0; data.ceilingWave = 0; data.stitchWave = 0; data.stitch.reset();
         if (data.queenDefeated) {
             data.queenDefeated = false;
             data.queen = null;
@@ -755,6 +830,10 @@ public final class LairRoomEncounters {
         Set<UUID> occupants = occupants(data, room);
         if (occupants.remove(mob.getUniqueID())) {
             data.markDirty();
+            if (room == 1 && occupants.isEmpty()) {
+                if (data.ceilingWave < 1 || data.ceilingWave > 3 || !(mob instanceof EntityCeilingSpider)) return;
+                if (++data.ceilingWave != 4) return;
+            }
             if (room == 2 && occupants.isEmpty()) {
                 data.stitch.cleared(data);
                 if (data.stitchWave != 4) return;
@@ -776,7 +855,8 @@ public final class LairRoomEncounters {
         int room = mob.getEntityData().getInteger(ROOM);
         if (room < 1 || room > 4 || !(event.getWorld() instanceof WorldServer)) return;
         LairEntranceData data = LairEntranceData.get((WorldServer) event.getWorld());
-        if (!occupants(data, room).contains(mob.getUniqueID())) {
+        if (room == 1 && data.ceilingWave != 0 && !(mob instanceof EntityCeilingSpider)
+                || !occupants(data, room).contains(mob.getUniqueID())) {
             mob.setDead();
             event.setCanceled(true);
         } else if (mob instanceof EntitySpider) {

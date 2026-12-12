@@ -118,6 +118,7 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityHammerSpider.class, HammerSpiderRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(net.minecraft.entity.monster.EntityWitherSkeleton.class, NamedWitherRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityCrimsonStitcher.class, CrimsonStitcherRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityCeilingSpider.class, CeilingSpiderRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityShieldbearerSpider.class,ShieldbearerSpiderRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityHookSpider.class,HookSpiderRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.HookSpiderShot.class,HookSpiderShotRenderer::new);

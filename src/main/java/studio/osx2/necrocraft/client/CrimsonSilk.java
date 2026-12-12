@@ -10,9 +10,10 @@ final class CrimsonSilk {
     private static double smooth(double u){u=min(1,max(0,u));return u*u*(3-2*u);}
     private static double pulse(double u){return exp(-u*u);}
     private static boolean gold;
+    private static double opacity=1;
     private static void color(double r,double g,double b){
-        if(gold)glColor3d(1,.59+.41*g,.04+.34*b);
-        else glColor3d(r,g,b);
+        if(gold)glColor4d(1,.59+.41*g,.04+.34*b,opacity);
+        else glColor4d(r,g,b,opacity);
     }
     static void draw(StitchSweep frame,int side,double end){
         gold=frame.high;
@@ -37,6 +38,38 @@ final class CrimsonSilk {
                 max(.8*pulse((t-4.03-q*.65)/.105),pulse((t-6.20-(1-q)*.53)/.12)));
         }
         for(int i=0;i<=N;i++)shine[i]=max(shine[i],pulse((kick-(1.-(double)i/N)*.5)/.105));
+        drawBraid(len,t,tight,reach);
+        double bead=smooth(reach*12)*(1.02+.57*flight+.49*snap+.28*retract);
+        knot(x[N],y[N],z[N],bead,flight+shine[N]);
+        if(kick>0 && kick<.39){
+            double age=kick/.39;
+            for(int j=0;j<9;j++){
+                double th=2*PI*j/9+.17;
+                double rad=(3.4+j%3)*age;
+                knot(cos(th)*rad,y[N]+sin(th)*rad+age*age*2.7,z[N]-dir*(rad+.85),.43*(1-age),1.);
+            }
+        }
+        if(reach>.96){
+            double spread=smooth((reach-.96)*25)*(.64+.36*smooth(kick/.12)+.21*snap);
+            for(int v=0;v<6;v++){
+                double theta=v*PI/3+.21;
+                double ax=cos(theta)*5*spread,ay=sin(theta)*5*spread;
+                double slope=abs(cos(angle))>abs(sin(angle))?tan(angle):-1/tan(angle);
+                double az=ax*slope-dir*.22;
+                glBegin(GL_TRIANGLE_STRIP);
+                for(int k=0;k<=9;k++){
+                    double u=k/9.,w=.24-.15*u;
+                    color(1,.35+.45*u,.38+.39*u);
+                    double zz=z[N]-dir*6*(1-u)*(1-u)+az*u;
+                    glVertex3d(ax*u-w*sin(theta),y[N]+ay*u+w*cos(theta),zz);
+                    glVertex3d(ax*u+w*sin(theta),y[N]+ay*u-w*cos(theta),zz);
+                }
+                glEnd();
+            }
+        }
+        drawHalo(1);
+    }
+    private static void drawBraid(double len,double t,double tight,double reach){
         // Strands intertwine in model space. The outside filaments slacken between knots.
         for(int strand=0;strand<5;strand++){
             glBegin(GL_TRIANGLE_STRIP);
@@ -79,45 +112,57 @@ final class CrimsonSilk {
             double s=(.52+.22*shine[i])*reach;
             knot(x[i],y[i],z[i],s,shine[i]);
         }
-        double bead=smooth(reach*12)*(1.02+.57*flight+.49*snap+.28*retract);
-        knot(x[N],y[N],z[N],bead,flight+shine[N]);
-        if(kick>0 && kick<.39){
-            double age=kick/.39;
-            for(int j=0;j<9;j++){
-                double th=2*PI*j/9+.17;
-                double rad=(3.4+j%3)*age;
-                knot(cos(th)*rad,y[N]+sin(th)*rad+age*age*2.7,z[N]-dir*(rad+.85),.43*(1-age),1.);
-            }
-        }
-        if(reach>.96){
-            double spread=smooth((reach-.96)*25)*(.64+.36*smooth(kick/.12)+.21*snap);
-            for(int v=0;v<6;v++){
-                double theta=v*PI/3+.21;
-                double ax=cos(theta)*5*spread,ay=sin(theta)*5*spread;
-                double slope=abs(cos(angle))>abs(sin(angle))?tan(angle):-1/tan(angle);
-                double az=ax*slope-dir*.22;
-                glBegin(GL_TRIANGLE_STRIP);
-                for(int k=0;k<=9;k++){
-                    double u=k/9.,w=.24-.15*u;
-                    color(1,.35+.45*u,.38+.39*u);
-                    double zz=z[N]-dir*6*(1-u)*(1-u)+az*u;
-                    glVertex3d(ax*u-w*sin(theta),y[N]+ay*u+w*cos(theta),zz);
-                    glVertex3d(ax*u+w*sin(theta),y[N]+ay*u-w*cos(theta),zz);
-                }
-                glEnd();
-            }
-        }
+    }
+    private static void drawHalo(double opacity){
         glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);glDisable(GL_ALPHA_TEST);glDepthMask(false);
         for(int p=0;p<2;p++)for(int j=1;j<=3;j++){
             glBegin(GL_TRIANGLE_STRIP);
             for(int i=0;i<=N;i++){
                 double light=shine[i],r=.67+j*(.34+.5*light);
-                glColor4d(1,gold?.68:.13+.24*light,.08,(.047+.135*light)/j);
+                glColor4d(1,gold?.68:.13+.24*light,.08,opacity*(.047+.135*light)/j);
                 glVertex3d(x[i]-p*r,y[i]-(1-p)*r,z[i]);glVertex3d(x[i]+p*r,y[i]+(1-p)*r,z[i]);
             }
             glEnd();
         }
         glDepthMask(true);glEnable(GL_ALPHA_TEST);glDisable(GL_BLEND);
+    }
+    /** The same red braid as the Stitcher's sweep, between the lurker's tail and a roof block. */
+    static void drawLift(double sx,double sy,double sz,double tx,double ty,double tz,double age,double fade,double slack){
+        double dx=tx-sx,dy=ty-sy,dz=tz-sz;
+        double len=sqrt(dx*dx+dy*dy+dz*dz)*16,t=age/20;
+        double tight=smooth((age-3)/12),swing=sin(5.1*t);
+        for(int i=0;i<=N;i++){
+            double q=(double)i/N,d=len*q,w=sin(PI*q);
+            x[i]=(dx*q+w*slack*sin(.4*age+2*q))*16;
+            y[i]=-(dz*q+w*slack*cos(.4*age+2*q))*16;
+            z[i]=dy*q*16;
+            phase[i]=d*.62+.37*sin(d*.21)+.65*swing;
+            flutter[i]=w*(1-.66*tight)*(.76+.3*sin(7*t-8*q));
+            shine[i]=.33*pulse((q-.10-.62*t)/.095);
+        }
+        boolean wasGold=gold;
+        gold=false;
+        opacity=fade;
+        glPushAttrib(GL_ALL_ATTRIB_BITS);
+        glPushMatrix();
+        try{
+            glDisable(GL_LIGHTING);glDisable(GL_TEXTURE_2D);glDisable(GL_CULL_FACE);
+            glTranslated(sx,sy,sz);
+            glRotated(-90,1,0,0);
+            glScaled(.0625,.0625,.0625);
+            if(fade<.999){
+                glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+                glDisable(GL_ALPHA_TEST);glDepthMask(false);
+            }else{
+                glDisable(GL_BLEND);glDepthMask(true);
+            }
+            drawBraid(len,t,tight,1);
+            drawHalo(fade);
+        }finally{
+            glPopMatrix();glPopAttrib();
+            gold=wasGold;
+            opacity=1;
+        }
     }
     static void knot(double x,double y,double z,double s,double light){
         for(int k=-1;k<=1;k+=2){

@@ -29,6 +29,7 @@ public final class LairEntranceData extends WorldSavedData {
     final List<Set<UUID>> occupants = Arrays.asList(new HashSet<>(), new HashSet<>(), new HashSet<>(), new HashSet<>());
     int wavesStarted;
     int stitchWave;
+    int ceilingWave; // 0 legacy/new, 1–3 current or next, 4 cleared
     final transient StitchRoom stitch = new StitchRoom();
     int chestsInstalled;
     int bonusChests;
@@ -81,7 +82,7 @@ public final class LairEntranceData extends WorldSavedData {
             queenDefeated = false;
             arenaGateInstalled = false;
             occupants.forEach(Set::clear);
-            wavesStarted = 0; stitchWave = 0; stitch.reset();
+            wavesStarted = 0; ceilingWave = 0; stitchWave = 0; stitch.reset();
             chestsInstalled = 0;
             bonusChests = 0;
             enhancedChests = lightingInstalled = 0;
@@ -113,6 +114,7 @@ public final class LairEntranceData extends WorldSavedData {
         arenaGateInstalled = nbt.getBoolean("ArenaGateInstalled");
         wavesStarted = nbt.getInteger("WavesStarted");
         stitchWave = nbt.getInteger("StitchWave");
+        ceilingWave = Math.max(0, Math.min(4, nbt.getInteger("CeilingWave")));
         stitch.reset();
         chestsInstalled = nbt.getInteger("RoomChests");
         bonusChests = nbt.getInteger("RoomBonusLoot");
@@ -158,6 +160,7 @@ public final class LairEntranceData extends WorldSavedData {
         nbt.setBoolean("ArenaGateInstalled", arenaGateInstalled);
         nbt.setInteger("WavesStarted", wavesStarted);
         nbt.setInteger("StitchWave", stitchWave);
+        nbt.setInteger("CeilingWave", ceilingWave);
         nbt.setInteger("RoomChests", chestsInstalled);
         nbt.setInteger("RoomBonusLoot", bonusChests);
         nbt.setInteger("RoomEnhancedLoot", enhancedChests);

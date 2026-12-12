@@ -32,7 +32,9 @@ public final class EntityGoblinTrader extends EntityGoblin {
     boolean canShop(EntityPlayer player){
         return isEntityAlive()&&player.isEntityAlive()&&!player.isSpectator()&&player.world==world
                 &&player.getDistanceSq(this)<=64&&!restingHere()&&!hamletSleeping()
-                &&getAttackTarget()==null&&!afraid()&&Servants.ownerOf(this)==null;
+                &&getAttackTarget()==null&&!afraid()
+                // A wild trader serves anyone; a raised one serves only its master.
+                &&(Servants.ownerOf(this)==null||player.getUniqueID().equals(Servants.ownerOf(this)));
     }
 
     @Override public boolean processInteract(EntityPlayer player, EnumHand hand) {

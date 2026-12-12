@@ -31,7 +31,9 @@ public final class PetOrders {
         ServantType type=ServantType.of(event.getTarget());
         boolean special=type==ServantType.SPIDER || type==ServantType.CAVE_SPIDER || type==ServantType.PIG
                 || type==ServantType.HORSE || type==ServantType.DONKEY || type==ServantType.MULE
-                || type==ServantType.ZOMBIE_HORSE || type==ServantType.SKELETON_HORSE || type==ServantType.LLAMA;
+                || type==ServantType.ZOMBIE_HORSE || type==ServantType.SKELETON_HORSE || type==ServantType.LLAMA
+                // A plain click on a raised trader opens its shop; Shift and a click opens the servant's window.
+                || type==ServantType.GOBLIN_TRADER;
         boolean offering=PetGear.supports(type) && PetGear.canOffer(event.getItemStack());
         if(!event.getEntityPlayer().isSneaking() && (special || !event.getItemStack().isEmpty() && !offering)) return;
         event.setCancellationResult(EnumActionResult.SUCCESS);

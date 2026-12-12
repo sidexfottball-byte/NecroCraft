@@ -147,6 +147,7 @@ public final class BestiaryClient {
     public static void registerKey() {
         RankSkillKeys.register();
         ClientRegistry.registerKeyBinding(SquadClient.KEY);
+        ClientRegistry.registerKeyBinding(MiniMap.KEY);
         ClientRegistry.registerKeyBinding(RitualWheel.KEY);
         ClientRegistry.registerKeyBinding(OPEN);
         ClientRegistry.registerKeyBinding(BOOST);

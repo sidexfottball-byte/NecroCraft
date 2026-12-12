@@ -57,9 +57,7 @@ public final class GoblinMineLiftControl extends WorldSavedData {
         if(p.isSpectator())return;
         BlockPos hit=event.getPos();
         IBlockState state=world.getBlockState(hit);
-        if(state.getBlock()!=Blocks.STONE_BUTTON
-                &&state.getBlock()!=Blocks.PLANKS
-                &&state.getBlock()!=Blocks.DARK_OAK_FENCE_GATE)return;
+        if(state.getBlock()!=Blocks.STONE_BUTTON&&state.getBlock()!=Blocks.DARK_OAK_FENCE_GATE)return;
         GoblinMineLiftControl data=get(world,false);
         if(data==null)return;
         for(Lift lift:data.lifts.values()){
@@ -68,28 +66,25 @@ public final class GoblinMineLiftControl extends WorldSavedData {
                     event.setCanceled(true);
                     return;
                 }
-                if(hit.equals(GoblinMineLift.console(lift.a,y))&&state.getBlock()==Blocks.STONE_BUTTON){
-                    event.setCanceled(true);
-                    if(lift.y==y&&!lift.busy()){message(p,"board");return;}
-                    if(lift.busy()&&!lift.blocked){message(p,"moving");return;}
-                    lift.depart(world,y);
-                    data.markDirty();
-                    message(p,"called");
-                    return;
-                }
-            }
-            if(!lift.moving&&hit.equals(GoblinMineLift.plate(lift.a,lift.y))&&state==GoblinMineLift.deck(0,0)
-                    &&event.getItemStack().isEmpty()&&lift.onDeck(p)){
+                if(!hit.equals(GoblinMineLift.console(lift.a,y))||state.getBlock()!=Blocks.STONE_BUTTON)continue;
                 event.setCanceled(true);
                 if(lift.busy()&&!lift.blocked){message(p,"moving");return;}
-                int to=lift.target==GoblinMineLift.TOP?GoblinMineLift.LOW:GoblinMineLift.TOP;
-                lift.depart(world,to);
+                if(!lift.moving&&lift.y==y){
+                    if(!lift.onDeck(p)){message(p,"board");return;}
+                    int to=y==GoblinMineLift.TOP?GoblinMineLift.LOW:GoblinMineLift.TOP;
+                    lift.depart(world,to);
+                    data.markDirty();
+                    message(p,to==GoblinMineLift.TOP?"up":"down");
+                    return;
+                }
+                lift.depart(world,y);
                 data.markDirty();
-                message(p,to==GoblinMineLift.TOP?"up":"down");
+                message(p,"called");
                 return;
             }
         }
     }
+
     static void carInteraction(EntityGoblinHoist car,EntityPlayer player){
         if(player.getRidingEntity()!=car||car.origin==null)return;
         GoblinMineLiftControl d=get(car.world,false);
@@ -187,8 +182,11 @@ public final class GoblinMineLiftControl extends WorldSavedData {
         }
         private boolean launch(WorldServer w){
             if(!hardware(w)){blocked=true;return false;}
+            // The clearance margin extends into the car. A passenger fully on the
+            // deck can reach the console from there without obstructing the gate.
             if(GoblinMineLift.dock(y)&&!w.getEntitiesWithinAABB(Entity.class,
-                    new AxisAlignedBB(GoblinMineLift.gate(a,y)).grow(.25,.5,0),Lift::solidEntity).isEmpty()){
+                    new AxisAlignedBB(GoblinMineLift.gate(a,y)).grow(.25,.5,0),
+                    e->solidEntity(e)&&!onDeck(e)).isEmpty()){
                 blocked=true;return false;
             }
             List<Entity> riders=w.getEntitiesWithinAABB(Entity.class,shaft(y+.8,y+3),Lift::solidEntity);

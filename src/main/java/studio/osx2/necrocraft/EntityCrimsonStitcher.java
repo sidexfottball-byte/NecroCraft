@@ -44,12 +44,16 @@ public final class EntityCrimsonStitcher extends EntityMob {
     public int role(){return dataManager.get(ROLE);}
     public int age(){return dataManager.get(AGE);}
     public float axis(){return dataManager.get(AXIS);}
-    void phase(int tick){dataManager.set(AGE,tick);}
+    private boolean exposed;
+    void phase(int tick,boolean exposed){
+        dataManager.set(AGE,tick);
+        this.exposed=exposed;
+    }
     public AxisAlignedBB room(){return new AxisAlignedBB(dataManager.get(MIN),dataManager.get(MAX));}
     @Override public AxisAlignedBB getRenderBoundingBox(){return role()<0?super.getRenderBoundingBox():room();}
     @Override public boolean canBePushed(){return role()<0&&super.canBePushed();}
     @Override public boolean attackEntityFrom(DamageSource source,float amount){
-        if(role()>=0 && age()!=-2 && source!=DamageSource.OUT_OF_WORLD && !source.isCreativePlayer())return false;
+        if(role()>=0 && !exposed && source!=DamageSource.OUT_OF_WORLD && !source.isCreativePlayer())return false;
         return super.attackEntityFrom(source,amount);
     }
     @Override public void writeEntityToNBT(NBTTagCompound n){

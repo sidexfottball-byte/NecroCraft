@@ -1874,7 +1874,7 @@ tile.necrocraft.goblin_slate_gold.name=Slate Gold Ore
 
 subtitles.necrocraft.goblin.mine_chain=Mine chains clank
 
-necrocraft.goblin_hoist.board=Board the platform and right-click the pale center plank with an empty hand.
+necrocraft.goblin_hoist.board=Board the platform, then right-click the stone button again.
 necrocraft.goblin_hoist.called=Hoist called.
 necrocraft.goblin_hoist.moving=The hoist is already moving.
 necrocraft.goblin_hoist.up=Hoist ascending.
@@ -2312,6 +2312,7 @@ necrocraft.stitch.wave=§cCrimson Stitchers §f• Wave %s/3
 necrocraft.stitch.jump=§cLow silk §f• Jump as it reaches you!
 necrocraft.stitch.duck=§6Golden silk §f• Hold Sneak!
 necrocraft.stitch.open=§aExposed! §fStrike the Stitchers!
+necrocraft.stitch.both=§cLow silk: jump §f• §6Gold silk: sneak
 entity.ceiling_spider.name=Ceiling Lurker
 entity.necrocraft.ceiling_spider.name=Ceiling Lurker
 item.necrocraft.rune_amethyst.name=Rune Amethyst

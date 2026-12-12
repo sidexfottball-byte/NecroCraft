@@ -1874,7 +1874,7 @@ tile.necrocraft.goblin_slate_gold.name=Золотая жила в сланце
 
 subtitles.necrocraft.goblin.mine_chain=Лязг цепей в шахте
 
-necrocraft.goblin_hoist.board=Зайди на платформу и нажми ПКМ пустой рукой по светлой доске в центре.
+necrocraft.goblin_hoist.board=Зайди на платформу и снова нажми ПКМ по каменной кнопке.
 necrocraft.goblin_hoist.called=Подъёмник вызван.
 necrocraft.goblin_hoist.moving=Подъёмник уже движется.
 necrocraft.goblin_hoist.up=Подъёмник идёт наверх.
@@ -2312,6 +2312,7 @@ necrocraft.stitch.wave=§cШовники §f• Волна %s/3
 necrocraft.stitch.jump=§cНизкая нить §f• Перепрыгни при приближении!
 necrocraft.stitch.duck=§6Золотая нить §f• Пригнись и держи Shift!
 necrocraft.stitch.open=§aПанцирь открыт! §fБей Шовников!
+necrocraft.stitch.both=§cНизкие нити: прыгай §f• §6Под золотой: держи Shift
 entity.ceiling_spider.name=Потолочник
 entity.necrocraft.ceiling_spider.name=Потолочник
 item.necrocraft.rune_amethyst.name=Рунный аметист

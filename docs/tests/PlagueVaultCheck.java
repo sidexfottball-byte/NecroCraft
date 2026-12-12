@@ -30,13 +30,28 @@ import net.minecraft.world.IBlockAccess;
 public final class PlagueVaultCheck {
     private static void checkGreyDecor() throws IOException {
         BlockPos origin=new BlockPos(0,0,0);
-        SpiderLairLayout plan=SpiderLairLayout.VAULT;
+        SpiderLairLayout plan=SpiderLairLayout.COCOON_VAULT;
         for (EnumFacing facing : EnumFacing.HORIZONTALS) {
             SpiderLairCommand.Layout base=new SpiderLairCommand.Layout(origin,facing);
             SpiderLairCommand.Layout next=new SpiderLairCommand.Layout(origin,facing);
             base.build(false); next.build();
             for (java.util.Map.Entry<BlockPos,IBlockState> e:base.blocks.entrySet())
                 require(next.blocks.get(e.getKey())==e.getValue());
+            SpiderLairLayout.Section nest=plan.rooms[2];
+            require(nest.end-nest.start+1==81);
+            for(int i=0;i<CrimsonCocoonRoom.COUNT;i++) {
+                int x=CrimsonCocoonRoom.x(i), z=nest.start+CrimsonCocoonRoom.depth(i);
+                int y=CrimsonCocoonRoom.height(i)+1;
+                require(next.blocks.get(next.at(x,y,z)).getBlock()==SwampCocoons.BROOD);
+                for(int h=y+1;h<nest.roof;h++)
+                    require(next.blocks.get(next.at(x,h,z)).getBlock()==SwampCocoons.SILK);
+            }
+            require(next.blocks.get(next.at(3,2,plan.gates[2]-1)).getBlock()==Blocks.STONE_BUTTON);
+            for(java.util.Map.Entry<BlockPos,IBlockState> e:next.blocks.entrySet()) {
+                BlockPos delta=e.getKey().subtract(origin);
+                int z=delta.getX()*facing.getFrontOffsetX()+delta.getZ()*facing.getFrontOffsetZ();
+                if(z>=nest.start && z<=nest.end) require(e.getValue().getBlock()!=LairDecor.LAMP);
+            }
             BlockPos center=next.at(0,plan.arena.roof-4,plan.bossDepth);
             for (int i=0;i<9;i++) {
                 IBlockState tile=next.blocks.get(center.add((i%3-1)*3,0,(i/3-1)*3));
@@ -83,6 +98,7 @@ public final class PlagueVaultCheck {
         old.setInteger("RetiredFixturesPending",0);
         LairEntranceData lair = new LairEntranceData("test");
         lair.readFromNBT(old);
+        require(lair.layout == SpiderLairLayout.VAULT);
         require(lair.retiredFixturesPending == (LairEntranceData.FIRST_HUSK | LairEntranceData.FOURTH_HUSK)
                 && lair.checkRetiredFixtures);
         lair.retiredFixturesPending = 0;

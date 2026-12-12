@@ -2350,3 +2350,8 @@ tile.necrocraft.goblin_slate_vein.name=Silver-veined Slate
 tile.necrocraft.goblin_slate_broken.name=Broken Slate
 necrocraft.bestiary.mob.goblin_trader=Goblin Trader
 necrocraft.goblin.trader_servant_hint=Your trader. Shift + right-click it for the servant window: recall, orders.
+
+necrocraft.cocoon.guide=§7Darkness... Hold your torch. Sneak. Find the door button.
+necrocraft.cocoon.noise=§6The cocoons heard you: %s/3
+necrocraft.cocoon.burst=§cA cocoon burst! Stay quiet!
+necrocraft.cocoon.escaped=§aYou escaped the nest. The door is opening.

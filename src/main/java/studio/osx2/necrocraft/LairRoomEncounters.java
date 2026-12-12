@@ -72,6 +72,8 @@ public final class LairRoomEncounters {
         }
         if (door.equals(data.layout.arenaGateRoot(data))) required = data.layout.rooms.length;
         for (int i = 0; i < required; i++) {
+            if (i == 2 && data.layout == SpiderLairLayout.COCOON_VAULT
+                    && (required == 3 || data.cocoonRoom.isCleared())) continue;
             if ((i != 0 || data.ceilingWave == 4) && (i != 1 || data.stitchWave == 4) && (data.wavesStarted & (1 << i)) != 0 && data.occupants.get(i).isEmpty()) continue;
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair.wave.blocked"), true);
             return false;
@@ -89,11 +91,13 @@ public final class LairRoomEncounters {
 
     @SubscribeEvent
     public static void stitchTick(TickEvent.WorldTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)
-                || event.world.getDifficulty() == EnumDifficulty.PEACEFUL) return;
+        if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)) return;
         WorldServer w = (WorldServer) event.world;
         LairEntranceData d = LairEntranceData.find(w);
-        if (d != null && d.entrance != null && d.stitchWave != 4) d.stitch.tick(w, d);
+        if (d != null && d.entrance != null) {
+            if (d.stitchWave != 4 && w.getDifficulty() != EnumDifficulty.PEACEFUL) d.stitch.tick(w, d);
+            if (d.layout == SpiderLairLayout.COCOON_VAULT) d.cocoonRoom.tick(w, d);
+        }
     }
 
     @SubscribeEvent
@@ -129,6 +133,7 @@ public final class LairRoomEncounters {
         for (int room = 0; room < data.layout.rooms.length; room++) {
             SpiderLairLayout.Section section = data.layout.rooms[room];
             if (!hasVisitor(world, section.bounds(data), false)) continue;
+            if (room == 2 && data.layout == SpiderLairLayout.COCOON_VAULT) continue;
             dressSection(world, data, section, room, false);
             placeChests(world, data, room);
             dressSides(world, data, section, room, false);
@@ -809,6 +814,7 @@ public final class LairRoomEncounters {
             wave.clear();
         }
         data.wavesStarted = 0; data.ceilingWave = 0; data.stitchWave = 0; data.stitch.reset();
+        data.cocoonRoom.reset();
         if (data.queenDefeated) {
             data.queenDefeated = false;
             data.queen = null;

@@ -1,0 +1,296 @@
+package studio.osx2.necrocraft;
+
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.MobEffects;
+import net.minecraft.potion.PotionEffect;
+import net.minecraft.init.SoundEvents;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.SoundCategory;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.world.EnumDifficulty;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.event.entity.EntityJoinWorldEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.world.BlockEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** The third Crimson room is a traversal encounter, not a kill wave. */
+@Mod.EventBusSubscriber(modid = NecroCraft.ID)
+public final class CrimsonCocoonRoom {
+    static final int COUNT = 36;
+    private static final String BROOD = "NecroCraftCrimsonPassageBrood";
+    private static final int[] HEIGHTS = {2, 7, 4, 9, 3, 6, 10, 2, 5};
+    private final Set<UUID> supplied = new HashSet<>();
+    private final Map<UUID, Movement> movement = new HashMap<>();
+    private long opened, restore;
+    private int alarm, expedition;
+    private boolean cleared;
+
+    static int x(int i) {
+        int row = i / 3;
+        return i % 3 == 0 ? -9 + row % 3 : i % 3 == 1 ? 8 - row % 3 : (row % 2 == 0 ? -3 : 3);
+    }
+    static int depth(int i) { return 5 + 6 * (i / 3); }
+    static int height(int i) { return HEIGHTS[(i + i / 3) % HEIGHTS.length]; }
+
+    private static final class Movement {
+        int running;
+        boolean swinging;
+        int previousSwing;
+        long lastNoise = Long.MIN_VALUE, lastStep;
+    }
+
+    boolean isCleared() { return cleared; }
+
+    void reset() {
+        restore |= opened;
+        opened = 0;
+        alarm = 0;
+        cleared = false;
+        supplied.clear();
+        movement.clear();
+        expedition++;
+    }
+
+    void read(NBTTagCompound tag) {
+        opened = tag.getLong("Opened");
+        restore = tag.getLong("Restore");
+        alarm = Math.max(0, Math.min(2, tag.getInteger("Alarm")));
+        expedition = tag.getInteger("Expedition");
+        cleared = tag.getBoolean("Cleared");
+        supplied.clear();
+        movement.clear();
+        NBTTagList list = tag.getTagList("Supplied", 10);
+        for (int i = 0; i < list.tagCount(); i++) {
+            NBTTagCompound row = list.getCompoundTagAt(i);
+            if (row.hasUniqueId("Player")) supplied.add(row.getUniqueId("Player"));
+        }
+    }
+
+    NBTTagCompound write() {
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setLong("Opened", opened);
+        tag.setLong("Restore", restore);
+        tag.setInteger("Alarm", alarm);
+        tag.setInteger("Expedition", expedition);
+        tag.setBoolean("Cleared", cleared);
+        NBTTagList list = new NBTTagList();
+        for (UUID id : supplied) {
+            NBTTagCompound row = new NBTTagCompound();
+            row.setUniqueId("Player", id);
+            list.appendTag(row);
+        }
+        tag.setTag("Supplied", list);
+        return tag;
+    }
+
+    private static LairEntranceData data(World world) {
+        if (!(world instanceof WorldServer)) return null;
+        LairEntranceData d = LairEntranceData.find((WorldServer) world);
+        return d != null && d.entrance != null && d.layout == SpiderLairLayout.COCOON_VAULT ? d : null;
+    }
+
+    private static AxisAlignedBB bounds(LairEntranceData d) {
+        return d.layout.rooms[2].bounds(d).union(d.layout.passages[2].bounds(d));
+    }
+
+    private static BlockPos cocoon(LairEntranceData d, int i) {
+        return SpiderLairLayout.at(d, x(i), height(i), d.layout.rooms[2].start + depth(i));
+    }
+
+    static boolean managed(World world, BlockPos pos) {
+        LairEntranceData d = data(world);
+        return d != null && bounds(d).contains(new net.minecraft.util.math.Vec3d(pos).addVector(.5, .5, .5));
+    }
+
+    private static boolean visitor(LairEntranceData d, EntityPlayer player) {
+        return player.isEntityAlive() && !player.isSpectator() && !player.isCreative()
+                && bounds(d).contains(player.getPositionVector());
+    }
+
+    void tick(WorldServer world, LairEntranceData d) {
+        if (cleared) return;
+        long now = world.getTotalWorldTime();
+        if (now % 40 == 0) {
+            for (Entity mob : world.getEntitiesWithinAABB(EntityLiving.class, bounds(d).grow(8),
+                    e -> e.getEntityData().hasKey(BROOD) && e.getEntityData().getInteger(BROOD) != expedition
+                            && Servants.ownerOf(e) == null)) mob.setDead();
+        }
+        // Restore only previously burst, authored cocoons, never overwrite player blocks.
+        if (restore != 0 && now % 20 == 0) {
+            for (int i = 0; i < COUNT; i++) {
+                long bit = 1L << i;
+                if ((restore & bit) == 0) continue;
+                BlockPos pos = cocoon(d, i);
+                if (!world.isBlockLoaded(pos)) continue;
+                net.minecraft.block.Block block = world.getBlockState(pos).getBlock();
+                if (block == SwampCocoons.BROOD || block == Blocks.AIR
+                        && world.setBlockState(pos, SwampCocoons.BROOD.getDefaultState(), 3)) {
+                    restore &= ~bit;
+                    d.markDirty();
+                }
+            }
+        }
+        movement.keySet().removeIf(id -> {
+            EntityPlayer p = world.getPlayerEntityByUUID(id);
+            return p == null || !visitor(d, p);
+        });
+        for (EntityPlayer player : world.playerEntities) {
+            if (!visitor(d, player)) continue;
+            if (supplied.add(player.getUniqueID())) {
+                ItemStack torch = new ItemStack(Blocks.TORCH);
+                player.inventory.addItemStackToInventory(torch);
+                if (!torch.isEmpty()) player.dropItem(torch, false);
+                if (!HeldTorchLight.holdingTorch(player) && !player.isPotionActive(MobEffects.BLINDNESS))
+                    player.addPotionEffect(new PotionEffect(MobEffects.BLINDNESS, 25, 0, false, false));
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.guide"), true);
+                world.playSound(null, player.getPosition(), SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.BLOCKS, .7F, .65F);
+                d.markDirty();
+            }
+            if (world.getDifficulty() == EnumDifficulty.PEACEFUL) continue;
+            Movement m = movement.computeIfAbsent(player.getUniqueID(), id -> new Movement());
+            // Vanilla sends CPacketAnimation even for a miss in the air. Observe the
+            // server arm animation once per cycle; also catch a restarted swing.
+            boolean swing = player.isSwingInProgress;
+            int frame = player.swingProgressInt;
+            if (swing && (!m.swinging || frame < m.previousSwing)) loud(world, d, player);
+            m.swinging = swing;
+            m.previousSwing = frame;
+
+            double step = Math.hypot(player.posX - player.prevPosX, player.posZ - player.prevPosZ);
+            if (player.onGround && player.isSprinting() && !player.isSneaking() && step > .08) {
+                if (++m.running >= 20) {
+                    m.running = 0;
+                    loud(world, d, player);
+                }
+            } else m.running = 0;
+            if (player.onGround && !player.isSneaking() && !player.isSprinting()
+                    && !GoblinBrews.softWalk(player) && step > .035 && now - m.lastStep >= 20) {
+                m.lastStep = now;
+                int closest = nearest(world, d, player, 9);
+                if (closest >= 0) SwampCocoons.passageWarning(world, cocoon(d, closest), 2);
+            }
+        }
+    }
+
+    private int nearest(WorldServer world, LairEntranceData d, EntityPlayer player, double radius) {
+        int selected = -1;
+        double best = radius * radius;
+        for (int i = 0; i < COUNT; i++) {
+            if ((opened & (1L << i)) != 0) continue;
+            BlockPos pos = cocoon(d, i);
+            double distance = pos.distanceSq(player.posX, player.posY + 1, player.posZ);
+            if (distance > best || !world.isBlockLoaded(pos)
+                    || world.getBlockState(pos).getBlock() != SwampCocoons.BROOD) continue;
+            best = distance;
+            selected = i;
+        }
+        return selected;
+    }
+
+    private void loud(WorldServer world, LairEntranceData d, EntityPlayer player) {
+        if (cleared || !visitor(d, player) || world.getDifficulty() == EnumDifficulty.PEACEFUL) return;
+        Movement m = movement.computeIfAbsent(player.getUniqueID(), id -> new Movement());
+        long now = world.getTotalWorldTime();
+        // A placed block/attack also swings the hand. Count the action, not both callbacks.
+        if (m.lastNoise != Long.MIN_VALUE && now - m.lastNoise <= 2) return;
+        m.lastNoise = now;
+        int next = nearest(world, d, player, Double.POSITIVE_INFINITY);
+        if (next < 0) return;
+        BlockPos pos = cocoon(d, next);
+        if (++alarm < 3) {
+            SwampCocoons.passageWarning(world, pos, 3 * alarm + 1);
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.noise", alarm), true);
+        } else {
+            alarm = 0;
+            EntityLiving mob = SwampCocoons.burstPassage(world, pos, expedition);
+            if (mob != null) {
+                opened |= 1L << next;
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.burst"), true);
+            }
+        }
+        d.markDirty();
+    }
+
+    @SubscribeEvent
+    public static void jump(LivingEvent.LivingJumpEvent event) {
+        if (event.getEntityLiving() instanceof EntityPlayer) {
+            EntityPlayer p = (EntityPlayer) event.getEntityLiving();
+            LairEntranceData d = data(p.world);
+            if (d != null) d.cocoonRoom.loud((WorldServer) p.world, d, p);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void place(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof EntityPlayer)) return;
+        EntityPlayer p = (EntityPlayer) event.getEntity();
+        LairEntranceData d = data(p.world);
+        if (d != null) d.cocoonRoom.loud((WorldServer) p.world, d, p);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void breakBlock(BlockEvent.BreakEvent event) {
+        EntityPlayer p = event.getPlayer();
+        LairEntranceData d = data(p.world);
+        if (d != null) d.cocoonRoom.loud((WorldServer) p.world, d, p);
+    }
+
+    @SubscribeEvent
+    public static void exitButton(PlayerInteractEvent.RightClickBlock event) {
+        EntityPlayer p = event.getEntityPlayer();
+        LairEntranceData d = data(p.world);
+        if (d == null || p.isSpectator() || !event.getPos().equals(SpiderLairLayout.at(d, 3, 1, d.layout.gates[2] - 1))
+                || p.world.getBlockState(event.getPos()).getBlock() != Blocks.STONE_BUTTON) return;
+        // Leave vanilla button activation intact so it visibly presses.
+        BlockPos root = SpiderLairLayout.at(d, SpiderLairLayout.gateX(false), 0, d.layout.gates[2]);
+        SpiderGateTile gate = SpiderGate.tile(p.world, root);
+        if (gate != null) gate.openFor(p);
+    }
+
+    static void onExit(WorldServer world, BlockPos gate, EntityPlayer player) {
+        LairEntranceData d = data(world);
+        if (d == null || d.cocoonRoom.cleared || !gate.equals(SpiderLairLayout.at(d,
+                SpiderLairLayout.gateX(false), 0, d.layout.gates[2]))) return;
+        d.cocoonRoom.cleared = true;
+        d.cocoonRoom.alarm = 0;
+        d.cocoonRoom.movement.clear();
+        d.wavesStarted |= 1 << 2;
+        d.markDirty();
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.escaped"), true);
+        // The exit is the objective. Do not require killing awakened spiders.
+        for (Entity mob : new java.util.ArrayList<>(world.loadedEntityList))
+            if (mob instanceof EntityLiving && mob.getEntityData().hasKey(BROOD) && Servants.ownerOf(mob) == null) mob.setDead();
+    }
+
+    static void tagBrood(EntityLiving mob, int expedition) {
+        mob.getEntityData().setInteger(BROOD, expedition);
+        mob.enablePersistence();
+    }
+
+    @SubscribeEvent
+    public static void onJoin(EntityJoinWorldEvent event) {
+        Entity e = event.getEntity();
+        if (!e.getEntityData().hasKey(BROOD) || !(e.world instanceof WorldServer) || Servants.ownerOf(e) != null) return;
+        LairEntranceData d = data(e.world);
+        if (d == null || d.cocoonRoom.cleared || e.getEntityData().getInteger(BROOD) != d.cocoonRoom.expedition)
+            event.setCanceled(true);
+    }
+}

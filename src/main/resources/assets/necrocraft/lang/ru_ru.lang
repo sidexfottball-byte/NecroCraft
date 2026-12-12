@@ -2350,3 +2350,8 @@ tile.necrocraft.goblin_slate_vein.name=Сланец с серебристой ж
 tile.necrocraft.goblin_slate_broken.name=Битый сланец
 necrocraft.bestiary.mob.goblin_trader=Гоблин-торговец
 necrocraft.goblin.trader_servant_hint=Твой торговец. Shift+ПКМ по нему — окно слуги: отозвать, приказы.
+
+necrocraft.cocoon.guide=§7Тьма... Держи факел в руке. Иди на Shift. Найди кнопку двери.
+necrocraft.cocoon.noise=§6Коконы услышали тебя: %s/3
+necrocraft.cocoon.burst=§cКокон вскрылся! Не шуми!
+necrocraft.cocoon.escaped=§aТы выбрался из гнезда. Дверь открывается.

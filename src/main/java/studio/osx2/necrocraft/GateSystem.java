@@ -126,6 +126,7 @@ public final class GateSystem {
         if (pos == null) return;
         book.setLong("GateNext", now + interval);
         open(world, pos, GateRules.roll(SoulProgress.levelAt(progress.playerExperience()), world.rand.nextInt(100)));
+        restAfterPortal(world.getMinecraftServer());
     }
 
     // ------------------------------------------------------------------------------------------------ the tick
@@ -342,9 +343,33 @@ public final class GateSystem {
                     free = false;
                     break;
                 }
-            if (free) return spot;
+            if (free && open(world, id, spot)) return spot;
         }
         return GateDungeon.at(id, 0, GateRules.FLOOR + 1, (room[0] + room[1]) / 2);
+    }
+
+    /**
+     * True when a mob standing here can walk out to the middle of the hall: not shut in a cage or a nook behind bars.
+     * A short walk over the floor, two blocks high, looking for the aisle down the middle.
+     */
+    private static boolean open(WorldServer world, int id, BlockPos spot) {
+        int middle = GateDungeon.at(id, 0, GateRules.FLOOR + 1, spot.getZ()).getX();
+        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        queue.add(spot);
+        seen.add(spot);
+        while (!queue.isEmpty() && seen.size() < 900) {
+            BlockPos at = queue.poll();
+            if (Math.abs(at.getX() - middle) <= 1) return true;
+            for (net.minecraft.util.EnumFacing side : net.minecraft.util.EnumFacing.HORIZONTALS) {
+                BlockPos next = at.offset(side);
+                if (seen.contains(next) || Math.abs(next.getX() - spot.getX()) > 40 || Math.abs(next.getZ() - spot.getZ()) > 40) continue;
+                if (!world.isBlockLoaded(next) || !world.isAirBlock(next) || !world.isAirBlock(next.up())) continue;
+                seen.add(next);
+                queue.add(next);
+            }
+        }
+        return false;
     }
 
     /** The master of a hall who has not yet taken notice of anybody. */
@@ -420,9 +445,29 @@ public final class GateSystem {
                 SoundCategory.HOSTILE, .7F, .6F);
     }
 
+    /**
+     * After a gate or a lair portal opens, and again after one is cleared, nothing new opens by itself for the full interval:
+     * no gate and no lair portal, so that the next one never appears right behind the last.
+     */
+    static void restAfterPortal(net.minecraft.server.MinecraftServer server) {
+        WorldServer overworld = server.getWorld(0);
+        long until = overworld.getTotalWorldTime() + NecroCraftConfig.GATES.intervalMinutes * 1200L;
+        for (EntityPlayerMP each : server.getPlayerList().getPlayers()) {
+            BestiaryProgress progress = BestiaryProgress.get(each);
+            if (progress != null && progress.system.getLong("GateNext") < until) progress.system.setLong("GateNext", until);
+        }
+        LairEntranceData lairs = LairEntranceData.get(overworld);
+        long lairUntil = overworld.getTotalWorldTime() + NecroCraftConfig.LAIR_PORTALS.checkIntervalMinutes * 1200L;
+        if (lairs.automaticEntranceUntil < lairUntil) {
+            lairs.automaticEntranceUntil = lairUntil;
+            lairs.markDirty();
+        }
+    }
+
     private static void reward(EntityPlayerMP player, int rank) {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null) return;
+        restAfterPortal(player.getServer());
         NBTTagCompound book = progress.system;
         book.setInteger("GatesCleared" + rank, book.getInteger("GatesCleared" + rank) + 1);
         progress.gainPlayerExperience(GateRules.EXPERIENCE[rank]);

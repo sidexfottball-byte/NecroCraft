@@ -148,6 +148,12 @@ public final class AutomaticLairPortals {
         data.automaticEntranceUntil = expiry;
         data.markDirty();
         LairPortals.announce(world, base, kind);
+        // No gate opens right behind a lair portal either.
+        long gateRest = world.getTotalWorldTime() + NecroCraftConfig.GATES.intervalMinutes * 1200L;
+        for (EntityPlayerMP each : world.getMinecraftServer().getPlayerList().getPlayers()) {
+            BestiaryProgress progress = BestiaryProgress.get(each);
+            if (progress != null && progress.system.getLong("GateNext") < gateRest) progress.system.setLong("GateNext", gateRest);
+        }
         return true;
     }
     static void requireIdle(WorldServer world) throws CommandException {

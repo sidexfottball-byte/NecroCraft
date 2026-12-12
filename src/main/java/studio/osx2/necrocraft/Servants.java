@@ -141,7 +141,8 @@ public final class Servants {
         if (!progress.hasUnlocked(type.id)) {
             return "locked";
         }
-        if (GoblinRaids.away(progress, type)) return type == ServantType.THIEF ? "thief_away" : "goblin_away";
+        // Several goblins and thieves can be out at once; only the gatherer held in its old tribe's cage keeps the kind away.
+        if (type == ServantType.GOBLIN && Desertion.held(progress)) return "goblin_away";
         if (type.isQueen() && !progress.hasTamedQueen(type.queenVariant)) return "queen_untamed";
         if (type.isQueen() && QueenArmyData.get(world).active(player.getUniqueID())) return "queen_active";
         if (type.hostile && world.getDifficulty() == EnumDifficulty.PEACEFUL) {

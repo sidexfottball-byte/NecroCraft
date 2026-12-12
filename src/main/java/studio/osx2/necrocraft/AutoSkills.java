@@ -191,7 +191,7 @@ public final class AutoSkills {
     private static boolean learned(BestiaryProgress progress, Rule rule) {
         int slot = rule.slot == ROPE ? 0 : rule.slot;
         // The thief checks bare ranks, without a soul level.
-        if (rule.type == ServantType.THIEF) return progress.soul(rule.type.id).rank(slot) > 0;
+        if (rule.type == ServantType.THIEF) return progress.soul(rule.type.id).thiefRank(slot) > 0;
         return progress.hasUnlocked(rule.type.id) && progress.soul(rule.type.id).level() >= SoulProgress.requiredLevel(slot)
                 && progress.soul(rule.type.id).rank(slot) > 0;
     }

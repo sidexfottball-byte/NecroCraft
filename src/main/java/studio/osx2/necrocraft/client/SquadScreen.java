@@ -181,7 +181,7 @@ public final class SquadScreen extends PetPanel {
         if(type==ServantType.PARROT) button(SCOUT,text("scout"),227,150,308,24,(mask&128)!=0,false);
         else if(type==ServantType.THIEF) {
             studio.osx2.necrocraft.SoulProgress soul=BestiaryClient.petSoul(type.id);
-            for(int i=0;i<3;i++) button(THIEF+i,I18n.format("necrocraft.thief.menu."+i),227+i*104,146,100,20,soul.rank(i)>0,false);
+            for(int i=0;i<3;i++) button(THIEF+i,I18n.format("necrocraft.thief.menu."+i),227+i*104,146,100,20,soul.thiefRank(i)>0,false);
             // 24 and 25 are the vagrant's two raids.
             for(int i=0;i<2;i++) button(GOBLIN+4+i,I18n.format("necrocraft.thief.menu.raid"+i),227,168+i*22,308,20,true,false);
         } else if(type==ServantType.GOBLIN) {

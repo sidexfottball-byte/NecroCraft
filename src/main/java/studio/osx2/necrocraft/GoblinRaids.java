@@ -57,9 +57,25 @@ public final class GoblinRaids {
 
     private GoblinRaids() {}
 
+    /**
+     * The outings of one kind, as a list: several goblins or thieves can be away at the same time. A save from before keeps
+     * its single outing as the first of the list.
+     */
+    private static net.minecraft.nbt.NBTTagList outings(BestiaryProgress progress, Raider raider) {
+        String key = raider.raid + "s";
+        if (progress.system.hasKey(raider.raid, 10)) {
+            net.minecraft.nbt.NBTTagList list = progress.system.getTagList(key, 10);
+            list.appendTag(progress.system.getCompoundTag(raider.raid));
+            progress.system.setTag(key, list);
+            progress.system.removeTag(raider.raid);
+        }
+        if (!progress.system.hasKey(key, 9)) progress.system.setTag(key, new net.minecraft.nbt.NBTTagList());
+        return progress.system.getTagList(key, 10);
+    }
+
     static boolean away(BestiaryProgress progress, ServantType type) {
         Raider raider = Raider.of(type);
-        return raider != null && (progress.system.hasKey(raider.raid) || raider == Raider.GOBLIN && Desertion.held(progress));
+        return raider != null && (!outings(progress, raider).hasNoTags() || raider == Raider.GOBLIN && Desertion.held(progress));
     }
 
     /** The gatherer needs its rest after being got out of the cage too. */
@@ -80,20 +96,16 @@ public final class GoblinRaids {
             say(owner, raider, "not_here");
             return;
         }
-        if (away(progress, raider.type)) {
+        // Only the gatherer caught in its old tribe's cage holds the others back; any number may be out at once.
+        if (raider == Raider.GOBLIN && Desertion.held(progress)) {
             say(owner, raider, "busy");
-            return;
-        }
-        int rest = progress.system.getInteger(raider.rest);
-        if (rest > 0) {
-            say(owner, raider, "tired", rest);
             return;
         }
         NBTTagCompound raid = new NBTTagCompound();
         raid.setInteger(KIND, what);
         int away = what == TRIBE ? Desertion.AWAY : raider.away[what];
         raid.setInteger(LEFT, away);
-        progress.system.setTag(raider.raid, raid);
+        outings(progress, raider).appendTag(raid);
         puff(owner.getServerWorld(), pet.posX, pet.posY, pet.posZ);
         // What it already carries goes to the owner before it sets off.
         List<ItemStack> carried = pet instanceof EntityGoblinGatherer ? ((EntityGoblinGatherer) pet).bag
@@ -113,19 +125,20 @@ public final class GoblinRaids {
         for (Raider raider : Raider.values()) {
             int rest = progress.system.getInteger(raider.rest);
             if (rest > 0) progress.system.setInteger(raider.rest, rest - 1);
-            if (!progress.system.hasKey(raider.raid)) continue;
-            NBTTagCompound raid = progress.system.getCompoundTag(raider.raid);
-            int left = raid.getInteger(LEFT) - 1;
-            raid.setInteger(LEFT, left);
-            // It does not walk into a gate or a penalty zone after its owner.
-            if (left > 0 || owner.dimension != 0 || owner.isSpectator()) continue;
-            progress.system.removeTag(raider.raid);
-            if (raid.getInteger(KIND) == TRIBE && owner.getRNG().nextInt(100) < Desertion.CHANCE) {
-                Desertion.caught(owner);
-                continue;
+            net.minecraft.nbt.NBTTagList list = outings(progress, raider);
+            for (int i = list.tagCount() - 1; i >= 0; i--) {
+                NBTTagCompound raid = list.getCompoundTagAt(i);
+                int left = raid.getInteger(LEFT) - 1;
+                raid.setInteger(LEFT, left);
+                // It does not walk into a gate or a penalty zone after its owner.
+                if (left > 0 || owner.dimension != 0 || owner.isSpectator()) continue;
+                list.removeTag(i);
+                if (raid.getInteger(KIND) == TRIBE && owner.getRNG().nextInt(100) < Desertion.CHANCE) {
+                    Desertion.caught(owner);
+                    continue;
+                }
+                comeBack(owner, raider, raid.getInteger(KIND));
             }
-            progress.system.setInteger(raider.rest, REST);
-            comeBack(owner, raider, raid.getInteger(KIND));
         }
     }
 

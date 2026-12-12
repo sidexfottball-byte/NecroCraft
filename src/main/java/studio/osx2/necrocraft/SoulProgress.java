@@ -70,6 +70,11 @@ public final class SoulProgress {
         return REDOING ? 0 : ranks[skill];
     }
 
+    /** The thief keeps its three tricks (smoke, chests, things) while the rest is redone: free at the first rank. */
+    public int thiefRank(int skill) {
+        return REDOING ? (skill < 3 ? 1 : 0) : ranks[skill];
+    }
+
     public int freePoints() {
         int points = level();
         for (int i=0;i<ranks.length;i++) {

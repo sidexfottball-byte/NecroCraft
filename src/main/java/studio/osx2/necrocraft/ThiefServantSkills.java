@@ -48,7 +48,7 @@ final class ThiefServantSkills {
             status(player, "passive");
             return;
         }
-        if (progress.soul(ServantType.THIEF.id).rank(slot) == 0) {
+        if (progress.soul(ServantType.THIEF.id).thiefRank(slot) == 0) {
             status(player, "locked");
             return;
         }

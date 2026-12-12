@@ -106,7 +106,7 @@ public final class EntityThief extends EntityMob {
         if (!tame()) return 1;
         EntityPlayer owner = ownerPlayer();
         BestiaryProgress progress = owner instanceof net.minecraft.entity.player.EntityPlayerMP ? BestiaryProgress.get((net.minecraft.entity.player.EntityPlayerMP) owner) : null;
-        return progress == null ? 0 : progress.soul(ID).rank(slot);
+        return progress == null ? 0 : progress.soul(ID).thiefRank(slot);
     }
 
     private boolean ownerSafe(EntityPlayer owner) {

@@ -45,6 +45,7 @@ public final class EntityGoblinTrader extends EntityGoblin {
             if(player.openContainer instanceof GoblinShopMenu){
                 perform(GREET);
                 playSound(NecroSounds.GOBLIN_TRADE,.85F,1F);
+                if(Servants.ownerOf(this)!=null)player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation("necrocraft.goblin.trader_servant_hint"),true);
             } else customer=null;
         }
         return true;

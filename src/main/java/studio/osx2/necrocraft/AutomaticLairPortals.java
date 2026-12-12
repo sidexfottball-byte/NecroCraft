@@ -108,7 +108,7 @@ public final class AutomaticLairPortals {
     }
 
     /** A lair is built once, in the world of the lairs; every portal after it leads to the same one. */
-    private static boolean open(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing facing, LairPortalKind kind)
+    static boolean open(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing facing, LairPortalKind kind)
             throws CommandException {
         WorldServer lairs = LairWorld.get(world.getMinecraftServer());
         if (lairs == null) return false;

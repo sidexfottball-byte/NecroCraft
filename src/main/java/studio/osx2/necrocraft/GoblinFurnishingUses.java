@@ -79,6 +79,14 @@ final class GoblinFurnishingUses {
         coordinates(player, "banner.set", pos);
     }
 
+    static void touchRunes(EntityPlayer player, net.minecraft.entity.Entity stone) {
+        if (player instanceof net.minecraft.entity.player.EntityPlayerMP) {
+            RunePortals.open((net.minecraft.entity.player.EntityPlayerMP) player, stone);
+            return;
+        }
+        if (!player.world.isRemote) touchRunes(player);
+    }
+
     static void touchRunes(EntityPlayer player) {
         if (player.isPotionActive(MobEffects.NIGHT_VISION)) {
             message(player, "rune.already");

@@ -390,7 +390,7 @@ public final class EntityGoblinProp extends Entity {
                     } else player.openGui(NecroCraft.instance, GoblinBannerMenu.ID, world, getEntityId(), 0, 0);
                     return true;
                 case RUNE_STONE:
-                    GoblinFurnishingUses.touchRunes(player);
+                    GoblinFurnishingUses.touchRunes(player, this);
                     return true;
                 case BEDROLL:
                     GoblinFurnishingUses.useBedroll(this, player);

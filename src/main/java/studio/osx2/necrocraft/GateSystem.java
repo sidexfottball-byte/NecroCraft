@@ -428,6 +428,7 @@ public final class GateSystem {
         progress.gainPlayerExperience(GateRules.EXPERIENCE[rank]);
         SystemShop.earn(player, SystemShop.GATE * (rank + 1));
         RuneItem.drop(player, rank);
+        RuneAmethyst.drop(player, rank);
         // The race: four minutes for the lowest gate, half a minute more for each rank above it.
         long entered = book.getLong("GateEnteredAt") - 1;
         if (entered >= 0 && player.getServer().getWorld(0).getTotalWorldTime() - entered <= 4800 + 600L * rank)

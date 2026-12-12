@@ -116,6 +116,7 @@ public final class NecroCraft {
         // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
         // (NecromancerTower.Generator is kept for old worlds' sake but not registered.)
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new NinjaLair.Generator(), 22);
+        net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new RuneAmethyst.Generator(), 23);
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerEntityRenderers();
         }
@@ -129,6 +130,7 @@ public final class NecroCraft {
         GoblinVeins.smelting();
         BestiaryProgressNetwork.register();
         SystemShop.register();
+        RunePortals.register();
         RuneItem.register();
         ServantTags.register();
         SquadCombat.register();

@@ -31,6 +31,8 @@ public final class IgrisEffects {
     private static final class Track {
         double x, y, z;
         float yaw;
+        /** When the server last said he stepped. */
+        int stepAt = -100;
         final List<Ghost> ghosts = new ArrayList<>();
     }
 
@@ -50,6 +52,11 @@ public final class IgrisEffects {
     /** Bellion's blows are felt the same way. */
     public static void status(net.minecraft.entity.EntityLivingBase igris, boolean serves, byte id) {
         Minecraft mc = Minecraft.getMinecraft();
+        if (id == EntityIgris.STEP && igris instanceof EntityIgris) {
+            // Only a real step leaves the red afterimages; see tick.
+            Track track = TRACKS.get(igris);
+            if (track != null) track.stepAt = igris.ticksExisted;
+        }
         if (mc.player == null || id == EntityIgris.STEP) return;
         double distance = mc.player.getDistance(igris);
         if (distance < 9 && !serves) {
@@ -82,9 +89,10 @@ public final class IgrisEffects {
                 track = new Track();
                 TRACKS.put(igris, track);
             } else {
-                double dx = igris.posX - track.x, dy = igris.posY - track.y, dz = igris.posZ - track.z;
-                // A jump this long is a step, not a walk.
-                if (dx * dx + dy * dy + dz * dz > 1.7 * 1.7) for (int i = 0; i < 4; i++) {
+                double dx = igris.posX - track.x, dy = igris.posY - track.y, dz = igris.posZ - track.z, far = dx * dx + dy * dy + dz * dz;
+                // A jump this long right after his step is the step itself. Not a servant catching up with its master by a
+                // teleport, nor a late position from the server: those left whole rows of solid red figures behind.
+                if (far > 1.7 * 1.7 && far < 14 * 14 && igris.ticksExisted - track.stepAt <= 4) for (int i = 0; i < 4; i++) {
                     Ghost ghost = new Ghost();
                     ghost.x = track.x + dx * i / 4;
                     ghost.y = track.y + dy * i / 4;

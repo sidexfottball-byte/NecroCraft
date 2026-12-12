@@ -82,6 +82,10 @@ final class PetTreePage {
 
     void draw(int mx, int my) {
         update();
+        if (SoulProgress.REDOING) {
+            drawRedoing(mx, my);
+            return;
+        }
         if (model == null) model = entry == null ? type.create(ui.mc.world) : entry.createModel(ui.mc.world);
         ui.button(120, 104, 30, 50, 13, "< " + text("back"), true, mx, my);
         ui.button(121, 158, 30, 125, 13, text("abilities"), type.hasSkills(), mx, my);
@@ -96,6 +100,23 @@ final class PetTreePage {
         else if (abilities) ui.centred(I18n.format("necrocraft.bestiary.binding.automatic"), 184, 243, 156, SystemScreen.MUTED);
         if (abilities && usable) ui.button(126, CARD_X, 238, CARD_W, 18, text("use"), soul.rank(node) > 0, mx, my);
         if (bindingError != null) ui.tip(bindingError);
+    }
+
+    /** While the skills and the characteristics of servants are being made anew: only a note, and the way back. */
+    private void drawRedoing(int mx, int my) {
+        ui.button(120, 104, 30, 50, 13, "< " + text("back"), true, mx, my);
+        ui.centred(SummonWheel.name(type), 258, 33, 200, SystemScreen.WHITE);
+        float age = SystemScreen.since(born), breath = .5F + .5F * (float) Math.sin(age * 2.4F);
+        ui.box(104, 52, 308, 180, 0x99122846, SystemScreen.LINE);
+        ui.box(118, 92, 280, 60, 0xcc0d1d36, (int) (120 + 110 * breath) << 24 | 0x4fc3ff);
+        ui.centred(text("redoing"), 258, 106, 260, 0xffffe28a);
+        ui.centred(text("redoing_hint"), 258, 124, 260, SystemScreen.MUTED);
+        // Three dots that run while the work goes on.
+        for (int i = 0; i < 3; i++) {
+            float lit = .5F + .5F * (float) Math.sin(age * 4 - i * .9F);
+            SystemScreen.drawRect(250 + i * 7, 140, 253 + i * 7, 143, (int) (60 + 195 * lit) << 24 | 0x7fd2ff);
+        }
+        if (type == ServantType.PARROT) ui.centred(text("redoing_scout"), 258, 178, 280, 0xff8fe8a0);
     }
 
     private void drawTree(int mx, int my) {
@@ -239,6 +260,10 @@ final class PetTreePage {
         }
         editing = null;
         bindingError = null;
+        if (SoulProgress.REDOING) {
+            if (SystemScreen.inside(mx, my, 104, 30, 50, 13)) ui.closeTree();
+            return;
+        }
         for (int i = 0; i < 5; i++)
             if (SystemScreen.inside(mx, my, X[i] - 14, Y[i] - 14, 29, 29)) {
                 select(abilities ? i : 5 + i);

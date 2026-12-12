@@ -52,7 +52,7 @@ public final class PetOrders {
         for(int i=0;i<PetGear.SLOTS.length;i++) if(PetGear.issued(pet,i)) mask|=1<<i;
         if(PetGear.supports(type)) mask|=32;
         if(progress.soul(type.id).rank(SoulProgress.BREATH)>0) mask|=64;
-        if(type==ServantType.PARROT && progress.soul(type.id).rank(1)>0) mask|=128;
+        if(type==ServantType.PARROT && (SoulProgress.REDOING ? progress.hasUnlocked(type.id) : progress.soul(type.id).rank(1)>0)) mask|=128;
         if(canGuard(pet)) mask|=256;
         BestiaryProgressNetwork.petState(owner,pet,open,order(pet),automatic(pet),mask);
     }

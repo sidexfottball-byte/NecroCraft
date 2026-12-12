@@ -2330,3 +2330,6 @@ necrocraft.rune_portal.missing=Путь к «%s» ещё не готов
 necrocraft.rune_portal.failed=Портал не открылся
 necrocraft.rune_portal.opened=Портал открыт
 necrocraft.rune_portal.busy=Камень занят: рядом уже строится другое логово, попробуй через несколько секунд
+necrocraft.pet.redoing=Навыки и характеристики существ: в процессе
+necrocraft.pet.redoing_hint=Скоро здесь появятся новые навыки и характеристики
+necrocraft.pet.redoing_scout=Разведчик работает бесплатно: окно слуг (F8) или клавиша навыка

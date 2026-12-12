@@ -14,6 +14,13 @@ public final class SoulProgress {
         }
     }
 
+    /**
+     * The skills and the characteristics of servants are being made anew (13 December 2026). Until then no node counts and
+     * none can be raised; the ranks already bought stay in the saves untouched. The parrot's scout is the one exception,
+     * free at its first rank: see {@link ServantSkill#unlockedRank}.
+     */
+    public static final boolean REDOING = true;
+
     public static final SoulProgress EMPTY = new SoulProgress(0, new int[NODE_COUNT]);
 
     private final int experience;
@@ -60,7 +67,7 @@ public final class SoulProgress {
     }
 
     public int rank(int skill) {
-        return ranks[skill];
+        return REDOING ? 0 : ranks[skill];
     }
 
     public int freePoints() {
@@ -72,7 +79,7 @@ public final class SoulProgress {
     }
 
     public boolean canRaise(int skill) {
-        return skill >= 0 && skill < NODE_COUNT && level() >= requiredLevel(skill)
+        return !REDOING && skill >= 0 && skill < NODE_COUNT && level() >= requiredLevel(skill)
                 && ranks[skill] < maxRank(skill) && freePoints() >= cost(skill);
     }
 

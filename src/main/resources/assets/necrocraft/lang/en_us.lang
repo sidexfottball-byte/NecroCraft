@@ -2330,3 +2330,6 @@ necrocraft.rune_portal.missing=The way to "%s" is not ready yet
 necrocraft.rune_portal.failed=The portal did not open
 necrocraft.rune_portal.opened=Portal opened
 necrocraft.rune_portal.busy=The stone is busy: another lair is being built, try again in a few seconds
+necrocraft.pet.redoing=Creature skills and traits: in progress
+necrocraft.pet.redoing_hint=New skills and traits will appear here soon
+necrocraft.pet.redoing_scout=Scout works for free: the servants window (F8) or the skill key

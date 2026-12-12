@@ -12,6 +12,8 @@ interface ServantSkill {
         if (!progress.hasUnlocked(servantType().id)) {
             return 0;
         }
+        // While the skills are being redone the parrot keeps its scout, free and at the first rank, and nothing else works.
+        if (SoulProgress.REDOING) return servantType() == ServantType.PARROT && slot() == 1 ? 1 : 0;
         SoulProgress soul = progress.soul(servantType().id);
         return soul.level() >= SoulProgress.requiredLevel(slot()) ? soul.rank(slot()) : 0;
     }

@@ -407,7 +407,7 @@ public final class SystemScreen extends GuiScreen {
 
     private boolean[] trials() {
         return new boolean[]{level() >= ShadowMonarch.LEVEL, SystemClient.gatesClosed >= ShadowMonarch.GATES,
-                SystemClient.elites >= ShadowMonarch.SHADOWS, SystemClient.clean};
+                SystemClient.elites >= ShadowMonarch.SHADOWS};
     }
 
     private boolean trialReady() {
@@ -447,12 +447,12 @@ public final class SystemScreen extends GuiScreen {
             y += 3;
         }
 
-        // Right card: the four conditions and the way into the trial.
+        // Right card: the three conditions and the way into the trial.
         box(258, HEAD + 8, 154, 208, 0x99122846, LINE);
         label(text("trials"), 266, HEAD + 15, CYAN);
         boolean[] done = trials();
         String[] counts = {level() + "/" + ShadowMonarch.LEVEL, SystemClient.gatesClosed + "/" + ShadowMonarch.GATES,
-                SystemClient.elites + "/" + ShadowMonarch.SHADOWS, ""};
+                SystemClient.elites + "/" + ShadowMonarch.SHADOWS};
         for (int i = 0; i < done.length; i++) {
             boolean met = done[i] || crowned;
             float enter = ease((since(sectionAt) - i * .08F) / .35F);

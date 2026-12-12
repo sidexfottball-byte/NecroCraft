@@ -14,7 +14,7 @@ import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
-/** Ravine-only visuals. Preserve the earlier stones' drops (including Silk Touch). */
+/** The slate of the goblin ravine. Mined like stone: the whole kinds break into broken slate, which drops itself; Silk Touch keeps the block. */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class GoblinSlate {
     static final Block PLAIN = new Bed("goblin_slate",1.5F,10,()->Blocks.STONE.getStateFromMeta(5));
@@ -23,8 +23,24 @@ public final class GoblinSlate {
     static final Block VEIN = new Bed("goblin_slate_vein",1.5F,10,()->Blocks.STONE.getStateFromMeta(6));
     static final Block BROKEN = new Bed("goblin_slate_broken",2.0F,10,()->Blocks.COBBLESTONE.getDefaultState());
     private GoblinSlate() {}
+    private static final Block[] ALL={PLAIN,DARK,FOLDED,VEIN,BROKEN};
     @SubscribeEvent public static void register(RegistryEvent.Register<Block> e) {
-        e.getRegistry().registerAll(PLAIN,DARK,FOLDED,VEIN,BROKEN);
+        e.getRegistry().registerAll(ALL);
+    }
+    @SubscribeEvent public static void items(RegistryEvent.Register<Item> e) {
+        for(Block b:ALL) e.getRegistry().register(new net.minecraft.item.ItemBlock(b).setRegistryName(b.getRegistryName()));
+    }
+    @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = net.minecraftforge.fml.relauncher.Side.CLIENT)
+    public static final class Client {
+        @SubscribeEvent public static void models(net.minecraftforge.client.event.ModelRegistryEvent e) {
+            for(Block b:ALL) net.minecraftforge.client.model.ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(b),0,
+                    new net.minecraft.client.renderer.block.model.ModelResourceLocation(b.getRegistryName(),"inventory"));
+        }
+    }
+    /** Broken slate counts as cobblestone for tools and furnaces, and bakes back into slate. */
+    static void recipes() {
+        net.minecraftforge.oredict.OreDictionary.registerOre("cobblestone",BROKEN);
+        net.minecraftforge.fml.common.registry.GameRegistry.addSmelting(BROKEN,new ItemStack(PLAIN),.1F);
     }
     static boolean isSlate(Block block) { return block instanceof Bed; }
     private static final class Bed extends Block {
@@ -44,12 +60,9 @@ public final class GoblinSlate {
             IBlockState v=old.get();
             return v.getBlock().isReplaceableOreGen(v,w,p,target);
         }
-        @Override public Item getItemDropped(IBlockState s,Random rand,int fortune) {return old.get().getBlock().getItemDropped(old.get(),rand,fortune);}
-        @Override public int damageDropped(IBlockState s) {return old.get().getBlock().damageDropped(old.get());}
-        @Override protected ItemStack getSilkTouchDrop(IBlockState s) {
-            IBlockState v=old.get();
-            return new ItemStack(v.getBlock(),1,v.getBlock().getMetaFromState(v));
-        }
-        @Override public ItemStack getItem(World w,BlockPos p,IBlockState s) {return getSilkTouchDrop(s);}
+        @Override public Item getItemDropped(IBlockState s,Random rand,int fortune) {return Item.getItemFromBlock(BROKEN);}
+        @Override public int damageDropped(IBlockState s) {return 0;}
+        @Override protected ItemStack getSilkTouchDrop(IBlockState s) {return new ItemStack(this);}
+        @Override public ItemStack getItem(World w,BlockPos p,IBlockState s) {return new ItemStack(this);}
     }
 }

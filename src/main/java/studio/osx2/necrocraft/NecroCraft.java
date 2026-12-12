@@ -128,6 +128,7 @@ public final class NecroCraft {
         InfectedSwamp.enableGeneration();
         GoblinWilds.enableGeneration();
         GoblinVeins.smelting();
+        GoblinSlate.recipes();
         BestiaryProgressNetwork.register();
         SystemShop.register();
         RunePortals.register();

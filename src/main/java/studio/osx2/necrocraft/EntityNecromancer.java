@@ -639,7 +639,8 @@ public final class EntityNecromancer extends EntityCreature {
             if (burst) {
                 server.playSound(null, new BlockPos(at.x, at.y, at.z), SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.HOSTILE, .7F, 1.6F);
                 server.spawnParticle(EnumParticleTypes.EXPLOSION_LARGE, at.x, at.y + .6, at.z, 1, 0D, 0D, 0D, 0D);
-                echoes.remove(i);
+                // The blow can start a ritual or end the fight (thorns, a servant, a death), which empties the list under us.
+                echoes.remove(echo);
             }
         }
     }

@@ -446,8 +446,7 @@ final class SpiderLairCommand extends CommandBase {
                     if (Math.abs(x) > 10 && x % 5 == 0) put(x, arena.roof - 4, z, web);
                 }
             }
-            for (int z = arena.start + 2; z <= arena.start + 9; z++) put(-3, 0, z, violet);
-            put(-3, 0, arena.start + 6, Blocks.GLOWSTONE.getDefaultState());
+
         }
 
         private void passage(Section section, boolean approach) {

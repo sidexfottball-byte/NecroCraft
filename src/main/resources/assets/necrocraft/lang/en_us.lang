@@ -2333,3 +2333,4 @@ necrocraft.rune_portal.busy=The stone is busy: another lair is being built, try 
 necrocraft.pet.redoing=Creature skills and traits: in progress
 necrocraft.pet.redoing_hint=New skills and traits will appear here soon
 necrocraft.pet.redoing_scout=Scout works for free: the servants window (F8) or the skill key
+necrocraft.lair_portal.homeward=§dThe boss is down. A portal home opened nearby: it leads straight back to the overworld, where you came from. It closes in 10 minutes.

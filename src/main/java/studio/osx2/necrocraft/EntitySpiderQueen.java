@@ -2073,10 +2073,6 @@ public final class EntitySpiderQueen extends EntitySpider {
                         player.addExperienceLevel(CONFIG.victoryLevels);
                         SpiderQueenLoot.rewardLoot(player, variant(), rand);
                     }
-                    if (rematch) {
-                        if (dungeonBoss) player.sendMessage(new TextComponentTranslation("necrocraft.dungeon.rematch.hint"));
-                        else SpiderQueenEvents.explainRematch(player);
-                    }
                 }
             }
         }

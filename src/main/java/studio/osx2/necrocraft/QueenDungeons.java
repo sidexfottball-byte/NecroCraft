@@ -1305,33 +1305,6 @@ public final class QueenDungeons extends WorldSavedData {
         markDirty();
     }
 
-    @SubscribeEvent
-    public static void rematch(PlayerInteractEvent.RightClickBlock event) {
-        if (!(event.getWorld() instanceof WorldServer) || !(event.getEntityPlayer() instanceof EntityPlayerMP)
-                || event.getHand() != EnumHand.MAIN_HAND || !event.getItemStack().isEmpty()) return;
-        net.minecraft.block.Block markerBlock = event.getWorld().getBlockState(event.getPos()).getBlock();
-        if (markerBlock != Blocks.GLOWSTONE && markerBlock != LairDecor.PLAGUE_LIGHT && markerBlock != LairDecor.ABYSS_LIGHT) return;
-        WorldServer world = (WorldServer) event.getWorld();
-        QueenDungeons data = get(world);
-        Site site = data.byRematch.get(event.getPos());
-        if (site == null || !site.defeated) return;
-        EntityPlayerMP player = (EntityPlayerMP) event.getEntityPlayer();
-        event.setCanceled(true);
-        event.setCancellationResult(EnumActionResult.SUCCESS);
-        if (!canFight(player) || world.getDifficulty() == EnumDifficulty.PEACEFUL) {
-            tell(player, "survival");
-        } else if (!LairPortals.loadExistingArea(world, site.home, 4) || !data.spawn(world, site)) {
-            tell(player, "blocked");
-        } else {
-            if (site.arenaLights != null) site.arenaLights.restart();
-            BlockPos marker = event.getPos();
-            world.spawnParticle(EnumParticleTypes.SPELL_WITCH, marker.getX() + .5, marker.getY() + 1.25,
-                    marker.getZ() + .5, 24, .45, .35, .45, .05);
-            world.playSound(null, marker, SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.BLOCKS, 1, .8F);
-            tell(player, "started");
-        }
-    }
-
     static PlagueGallery gallery(WorldServer world,BlockPos origin) {
         for(Site site:get(world).byHome.values()) if(site.gallery!=null && origin.equals(site.gallery.origin)) return site.gallery;
         return null;

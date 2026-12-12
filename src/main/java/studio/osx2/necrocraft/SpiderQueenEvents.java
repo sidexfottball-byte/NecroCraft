@@ -1,5 +1,7 @@
 package studio.osx2.necrocraft;
 
+import net.minecraft.block.Block;
+
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.block.state.IBlockState;
@@ -91,7 +93,7 @@ public final class SpiderQueenEvents {
             data.markDirty();
         }
         if (data.queenDefeated) {
-            markRematchSpot(world, data);
+            clearRematchSpot(world, data);
             return;
         }
         if (world.getDifficulty() == EnumDifficulty.PEACEFUL) return;
@@ -119,41 +121,21 @@ public final class SpiderQueenEvents {
         return SpiderLairLayout.at(data, -3, -1, data.layout.arena.start + 6);
     }
 
-    private static void markRematchSpot(WorldServer world, LairEntranceData data) {
-        BlockPos pos = rematchSpot(data);
-        if (!world.isBlockLoaded(pos) || world.getBlockState(pos).getBlock() != Blocks.GLOWSTONE) return;
-        world.spawnParticle(EnumParticleTypes.SPELL_WITCH, pos.getX() + .5, pos.getY() + 1.25, pos.getZ() + .5,
-                9, .28, .25, .28, .025);
-        for (EntityPlayerMP player : world.getEntitiesWithinAABB(EntityPlayerMP.class, new AxisAlignedBB(pos).grow(2.5))) {
-            if (player.isEntityAlive() && !player.isSpectator()) tell(player, "prompt", true);
+    /**
+     * The Queen is not called back any more: the glowstone and the purple path that used to call her are laid over with
+     * the floor beside them, in the lairs built before.
+     */
+    private static void clearRematchSpot(WorldServer world, LairEntranceData data) {
+        BlockPos spot = rematchSpot(data);
+        if (!world.isBlockLoaded(spot) || world.getBlockState(spot).getBlock() != Blocks.GLOWSTONE) return;
+        for (int z = data.layout.arena.start + 2; z <= data.layout.arena.start + 9; z++) {
+            BlockPos path = SpiderLairLayout.at(data, -3, -1, z), beside = SpiderLairLayout.at(data, -4, -1, z);
+            if (!world.isBlockLoaded(path) || !world.isBlockLoaded(beside)) return;
+            IBlockState floor = world.getBlockState(beside);
+            if (floor.getBlock() == Blocks.PURPUR_BLOCK || floor.getBlock() == Blocks.GLOWSTONE) floor = Blocks.STONEBRICK.getDefaultState();
+            Block was = world.getBlockState(path).getBlock();
+            if (was == Blocks.PURPUR_BLOCK || was == Blocks.GLOWSTONE) world.setBlockState(path, floor, 2);
         }
-    }
-
-    @SubscribeEvent
-    public static void onRematch(PlayerInteractEvent.RightClickBlock event) {
-        if (!(event.getWorld() instanceof WorldServer) || !(event.getEntityPlayer() instanceof EntityPlayerMP)
-                || event.getHand() != EnumHand.MAIN_HAND || !event.getItemStack().isEmpty()) return;
-        WorldServer world = (WorldServer) event.getWorld();
-        EntityPlayerMP player = (EntityPlayerMP) event.getEntityPlayer();
-        LairEntranceData data = LairEntranceData.get(world);
-        if (!data.queenDefeated || data.entrance == null || !event.getPos().equals(rematchSpot(data))
-                || world.getBlockState(event.getPos()).getBlock() != Blocks.GLOWSTONE
-                || player.posY < event.getPos().getY() + .8 || !player.isEntityAlive() || player.isSpectator()) return;
-        event.setCanceled(true);
-        event.setCancellationResult(EnumActionResult.SUCCESS);
-        if (world.getDifficulty() == EnumDifficulty.PEACEFUL) {
-            tell(player, "survival", true);
-            return;
-        }
-        if (!spawnArenaQueen(world, data)) {
-            tell(player, "blocked", true);
-            return;
-        }
-        BlockPos pos = event.getPos();
-        world.spawnParticle(EnumParticleTypes.SPELL_WITCH, pos.getX() + .5, pos.getY() + 1.1, pos.getZ() + .5,
-                24, .45, .35, .45, .05);
-        world.playSound(null, pos, SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, SoundCategory.BLOCKS, 1, .8F);
-        tell(player, "started", true);
     }
 
     private static void tell(EntityPlayerMP player, String message, boolean actionBar) {

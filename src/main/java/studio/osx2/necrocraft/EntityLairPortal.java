@@ -37,6 +37,8 @@ public final class EntityLairPortal extends Entity {
     /** The dimension this portal leads to, or HERE for the one it stands in. */
     static final int HERE = Integer.MIN_VALUE;
     private int targetDim = HERE;
+    /** Opened where a boss fell: it takes everyone straight back to the overworld, to where they came in from. */
+    private boolean homeward;
 
     public EntityLairPortal(World world) {
         super(world);
@@ -104,6 +106,43 @@ public final class EntityLairPortal extends Entity {
 
     void expireAt(long tick) { expiresAt = tick; }
 
+    void homeward() {
+        homeward = true;
+        dataManager.set(BACK, true);
+    }
+
+    boolean isHomeward() { return homeward; }
+
+    /** Back to the overworld: to the spot the player left for this world of lairs, or to the world spawn. */
+    private void goHome(EntityPlayerMP player) {
+        WorldServer home = player.getServer().getWorld(0);
+        NBTTagCompound persisted = player.getEntityData().getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        NBTTagCompound tickets = persisted.getCompoundTag(TICKETS);
+        String prefix = world.provider.getDimension() + ":", used = null;
+        BlockPos at = null;
+        EnumFacing face = facing;
+        for (String key : tickets.getKeySet()) {
+            NBTTagCompound ticket = tickets.getCompoundTag(key);
+            if (!key.startsWith(prefix) || !ticket.hasKey("Landing", NBT.TAG_LONG)) continue;
+            BlockPos found = findReturnLanding(home, BlockPos.fromLong(ticket.getLong("Landing")), player);
+            if (found == null) continue;
+            at = found;
+            face = EnumFacing.getHorizontal(ticket.getInteger("Facing"));
+            used = key;
+            break;
+        }
+        if (at == null) at = home.getTopSolidOrLiquidBlock(home.getSpawnPoint());
+        playSound(SoundEvents.BLOCK_PORTAL_TRAVEL, .42F, .93F);
+        send(player, home, at, face.getHorizontalAngle());
+        player.motionX = player.motionY = player.motionZ = 0;
+        player.fallDistance = 0;
+        if (used != null) {
+            tickets.removeTag(used);
+            persisted.setTag(TICKETS, tickets);
+            player.getEntityData().setTag(EntityPlayer.PERSISTED_NBT_TAG, persisted);
+        }
+    }
+
     boolean available() { return isEntityAlive() && (expiresAt == 0 || world.getTotalWorldTime() < expiresAt); }
 
     @Override
@@ -124,6 +163,10 @@ public final class EntityLairPortal extends Entity {
             long now = Servants.worldTime(player);
             if (player.getEntityData().getLong(DELAY) > now) continue;
             player.getEntityData().setLong(DELAY, now + 40);
+            if (homeward) {
+                goHome(player);
+                continue;
+            }
             if (landing == null && (siteEntry == null || outbound)) {
                 player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair_portal.unlinked"), true);
                 continue;
@@ -225,6 +268,8 @@ public final class EntityLairPortal extends Entity {
         if (siteEntry != null) dataManager.set(BACK, !outbound);
         returnLanding = nbt.hasKey("ReturnLanding", NBT.TAG_LONG) ? BlockPos.fromLong(nbt.getLong("ReturnLanding")) : null;
         returnFacing = EnumFacing.getHorizontal(nbt.getInteger("ReturnFacing"));
+        homeward = nbt.getBoolean("Homeward");
+        if (homeward) dataManager.set(BACK, true);
     }
 
     @Override
@@ -239,6 +284,7 @@ public final class EntityLairPortal extends Entity {
             nbt.setLong("SiteEntry", siteEntry.toLong());
             nbt.setBoolean("Outbound", outbound);
         }
+        if (homeward) nbt.setBoolean("Homeward", true);
         if (returnLanding != null) {
             nbt.setLong("ReturnLanding", returnLanding.toLong());
             nbt.setInteger("ReturnFacing", returnFacing.getHorizontalIndex());

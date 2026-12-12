@@ -54,6 +54,8 @@ public final class GoblinRaids {
     }
 
     private static final String KIND = "Kind", LEFT = "Left";
+    /** On a goblin back from an outing: the world tick until which it rests. Each goblin rests on its own. */
+    private static final String RESTS = "NecroCraftRaidRest";
 
     private GoblinRaids() {}
 
@@ -101,6 +103,11 @@ public final class GoblinRaids {
             say(owner, raider, "busy");
             return;
         }
+        long resting = pet.getEntityData().getLong(RESTS) - Servants.worldTime(owner);
+        if (raider == Raider.GOBLIN && resting > 0) {
+            say(owner, raider, "tired", (resting + 19) / 20);
+            return;
+        }
         NBTTagCompound raid = new NBTTagCompound();
         raid.setInteger(KIND, what);
         int away = what == TRIBE ? Desertion.AWAY : raider.away[what];
@@ -146,6 +153,7 @@ public final class GoblinRaids {
         List<ItemStack> loot = what == TRIBE ? Desertion.loot(owner.getServerWorld()) : loot(owner.getServerWorld(), raider.type, what);
         EntityLiving pet = Servants.returnRaider(owner, raider.type);
         if (pet != null) {
+            if (raider == Raider.GOBLIN) pet.getEntityData().setLong(RESTS, Servants.worldTime(owner) + REST * 20L);
             puff(owner.getServerWorld(), pet.posX, pet.posY, pet.posZ);
             if (pet instanceof EntityGoblin) ((EntityGoblin) pet).perform(EntityGoblin.CHEER);
         }

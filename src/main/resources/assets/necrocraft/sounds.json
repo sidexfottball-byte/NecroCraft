@@ -1,6 +1,7 @@
 {
   "gate.ambient": {"sounds":[{"name":"necrocraft:gate/ambient","stream":true}]},
   "gate.battle": {"sounds":[{"name":"necrocraft:gate/battle","stream":true}]},
+  "gate.igris_room": {"sounds":[{"name":"necrocraft:gate/igris_theme","stream":true}]},
   "gate.igris_theme": {"sounds":[{"name":"necrocraft:gate/igris_theme","stream":true}]},
   "gate.slash": {"sounds":["necrocraft:gate/slash"]},
   "gate.blow": {"sounds":["necrocraft:gate/blow"]},

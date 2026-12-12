@@ -140,7 +140,21 @@ public final class GateSystem {
         if (server.getTickCounter() % 100 == 0 && NecroCraftConfig.GATES.naturalSpawn && overworld.getDifficulty() != EnumDifficulty.PEACEFUL)
             for (EntityPlayerMP player : new ArrayList<>(server.getPlayerList().getPlayers())) maybeOpen(player, data, overworld);
         for (GateData.Gate gate : new ArrayList<>(data.gates.values())) update(server, overworld, data, gate);
+        // Only the server knows whether every preceding hall has been cleared.
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            if (player.dimension != ID) continue;
+            GateData.Gate gate = data.gates.get(GateRules.instanceAt(player.posX));
+            int[] bounds = igrisRoomBounds(gate);
+            NecroSounds.igrisRoom(player, gate == null ? 0 : gate.id, bounds);
+        }
         sieges(server, overworld, data);
+    }
+
+    static int[] igrisRoomBounds(GateData.Gate gate) {
+        if (gate == null || !gate.built || gate.broken || gate.cleared || gate.marshal
+                || (!gate.trial && gate.rank != GateRules.COUNT - 1)) return null;
+        int[][] rooms = gate.rooms();
+        return gate.stage == rooms.length - 1 ? rooms[rooms.length - 1] : null;
     }
 
     private static List<EntityPlayerMP> inside(MinecraftServer server, int id) {

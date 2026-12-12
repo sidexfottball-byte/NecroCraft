@@ -50,6 +50,13 @@ public final class GateRules {
         return rooms;
     }
 
+    /** Exact interior of a hall, including the area reached through the doorway. */
+    public static boolean insideRoom(int instance, int[] room, double x, double y, double z) {
+        return x >= (double) instance * SPACING - room[2] && x < (double) instance * SPACING + room[2] + 1
+                && y >= FLOOR + 1 && y < CEILING
+                && z >= room[0] + 1 && z < room[1] + 1;
+    }
+
     /** Which gate a block of the gate dimension belongs to. */
     public static int instanceAt(double x) { return Math.floorDiv((int) Math.floor(x) + SPACING / 2, SPACING); }
 }

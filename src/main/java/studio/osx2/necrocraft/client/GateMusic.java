@@ -40,6 +40,7 @@ public final class GateMusic {
     private GateMusic() {}
 
     private static SoundEvent choose(Minecraft mc) {
+        if (NecroSounds.inIgrisRoom(mc.player)) return NecroSounds.IGRIS_ROOM;
         boolean throne = false;
         for (Entity entity : mc.world.loadedEntityList) {
             // The Grand Marshal fights to the same theme; while he kneels the hall is still.
@@ -50,7 +51,8 @@ public final class GateMusic {
             if (!(entity instanceof EntityIgris) || !entity.isEntityAlive() || ((EntityIgris) entity).serves()) continue;
             double distance = entity.getDistanceSq(mc.player);
             if (((EntityIgris) entity).enthroned()) throne |= distance < 70 * 70;
-            else if (distance < 40 * 40) return NecroSounds.IGRIS_THEME;
+            // In a gate, the entrance and cleared halls control Igris music. Outside, retain his original theme.
+            else if (mc.world.provider.getDimension() != GATES && distance < 40 * 40) return NecroSounds.IGRIS_THEME;
         }
         if (mc.world.provider.getDimension() == PENALTY) return NecroSounds.PENALTY;
         if (mc.world.provider.getDimension() != GATES) return abroad(mc);
@@ -88,6 +90,7 @@ public final class GateMusic {
         Minecraft mc = Minecraft.getMinecraft();
         if (world != mc.world) {
             stop(mc);
+            NecroSounds.clearRoomMusic();
             world = mc.world;
         }
         if (mc.world == null || mc.player == null || mc.isGamePaused()) return;
@@ -105,7 +108,7 @@ public final class GateMusic {
         TRACKS.values().removeIf(Track::isDonePlaying);
         for (Track track : TRACKS.values()) track.target = 0;
         if (playing == null) return;
-        float level = playing == NecroSounds.IGRIS_THEME ? .65F
+        float level = playing == NecroSounds.IGRIS_THEME || playing == NecroSounds.IGRIS_ROOM ? .65F
                 : playing == NecroSounds.BATTLE || playing == NecroSounds.GOBLIN_WAR || playing == NecroSounds.QUEEN_FIGHT ? .5F : .45F;
         TRACKS.computeIfAbsent(playing, sound -> {
             Track track = new Track(sound);

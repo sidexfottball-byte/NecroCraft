@@ -32,6 +32,7 @@ import org.lwjgl.opengl.GL11;
 import studio.osx2.necrocraft.EntityGate;
 import studio.osx2.necrocraft.EntityLairPortal;
 import studio.osx2.necrocraft.NecroCraft;
+import studio.osx2.necrocraft.CocoonVisibility;
 
 /**
  * A round map in the top left corner that turns with the player. The ground is read from the world around the player a
@@ -148,6 +149,7 @@ public final class MiniMap {
     public static void draw(RenderGameOverlayEvent.Post event) {
         Minecraft mc = Minecraft.getMinecraft();
         if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || mode == HIDDEN || texture == null || mc.player == null
+                || CocoonVisibility.inside(mc.player)
                 || mc.gameSettings.showDebugInfo || mc.gameSettings.hideGUI) return;
         ScaledResolution screen = event.getResolution();
         float open = SystemScreen.ease(SystemScreen.since(openedAt) / .3F);

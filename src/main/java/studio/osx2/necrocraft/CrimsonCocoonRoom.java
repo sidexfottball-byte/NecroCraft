@@ -4,8 +4,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
-import net.minecraft.init.MobEffects;
-import net.minecraft.potion.PotionEffect;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -25,6 +23,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -34,21 +33,41 @@ import java.util.UUID;
 /** The third Crimson room is a traversal encounter, not a kill wave. */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class CrimsonCocoonRoom {
-    static final int COUNT = 36;
+    private static final int ORIGINAL_COUNT = 36;
+    // Keep all original indices stable for existing worlds. Fill the gaps between
+    // those rows: now every two blocks, three cocoons at different heights.
+    private static final int[] EXTRA_ROWS = {3,7,9,13,15,19,21,25,27,31,33,37,39,
+            43,45,49,51,55,57,61,63,67,69,73,75,77};
+    private static final int INNER_COUNT = ORIGINAL_COUNT + EXTRA_ROWS.length * 3;
+    // Two additional flank cocoons per row, close to eye level.
+    static final int COUNT = INNER_COUNT + 38 * 2;
+    private static final int[] EXTRA_HEIGHTS = {1,4,8,2,7,1,6,10,3,5,2};
     private static final String BROOD = "NecroCraftCrimsonPassageBrood";
     private static final int[] HEIGHTS = {2, 7, 4, 9, 3, 6, 10, 2, 5};
     private final Set<UUID> supplied = new HashSet<>();
     private final Map<UUID, Movement> movement = new HashMap<>();
-    private long opened, restore;
+    private BitSet opened = new BitSet(COUNT), restore = new BitSet(COUNT), installed = new BitSet(COUNT);
     private int alarm, expedition;
     private boolean cleared;
 
     static int x(int i) {
-        int row = i / 3;
-        return i % 3 == 0 ? -9 + row % 3 : i % 3 == 1 ? 8 - row % 3 : (row % 2 == 0 ? -3 : 3);
+        if (i < ORIGINAL_COUNT) {
+            int row = i / 3;
+            return i % 3 == 0 ? -9 + row % 3 : i % 3 == 1 ? 8 - row % 3 : (row % 2 == 0 ? -3 : 3);
+        }
+        if (i >= INNER_COUNT) return (i - INNER_COUNT) % 2 == 0 ? -12 : 11;
+        int row = (i - ORIGINAL_COUNT) / 3;
+        return i % 3 == 0 ? -7 + row % 3 : i % 3 == 1 ? 7 - row % 3 : (row % 2 == 0 ? -1 : 2);
     }
-    static int depth(int i) { return 5 + 6 * (i / 3); }
-    static int height(int i) { return HEIGHTS[(i + i / 3) % HEIGHTS.length]; }
+    static int depth(int i) {
+        if (i >= INNER_COUNT) return 3 + 2 * ((i - INNER_COUNT) / 2);
+        return i < ORIGINAL_COUNT ? 5 + 6 * (i / 3) : EXTRA_ROWS[(i - ORIGINAL_COUNT) / 3];
+    }
+    static int height(int i) {
+        if (i >= INNER_COUNT) return 1 + (i - INNER_COUNT) % 4;
+        return i < ORIGINAL_COUNT ? HEIGHTS[(i + i / 3) % HEIGHTS.length]
+                : EXTRA_HEIGHTS[(i - ORIGINAL_COUNT) % EXTRA_HEIGHTS.length];
+    }
 
     private static final class Movement {
         int running;
@@ -59,9 +78,15 @@ public final class CrimsonCocoonRoom {
 
     boolean isCleared() { return cleared; }
 
+    void newSite() {
+        reset();
+        restore.clear();
+        installed.clear();
+    }
+
     void reset() {
-        restore |= opened;
-        opened = 0;
+        restore.or(opened);
+        opened.clear();
         alarm = 0;
         cleared = false;
         supplied.clear();
@@ -70,8 +95,12 @@ public final class CrimsonCocoonRoom {
     }
 
     void read(NBTTagCompound tag) {
-        opened = tag.getLong("Opened");
-        restore = tag.getLong("Restore");
+        opened = tag.hasKey("OpenedBits") ? BitSet.valueOf(tag.getByteArray("OpenedBits"))
+                : BitSet.valueOf(new long[]{tag.getLong("Opened")});
+        restore = tag.hasKey("RestoreBits") ? BitSet.valueOf(tag.getByteArray("RestoreBits"))
+                : BitSet.valueOf(new long[]{tag.getLong("Restore")});
+        installed = BitSet.valueOf(tag.getByteArray("InstalledBits"));
+        installed.set(0, ORIGINAL_COUNT);
         alarm = Math.max(0, Math.min(2, tag.getInteger("Alarm")));
         expedition = tag.getInteger("Expedition");
         cleared = tag.getBoolean("Cleared");
@@ -86,8 +115,9 @@ public final class CrimsonCocoonRoom {
 
     NBTTagCompound write() {
         NBTTagCompound tag = new NBTTagCompound();
-        tag.setLong("Opened", opened);
-        tag.setLong("Restore", restore);
+        tag.setByteArray("OpenedBits", opened.toByteArray());
+        tag.setByteArray("RestoreBits", restore.toByteArray());
+        tag.setByteArray("InstalledBits", installed.toByteArray());
         tag.setInteger("Alarm", alarm);
         tag.setInteger("Expedition", expedition);
         tag.setBoolean("Cleared", cleared);
@@ -126,24 +156,26 @@ public final class CrimsonCocoonRoom {
     }
 
     void tick(WorldServer world, LairEntranceData d) {
-        if (cleared) return;
         long now = world.getTotalWorldTime();
+        if (now % 10 == 0) {
+            CocoonVisibility.refresh(world, d);
+            installExtra(world, d);
+        }
+        if (cleared) return;
         if (now % 40 == 0) {
             for (Entity mob : world.getEntitiesWithinAABB(EntityLiving.class, bounds(d).grow(8),
                     e -> e.getEntityData().hasKey(BROOD) && e.getEntityData().getInteger(BROOD) != expedition
                             && Servants.ownerOf(e) == null)) mob.setDead();
         }
         // Restore only previously burst, authored cocoons, never overwrite player blocks.
-        if (restore != 0 && now % 20 == 0) {
-            for (int i = 0; i < COUNT; i++) {
-                long bit = 1L << i;
-                if ((restore & bit) == 0) continue;
+        if (!restore.isEmpty() && now % 20 == 0) {
+            for (int i = restore.nextSetBit(0); i >= 0 && i < COUNT; i = restore.nextSetBit(i + 1)) {
                 BlockPos pos = cocoon(d, i);
                 if (!world.isBlockLoaded(pos)) continue;
                 net.minecraft.block.Block block = world.getBlockState(pos).getBlock();
                 if (block == SwampCocoons.BROOD || block == Blocks.AIR
                         && world.setBlockState(pos, SwampCocoons.BROOD.getDefaultState(), 3)) {
-                    restore &= ~bit;
+                    restore.clear(i);
                     d.markDirty();
                 }
             }
@@ -158,8 +190,6 @@ public final class CrimsonCocoonRoom {
                 ItemStack torch = new ItemStack(Blocks.TORCH);
                 player.inventory.addItemStackToInventory(torch);
                 if (!torch.isEmpty()) player.dropItem(torch, false);
-                if (!HeldTorchLight.holdingTorch(player) && !player.isPotionActive(MobEffects.BLINDNESS))
-                    player.addPotionEffect(new PotionEffect(MobEffects.BLINDNESS, 25, 0, false, false));
                 player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.guide"), true);
                 world.playSound(null, player.getPosition(), SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.BLOCKS, .7F, .65F);
                 d.markDirty();
@@ -190,11 +220,43 @@ public final class CrimsonCocoonRoom {
         }
     }
 
+    private void installExtra(WorldServer world, LairEntranceData d) {
+        if (installed.nextClearBit(ORIGINAL_COUNT) >= COUNT) return;
+        boolean changed = false;
+        for (int i = installed.nextClearBit(ORIGINAL_COUNT); i < COUNT; i = installed.nextClearBit(i + 1)) {
+            BlockPos pos = cocoon(d, i);
+            if (!world.isBlockLoaded(pos)) continue;
+            if (opened.get(i) || world.getBlockState(pos).getBlock() == SwampCocoons.BROOD) {
+                installed.set(i);
+                changed = true;
+                continue;
+            }
+            int roof = d.entrance.getY() + d.layout.rooms[2].roof - 1;
+            boolean free = true;
+            for (int y = pos.getY(); y < roof; y++) {
+                BlockPos cell = new BlockPos(pos.getX(), y, pos.getZ());
+                net.minecraft.block.Block b = world.getBlockState(cell).getBlock();
+                if (d.playerBlocks.contains(cell.toLong()) || (b != Blocks.AIR && b != SwampCocoons.SILK)) {
+                    free = false;
+                    break;
+                }
+            }
+            if (!free) continue;
+            for (int y = roof - 1; y > pos.getY(); y--)
+                world.setBlockState(new BlockPos(pos.getX(), y, pos.getZ()), SwampCocoons.SILK.getDefaultState(), 2);
+            if (world.setBlockState(pos, SwampCocoons.BROOD.getDefaultState(), 3)) {
+                installed.set(i);
+                changed = true;
+            }
+        }
+        if (changed) d.markDirty();
+    }
+
     private int nearest(WorldServer world, LairEntranceData d, EntityPlayer player, double radius) {
         int selected = -1;
         double best = radius * radius;
         for (int i = 0; i < COUNT; i++) {
-            if ((opened & (1L << i)) != 0) continue;
+            if (opened.get(i)) continue;
             BlockPos pos = cocoon(d, i);
             double distance = pos.distanceSq(player.posX, player.posY + 1, player.posZ);
             if (distance > best || !world.isBlockLoaded(pos)
@@ -222,7 +284,7 @@ public final class CrimsonCocoonRoom {
             alarm = 0;
             EntityLiving mob = SwampCocoons.burstPassage(world, pos, expedition);
             if (mob != null) {
-                opened |= 1L << next;
+                opened.set(next);
                 player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.burst"), true);
             }
         }

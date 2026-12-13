@@ -83,7 +83,7 @@ public final class LairEntranceData extends WorldSavedData {
             queenDefeated = false;
             arenaGateInstalled = false;
             occupants.forEach(Set::clear);
-            wavesStarted = 0; ceilingWave = 0; stitchWave = 0; stitch.reset(); cocoonRoom.reset();
+            wavesStarted = 0; ceilingWave = 0; stitchWave = 0; stitch.reset(); cocoonRoom.newSite();
             chestsInstalled = 0;
             bonusChests = 0;
             enhancedChests = lightingInstalled = 0;

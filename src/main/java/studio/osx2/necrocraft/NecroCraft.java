@@ -136,6 +136,7 @@ public final class NecroCraft {
         ServantTags.register();
         SquadCombat.register();
         NecroSounds.network();
+        CocoonVisibility.network();
         ItemVenomDagger.register();
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerKey();

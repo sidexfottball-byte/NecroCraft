@@ -2380,3 +2380,5 @@ necrocraft.necromancer_preview.moves=Attack choices: %s
 necrocraft.necromancer_preview.played=Testing: %s
 necrocraft.bestiary.mob.goblin_king=Goblin King
 necrocraft.bestiary.mob.necromancer=Necromancer Lord
+item.necrocraft.goblin_turret.name=Goblin turret
+item.necrocraft.goblin_turret.tip=Shoots darts at monsters. Hit your own to take it up.

@@ -39,6 +39,8 @@ public final class EntityGoblinTrap extends Entity {
     private UUID owner;
     /** Part of the defences of a base: it does not rust and sets itself again. */
     private boolean stays;
+    /** A post of darts a player set down: it goes back into the pocket when they take it up. */
+    private boolean carried;
     /** On the client: the tick on which it was seen to go off. */
     public int shownSnap = -1;
 
@@ -66,6 +68,19 @@ public final class EntityGoblinTrap extends Entity {
         stays = true;
         dataManager.set(KIND, kind);
         resize();
+    }
+
+    boolean carried() { return carried; }
+
+    /** A post of darts set down by a player. */
+    void plant(UUID owner) {
+        fortify(DARTS, owner);
+        carried = true;
+    }
+
+    /** Only the posts of the wilds and those a player set down give a turret; a servant's defences do not, or they would be a farm of them. */
+    private void giveBack() {
+        if (kind() == DARTS && (owner == null || carried)) entityDropItem(new net.minecraft.item.ItemStack(GoblinDecor.TURRET), .3F);
     }
 
     /** A trap of the wilds: it keeps its place for good and catches whoever is no goblin; a blow of a player takes it apart. */
@@ -108,6 +123,7 @@ public final class EntityGoblinTrap extends Entity {
         }
         age++;
         if (!world.getBlockState(getPosition().down()).getMaterial().blocksMovement() || !stays && age > 1200) {
+            if (carried) giveBack();
             setDead();
             return;
         }
@@ -254,6 +270,7 @@ public final class EntityGoblinTrap extends Entity {
         if (world.isRemote || isDead || !(by instanceof EntityPlayer) || !(owner == null ? stays : belongsTo(by.getUniqueID()))) return false;
         sound(SoundEvents.ENTITY_ITEM_PICKUP, 1F, .7F);
         burst(EnumParticleTypes.SMOKE_NORMAL, 10, .3, .2);
+        if (!((EntityPlayer) by).isCreative()) giveBack();
         setDead();
         return true;
     }
@@ -264,6 +281,7 @@ public final class EntityGoblinTrap extends Entity {
         snappedAge = age;
         owner = tag.hasUniqueId("Owner") ? tag.getUniqueId("Owner") : null;
         stays = tag.getBoolean("Stays");
+        carried = tag.getBoolean("Carried");
         dataManager.set(KIND, tag.getInteger("Kind"));
         resize();
     }
@@ -273,6 +291,7 @@ public final class EntityGoblinTrap extends Entity {
         if (owner != null) tag.setUniqueId("Owner", owner);
         tag.setBoolean("Snapped", snapped());
         tag.setBoolean("Stays", stays);
+        tag.setBoolean("Carried", carried);
         tag.setInteger("Kind", kind());
     }
 }

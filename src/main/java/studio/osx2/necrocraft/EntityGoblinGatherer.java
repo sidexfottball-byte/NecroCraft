@@ -109,7 +109,7 @@ public final class EntityGoblinGatherer extends EntityGoblin {
         if (trapsLeft > 0 || !posts.isEmpty() || Servants.ownerOf(this) == null) return false;
         BlockPos middle = new BlockPos(owner.posX, owner.posY, owner.posZ);
         for (EntityGoblinTrap old : world.getEntitiesWithinAABB(EntityGoblinTrap.class, new net.minecraft.util.math.AxisAlignedBB(middle).grow(16, 6, 16)))
-            if (old.belongsTo(owner.getUniqueID())) old.setDead();
+            if (old.belongsTo(owner.getUniqueID()) && !old.carried()) old.setDead();
         int[] ring = {EntityGoblinTrap.SPIKES, EntityGoblinTrap.JAW, EntityGoblinTrap.FIRE,
                 EntityGoblinTrap.NET, EntityGoblinTrap.SPRING, EntityGoblinTrap.BOMB};
         for (int i = 0; i < 16; i++) {

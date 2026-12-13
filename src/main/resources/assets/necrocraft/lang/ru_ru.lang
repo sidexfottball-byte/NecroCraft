@@ -2380,3 +2380,5 @@ necrocraft.necromancer_preview.moves=Приёмы для проверки: %s
 necrocraft.necromancer_preview.played=Проверка: %s
 necrocraft.bestiary.mob.goblin_king=Король гоблинов
 necrocraft.bestiary.mob.necromancer=Владыка-Некромант
+item.necrocraft.goblin_turret.name=Гоблинская турель
+item.necrocraft.goblin_turret.tip=Стреляет дротиками по чудовищам. Ударь свою, чтобы забрать.

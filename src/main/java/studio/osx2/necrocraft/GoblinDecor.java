@@ -51,6 +51,7 @@ public final class GoblinDecor {
     public static final Block STAKE = new Stakes("goblin_stake", 0);
     public static final Block ROOM_TORCH = new GoblinTorch();
     public static final Item PROP = new ItemGoblinProp();
+    public static final Item TURRET = new ItemGoblinTurret();
     public static final Item RAVINE_MAP_DRAFT = new Item()
             .setRegistryName(NecroCraft.ID, "ravine_map_draft")
             .setUnlocalizedName(NecroCraft.ID + ".ravine_map_draft")
@@ -65,7 +66,7 @@ public final class GoblinDecor {
 
     @SubscribeEvent
     public static void items(RegistryEvent.Register<Item> event) {
-        event.getRegistry().registerAll(PROP, RAVINE_MAP_DRAFT);
+        event.getRegistry().registerAll(PROP, TURRET, RAVINE_MAP_DRAFT);
         for (Block block : BLOCKS) event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
     }
 
@@ -77,6 +78,8 @@ public final class GoblinDecor {
                 new net.minecraft.client.renderer.block.model.ModelResourceLocation(NecroCraft.ID + ":goblin_rack_hook", "inventory");
         @SubscribeEvent
         public static void register(ModelRegistryEvent event) {
+            ModelLoader.setCustomModelResourceLocation(TURRET, 0,
+                    new net.minecraft.client.renderer.block.model.ModelResourceLocation(TURRET.getRegistryName(), "inventory"));
             ModelLoader.setCustomModelResourceLocation(RAVINE_MAP_DRAFT, 0,
                     new net.minecraft.client.renderer.block.model.ModelResourceLocation(RAVINE_MAP_DRAFT.getRegistryName(), "inventory"));
             ModelLoader.setCustomModelResourceLocation(GoblinDomesticProps.RATION,0,

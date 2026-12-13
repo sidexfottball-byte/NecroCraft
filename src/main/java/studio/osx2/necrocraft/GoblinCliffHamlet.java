@@ -257,9 +257,12 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             put(x,y-2,z,NETH);put(x,y-1,z,EMBER);put(x,y,z,AIR);
             for(EnumFacing f:EnumFacing.HORIZONTALS)put(x+f.getFrontOffsetX(),y-1,z+f.getFrontOffsetZ(),STONE);
         }
+        /** A lamp post standing on the floor itself; a short timber footing only where there is nothing to stand on. */
         void lamp(int x,int y,int z){
-            put(x,y,z,WALL);
-            lantern(x,y+1,z);
+            IBlockState under=blocks.get(at.add(x,y-1,z));
+            if(under==null)under=w.getBlockState(at.add(x,y-1,z));
+            if(!under.getMaterial().blocksMovement())footing(x,y-1,z,FRAME);
+            lantern(x,y,z);
         }
         void lantern(int x,int y,int z){
             for(int dy=0;dy<3;dy++)put(x,y+dy,z,AIR);
@@ -356,11 +359,12 @@ public final class GoblinCliffHamlet extends WorldSavedData {
         }
         void palisade(int z){
             for(int x=-11;x<=11;x++){
-                if(Math.abs(x)<3||Math.abs(x)>8||x%2==0)continue;
+                if(Math.abs(x)<4||Math.abs(x)>8)continue;
                 int y=GoblinCamp.floor(w,at.getX()+x,at.getZ()+z);
                 if(y<64||y>81)continue;
-                for(int k=y;k<y+3+(Math.abs(x)%3);k++)put(x,k,z,FRAME);
-                put(x,y+3+Math.abs(x)%3,z,GoblinDecor.STAKE.getDefaultState());
+                // One wall, sharpened on every other log.
+                for(int k=y;k<y+3;k++)put(x,k,z,FRAME);
+                if(x%2!=0)put(x,y+3,z,GoblinDecor.STAKE.getDefaultState());
             }
             for(int x:new int[]{-4,4})lamp(x,74,z);
         }
@@ -824,10 +828,22 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             org.apache.logging.log4j.LogManager.getLogger("NecroCraft")
                     .info("Built cliff hamlet at {} (houses {}, bridges {}, lookouts 2, drifts {}, blocks {}, lower ward {}, royal hall {}, decor {})",at,8+4*wings,6+2*wings,drifts,blocks.size(),lowerWard,royalHall,furnished);
         }
+        private static final int[] KEEPSAKES={EntityGoblinProp.TOTEM,EntityGoblinProp.DRUM,EntityGoblinProp.CAULDRON,
+                EntityGoblinProp.BONES,EntityGoblinProp.RUNE_STONE,EntityGoblinProp.LOOT,EntityGoblinProp.BRAZIER,
+                EntityGoblinProp.THRONE,EntityGoblinProp.STASH,EntityGoblinProp.RACK,EntityGoblinProp.GOLD_PILE,
+                EntityGoblinProp.SCARECROW,EntityGoblinProp.BANNER_POLE};
+        private static final int[] HUNG_THINGS={EntityGoblinProp.SKULLS,EntityGoblinProp.HANGING,EntityGoblinProp.CAGE};
         int furnished;
         /** Trade furnishings inside the cabins and market stalls, mine furnishings on the work platforms. */
         void furnish(){
-            for(Room room:rooms) room.furnish();
+            int turn=(int)Math.floorMod(w.getSeed()^at.toLong(),(long)KEEPSAKES.length);
+            for(int i=0;i<rooms.size();i++){
+                Room room=rooms.get(i);
+                room.furnish();
+                // Against the back wall, so no two houses in a row are furnished alike.
+                decor(room.side*(room.x+5),room.y+1,room.z,KEEPSAKES[(turn+i)%KEEPSAKES.length],room.side>0?90:270);
+                if(i%2==0)hang(room.side*(room.x+3),room.y+1,room.z,HUNG_THINGS[(turn+i/2)%HUNG_THINGS.length]);
+            }
             if(minersYard){
                 // Keep x=9 as the clear route from the two-block opening to the planters and rack.
                 decor(7,79,-17,EntityGoblinProp.SCARECROW,45);
@@ -990,6 +1006,19 @@ public final class GoblinCliffHamlet extends WorldSavedData {
             boolean walkable(BlockPos p){
                 return w.isBlockLoaded(p)&&w.isAirBlock(p)&&w.isAirBlock(p.up())
                         &&w.getBlockState(p.down()).isSideSolid(w,p.down(),EnumFacing.UP);
+            }
+        }
+        /** Hangs a thing from the first block above the given place, if it has the room to hang. */
+        void hang(int x,int y,int z,int kind){
+            BlockPos p=at.add(x,y,z);
+            for(int up=3;up<=8;up++){
+                BlockPos hold=p.up(up);
+                if(!w.isBlockLoaded(hold)||w.isAirBlock(hold))continue;
+                if(!w.isAirBlock(hold.down())||!w.getEntitiesWithinAABB(EntityGoblinProp.class,
+                        new net.minecraft.util.math.AxisAlignedBB(hold.down(2))).isEmpty())return;
+                boolean full=w.getBlockState(hold).isFullBlock();
+                if(w.spawnEntity(new EntityGoblinProp(w,kind,hold.getX()+.5,hold.getY()+(full?0:.1),hold.getZ()+.5,0)))furnished++;
+                return;
             }
         }
         void decor(int x,int y,int z,int kind,float yaw){

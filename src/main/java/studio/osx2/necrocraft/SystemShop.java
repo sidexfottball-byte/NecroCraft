@@ -267,11 +267,14 @@ public final class SystemShop {
 
     /** What the client last heard; read by the shop window. */
     public static volatile int shownCoins, shownRank;
+    /** Grows with every answer from the server, so the window knows its purchase was heard. */
+    public static volatile int replies;
 
     public static final class StateHandler implements IMessageHandler<State, IMessage> {
         @Override public IMessage onMessage(State message, MessageContext context) {
             shownCoins = message.coins;
             shownRank = message.rank;
+            replies++;
             return null;
         }
     }

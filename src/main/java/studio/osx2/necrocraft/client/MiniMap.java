@@ -5,6 +5,7 @@ import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
@@ -37,16 +38,21 @@ import studio.osx2.necrocraft.CocoonVisibility;
 /**
  * A round map in the top left corner that turns with the player. The ground is read from the world around the player a
  * few columns at a time and kept in a texture; under a roof (caves, the Nether) it shows the floor the player walks on.
- * Dots mark servants, foes, other players and portals. M cycles: normal, wide, hidden.
+ * Dots mark servants, foes, other players and portals. M opens the big map ({@link BigMapScreen}), Shift+M hides or shows
+ * the small one. Whatever was once seen is remembered for the big map until the player leaves the world.
  */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class MiniMap {
     static final KeyBinding KEY = new KeyBinding("key.necrocraft.minimap", Keyboard.KEY_M, "key.categories.necrocraft");
     /** Blocks across the texture; the map shows a circle of it. */
     private static final int SIZE = 128, HALF = SIZE / 2, BUDGET = 1400;
-    private static final int RADIUS = 46, MARGIN = 8;
-    private static final int NORMAL = 0, WIDE = 1, HIDDEN = 2;
-    private static int mode = NORMAL;
+    private static final int RADIUS = 30, MARGIN = 6;
+    private static boolean hidden;
+    /** Remembered ground: 256 colours a chunk, per dimension. The oldest looked at is forgotten first. */
+    private static final int MEMORY = 6000, CHUNKS_A_TICK = 5;
+    private static final java.util.Map<Integer, java.util.Map<Long, int[]>> SEEN = new java.util.HashMap<>();
+    private static Object session;
+    private static int ring, ringStep;
 
     private static DynamicTexture texture;
     private static int[] pixels;
@@ -60,10 +66,43 @@ public final class MiniMap {
     @SubscribeEvent
     public static void key(InputEvent.KeyInputEvent event) {
         if (!KEY.isPressed()) return;
-        mode = (mode + 1) % 3;
-        openedAt = System.nanoTime();
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.player != null) mc.player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation("necrocraft.minimap.mode." + mode), true);
+        if (mc.player == null) return;
+        if (GuiScreen.isShiftKeyDown()) {
+            hidden = !hidden;
+            openedAt = System.nanoTime();
+            mc.player.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation("necrocraft.minimap.mode." + (hidden ? 1 : 0)), true);
+        } else mc.displayGuiScreen(new BigMapScreen());
+    }
+
+    static java.util.Map<Long, int[]> seen(int dimension) {
+        return SEEN.computeIfAbsent(dimension, d -> new java.util.LinkedHashMap<Long, int[]>(256, .75F, true) {
+            @Override protected boolean removeEldestEntry(java.util.Map.Entry<Long, int[]> eldest) { return size() > MEMORY; }
+        });
+    }
+
+    /** Walks the loaded chunks outward from the player, a few every tick, and writes them down. */
+    private static void remember(Minecraft mc) {
+        int reach = Math.max(2, mc.gameSettings.renderDistanceChunks);
+        java.util.Map<Long, int[]> map = seen(mc.world.provider.getDimension());
+        for (int done = 0; done < CHUNKS_A_TICK; done++) {
+            int side = ring * 2 + 1, around = ring == 0 ? 1 : ring * 8;
+            if (ringStep >= around) {
+                ringStep = 0;
+                ring = ring >= reach ? 0 : ring + 1;
+                continue;
+            }
+            int i = ringStep++, cx = (MathHelper.floor(mc.player.posX) >> 4), cz = (MathHelper.floor(mc.player.posZ) >> 4);
+            if (ring > 0) {
+                int edge = i / (side - 1), along = i % (side - 1) - ring;
+                cx += edge == 0 ? along : edge == 1 ? ring : edge == 2 ? -along : -ring;
+                cz += edge == 0 ? -ring : edge == 1 ? along : edge == 2 ? ring : -along;
+            }
+            if (!mc.world.isBlockLoaded(new BlockPos(cx << 4, 0, cz << 4))
+                    || mc.world.getChunkFromChunkCoords(cx, cz).isEmpty()) continue;
+            int[] colours = map.computeIfAbsent(net.minecraft.util.math.ChunkPos.asLong(cx, cz), key -> new int[256]);
+            for (int n = 0; n < 256; n++) colours[n] = colour(mc.world, (cx << 4) + n % 16, (cz << 4) + n / 16);
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ reading the ground
@@ -71,7 +110,12 @@ public final class MiniMap {
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (event.phase != TickEvent.Phase.END || mc.world == null || mc.player == null || mode == HIDDEN) return;
+        if (mc.getConnection() != session) {
+            session = mc.getConnection();
+            SEEN.clear();
+            anchorX = Integer.MIN_VALUE;
+        }
+        if (event.phase != TickEvent.Phase.END || mc.world == null || mc.player == null) return;
         if (texture == null) {
             texture = new DynamicTexture(SIZE, SIZE);
             pixels = texture.getTextureData();
@@ -85,6 +129,8 @@ public final class MiniMap {
             anchorX = px;
             anchorZ = pz;
             dimension = mc.world.provider.getDimension();
+            // Another floor of the caves: what was remembered of them no longer fits.
+            if (below || underground) seen(dimension).clear();
             underground = below;
             layerY = py;
             cursor = 0;
@@ -98,6 +144,7 @@ public final class MiniMap {
             pixels[i] = colour(mc.world, x, z);
         }
         texture.updateDynamicTexture();
+        remember(mc);
     }
 
     private static int colour(World world, int x, int z) {
@@ -148,15 +195,16 @@ public final class MiniMap {
     @SubscribeEvent
     public static void draw(RenderGameOverlayEvent.Post event) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || mode == HIDDEN || texture == null || mc.player == null
+        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || hidden || texture == null || mc.player == null
+                || mc.currentScreen instanceof BigMapScreen
                 || CocoonVisibility.inside(mc.player)
                 || mc.gameSettings.showDebugInfo || mc.gameSettings.hideGUI) return;
         ScaledResolution screen = event.getResolution();
         float open = SystemScreen.ease(SystemScreen.since(openedAt) / .3F);
         float radius = RADIUS * (.6F + .4F * open);
         float cx = MARGIN + RADIUS + 4, cy = MARGIN + RADIUS + 4;
-        // Blocks from the middle to the rim: normal and wide.
-        float reach = mode == WIDE ? 60 : 32;
+        // Blocks from the middle to the rim.
+        float reach = 30;
         float scale = radius / reach;
         EntityPlayer player = mc.player;
         float partial = event.getPartialTicks();
@@ -218,13 +266,17 @@ public final class MiniMap {
                 sx *= (radius - 2) / far;
                 sy *= (radius - 2) / far;
             }
-            float size = portal ? 2.4F : entity instanceof EntityPlayer ? 2F : 1.5F;
+            float size = portal ? 1.9F : entity instanceof EntityPlayer ? 1.6F : 1.1F;
             float alpha = Math.abs(entity.posY - player.posY) > 12 ? .45F : 1;
             dot(cx + (float) sx, cy + (float) sy, size, (int) (alpha * 255) << 24 | colour);
         }
 
         // The player: an arrow, always pointing up.
-        arrow(cx, cy, 0xffffffff);
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(cx, cy, 0);
+        GlStateManager.scale(.75F, .75F, 1);
+        arrow(0, 0, 0xffffffff);
+        GlStateManager.popMatrix();
 
         GlStateManager.enableTexture2D();
         FontRenderer font = SmoothFont.get();
@@ -232,18 +284,26 @@ public final class MiniMap {
         double na = turn - Math.PI / 2;
         String north = I18n.format("necrocraft.minimap.north");
         float nx = cx + (float) Math.cos(na) * (radius + 1), ny = cy + (float) Math.sin(na) * (radius + 1);
-        disc(nx, ny, 5, 0, 0xff0d1d36);
+        disc(nx, ny, 4, 0, 0xff0d1d36);
         GlStateManager.enableTexture2D();
-        font.drawStringWithShadow(north, nx - font.getStringWidth(north) / 2F, ny - 4, 0xffff7a7a);
+        small(font, north, nx, ny - 3, 0xffff7a7a);
         // Coordinates under the disc.
         String where = MathHelper.floor(player.posX) + "  " + MathHelper.floor(player.posY) + "  " + MathHelper.floor(player.posZ);
-        font.drawStringWithShadow(where, cx - font.getStringWidth(where) / 2F, cy + radius + 6, 0xffe4f3ff);
+        small(font, where, cx, cy + radius + 5, 0xffe4f3ff);
         GlStateManager.color(1, 1, 1, 1);
         GlStateManager.enableCull();
         GlStateManager.popMatrix();
     }
 
-    private static int markColour(Entity entity, java.util.Set<java.util.UUID> mine) {
+    private static void small(FontRenderer font, String text, float x, float y, int color) {
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, 0);
+        GlStateManager.scale(.75F, .75F, 1);
+        font.drawStringWithShadow(text, -font.getStringWidth(text) / 2F, 0, color);
+        GlStateManager.popMatrix();
+    }
+
+    static int markColour(Entity entity, java.util.Set<java.util.UUID> mine) {
         if (entity instanceof EntityGate || entity instanceof EntityLairPortal) return 0xb56bff;
         if (entity instanceof EntityPlayer) return 0xffffff;
         if (!(entity instanceof EntityLivingBase) || !entity.isEntityAlive()) return 0;
@@ -294,12 +354,12 @@ public final class MiniMap {
         Tessellator.getInstance().draw();
     }
 
-    private static void dot(float x, float y, float r, int argb) {
+    static void dot(float x, float y, float r, int argb) {
         disc(x, y, r + .7F, 0, (argb & 0xff000000) | 0x000000);
         disc(x, y, r, 0, argb);
     }
 
-    private static void arrow(float x, float y, int argb) {
+    static void arrow(float x, float y, int argb) {
         colour(0xcc000000);
         tri(x, y - 5.2F, x - 3.8F, y + 4, x + 3.8F, y + 4);
         colour(argb);

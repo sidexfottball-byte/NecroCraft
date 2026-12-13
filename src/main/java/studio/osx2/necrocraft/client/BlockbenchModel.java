@@ -47,10 +47,13 @@ final class BlockbenchModel {
     private static final class Key {
         final double time;
         final double[] value;
+        /** A key on a curve ("catmullrom" in Blockbench): the motion runs through it instead of stopping there. */
+        final boolean curved;
 
-        Key(double time, double[] value) {
+        Key(double time, double[] value, boolean curved) {
             this.time = time;
             this.value = value;
+            this.curved = curved;
         }
     }
 
@@ -139,7 +142,8 @@ final class BlockbenchModel {
                             }
                             List<Key> list = "position".equals(channel) ? track.position : "scale".equals(channel) ? track.scale : track.rotation;
                             if ("rotation".equals(channel) || "position".equals(channel) || "scale".equals(channel))
-                                list.add(new Key(key.get("time").getAsDouble(), value));
+                                list.add(new Key(key.get("time").getAsDouble(), value,
+                                        key.has("interpolation") && "catmullrom".equals(key.get("interpolation").getAsString())));
                         }
                         for (List<Key> list : new List[]{track.rotation, track.position, track.scale})
                             list.sort((a, b) -> Double.compare(a.time, b.time));
@@ -216,6 +220,9 @@ final class BlockbenchModel {
 
     // ---------------------------------------------------------------------------------------------- sampling
 
+    /** The speed through a key between two slopes: none where they disagree, else their harmonic mean. */
+    private static double tangent(double a, double b) { return a * b <= 0 ? 0 : 2 * a * b / (a + b); }
+
     private static double[] sample(List<Key> keys, double time, double length, boolean loops, double[] fallback) {
         if (keys.isEmpty()) return fallback;
         if (keys.size() == 1) return keys.get(0).value;
@@ -227,8 +234,25 @@ final class BlockbenchModel {
             if (t <= next.time) {
                 double span = next.time - previous.time;
                 double f = span <= 0 ? 1 : (t - previous.time) / span;
-                f = f * f * (3 - 2 * f);
                 double[] result = new double[3];
+                if (span > 0 && (previous.curved || next.curved)) {
+                    // A Hermite curve through the keys, with no overshoot: the speed carries across a key that lies on
+                    // the way, and eases to nothing where the motion turns back or holds.
+                    Key before = i >= 2 ? keys.get(i - 2) : loops && keys.size() > 2 ? keys.get(keys.size() - 2) : null;
+                    Key after = i + 1 < keys.size() ? keys.get(i + 1) : loops && keys.size() > 2 ? keys.get(1) : null;
+                    double beforeSpan = before == null ? 0 : i >= 2 ? previous.time - before.time : length - before.time + previous.time;
+                    double afterSpan = after == null ? 0 : i + 1 < keys.size() ? after.time - next.time : length - next.time + after.time;
+                    double f2 = f * f, f3 = f2 * f;
+                    for (int k = 0; k < 3; k++) {
+                        double slope = (next.value[k] - previous.value[k]) / span;
+                        double in = beforeSpan <= 0 ? 0 : tangent((previous.value[k] - before.value[k]) / beforeSpan, slope);
+                        double out = afterSpan <= 0 ? 0 : tangent(slope, (after.value[k] - next.value[k]) / afterSpan);
+                        result[k] = (2 * f3 - 3 * f2 + 1) * previous.value[k] + (f3 - 2 * f2 + f) * span * in
+                                + (-2 * f3 + 3 * f2) * next.value[k] + (f3 - f2) * span * out;
+                    }
+                    return result;
+                }
+                f = f * f * (3 - 2 * f);
                 for (int k = 0; k < 3; k++) result[k] = previous.value[k] + (next.value[k] - previous.value[k]) * f;
                 return result;
             }

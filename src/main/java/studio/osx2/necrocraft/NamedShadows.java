@@ -61,9 +61,9 @@ public final class NamedShadows {
     static void dress(ServantType type, EntityLiving body) {
         IAttributeInstance life = body.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH);
         if (life.getModifier(mark(type)) == null) life.applyModifier(new AttributeModifier(mark(type), "named shadow", 0, 0));
-        life.setBaseValue(type == ServantType.FANG ? 90 : type == ServantType.IGRIS ? 110 : 150);
+        life.setBaseValue(type == ServantType.FANG ? 90 : type == ServantType.IGRIS ? 110 : 260);
         IAttributeInstance attack = body.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE);
-        if (attack != null) attack.setBaseValue(type == ServantType.FANG ? 9 : type == ServantType.IGRIS ? 10 : 13);
+        if (attack != null) attack.setBaseValue(type == ServantType.FANG ? 9 : type == ServantType.IGRIS ? 10 : 20);
         body.getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.7);
         body.setHealth(body.getMaxHealth());
         if (type == ServantType.IGRIS) {

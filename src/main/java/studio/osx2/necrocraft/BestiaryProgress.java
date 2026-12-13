@@ -39,6 +39,7 @@ public final class BestiaryProgress {
     private static Capability<BestiaryProgress> capability = null;
 
     private final Map<ResourceLocation, Integer> counts = new HashMap<>();
+    private final java.util.Map<ResourceLocation, Integer> taken = new java.util.HashMap<>();
     private final Map<ResourceLocation, SoulProgress> souls = new HashMap<>();
     private final Map<ServantType, NBTTagCompound> variants = new EnumMap<>(ServantType.class);
     private int playerExperience;
@@ -256,9 +257,18 @@ public final class BestiaryProgress {
     /** Takes a shadow back out of the book; what it has learned is kept for when it is won again. */
     void forget(ResourceLocation mob) {
         counts.remove(mob);
+        taken.remove(mob);
+    }
+
+    /** How many shadows of this creature have been taken: that many of it can stand in the field. A named one is single. */
+    int copies(ResourceLocation mob) {
+        if (!hasUnlocked(mob)) return 0;
+        ServantType named = ServantType.byId(mob);
+        return named != null && named.isNamed() ? 1 : Math.max(1, taken.getOrDefault(mob, 0));
     }
 
     void extract(ResourceLocation mob) {
+        taken.put(mob, Math.min(SquadRules.LIMIT, copies(mob) + 1));
         counts.put(mob, BestiaryKills.requiredKills(mob));
     }
 
@@ -294,6 +304,9 @@ public final class BestiaryProgress {
             NBTTagCompound counts = new NBTTagCompound();
             progress.counts.forEach((mob, kills) -> counts.setInteger(mob.toString(), kills));
             data.setTag("Kills", counts);
+            NBTTagCompound taken = new NBTTagCompound();
+            progress.taken.forEach((mob, number) -> taken.setInteger(mob.toString(), number));
+            data.setTag("Taken", taken);
             data.setInteger("PlayerExperience", progress.playerExperience);
             NBTTagCompound souls = new NBTTagCompound();
             progress.souls.forEach((mob, soul) -> {
@@ -424,6 +437,10 @@ public final class BestiaryProgress {
                 }
             }
             // Earlier versions stored kill counts directly at the root.
+            progress.taken.clear();
+            NBTTagCompound shadows = data.getCompoundTag("Taken");
+            for (String key : shadows.getKeySet())
+                progress.taken.put(new ResourceLocation(key), Math.max(0, Math.min(SquadRules.LIMIT, shadows.getInteger(key))));
             NBTTagCompound counts = data.hasKey("Kills", NBT.TAG_COMPOUND) ? data.getCompoundTag("Kills") : data;
             for (String key : counts.getKeySet()) {
                 ResourceLocation mob = new ResourceLocation(key);

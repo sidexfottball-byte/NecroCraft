@@ -2412,3 +2412,5 @@ necrocraft.merc.sly0=(шёпотом) Не сейчас... подожди.
 necrocraft.merc.sly1=А много у тебя с собой ценного? Так, из любопытства.
 necrocraft.merc.sly2=Ты иди вперёд, я прикрою сзади.
 necrocraft.merc.sly3=(шёпотом) У босса, как договаривались.
+necrocraft.summoning.no_copies=Все взятые тени этого существа уже на поле. Добудь ещё одну.
+necrocraft.shadow.another=Тень извлечена. Теперь таких у тебя: %s.

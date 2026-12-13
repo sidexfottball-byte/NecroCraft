@@ -161,6 +161,12 @@ public final class Servants {
         if (activeCount(player) >= SquadRules.limit(ShadowMonarch.is(progress.system))) {
             return "army_full";
         }
+        // no more of one creature in the field than shadows taken of it
+        if (!carrying && !player.isCreative() && !type.isQueen()) {
+            int out = 0;
+            for (EntityLiving servant : servantsOf(player)) if (servant.isEntityAlive() && ServantType.of(servant) == type) out++;
+            if (out >= progress.copies(type.id)) return "no_copies";
+        }
         return !carrying && progress.mana() < ShadowMonarch.cost(ShadowMonarch.is(progress.system), type.manaCost) ? "low_mana" : null;
     }
 

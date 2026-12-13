@@ -63,7 +63,7 @@ public final class BestiaryKills {
         }
         if (killer instanceof EntityPlayerMP) {
             recordPlayerKill((EntityPlayerMP) killer, victim);
-        } else if (killer instanceof EntityLiving && victim instanceof IMob && Servants.ownerOf(killer) != null) {
+        } else if (killer instanceof EntityLiving && Servants.ownerOf(killer) != null) {
             rewardServantKill((EntityLiving) killer, victim);
         }
     }
@@ -136,23 +136,11 @@ public final class BestiaryKills {
         }
         ResourceLocation mob = EntityList.getKey(victim);
         ServantType type = ServantType.byId(mob);
-        // A showcase (including /summon and the animation command) is not a tower victory.
-        if (victim instanceof EntityNecromancer && !((EntityNecromancer) victim).yieldsShadow()) return;
-        // an honest hunter gives no shadow: only one that turned on its leader
-        if (victim instanceof EntityMercenary && !((EntityMercenary) victim).traitor()) return;
         boolean changed = false;
         ResourceLocation unlockedSoul = null;
-        if (mob != null && ("minecraft".equals(mob.getResourceDomain()) || SpiderFieldGuide.of(mob)!=null || EntityThief.ID.equals(mob)
-                || ServantType.isGoblin(mob) || ServantType.isMercenary(mob) || type == ServantType.NECROMANCER)
-                && (type == null || type.isEnabled())) {
-            if (progress.hasUnlocked(mob)) {
-                changed = ShadowArmy.gain(player, progress, mob, (int) victim.getMaxHealth() / 4);
-                // The harvest contract draws shadows from creatures already known as well.
-                if (type != null && !type.isQueen() && SystemQuests.wants(player, SystemQuests.Quest.HARVEST))
-                    ShadowExtraction.offer(player, progress, mob, type, victim, null, victim.posX, victim.posY, victim.posZ);
-            } else if (type != null && type.isQueen() == false && !leavesNamedShadow(progress, victim)) {
-                ShadowExtraction.offer(player, progress, mob, type, victim, null, victim.posX, victim.posY, victim.posZ);
-            }
+        if (givesShadow(victim, mob, type)) {
+            if (progress.hasUnlocked(mob)) changed = ShadowArmy.gain(player, progress, mob, (int) victim.getMaxHealth() / 4);
+            offerShadow(player, progress, mob, type, victim);
         }
         if (victim instanceof IMob) {
             changed |= progress.gainPlayerExperience((int) victim.getMaxHealth() / 2);
@@ -160,6 +148,26 @@ public final class BestiaryKills {
         if (changed) {
             BestiaryProgressNetwork.sendProgress(player, unlockedSoul);
         }
+    }
+
+    /** Every fresh corpse leaves its shadow to be taken, while there is room for one more of its kind. */
+    private static void offerShadow(EntityPlayerMP player, BestiaryProgress progress, ResourceLocation mob,
+                                    @Nullable ServantType type, EntityLivingBase victim) {
+        if (type == null || type.isQueen() || type.isNamed() || leavesNamedShadow(progress, victim)) return;
+        // The harvest contract asks for shadows even of those the player has enough of.
+        if (!ShadowExtraction.wanted(progress, mob) && !SystemQuests.wants(player, SystemQuests.Quest.HARVEST)) return;
+        ShadowExtraction.offer(player, progress, mob, type, victim, null, victim.posX, victim.posY, victim.posZ);
+    }
+
+    /** What may leave a shadow: the same creatures whoever struck the last blow. */
+    private static boolean givesShadow(EntityLivingBase victim, @Nullable ResourceLocation mob, @Nullable ServantType type) {
+        // A showcase (including /summon and the animation command) is not a tower victory.
+        if (victim instanceof EntityNecromancer && !((EntityNecromancer) victim).yieldsShadow()) return false;
+        // an honest hunter gives no shadow: only one that turned on its leader
+        if (victim instanceof EntityMercenary && !((EntityMercenary) victim).traitor()) return false;
+        return mob != null && ("minecraft".equals(mob.getResourceDomain()) || SpiderFieldGuide.of(mob) != null || EntityThief.ID.equals(mob)
+                || ServantType.isGoblin(mob) || ServantType.isMercenary(mob) || type == ServantType.NECROMANCER)
+                && (type == null || type.isEnabled());
     }
 
     /** The master of an A or S gate: its named shadow is offered when the gate falls, in place of the ordinary one. */
@@ -180,6 +188,11 @@ public final class BestiaryKills {
         if (progress == null) {
             return;
         }
+        ResourceLocation mob = EntityList.getKey(victim);
+        ServantType type = ServantType.byId(mob);
+        // what the shadow cut down can be raised just as what the player cuts down
+        if (givesShadow(victim, mob, type)) offerShadow(owner, progress, mob, type, victim);
+        if (!(victim instanceof IMob)) return;
         int experience = (int) victim.getMaxHealth() / 2;
         boolean changed = progress.gainPlayerExperience(experience);
         ResourceLocation killerSoul = servantSoul(killer);

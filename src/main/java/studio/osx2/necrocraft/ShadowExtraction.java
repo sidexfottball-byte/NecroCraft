@@ -92,6 +92,14 @@ public final class ShadowExtraction {
                 new net.minecraft.util.text.TextComponentKeybind("key.necrocraft.boost")), true);
     }
 
+    /**
+     * Whether another shadow of this creature is still worth offering: one the player does not have, or fewer of than the
+     * largest squad.
+     */
+    static boolean wanted(BestiaryProgress progress, ResourceLocation mob) {
+        return progress.copies(mob) < SquadRules.LIMIT;
+    }
+
     /** The shadow of a gate's master; its silhouette is built from the type, not from a corpse. */
     static void offerNamed(EntityPlayerMP player, BestiaryProgress progress, ServantType type, double x, double y, double z,
                            boolean body, float yaw) {
@@ -172,20 +180,13 @@ public final class ShadowExtraction {
                 progress.extract(offer.mob);
                 if (!known && offer.type.isEnabled()) progress.putInWheel(offer.type);
                 if (!known && offer.victim != null && !offer.type.legacyAi) progress.captureVariant(offer.type, offer.victim);
-                // The other corpses of the same creature have nothing more to give, unless the harvest asks for them.
-                if (!SystemQuests.wants(player, SystemQuests.Quest.HARVEST)) {
-                    ResourceLocation taken = offer.mob;
-                    for (Offer other : new ArrayList<>(list))
-                        if (other.mob.equals(taken)) {
-                            list.remove(other);
-                            send(player, other, 2, 0F);
-                        }
-                }
             }
             SystemQuests.event(player, SystemQuests.Kind.HARVEST, 1);
             world.spawnParticle(EnumParticleTypes.SPELL_WITCH, offer.x, offer.y + 1, offer.z, 80, .4, .9, .4, .1);
             world.playSound(null, offer.x, offer.y, offer.z, SoundEvents.ENTITY_ENDERMEN_TELEPORT, SoundCategory.PLAYERS, .7F, .6F);
-            player.sendStatusMessage(new TextComponentTranslation("necrocraft.shadow.success"), true);
+            int copies = offer.queen != null ? 1 : progress.copies(offer.mob);
+            player.sendStatusMessage(copies > 1 ? new TextComponentTranslation("necrocraft.shadow.another", copies)
+                    : new TextComponentTranslation("necrocraft.shadow.success"), true);
             BestiaryProgressNetwork.sendProgress(player, offer.queen != null ? offer.queen.soulId : offer.mob);
         } else {
             boolean last = offer.tries <= 0;

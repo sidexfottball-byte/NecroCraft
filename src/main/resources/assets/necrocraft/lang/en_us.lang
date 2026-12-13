@@ -2412,3 +2412,5 @@ necrocraft.merc.sly0=(whispering) Not yet... wait.
 necrocraft.merc.sly1=Carrying anything valuable? Just curious.
 necrocraft.merc.sly2=You go ahead, I'll cover the back.
 necrocraft.merc.sly3=(whispering) At the boss, like we said.
+necrocraft.summoning.no_copies=Every shadow you took of this creature is already out. Take another.
+necrocraft.shadow.another=Shadow extracted. You now hold %s of these.

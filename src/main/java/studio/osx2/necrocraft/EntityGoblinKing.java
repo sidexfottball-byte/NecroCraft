@@ -48,10 +48,12 @@ public final class EntityGoblinKing extends EntityGoblin {
     private static final DataParameter<Boolean> CAGELESS = EntityDataManager.createKey(EntityGoblinKing.class, DataSerializers.BOOLEAN);
     /** On the cage he threw: how many blows it has taken. */
     static final String THROWN_CAGE = "NecroCraftKingCage";
-    /** The fork: the warning ends and it strikes at PIN_HIT, and stays stuck in the ground until PIN_FREE. */
-    private static final int PIN_WARN = 4, PIN_HIT = 22, PIN_FREE = 42, CAGE_THROWN = 20, CAGE_FALLS = 30, COINS_THROWN = 14;
-    private int nextPin = 90, nextCage = 160, nextCoins = 220;
-    private float pinYaw;
+    /** The tick of each move at which the fork leaves his hand, the cage his back, the coins his purse. */
+    private static final int FORK_GONE = 6, CAGE_THROWN = 20, CAGE_FALLS = 30, COINS_THROWN = 14;
+    private static final DataParameter<Boolean> FORKLESS = EntityDataManager.createKey(EntityGoblinKing.class, DataSerializers.BOOLEAN);
+    private int nextFork = 90, nextCage = 160, nextCoins = 220;
+    private java.util.UUID thrownFork;
+    private long forklessSince;
     private BlockPos cageSpot, coinSpot;
     private long cageFallsAt, cageBackAt, distractUntil, crownlessSince;
     private java.util.UUID thrownCage;
@@ -92,6 +94,7 @@ public final class EntityGoblinKing extends EntityGoblin {
         dataManager.register(FIST, EMPTY);
         dataManager.register(CROWNLESS, false);
         dataManager.register(CAGELESS, false);
+        dataManager.register(FORKLESS, false);
         dataManager.register(SEATED, false);
         dataManager.register(MINE_HIDDEN,false);
     }
@@ -106,6 +109,7 @@ public final class EntityGoblinKing extends EntityGoblin {
     public boolean seated() { return dataManager.get(SEATED); }
     public boolean crownless() { return dataManager.get(CROWNLESS); }
     public boolean cageless() { return dataManager.get(CAGELESS); }
+    public boolean forkless() { return dataManager.get(FORKLESS); }
 
     void enthrone(BlockPos at, float yaw) {
         throne = at;
@@ -221,6 +225,7 @@ public final class EntityGoblinKing extends EntityGoblin {
             else coinSpot = null;
         }
         if (crownless()) seekCrown();
+        else if (forkless()) seekFork();
         calm = getAttackTarget() == null ? calm + 1 : 0;
         if (calm > 400) cage = CAGE;
         else if (cage < CAGE && ticksExisted % 400 == 0) cage++;
@@ -396,7 +401,7 @@ public final class EntityGoblinKing extends EntityGoblin {
             }
         } else if (move == ROLL) rolling(tick);
         else if (move == BELCH) belching(tick);
-        else if (move == PIN) pinning(tick, target);
+        else if (move == FORK_THROW) forking(tick, target);
         else if (move == CAGE_DROP) caging(tick, target);
         else if (move == COINS) {
             if (tick < COINS_THROWN && target != null) faceEntity(target, 20, 20);
@@ -633,61 +638,41 @@ public final class EntityGoblinKing extends EntityGoblin {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------ the fork pinned
+    // ------------------------------------------------------------------------------------------------ the fork thrown
 
-    /** Three lines of red dust run from him towards the target; then the fork comes down along them and sticks. */
-    private void pinning(int tick, EntityLivingBase target) {
-        WorldServer server = (WorldServer) world;
-        if (tick < PIN_WARN && target != null) {
-            faceEntity(target, 40, 40);
-            pinYaw = (float) Math.toDegrees(Math.atan2(target.posZ - posZ, target.posX - posX));
-        }
-        if (tick >= PIN_WARN && tick < PIN_HIT && tick % 2 == 0)
-            for (int line = -1; line <= 1; line++)
-                for (double along = 1.5; along <= 9; along += .75) {
-                    double[] at = pinPoint(line, along);
-                    server.spawnParticle(EnumParticleTypes.REDSTONE, at[0], posY + .15, at[1], 0, .9, .05, .05, 1);
-                }
-        if (tick == PIN_HIT) {
-            playSound(SoundEvents.BLOCK_ANVIL_LAND, 1.4F, .55F);
-            for (int line = -1; line <= 1; line++)
-                for (double along = 1.5; along <= 9; along += 1.5) {
-                    double[] at = pinPoint(line, along);
-                    server.spawnParticle(EnumParticleTypes.BLOCK_DUST, at[0], posY + .2, at[1], 8, .2, .1, .2, .05,
-                            net.minecraft.block.Block.getStateId(world.getBlockState(new BlockPos(at[0], posY - .5, at[1]))));
-                }
-            for (EntityLivingBase one : enemies(11)) {
-                if (!onALine(one)) continue;
-                if (!one.attackEntityFrom(DamageSource.causeMobDamage(this), wild() ? 11 : 8)) continue;
-                // Pinned: held on the spot for two seconds.
-                one.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 40, 6, false, false));
-                one.addPotionEffect(new PotionEffect(MobEffects.JUMP_BOOST, 40, 128, false, false));
-                one.motionX = one.motionZ = 0;
-                one.velocityChanged = true;
-            }
-        }
-        if (tick > PIN_HIT && tick < PIN_FREE && tick % 6 == 0) puff(EnumParticleTypes.CRIT, 3.5, .3, 4, .4);
+    /** A short coil and the fork is gone from his hand at FORK_GONE, at whoever he means: no warning beyond the coil. */
+    private void forking(int tick, EntityLivingBase target) {
+        if (tick < FORK_GONE && target != null) faceEntity(target, 60, 60);
+        if (tick != FORK_GONE || target == null || forkless()) return;
+        EntityKingFork fork = new EntityKingFork(this, target);
+        world.spawnEntity(fork);
+        thrownFork = fork.getUniqueID();
+        forklessSince = ticksExisted;
+        dataManager.set(FORKLESS, true);
+        playSound(SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.6F, .5F);
+        playSound(NecroSounds.GOBLIN_KING, 1.8F, 1.1F);
     }
 
-    private double[] pinPoint(int line, double along) {
-        double a = Math.toRadians(pinYaw + line * 13);
-        return new double[]{posX + Math.cos(a) * along, posZ + Math.sin(a) * along};
-    }
-
-    private boolean onALine(EntityLivingBase one) {
-        double dx = one.posX - posX, dz = one.posZ - posZ, far = Math.sqrt(dx * dx + dz * dz);
-        if (far < 1 || far > 9.6 || Math.abs(one.posY - posY) > 2.5) return false;
-        for (int line = -1; line <= 1; line++) {
-            double a = Math.toRadians(pinYaw + line * 13);
-            double across = Math.abs(-Math.sin(a) * dx + Math.cos(a) * dz), ahead = Math.cos(a) * dx + Math.sin(a) * dz;
-            if (ahead > 0 && across < .9) return true;
+    /** Without the fork he walks to where it stuck and pulls it out; lost for half a minute, he has another brought. */
+    private void seekFork() {
+        net.minecraft.entity.Entity fork = thrownFork == null ? null : ((WorldServer) world).getEntityFromUuid(thrownFork);
+        if (!(fork instanceof EntityKingFork) || !fork.isEntityAlive()) {
+            if (ticksExisted - forklessSince > 600) armAgain();
+            return;
         }
-        return false;
+        if (!((EntityKingFork) fork).stuck()) return;
+        if (getDistance(fork) < 3.2) {
+            ((EntityKingFork) fork).pulled();
+            armAgain();
+            return;
+        }
+        if (!busy() && ticksExisted % 10 == 0) getNavigator().tryMoveToXYZ(fork.posX, fork.posY, fork.posZ, 1.1);
     }
 
-    /** While the fork is stuck in the ground he is open, and a jumping blow knocks his crown off. */
-    private boolean pinned() { return move() == PIN && since() > PIN_HIT && since() < PIN_FREE; }
-
+    private void armAgain() {
+        thrownFork = null;
+        dataManager.set(FORKLESS, false);
+    }
     // ------------------------------------------------------------------------------------------------ the cage thrown
 
     private void caging(int tick, EntityLivingBase target) {
@@ -855,15 +840,15 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     @Override boolean planted(int move) {
         return move == EAT || move == HURL || move == CURL || move == BELCH || move == DIZZY || move == ROLL
-                || move == SWEEP || move == KICK || move == CLUB || move == STOMP || move == PIN || move == CAGE_DROP || move == COINS
+                || move == SWEEP || move == KICK || move == CLUB || move == STOMP || move == FORK_THROW || move == CAGE_DROP || move == COINS
                 || super.planted(move);
     }
 
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
         if(mineIntroActive()&&source!=DamageSource.OUT_OF_WORLD)return false;
-        // Without his crown, with the fork stuck or with the coins in the air, he is open.
+        // Without his crown, without his fork or with the coins in the air, he is open.
         if (crownless()) amount *= 1.5F;
-        if (pinned()) amount *= 1.5F;
+        if (forkless()) amount *= 1.3F;
         if (move() == COINS) amount *= 1.3F;
         if (!world.isRemote && !crownless() && knocksCrown(source)) loseCrown(source.getTrueSource());
         // Sitting dazed against a wall, the king takes half as much again.
@@ -881,11 +866,11 @@ public final class EntityGoblinKing extends EntityGoblin {
         return hit;
     }
 
-    /** A shot at his head, or a jumping blow while the fork is stuck in the ground. */
+    /** A shot at his head, or a jumping blow while he is without his fork. */
     private boolean knocksCrown(DamageSource source) {
         net.minecraft.entity.Entity shot = source.getImmediateSource(), by = source.getTrueSource();
         if (source.isProjectile() && shot != null && shot.posY > posY + height * .7) return true;
-        return pinned() && by instanceof EntityPlayer && by == shot && by.fallDistance > 0 && !by.onGround;
+        return forkless() && by instanceof EntityPlayer && by == shot && by.fallDistance > 0 && !by.onGround;
     }
 
     @Override public void onDeath(DamageSource source) {
@@ -1010,7 +995,7 @@ public final class EntityGoblinKing extends EntityGoblin {
             if (distance < 5 && ticksExisted >= nextSweep) return SWEEP;
             if (distance < 5 && ticksExisted >= nextSlam) return SLAM;
             if (seen && distance < 7 && ticksExisted >= nextBelch) return BELCH;
-            if (seen && distance > 2.5 && distance < 9 && ticksExisted >= nextPin) return PIN;
+            if (seen && !forkless() && distance > 5 && distance < 20 && ticksExisted >= nextFork) return FORK_THROW;
             if (seen && !cageless() && distance > 5 && distance < 16 && ticksExisted >= nextCage) return CAGE_DROP;
             if (ticksExisted >= nextCoins && distance < 20 && coinsWorthIt()) return COINS;
             if (seen && (cage > 2 && !cageless() || nearest() != null && !crownless()) && distance > 4 && distance < 16 && ticksExisted >= nextThrow) return HURL;
@@ -1035,7 +1020,8 @@ public final class EntityGoblinKing extends EntityGoblin {
             if (move == EAT) nextMeal = later(360);
             else if (move == SLAM) nextSlam = later(220);
             else if (move == BELCH) nextBelch = later(240);
-            else if (move == PIN) nextPin = later(240);
+            // Never on the same beat twice: the next throw comes after a while that is not known in advance.
+            else if (move == FORK_THROW) nextFork = later(200 + rand.nextInt(200));
             else if (move == CAGE_DROP) nextCage = later(420);
             else if (move == COINS) nextCoins = later(480);
             else if (move == HURL) nextThrow = later(180);

@@ -143,6 +143,7 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMirrorTrial.class, MirrorTrialRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityEchoVault.class, EchoVaultRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityCreeperMineVisual.class, CreeperMineRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityKingFork.class, KingForkRenderer::new);
     }
 
     public static void registerKey() {

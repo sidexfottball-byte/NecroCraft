@@ -1,6 +1,6 @@
 // The goblin king's new moves, written straight into the game mesh (models/entity/goblin_king.json.gz):
 //  - the crown is split off the head into its own bone "crown", so that it can be knocked off and hidden;
-//  - "pin": the fork raised over the head, held, driven into the ground, stuck, pulled out;
+//  - "fork_throw": a short coil and the fork hurled at the target (the pinning move of before is removed);
 //  - "cage_drop": both hands up to the cage on the back, lifted over the head and thrown forward;
 //  - "coins": the left hand to the purse and a wide throw to the side.
 // Run with: node docs/art/goblin_king_moves.js   (safe to run again: it replaces what it made before)
@@ -29,6 +29,15 @@ if (!j.bones.some(b => b.n === 'crown')) {
 
 // ---------------------------------------------------------------- clips
 const smooth = t => t * t * (3 - 2 * t);
+// Easings for a key: how the move comes INTO it. "in" speeds up (a blow landing), "out" slows down (a wind-up settling),
+// "back" overshoots and settles (the follow-through), "smooth" eases both ends.
+const EASE = {
+  smooth,
+  in: t => t * t * t,
+  out: t => 1 - Math.pow(1 - t, 3),
+  back: t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
+  linear: t => t,
+};
 /** keys: {bone: {r: [[t,[x,y,z]],...], p: ..., s: ...}} sampled every 0.05 s with eased steps. */
 function clip(len, keys) {
   const tracks = [];
@@ -37,7 +46,7 @@ function clip(len, keys) {
     for (let t = 0; t <= len + 1e-6; t += 0.05) {
       let a = list[0], b = list[list.length - 1];
       for (let i = 0; i < list.length - 1; i++) if (t >= list[i][0] && t <= list[i + 1][0]) { a = list[i]; b = list[i + 1]; break; }
-      const f = b[0] === a[0] ? 0 : smooth(Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))));
+      const f = b[0] === a[0] ? 0 : EASE[b[2] || 'smooth'](Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))));
       k.push(+t.toFixed(3), ...[0, 1, 2].map(q => +(a[1][q] + (b[1][q] - a[1][q]) * f).toFixed(3)));
     }
     tracks.push({ b: bone(name), c, k });
@@ -47,21 +56,34 @@ function clip(len, keys) {
 const R = (...v) => v, Z = [0, 0, 0], ONE = [1, 1, 1], HIDE = [0, 0, 0];
 const still = (len, v) => [[0, v], [len, v]];
 
-// The fork: raised 0-0.5, held to 1.0 (the warning), driven down at 1.0-1.15, stuck to 2.1, pulled out by 2.4.
-j.anims.pin = clip(2.4, {
-  torso: { r: [[0, Z], [0.5, R(-12, 0, 0)], [1.0, R(-14, 0, 0)], [1.15, R(26, 0, 0)], [2.1, R(22, 0, 0)], [2.4, Z]] },
-  head: { r: [[0, Z], [0.5, R(-10, 0, 0)], [1.15, R(12, 0, 0)], [2.1, R(10, 0, 0)], [2.4, Z]] },
-  jaw: { r: [[0, Z], [0.9, R(18, 0, 0)], [1.15, R(26, 0, 0)], [1.5, R(6, 0, 0)], [2.4, Z]] },
-  arm_right: { r: [[0, Z], [0.5, R(-165, 0, -10)], [1.0, R(-170, 0, -8)], [1.15, R(-20, 0, -6)], [2.1, R(-24, 0, -4)], [2.4, Z]] },
-  forearm_right: { r: [[0, Z], [0.5, R(-50, 0, 0)], [1.0, R(-52, 0, 0)], [1.15, R(-40, 0, 0)], [2.1, R(-38, 0, 0)], [2.4, Z]] },
-  weapon: { r: [[0, Z], [0.5, R(20, 0, 0)], [1.15, R(70, 0, 0)], [2.1, R(70, 0, 0)], [2.4, Z]] },
-  arm_left: { r: [[0, Z], [0.5, R(-40, 0, -20)], [1.15, R(-30, 0, -40)], [2.1, R(-30, 0, -36)], [2.4, Z]] },
-  thigh_right: { r: [[0, Z], [1.15, R(-24, 0, 0)], [2.1, R(-22, 0, 0)], [2.4, Z]] },
-  shin_right: { r: [[0, Z], [1.15, R(30, 0, 0)], [2.1, R(28, 0, 0)], [2.4, Z]] },
-  root: { p: [[0, Z], [1.0, R(0, 0.6, 0)], [1.15, R(0, -1.4, 0)], [2.1, R(0, -1.2, 0)], [2.4, Z]] },
-  snack: { s: still(2.4, HIDE) },
+// The fork thrown (1.5 s, no warning to speak of): a short coil back (0-0.22), the whole body uncoils and the fork leaves the
+// hand at 0.30, the weight runs on into a step and a follow-through that overshoots, then he gathers himself again.
+delete j.anims.pin;
+j.anims.fork_throw = clip(1.5, {
+  // Model axes: -Z is ahead, +X his right; a positive turn about X swings a limb forward, about Y brings the right side forward.
+  root: { p: [[0, Z], [0.22, R(0, -0.4, 1.6), 'out'], [0.30, R(0, -1.0, -2.2), 'in'], [0.5, R(0, -1.2, -2.8), 'back'], [1.5, Z, 'smooth']] },
+  torso: { r: [[0, Z], [0.22, R(-10, -30, 4), 'out'], [0.30, R(14, 24, -2), 'in'], [0.5, R(22, 34, -4), 'back'], [0.9, R(10, 12, 0)], [1.5, Z]] },
+  head: { r: [[0, Z], [0.22, R(6, 24, 0), 'out'], [0.30, R(-8, -18, 0), 'in'], [0.5, R(-4, -26, 0), 'back'], [1.5, Z]] },
+  jaw: { r: [[0, Z], [0.22, R(8, 0, 0)], [0.30, R(30, 0, 0), 'in'], [0.6, R(22, 0, 0)], [1.0, Z]] },
+  // Up and back over the shoulder, then whipped through forward and down across the body.
+  arm_right: { r: [[0, Z], [0.22, R(-164, 0, 20), 'out'], [0.30, R(68, 0, 0), 'in'], [0.5, R(40, 0, -10), 'back'], [0.9, R(10, 0, 0)], [1.5, Z]] },
+  forearm_right: { r: [[0, Z], [0.22, R(20, 0, 0), 'out'], [0.30, R(-62, 0, 0), 'in'], [0.5, R(-40, 0, 0), 'back'], [1.5, Z]] },
+  // The fork over the shoulder points ahead and a little up, then lines up with the arm as it leaves.
+  weapon: { r: [[0, Z], [0.22, R(92, 0, 0), 'out'], [0.30, R(-78, 0, 0), 'in'], [1.5, R(-78, 0, 0)]],
+            s: [[0, ONE], [0.29, ONE], [0.30, HIDE, 'linear'], [1.5, HIDE]] },
+  // The left hand reaches out at the target, then swings back to pull the body round.
+  arm_left: { r: [[0, Z], [0.22, R(60, 0, -20), 'out'], [0.30, R(-20, 0, -14), 'in'], [0.5, R(-30, 0, -10), 'back'], [1.5, Z]] },
+  forearm_left: { r: [[0, Z], [0.22, R(-20, 0, 0), 'out'], [0.30, R(30, 0, 0), 'in'], [1.5, Z]] },
+  // The left foot steps ahead as the fork goes; the right leg drives from behind.
+  thigh_left: { r: [[0, Z], [0.22, R(-8, 0, 0), 'out'], [0.30, R(30, 0, 0), 'in'], [0.5, R(34, 0, 0), 'back'], [1.0, R(12, 0, 0)], [1.5, Z]] },
+  shin_left: { r: [[0, Z], [0.30, R(-22, 0, 0), 'in'], [0.5, R(-26, 0, 0)], [1.0, R(-8, 0, 0)], [1.5, Z]] },
+  thigh_right: { r: [[0, Z], [0.22, R(14, 0, 0), 'out'], [0.30, R(-16, 0, 0), 'in'], [0.5, R(-20, 0, 0), 'back'], [1.0, R(-6, 0, 0)], [1.5, Z]] },
+  shin_right: { r: [[0, Z], [0.22, R(-12, 0, 0)], [0.30, R(-18, 0, 0), 'in'], [1.0, R(-6, 0, 0)], [1.5, Z]] },
+  cage: { r: [[0, Z], [0.22, R(6, 0, 0)], [0.32, R(-12, 0, 0), 'in'], [0.6, R(8, 0, 0), 'back'], [1.0, R(-3, 0, 0)], [1.5, Z]] },
+  ear_left: { r: [[0, Z], [0.30, R(0, 0, -16), 'in'], [0.6, R(0, 0, 10), 'back'], [1.5, Z]] },
+  ear_right: { r: [[0, Z], [0.30, R(0, 0, 16), 'in'], [0.6, R(0, 0, -10), 'back'], [1.5, Z]] },
+  snack: { s: still(1.5, HIDE) },
 });
-
 // The cage: hands back 0-0.6, lifted over the head to 0.9, thrown at 1.0 (gone from the back), arms back by 2.0.
 j.anims.cage_drop = clip(2.0, {
   torso: { r: [[0, Z], [0.6, R(-16, 0, 0)], [0.9, R(-22, 0, 0)], [1.05, R(24, 0, 0)], [1.5, R(8, 0, 0)], [2.0, Z]] },

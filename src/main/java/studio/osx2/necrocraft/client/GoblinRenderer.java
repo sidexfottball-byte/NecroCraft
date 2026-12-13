@@ -172,7 +172,8 @@ final class GoblinRenderer<T extends EntityGoblin> extends Render<T> {
             EntityGoblinKing king = (EntityGoblinKing) goblin;
             fist(king, rig, pose, partial);
             // The crown knocked off and the cage thrown are not on him.
-            int crown = rig.bone("crown"), cage = rig.bone("cage");
+            int crown = rig.bone("crown"), cage = rig.bone("cage"), weapon = rig.bone("weapon");
+            if (king.forkless() && weapon >= 0) pose[weapon][6] = pose[weapon][7] = pose[weapon][8] = 0;
             if (king.crownless() && crown >= 0) pose[crown][6] = pose[crown][7] = pose[crown][8] = 0;
             if (king.cageless() && cage >= 0 && king.move() != EntityGoblin.CAGE_DROP) pose[cage][6] = pose[cage][7] = pose[cage][8] = 0;
         }

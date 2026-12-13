@@ -152,9 +152,9 @@ public final class EntityCrimsonExecutioner extends EntityMob {
         double radius=clip==ExecutionerMotion.CLAMP?4.8:clip==ExecutionerMotion.SWEEP?4.05:4.45;
         for(int i=0;i<=n;i++){
             double a=Math.toRadians(strikeYaw-span*.5+span*i/n);
-            w.spawnParticle(EnumParticleTypes.REDSTONE,posX-Math.sin(a)*radius,posY+.10,posZ+Math.cos(a)*radius,1,0,0,0,0);
+            w.spawnParticle(EnumParticleTypes.REDSTONE,posX-Math.sin(a)*radius,posY+.10,posZ+Math.cos(a)*radius,1,0D,0D,0D,0D);
             if(clip==ExecutionerMotion.CLAMP&&i%2==0)
-                w.spawnParticle(EnumParticleTypes.VILLAGER_HAPPY,posX-Math.sin(a)*1.8,posY+.10,posZ+Math.cos(a)*1.8,1,0,0,0,0);
+                w.spawnParticle(EnumParticleTypes.VILLAGER_HAPPY,posX-Math.sin(a)*1.8,posY+.10,posZ+Math.cos(a)*1.8,1,0D,0D,0D,0D);
         }
     }
     private void strike(int clip){

@@ -170,7 +170,8 @@ public final class EntityGoblinProp extends Entity {
         if (!world.isRemote && kind() == GREAT_THRONE && !getPassengers().isEmpty()
                 && ticksExisted % 5 == 0 && kingInSeat()) removePassengers();
         // whatever it hung from is gone: it comes down
-        if (world.isRemote || !hung(kind()) || ticksExisted % 20 != 19) return;
+        // (The cage the king threw stands on the ground on its own, and is never picked up.)
+        if (world.isRemote || !hung(kind()) || ticksExisted % 20 != 19 || getEntityData().hasKey(EntityGoblinKing.THROWN_CAGE)) return;
         BlockPos hold = new BlockPos(posX, posY, posZ);
         if (world.isBlockLoaded(hold) && world.isAirBlock(hold) && world.isAirBlock(hold.down())) {
             GoblinCageLamp.spill(this);

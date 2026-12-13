@@ -125,16 +125,15 @@ final class CrimsonExecutionerRenderer extends RenderLiving<EntityCrimsonExecuti
             float partial=MathHelper.clamp(total-spider.ticksExisted,0,1);
             int clip=spider.phase();
             double elapsed=spider.phaseAge()+partial;
-            double[] p=ExecutionerMotion.pose(clip,elapsed);
-            if(spider.mirrored())ExecutionerMotion.mirror(p);
             float gait=(float)(Math.min(1,speed*1.3F)*ExecutionerMotion.walkingWeight(clip,elapsed));
-            double brace=p[ExecutionerMotion.BRACE];
-            float breath=(float)Math.sin(total*.13)*.20F;
-            root.rotationPointY=24+breath+(float)p[ExecutionerMotion.DIP]*2.5F+(float)Math.sin(step*1.2)*gait*.38F;
-            root.rotateAngleX=(float)(p[ExecutionerMotion.BODY_PITCH]*.32);
-            root.rotateAngleZ=(float)((p[0]-p[1])*.075);
-            abdomen.rotateAngleX=(float)(Math.sin(total*.13)*.018-p[4]*.065);
-            head.rotateAngleX=(float)(p[ExecutionerMotion.HEAD_PITCH]*.65);
+            double brace=ExecutionerMotion.brace(clip,elapsed);
+            // The actual arms stay rooted at the same world-space joints as
+            // collision. Only the central body and walking legs absorb recoil.
+            root.rotationPointY=24;
+            root.rotateAngleX=0;root.rotateAngleZ=0;
+            thorax.rotateAngleX=(float)(brace*.075*Math.sin(elapsed*.55));
+            abdomen.rotateAngleX=(float)(Math.sin(total*.13)*.018+brace*.06);
+            head.rotateAngleX=(float)(clip==ExecutionerMotion.FEINT?.32*Math.sin(Math.PI*ExecutionerMotion.smooth(elapsed/10)):brace*.04);
             double crack=ExecutionerMotion.exposure(clip,elapsed);
             for(int sideIndex=0;sideIndex<2;sideIndex++){
                 int side=sideIndex==0?-1:1;
@@ -151,17 +150,17 @@ final class CrimsonExecutionerRenderer extends RenderLiving<EntityCrimsonExecuti
                     legs[i].rotateAngleZ=(float)(side*(-.59+brace*.17-Math.max(0,Math.cos(wave))*.19*gait));
                     shins[i].rotateAngleZ=(float)(side*(1.34-brace*.17+Math.max(0,Math.cos(wave))*.21*gait));
                 }
-                double lift=p[sideIndex],spread=p[sideIndex+2],elbow=p[sideIndex+5],curl=p[sideIndex+7];
-                shoulders[sideIndex].rotateAngleY=(float)(side*(.76-.57*spread)+Math.sin(step*.65+sideIndex*Math.PI)*.075*gait);
-                shoulders[sideIndex].rotateAngleZ=(float)(side*(-.39-.90*lift));
-                wrists[sideIndex].rotateAngleY=(float)(side*(.49-.22*spread+.26*elbow));
-                wrists[sideIndex].rotateAngleZ=(float)(side*(.57+.52*elbow+.15*lift));
-                blades[sideIndex].rotateAngleY=(float)(side*(.31-.27*spread+.44*curl));
-                blades[sideIndex].rotateAngleZ=(float)(side*(.10-.24*lift+.25*elbow));
-                edgeJoints[sideIndex][0].rotateAngleY=(float)(side*(.23+.20*curl));
-                edgeJoints[sideIndex][1].rotateAngleY=(float)(side*(.29+.14*curl));
-                edgeJoints[sideIndex][2].rotateAngleY=(float)(side*(.36+.10*curl));
-                for(int j=0;j<3;j++)edgeJoints[sideIndex][j].rotateAngleZ=(float)(side*(.13+.035*j-.04*lift));
+                double[] arm=ExecutionerMotion.arm(clip,elapsed,sideIndex,spider.mirrored());
+                shoulders[sideIndex].rotateAngleY=(float)(side*arm[0]);
+                shoulders[sideIndex].rotateAngleZ=(float)(side*arm[1]);
+                wrists[sideIndex].rotateAngleY=(float)(side*arm[2]);
+                wrists[sideIndex].rotateAngleZ=(float)(side*arm[3]);
+                blades[sideIndex].rotateAngleY=(float)(side*arm[4]);
+                blades[sideIndex].rotateAngleZ=(float)(side*arm[5]);
+                for(int j=0;j<3;j++){
+                    edgeJoints[sideIndex][j].rotateAngleY=(float)(side*arm[6]);
+                    edgeJoints[sideIndex][j].rotateAngleZ=(float)(side*arm[7]);
+                }
             }
             root.render(scale);
             // Eyes are local to the same head joint and remain emissive under dungeon lighting.

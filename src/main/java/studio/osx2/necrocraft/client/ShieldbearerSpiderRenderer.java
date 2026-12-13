@@ -13,6 +13,10 @@ import org.lwjgl.opengl.GL11;
 import studio.osx2.necrocraft.EntityShieldbearerSpider;
 
 final class ShieldbearerSpiderRenderer extends RenderLiving<EntityShieldbearerSpider> {
+    @Override protected void applyRotations(EntityShieldbearerSpider mob,float age,float bodyYaw,float partial) {
+        super.applyRotations(mob,age,SpiderTurn.yaw(mob,bodyYaw,age),partial);
+    }
+
     private static final ResourceLocation TEXTURE=new ResourceLocation("necrocraft","textures/entity/shieldbearer.png");
     private static final ResourceLocation MESH=new ResourceLocation("necrocraft","models/entity/shieldbearer.mesh.gz");
     private static AnimatedSpiderMesh baked;
@@ -40,9 +44,9 @@ final class ShieldbearerSpiderRenderer extends RenderLiving<EntityShieldbearerSp
             if (data.movement.length==0) return;
             int clip=spider.deathTime>0?EntityShieldbearerSpider.DEATH:spider.phase();
             float t;
-            if (clip==EntityShieldbearerSpider.IDLE && speed>.055F) {
+            if (clip==EntityShieldbearerSpider.IDLE && SpiderTurn.walking(spider,speed)) {
                 clip=EntityShieldbearerSpider.WALK;
-                t=(step*4.4F)%EntityShieldbearerSpider.DURATION[clip];
+                t=(SpiderTurn.stride(spider,step)*4.4F)%EntityShieldbearerSpider.DURATION[clip];
             } else if (clip==EntityShieldbearerSpider.IDLE) {
                 t=(age+spider.getEntityId()*3)%EntityShieldbearerSpider.DURATION[clip];
             } else {

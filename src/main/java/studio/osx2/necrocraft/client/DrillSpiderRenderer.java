@@ -15,6 +15,10 @@ import studio.osx2.necrocraft.EntityDrillSpider;
 import studio.osx2.necrocraft.NecroCraft;
 
 final class DrillSpiderRenderer extends RenderLiving<EntityDrillSpider> {
+    @Override protected void applyRotations(EntityDrillSpider mob,float age,float bodyYaw,float partial) {
+        super.applyRotations(mob,age,SpiderTurn.yaw(mob,bodyYaw,age),partial);
+    }
+
     private static final ResourceLocation TEXTURE=new ResourceLocation(NecroCraft.ID,"textures/entity/drill_spider.png");
     private static final ResourceLocation MESH=new ResourceLocation(NecroCraft.ID,"models/entity/drill_spider.mesh.gz");
     private static AnimatedSpiderMesh baked;
@@ -59,9 +63,9 @@ final class DrillSpiderRenderer extends RenderLiving<EntityDrillSpider> {
             if (data.movement.length==0) return;
             int clip=spider.deathTime>0?EntityDrillSpider.DEATH:spider.phase();
             float t;
-            if (clip==EntityDrillSpider.IDLE && speed>.055F) {
+            if (clip==EntityDrillSpider.IDLE && SpiderTurn.walking(spider,speed)) {
                 clip=EntityDrillSpider.WALK;
-                t=(step*4.4F)%EntityDrillSpider.DURATION[clip];
+                t=(SpiderTurn.stride(spider,step)*4.4F)%EntityDrillSpider.DURATION[clip];
             } else if (clip==EntityDrillSpider.IDLE) {
                 t=(age+spider.getEntityId()*3)%EntityDrillSpider.DURATION[clip];
             } else {

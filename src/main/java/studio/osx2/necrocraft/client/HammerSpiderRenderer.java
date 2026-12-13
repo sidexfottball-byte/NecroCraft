@@ -16,6 +16,10 @@ import studio.osx2.necrocraft.NecroCraft;
 import studio.osx2.necrocraft.ServantType;
 
 final class HammerSpiderRenderer extends RenderLiving<EntityHammerSpider> {
+    @Override protected void applyRotations(EntityHammerSpider mob,float age,float bodyYaw,float partial) {
+        super.applyRotations(mob,age,SpiderTurn.yaw(mob,bodyYaw,age),partial);
+    }
+
     private static final ResourceLocation TEXTURE=new ResourceLocation(NecroCraft.ID,"textures/entity/hammer_spider.png");
     private static final ResourceLocation MESH=new ResourceLocation(NecroCraft.ID,"models/entity/hammer_spider.mesh.gz");
     private static AnimatedSpiderMesh baked;
@@ -65,9 +69,9 @@ final class HammerSpiderRenderer extends RenderLiving<EntityHammerSpider> {
             if (data.movement.length==0) return;
             int clip=spider.deathTime>0?EntityHammerSpider.DEATH:spider.phase();
             float t;
-            if (clip==EntityHammerSpider.IDLE && speed>.055F) {
+            if (clip==EntityHammerSpider.IDLE && SpiderTurn.walking(spider,speed)) {
                 clip=EntityHammerSpider.WALK;
-                t=(step*4.4F)%EntityHammerSpider.DURATION[clip];
+                t=(SpiderTurn.stride(spider,step)*4.4F)%EntityHammerSpider.DURATION[clip];
             } else if (clip==EntityHammerSpider.IDLE) {
                 t=(age+spider.getEntityId()*3)%EntityHammerSpider.DURATION[clip];
             } else {

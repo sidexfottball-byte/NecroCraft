@@ -14,6 +14,10 @@ import net.minecraft.util.math.MathHelper;
 import studio.osx2.necrocraft.EntityCrystalSpider;
 
 final class CrystalSpiderRenderer extends RenderLiving<EntityCrystalSpider> {
+    @Override protected void applyRotations(EntityCrystalSpider mob,float age,float bodyYaw,float partial) {
+        super.applyRotations(mob,age,SpiderTurn.yaw(mob,bodyYaw,age),partial);
+    }
+
     private static final ResourceLocation TEX=new ResourceLocation("necrocraft","textures/entity/crystal_spider.png");
     private static final ResourceLocation MESH=new ResourceLocation("necrocraft","models/entity/crystal_spider.mesh.gz");
     private static final int[] TICKS={1,EntityCrystalSpider.CHARGE_TICKS,EntityCrystalSpider.VOLLEY_TICKS,
@@ -56,9 +60,9 @@ final class CrystalSpiderRenderer extends RenderLiving<EntityCrystalSpider> {
             EntityCrystalSpider mob=(EntityCrystalSpider)entity;
             int pose=mob.pose(),phase=pose>>>8;
             if(phase>=TICKS.length) phase=0;
-            int clip=phase>0?phase:speed>.045F?7:0;
+            int clip=phase>0?phase:SpiderTurn.walking(mob,speed)?7:0;
             float[][] frames=clips()[clip];
-            float cycle=step*.24F;
+            float cycle=SpiderTurn.stride(mob,step)*.24F;
             float f=clip==7?(cycle-MathHelper.floor(cycle))*(frames.length-1):phase>0?
                     MathHelper.clamp(((pose&255)+MathHelper.clamp(age-entity.ticksExisted,0,1))/TICKS[phase],0,1)*(frames.length-1):0;
             SpiderPoseBlend.Sample sample=blend.pose(entity,clip,frames,f,age);

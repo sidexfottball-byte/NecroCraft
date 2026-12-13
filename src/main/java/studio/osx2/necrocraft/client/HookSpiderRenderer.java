@@ -14,6 +14,10 @@ import studio.osx2.necrocraft.EntityHookSpider;
 import studio.osx2.necrocraft.NecroCraft;
 
 final class HookSpiderRenderer extends RenderLiving<EntityHookSpider> {
+    @Override protected void applyRotations(EntityHookSpider mob,float age,float bodyYaw,float partial) {
+        super.applyRotations(mob,age,SpiderTurn.yaw(mob,bodyYaw,age),partial);
+    }
+
     private static final ResourceLocation TEXTURE=new ResourceLocation(NecroCraft.ID,"textures/entity/hook_spider.png");
     private static final ResourceLocation MESH=new ResourceLocation(NecroCraft.ID,"models/entity/hook_spider.mesh.gz");
     private static AnimatedSpiderMesh baked;
@@ -54,9 +58,9 @@ final class HookSpiderRenderer extends RenderLiving<EntityHookSpider> {
             if (data.movement.length==0) return;
             int clip=spider.deathTime>0?EntityHookSpider.DEATH:spider.phase();
             float t;
-            if (clip==EntityHookSpider.IDLE && speed>.055F) {
+            if (clip==EntityHookSpider.IDLE && SpiderTurn.walking(spider,speed)) {
                 clip=EntityHookSpider.WALK;
-                t=(step*4.4F)%EntityHookSpider.DURATION[clip];
+                t=(SpiderTurn.stride(spider,step)*4.4F)%EntityHookSpider.DURATION[clip];
             } else if (clip==EntityHookSpider.IDLE) {
                 t=(age+spider.getEntityId()*3)%EntityHookSpider.DURATION[clip];
             } else {

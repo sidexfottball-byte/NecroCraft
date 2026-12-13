@@ -13,6 +13,10 @@ import net.minecraft.util.math.MathHelper;
 import studio.osx2.necrocraft.EntityParasiteSpider;
 
 final class ParasiteSpiderRenderer extends RenderLiving<EntityParasiteSpider> {
+    @Override protected void applyRotations(EntityParasiteSpider mob,float age,float bodyYaw,float partial) {
+        super.applyRotations(mob,age,SpiderTurn.yaw(mob,bodyYaw,age),partial);
+    }
+
     private static final ResourceLocation TEX=new ResourceLocation("necrocraft","textures/entity/parasite_spider.png");
     private static final ResourceLocation MESH=new ResourceLocation("necrocraft","models/entity/parasite_spider.mesh.gz");
     private static final int[] TICKS={1,EntityParasiteSpider.WINDUP_TICKS,EntityParasiteSpider.LEAP_TICKS,16,EntityParasiteSpider.FALL_TICKS};
@@ -56,8 +60,8 @@ final class ParasiteSpiderRenderer extends RenderLiving<EntityParasiteSpider> {
         @Override public void render(Entity e,float step,float speed,float age,float yaw,float pitch,float scale) {
             int pose=e instanceof EntityParasiteSpider?((EntityParasiteSpider)e).pose():0,phase=pose>>>8;
             if(phase>=TICKS.length) phase=0;
-            int clip=phase>0?phase:speed>.045F?5:0;
-            float[][] frames=clips()[clip];float cycle=step*.24F;
+            int clip=phase>0?phase:SpiderTurn.walking((net.minecraft.entity.EntityLivingBase)e,speed)?5:0;
+            float[][] frames=clips()[clip];float cycle=SpiderTurn.stride((net.minecraft.entity.EntityLivingBase)e,step)*.24F;
             float elapsed=(pose&255)+MathHelper.clamp(age-e.ticksExisted,0,1);
             float progress=phase==EntityParasiteSpider.LATCH?(elapsed%16)/16F:phase>0?MathHelper.clamp(elapsed/TICKS[phase],0,1):
                     clip==5?cycle-MathHelper.floor(cycle):0;

@@ -20,6 +20,10 @@ import studio.osx2.necrocraft.EntityBoulderSpider;
 import studio.osx2.necrocraft.NecroCraft;
 
 final class BoulderSpiderRenderer extends RenderLiving<EntityBoulderSpider> {
+    @Override protected void applyRotations(EntityBoulderSpider mob,float age,float bodyYaw,float partial) {
+        super.applyRotations(mob,age,SpiderTurn.yaw(mob,bodyYaw,age),partial);
+    }
+
     private static final ResourceLocation TEXTURE=new ResourceLocation(NecroCraft.ID,"textures/entity/boulder_spider.png");
     private static final ResourceLocation MESH=new ResourceLocation(NecroCraft.ID,"models/entity/boulder_spider.mesh.gz");
     private static AnimatedSpiderMesh baked;
@@ -60,9 +64,9 @@ final class BoulderSpiderRenderer extends RenderLiving<EntityBoulderSpider> {
             if (data.movement.length==0) return;
             int clip=spider.deathTime>0?EntityBoulderSpider.DEATH:spider.phase();
             float t;
-            if (clip==EntityBoulderSpider.IDLE && speed>.055F) {
+            if (clip==EntityBoulderSpider.IDLE && SpiderTurn.walking(spider,speed)) {
                 clip=EntityBoulderSpider.WALK;
-                t=(step*4.4F)%EntityBoulderSpider.DURATION[clip];
+                t=(SpiderTurn.stride(spider,step)*4.4F)%EntityBoulderSpider.DURATION[clip];
             } else if (clip==EntityBoulderSpider.IDLE) {
                 t=(age+spider.getEntityId()*3)%EntityBoulderSpider.DURATION[clip];
             } else {

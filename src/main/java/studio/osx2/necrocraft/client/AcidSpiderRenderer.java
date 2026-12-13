@@ -15,6 +15,10 @@ import net.minecraft.util.math.MathHelper;
 import studio.osx2.necrocraft.EntityAcidSpider;
 
 final class AcidSpiderRenderer extends RenderLiving<EntityAcidSpider> {
+    @Override protected void applyRotations(EntityAcidSpider mob,float age,float bodyYaw,float partial) {
+        super.applyRotations(mob,age,SpiderTurn.yaw(mob,bodyYaw,age),partial);
+    }
+
     private static final ResourceLocation TEX=new ResourceLocation("necrocraft","textures/entity/acid_spider.png");
     private static final ResourceLocation MESH=new ResourceLocation("necrocraft","models/entity/acid_spider.mesh.gz");
     private static final ResourceLocation FLOW=new ResourceLocation("necrocraft","textures/entity/acid_spider_flow.png");
@@ -68,8 +72,8 @@ final class AcidSpiderRenderer extends RenderLiving<EntityAcidSpider> {
         private void draw(Entity e,float step,float speed,float age,float scale,boolean emissive) {
             int pose=((EntityAcidSpider)e).pose(),phase=pose>>>8;
             if(phase>=TICKS.length) phase=0;
-            int clip=phase>0?phase:speed>.045F?6:0;
-            float[][] frames=clips()[clip];float cycle=step*.24F;
+            int clip=phase>0?phase:SpiderTurn.walking((net.minecraft.entity.EntityLivingBase)e,speed)?6:0;
+            float[][] frames=clips()[clip];float cycle=SpiderTurn.stride((net.minecraft.entity.EntityLivingBase)e,step)*.24F;
             float f=phase>0?MathHelper.clamp(((pose&255)+MathHelper.clamp(age-e.ticksExisted,0,1))/TICKS[phase],0,1)*(frames.length-1):
                     clip==6?(cycle-MathHelper.floor(cycle))*(frames.length-1):0;
             SpiderPoseBlend.Sample sample=blend.pose(e,clip,frames,f,age);

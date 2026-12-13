@@ -15,6 +15,10 @@ import net.minecraft.util.math.MathHelper;
 import studio.osx2.necrocraft.EntityScorpionSpider;
 
 final class ScorpionSpiderRenderer extends RenderLiving<EntityScorpionSpider> {
+    @Override protected void applyRotations(EntityScorpionSpider mob,float age,float bodyYaw,float partial) {
+        super.applyRotations(mob,age,SpiderTurn.yaw(mob,bodyYaw,age),partial);
+    }
+
     private static final ResourceLocation TEX=new ResourceLocation("necrocraft","textures/entity/scorpion_spider.png");
     private static final ResourceLocation MESH=new ResourceLocation("necrocraft","models/entity/scorpion_spider.mesh.gz");
     private static final int WALK=10, MIRROR_OFFSET=5, CLIPS=15;
@@ -80,9 +84,9 @@ final class ScorpionSpiderRenderer extends RenderLiving<EntityScorpionSpider> {
             EntityScorpionSpider spider=(EntityScorpionSpider)e;
             int pose=spider.pose(),phase=pose>>>8;
             if(phase>=EntityScorpionSpider.TICKS.length) phase=0;
-            int clip=phase>0?phase:speed>.045F?WALK:0;
+            int clip=phase>0?phase:SpiderTurn.walking(spider,speed)?WALK:0;
             if(phase>=EntityScorpionSpider.WRAP && !spider.rightSide()) clip+=MIRROR_OFFSET;
-            float[][] frames=clips()[clip];float cycle=step*.24F;
+            float[][] frames=clips()[clip];float cycle=SpiderTurn.stride(spider,step)*.24F;
             float partial=MathHelper.clamp(age-e.ticksExisted,0,1);
             float elapsed=clocks.computeIfAbsent(spider,key->new Clock()).advance(phase,age,(pose&255)+partial);
             float progress=phase>0?MathHelper.clamp(elapsed/EntityScorpionSpider.TICKS[phase],0,1):

@@ -38,6 +38,8 @@ public final class EntityGoblinKing extends EntityGoblin {
     public static final float THRONE_SIZE = SIZE / 1.15F;
     private static final DataParameter<Boolean> SEATED = EntityDataManager.createKey(EntityGoblinKing.class, DataSerializers.BOOLEAN);
     private static final DataParameter<Boolean> MINE_HIDDEN = EntityDataManager.createKey(EntityGoblinKing.class, DataSerializers.BOOLEAN);
+    /** What is in the fist, for the client: the goblin held up, eaten or thrown is drawn as that very kind of goblin. */
+    private static final DataParameter<Integer> FIST = EntityDataManager.createKey(EntityGoblinKing.class, DataSerializers.VARINT);
     /** The ticks of a meal between which a hard enough beating makes the king spit it out. */
     private static final int GRABBED = 14, SWALLOWED = 41;
     private static final int THROWN = 23, LANDS = 20;
@@ -69,6 +71,7 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     @Override protected void entityInit() {
         super.entityInit();
+        dataManager.register(FIST, EMPTY);
         dataManager.register(SEATED, false);
         dataManager.register(MINE_HIDDEN,false);
     }
@@ -223,6 +226,24 @@ public final class EntityGoblinKing extends EntityGoblin {
                 : one instanceof EntityGoblinTrader ? TRADER : GATHERER;
     }
 
+    private void setMeal(int kind) {
+        meal = kind;
+        dataManager.set(FIST, kind);
+    }
+
+    /** The model of the goblin in the fist, or null when the fist is empty. */
+    public String fistModel() {
+        switch (dataManager.get(FIST)) {
+            case EMPTY: return null;
+            case TRAPPER: return "goblin_trapper";
+            case WARRIOR: return "goblin_warrior";
+            case DEFENDER: return "goblin_defender";
+            case SHAMAN: return "goblin_shaman";
+            case TRADER: return "goblin_trader";
+            default: return "goblin_gatherer";
+        }
+    }
+
     private EntityGoblin make(int kind) {
         switch (kind) {
             case TRAPPER: return new EntityGoblinTrapper(world);
@@ -258,13 +279,13 @@ public final class EntityGoblinKing extends EntityGoblin {
     private boolean take() {
         EntityGoblin near = nearest();
         if (near != null) {
-            meal = kindOf(near);
+            setMeal(kindOf(near));
             // whatever a gatherer had pocketed falls out as it is snatched up
             if (near instanceof EntityGoblinGatherer) ((EntityGoblinGatherer) near).spill();
             near.setDead();
         } else if (cage > 0) {
             cage--;
-            meal = FROM_CAGE;
+            setMeal(FROM_CAGE);
         } else return false;
         return true;
     }
@@ -272,7 +293,7 @@ public final class EntityGoblinKing extends EntityGoblin {
     /** The one in the fist, back in the world at a spot ahead of the king. */
     private EntityGoblin letGo(double ahead, double up) {
         EntityGoblin out = make(meal);
-        meal = EMPTY;
+        setMeal(EMPTY);
         double yaw = Math.toRadians(renderYawOffset);
         out.setLocationAndAngles(posX - Math.sin(yaw) * ahead, posY + up, posZ + Math.cos(yaw) * ahead, renderYawOffset, 0);
         out.enablePersistence();
@@ -337,7 +358,7 @@ public final class EntityGoblinKing extends EntityGoblin {
         } else if (tick == SWALLOWED) {
             // A subject off the ground fills the belly more than a skinny one out of the cage.
             heal(meal == FROM_CAGE ? 24 : 36);
-            meal = EMPTY;
+            setMeal(EMPTY);
             playSound(SoundEvents.ENTITY_PLAYER_BURP, 1.6F, .5F);
             puff(EnumParticleTypes.HEART, 0, 3, 8, .7);
         }

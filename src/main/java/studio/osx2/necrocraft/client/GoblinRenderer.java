@@ -108,6 +108,43 @@ final class GoblinRenderer<T extends EntityGoblin> extends Render<T> {
         return pose;
     }
 
+    private static final java.util.Map<String, RigMesh> FIST_MESHES = new java.util.HashMap<>();
+
+    /**
+     * The king's model holds a rough little goblin of its own for eating and throwing. In its place the very goblin he took
+     * is drawn, with its own model and texture, so that it does not change its looks between his fist and the flight.
+     */
+    private void fist(EntityGoblinKing king, SandWormRig rig, float[][] pose, float partial) {
+        String name = king.fistModel();
+        int snack = rig.bone("snack");
+        if (name == null || snack < 0 || pose[snack][6] < .01F) return;
+        SandWormRig small = SandWormRig.of(name);
+        RigMesh body = FIST_MESHES.computeIfAbsent(name, n -> new RigMesh(small));
+        GlStateManager.pushMatrix();
+        // Down the chain of bones to the fist, as the mesh itself would go.
+        java.util.List<Integer> chain = new java.util.ArrayList<>();
+        for (int b = snack; b >= 0; b = rig.bones[b].parent) chain.add(0, b);
+        for (int b : chain) {
+            SandWormRig.Bone bone = rig.bones[b];
+            float[] p = pose[b];
+            GlStateManager.translate(bone.origin[0] + p[0], bone.origin[1] + p[1], bone.origin[2] + p[2]);
+            if (bone.rest[2] + p[5] != 0) GlStateManager.rotate(bone.rest[2] + p[5], 0, 0, 1);
+            if (bone.rest[1] + p[4] != 0) GlStateManager.rotate(bone.rest[1] + p[4], 0, 1, 0);
+            if (bone.rest[0] + p[3] != 0) GlStateManager.rotate(bone.rest[0] + p[3], 1, 0, 0);
+            GlStateManager.scale(p[6], p[7], p[8]);
+            GlStateManager.translate(-bone.origin[0], -bone.origin[1], -bone.origin[2]);
+        }
+        // The rough figure stands about 14 units high round (-11, 4.6, 0); a goblin is about 30.
+        GlStateManager.translate(-11, -2.2, 0);
+        GlStateManager.scale(.46F, .46F, .46F);
+        bindTexture(new ResourceLocation(NecroCraft.ID, "textures/entity/" + name + ".png"));
+        float[][] held = small.pose("fly", (king.ticksExisted + partial) / 20 % Math.max(.05F, small.length("fly")));
+        for (int i = 0; i < small.bones.length; i++) if (small.bones[i].parent < 0) body.draw(i, held);
+        GlStateManager.popMatrix();
+        bindEntityTexture((T) king);
+        pose[snack][6] = pose[snack][7] = pose[snack][8] = 0;
+    }
+
     @Override public void doRender(T goblin, double x, double y, double z, float yaw, float partial) {
         if(goblin instanceof EntityGoblinKing&&((EntityGoblinKing)goblin).hiddenInMine())return;
         SandWormRig rig = SandWormRig.of(name);
@@ -131,6 +168,7 @@ final class GoblinRenderer<T extends EntityGoblin> extends Render<T> {
             GlStateManager.enableColorMaterial();
             GlStateManager.enableOutlineMode(getTeamColor(goblin));
         }
+        if (goblin instanceof EntityGoblinKing) fist((EntityGoblinKing) goblin, rig, pose, partial);
         for (int i = 0; i < rig.bones.length; i++) if (rig.bones[i].parent < 0) mesh.draw(i, pose);
         if (renderOutlines) {
             GlStateManager.disableOutlineMode();

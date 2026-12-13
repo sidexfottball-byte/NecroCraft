@@ -8,6 +8,7 @@ import net.minecraft.entity.MoverType;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.EntityAIBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
 import net.minecraft.init.MobEffects;
 import net.minecraft.init.SoundEvents;
@@ -22,6 +23,8 @@ import net.minecraft.util.SoundCategory;
 import net.minecraft.util.SoundEvent;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraft.world.BossInfo;
+import net.minecraft.world.BossInfoServer;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
@@ -57,6 +60,8 @@ public final class EntityGoblinKing extends EntityGoblin {
     private static final int GRABBED = 14, SWALLOWED = 41;
     private static final int THROWN = 23, LANDS = 20;
     private BlockPos throne;
+    private final BossInfoServer localBar = new BossInfoServer(new TextComponentTranslation("entity.goblin_king.name"),
+            BossInfo.Color.YELLOW, BossInfo.Overlay.PROGRESS);
     // This state belongs to the persistent king entity, not to a client or a global timer.
     private static final int WAITING=1, CLANK=2, WALKING=3;
     private BlockPos mineOrigin;
@@ -202,6 +207,7 @@ public final class EntityGoblinKing extends EntityGoblin {
         if (world.isRemote || getHealth() <= 0) return;
         if(mineIntroActive()){tickMineIntro();return;}
         SpiderCombat.noticeCreative(this);
+        updateLocalBar();
         if (cageFallsAt > 0) cageFalling();
         if (thrownCage != null) holdCaged();
         // The cage climbs back onto his back a while after it fell, and is filled again bit by bit.
@@ -232,6 +238,37 @@ public final class EntityGoblinKing extends EntityGoblin {
         }
         if (ticksExisted % 20 != 0) return;
         for (EntityGoblin kin : kin(24)) kin.addPotionEffect(new PotionEffect(MobEffects.RESISTANCE, 45, 0, true, false));
+    }
+
+    /** The gate already supplies this same boss bar. The mine gets one only after the reveal. */
+    private void updateLocalBar() {
+        if (world.provider.getDimension() == GateSystem.ID || Servants.ownerOf(this) != null) {
+            clearLocalBar();
+            return;
+        }
+        localBar.setPercent(getHealth() / getMaxHealth());
+        if (ticksExisted % 10 != 0) return;
+        boolean present = !seated() && !hiddenInMine() && (mineOrigin != null || getAttackTarget() != null || hurtTime > 0);
+        for (EntityPlayer player : world.playerEntities) {
+            if (!(player instanceof EntityPlayerMP)) continue;
+            if (present && !player.isSpectator() && player.isEntityAlive() && getDistanceSq(player) <= 34 * 34)
+                localBar.addPlayer((EntityPlayerMP) player);
+            else localBar.removePlayer((EntityPlayerMP) player);
+        }
+    }
+
+    private void clearLocalBar() {
+        for (EntityPlayerMP player : new java.util.ArrayList<>(localBar.getPlayers())) localBar.removePlayer(player);
+    }
+
+    @Override public void removeTrackingPlayer(EntityPlayerMP player) {
+        super.removeTrackingPlayer(player);
+        localBar.removePlayer(player);
+    }
+
+    @Override public void setDead() {
+        if (!world.isRemote && localBar != null) clearLocalBar();
+        super.setDead();
     }
 
     private List<EntityGoblin> kin(double reach) {
@@ -852,6 +889,7 @@ public final class EntityGoblinKing extends EntityGoblin {
     }
 
     @Override public void onDeath(DamageSource source) {
+        if (!world.isRemote) clearLocalBar();
         if (!world.isRemote && meal != EMPTY) spit();
         super.onDeath(source);
         if (world.isRemote) return;
@@ -890,8 +928,8 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     @Override public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
+        if (mineOrigin != null) tag.setLong("MineIntroOrigin", mineOrigin.toLong());
         if(mineIntroActive()){
-            tag.setLong("MineIntroOrigin",mineOrigin.toLong());
             tag.setInteger("MineIntroStage",mineStage);
             tag.setInteger("MineIntroTicks",mineTicks);
         }
@@ -903,8 +941,8 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     @Override public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
-        if(tag.hasKey("MineIntroOrigin")&&tag.getInteger("MineIntroStage")>=WAITING&&tag.getInteger("MineIntroStage")<=WALKING){
-            mineOrigin=BlockPos.fromLong(tag.getLong("MineIntroOrigin"));
+        if (tag.hasKey("MineIntroOrigin")) mineOrigin=BlockPos.fromLong(tag.getLong("MineIntroOrigin"));
+        if(mineOrigin!=null&&tag.getInteger("MineIntroStage")>=WAITING&&tag.getInteger("MineIntroStage")<=WALKING){
             mineStage=tag.getInteger("MineIntroStage");
             mineTicks=Math.max(0,tag.getInteger("MineIntroTicks"));
             setNoAI(true);

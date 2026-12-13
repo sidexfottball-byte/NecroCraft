@@ -122,7 +122,7 @@ final class GateDungeon {
             mob.getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.9);
         }
         scale(mob, SharedMonsterAttributes.FOLLOW_RANGE, 3);
-        double[] health = {60, 100, 160, 240, 340, 500};
+        double[] health = {90, 160, 260, 380, 520, 750};
         IAttributeInstance life = mob.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH);
         life.setBaseValue(health[rank]);
         // The king hits as hard as ever he did, and is big enough to be seen without a glow.
@@ -154,7 +154,7 @@ final class GateDungeon {
     /** The one who guards the class change. */
     static EntityLiving keeper(World world) {
         EntityLiving keeper = boss(world, GateRules.COUNT - 1);
-        keeper.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(400);
+        keeper.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(600);
         keeper.getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.8);
         keeper.setHealth(keeper.getMaxHealth());
         return keeper;
@@ -164,7 +164,7 @@ final class GateDungeon {
     static EntityBellion bellion(World world) {
         EntityBellion bellion = new EntityBellion(world);
         NamedShadows.dress(ServantType.BELLION, bellion);
-        bellion.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(700);
+        bellion.getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(1000);
         bellion.getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.95);
         scale(bellion, SharedMonsterAttributes.FOLLOW_RANGE, 3);
         bellion.setHealth(bellion.getMaxHealth());

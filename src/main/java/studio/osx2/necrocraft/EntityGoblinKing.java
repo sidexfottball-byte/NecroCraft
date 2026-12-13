@@ -147,7 +147,7 @@ public final class EntityGoblinKing extends EntityGoblin {
 
     @Override protected void applyEntityAttributes() {
         super.applyEntityAttributes();
-        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(160);
+        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(260);
         getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.22);
         getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(7);
         getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(6);

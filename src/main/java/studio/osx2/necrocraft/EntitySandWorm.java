@@ -42,7 +42,7 @@ public final class EntitySandWorm extends EntityLiving implements IEntityMultiPa
     private static final String[] ANIMS = {"idle", "idle", "emerge", "grab", "dive", "spit", "slam", "stalk", "death", "inhale", "roar"};
     /** How far ahead of its hole the worm strikes: the place of the victim in the Blockbench scene. */
     static final double REACH = 223 / 16D;
-    private static final float HEALTH = 500;
+    private static final float HEALTH = 750;
 
     private static final DataParameter<Integer> STATE = EntityDataManager.createKey(EntitySandWorm.class, DataSerializers.VARINT);
     private static final DataParameter<Float> TIME = EntityDataManager.createKey(EntitySandWorm.class, DataSerializers.FLOAT);

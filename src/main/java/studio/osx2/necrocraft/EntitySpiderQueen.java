@@ -69,7 +69,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     private static final DataParameter<Boolean> BLACKOUT_HIDDEN = EntityDataManager.createKey(EntitySpiderQueen.class, DataSerializers.BOOLEAN);
     private static final QueenPose[] POSES = QueenPose.values();
     private final BossInfoServer bar = new BossInfoServer(new TextComponentTranslation("entity.necrocraft.spider_queen.name"),
-            BossInfo.Color.PURPLE, BossInfo.Overlay.PROGRESS);
+            BossInfo.Color.RED, BossInfo.Overlay.PROGRESS);
     private final Set<UUID> party = new HashSet<>();
     private final Map<UUID, Long> brood = new HashMap<>();
     private final List<WebPool> pools = new ArrayList<>();
@@ -176,6 +176,7 @@ public final class EntitySpiderQueen extends EntitySpider {
         dataManager.set(VARIANT, variant.ordinal());
         updateBarTitle();
         switch (variant) {
+            case CRIMSON: bar.setColor(BossInfo.Color.RED); break;
             case PLAGUE: bar.setColor(BossInfo.Color.GREEN); break;
             case ABYSS: bar.setColor(BossInfo.Color.WHITE); break;
             default: bar.setColor(BossInfo.Color.PURPLE); break;

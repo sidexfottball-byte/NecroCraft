@@ -153,7 +153,8 @@ public final class NecroCraftConfig {
     public static final SpiderQueen SPIDER_QUEEN = new SpiderQueen();
 
     public static final class SpiderQueen {
-        @Config.RangeInt(min = 1, max = 1024) public int health = 350;
+        @Config.Name("health550")
+        @Config.RangeInt(min = 1, max = 1024) public int health = 550;
         @Config.RangeInt(min = 0, max = 1023) public int lairHealthBonus = 50;
         @Config.RangeInt(min = 0, max = 100) public int victoryLevels = 10;
         @Config.RangeInt(min = 3, max = 12) public int grabRange = 7;

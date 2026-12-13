@@ -68,7 +68,7 @@ public final class EntityNecromancer extends EntityCreature {
     private static final DataParameter<Integer> POSE_START = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.VARINT);
 
     private final BossInfoServer bar = new BossInfoServer(new TextComponentTranslation("entity.necrocraft.necromancer.name"),
-            BossInfo.Color.GREEN, BossInfo.Overlay.NOTCHED_6);
+            BossInfo.Color.PURPLE, BossInfo.Overlay.NOTCHED_6);
     private long nextMove, nextCast, nextEcho, stunnedUntil, nextBeam, nextBlink, nextSpin, nextFly;
     /** The flight: he hovers above the hall while steps of soul stone climb to him; the fighters must reach him and bring him down. */
     private boolean flying;
@@ -124,7 +124,7 @@ public final class EntityNecromancer extends EntityCreature {
     @Override
     protected void applyEntityAttributes() {
         super.applyEntityAttributes();
-        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(420);
+        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(650);
         getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.26);
         getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(10);
         getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.9);

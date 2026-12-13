@@ -272,7 +272,7 @@ public final class GateSystem {
                                 : gate.trial ? new TextComponentTranslation("necrocraft.monarch.keeper")
                                 : gate.goblin() ? new TextComponentTranslation("entity.goblin_king.name")
                                 : new TextComponentTranslation("necrocraft.gate.boss", GateRules.LETTERS[gate.rank]),
-                        BossInfo.Color.PURPLE, BossInfo.Overlay.NOTCHED_10));
+                        barColour(gate), BossInfo.Overlay.NOTCHED_10));
                 bar.setPercent(boss.getHealth() / boss.getMaxHealth());
                 for (EntityPlayerMP player : players) bar.addPlayer(player);
             }
@@ -388,6 +388,19 @@ public final class GateSystem {
     }
 
     /** The boss room comes out whole; a fighting hall sends its monsters in waves. */
+    /** The boss bar takes the colour of the gate's rank; the Grand Marshal and the keeper of the trial are white. */
+    private static BossInfo.Color barColour(GateData.Gate gate) {
+        if (gate.marshal || gate.trial) return BossInfo.Color.WHITE;
+        switch (gate.rank) {
+            case 0: return BossInfo.Color.BLUE;
+            case 1: return BossInfo.Color.GREEN;
+            case 2: return BossInfo.Color.YELLOW;
+            case 3: return BossInfo.Color.PINK;
+            case 4: return BossInfo.Color.RED;
+            default: return BossInfo.Color.PURPLE;
+        }
+    }
+
     private static void populate(WorldServer world, GateData.Gate gate, int[] room, boolean boss, EntityPlayerMP target, int hunters) {
         // Igris receives his guests alone.
         // The goblin king sits among his guard.
@@ -400,6 +413,13 @@ public final class GateSystem {
         }
         int count = gate.royal() ? 1 : gate.goblin() ? Math.min(7, 3 + others) : Math.min(6, 1 + gate.rank / 3 + others);
         spawn(world, gate, room, true, target, count);
+        // The master of the hall: half as much health again for every other hunter inside, up to four hunters.
+        for (EntityLiving mob : world.getEntities(EntityLiving.class, m -> m.getEntityData().getBoolean("NecroCraftGateBoss")
+                && m.getEntityData().getInteger(GateDungeon.TAG) == gate.id && m.ticksExisted == 0)) {
+            float more = 1 + .5F * Math.min(3, others);
+            mob.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH).setBaseValue(Math.min(1024, mob.getMaxHealth() * more));
+            mob.setHealth(mob.getMaxHealth());
+        }
     }
 
     /** Two monsters for a lone hunter, one more for every other; the next wave comes when this one has fallen. */

@@ -9,26 +9,23 @@ import net.minecraft.world.WorldServer;
 
 /** One server-owned intermission. The regular second-phase deck resumes on landing. */
 final class PlagueWallFight {
-    static final int SLIDE_AT=82, FIRST_SHOT=13, FIRE_EVERY=35;
+    static final int SLIDE_AT=82, FIRST_SHOT=13, FIRE_EVERY=35, RETURN_BY=120;
     final PlagueArena arena;
-    private final int scorpionLimit;
-    private final int parasiteLimit;
-    private int scorpions, parasites;
     private Vec3d from, to, mark;
     private int side, hits, aimIndex;
     private long landed, nextShot;
-    private boolean slid, broken;
+    private boolean slid, broken, fired;
 
     PlagueWallFight(EntitySpiderQueen queen, PlagueArena arena, int phase) {
         this.arena=arena;
-        scorpionLimit=wave(phase);
-        parasiteLimit=parasites(phase);
         side=queen.getDistanceSq(arena.wall(-1).x,arena.wall(-1).y,arena.wall(-1).z)
                 <=queen.getDistanceSq(arena.wall(1).x,arena.wall(1).y,arena.wall(1).z) ? -1 : 1;
         queen.setPose(QueenPose.WALL_PREP,9);
     }
-    static int wave(int phase) { return Math.max(1,Math.min(3,phase)); }
-    static int parasites(int phase) {return wave(phase)+1;}
+    static boolean shouldReturn(long perched,boolean fired,boolean broken) {
+        // With no brood to clear, a group without a bow can still finish this intermission.
+        return perched>=RETURN_BY || fired&&broken;
+    }
     static int arrows(int players) { return Math.max(3,Math.min(6,players+2)); }
     boolean arrowWindow(EntitySpiderQueen q) {
         QueenPose p=q.pose();
@@ -39,19 +36,6 @@ final class PlagueWallFight {
         q.setNoGravity(false);
     }
 
-    private void spawnWave(EntitySpiderQueen queen) {
-        int slots=12;
-        for (int i=0;i<slots*2 && (scorpions<scorpionLimit || parasites<parasiteLimit);i++) {
-            double angle=(i+.5)*Math.PI*2/slots;
-            int radius=i<slots ? 15 : 11;
-            boolean small=scorpions>=scorpionLimit;
-            if (!queen.spawnWallHelper(arena.at((int)Math.round(radius*Math.cos(angle)),PlagueArena.FLOOR+1,
-                    (int)Math.round(radius*Math.sin(angle))),small)) continue;
-            if (small) parasites++;
-            else scorpions++;
-            return;
-        }
-    }
     private void move(EntitySpiderQueen q,Vec3d destination,QueenPose pose,int duration) {
         from=q.getPositionVector(); to=destination;
         q.setPose(pose,duration);
@@ -68,7 +52,7 @@ final class PlagueWallFight {
         q.getNavigator().clearPath();
         q.motionX=q.motionY=q.motionZ=0;
         q.fallDistance=0;
-        if (scorpions==scorpionLimit && parasites==parasiteLimit && !q.hasWallHelpers(w) && arrowWindow(q)) {
+        if (pose==QueenPose.WALL_PERCH && shouldReturn(now-landed,fired,broken)) {
             mark=null;
             move(q,arena.feet(0,PlagueArena.FLOOR+1,0),QueenPose.WALL_RETURN,23);
             return true;
@@ -99,14 +83,12 @@ final class PlagueWallFight {
                         q.setPose(QueenPose.WALL_PERCH,0);
                         if(pose==QueenPose.WALL_LEAP) {
                             landed=now; nextShot=now+FIRST_SHOT;
-                            spawnWave(q);
                         }
                     }
                 }
                 break;
             case WALL_PERCH:
                 q.turnToward(arena.home.getX()+.5,arena.home.getZ()+.5);
-                if ((now-landed)%5==0 && (scorpions<scorpionLimit || parasites<parasiteLimit)) spawnWave(q);
                 if (!slid && now-landed>=SLIDE_AT) {
                     slid=true;
                     side=-side;
@@ -123,7 +105,7 @@ final class PlagueWallFight {
                 if(mark!=null) {
                     q.turnToward(mark.x,mark.z);
                     if(age<10 && age%3==0) PersonalSkills.ring(w,mark,2.5,15,.56,.88,.21);
-                    if(age>=10) { volley(q,w,mark); mark=null; }
+                    if(age>=10) { volley(q,w,mark); fired=true; mark=null; }
                 }
                 if(age>=q.poseDuration()) q.setPose(QueenPose.WALL_PERCH,0);
                 break;

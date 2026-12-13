@@ -966,8 +966,10 @@ public final class PlagueVaultCheck {
             }
             require(last.squareDistanceTo(ring.wall(s))<.000001);
         }
-        require(PlagueWallFight.wave(1)==1 && PlagueWallFight.wave(2)==2 && PlagueWallFight.wave(3)==3);
-        require(PlagueWallFight.parasites(1)==2 && PlagueWallFight.parasites(2)==3 && PlagueWallFight.parasites(3)==4);
+        require(!PlagueWallFight.shouldReturn(PlagueWallFight.FIRST_SHOT,false,true));
+        require(!PlagueWallFight.shouldReturn(PlagueWallFight.RETURN_BY-1,true,false));
+        require(PlagueWallFight.shouldReturn(PlagueWallFight.FIRST_SHOT+10,true,true));
+        require(PlagueWallFight.shouldReturn(PlagueWallFight.RETURN_BY,false,false));
         require(PlagueWallFight.arrows(1)==3 && PlagueWallFight.arrows(10)==6);
         System.out.println("Ring: round deck, acid exclusions, stair approach, wall stations and sampled motion verified.");
     }

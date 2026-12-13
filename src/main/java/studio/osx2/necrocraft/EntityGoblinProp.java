@@ -469,6 +469,17 @@ public final class EntityGoblinProp extends Entity {
 
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
         if (world.isRemote || isDead || !(source.getTrueSource() instanceof EntityPlayer)) return false;
+        // The cage the goblin king threw: three blows break it, and nothing is left to take.
+        if (getEntityData().hasKey(EntityGoblinKing.THROWN_CAGE)) {
+            int blows = getEntityData().getInteger(EntityGoblinKing.THROWN_CAGE) + 1;
+            getEntityData().setInteger(EntityGoblinKing.THROWN_CAGE, blows);
+            playSound(SoundEvents.ENTITY_ZOMBIE_ATTACK_DOOR_WOOD, 1F, 1.2F);
+            if (blows >= 3) {
+                playSound(SoundEvents.ENTITY_ZOMBIE_BREAK_DOOR_WOOD, 1F, 1F);
+                setDead();
+            }
+            return true;
+        }
         // the cage of a prisoner is opened, not broken up
         if (Desertion.isPen(this)) {
             if (source.getTrueSource() instanceof net.minecraft.entity.player.EntityPlayerMP)

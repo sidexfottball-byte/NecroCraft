@@ -37,11 +37,13 @@ public abstract class EntityGoblin extends EntityMob {
     public static final int HEAVE = 11, FLY = 12, CLING = 13, LEAP = 14, CROUCH = 15, NETTHROW = 16, HEAL = 17, DRUM = 18, ORDER = 19, SLAM = 20, GREET = 21;
     public static final int EAT = 22, HURL = 23, CURL = 24, ROLL = 25, DIZZY = 26, BELCH = 27;
     public static final int SWEEP = 28, KICK = 29, CLUB = 30, STOMP = 31, SMACK = 32;
+    /** The king's fork driven into the ground, his cage thrown, his coins scattered. */
+    public static final int PIN = 33, CAGE_DROP = 34, COINS = 35;
     /** The clip of each movement and its length in ticks. */
     public static final String[] CLIPS = {null, "attack", "attack2", "block", "warcry", "grab", "cheer", "set_trap", "gloat", "throw", "pickup",
             "heave", "fly", "cling", "leap", "crouch", "netthrow", "heal", "drum", "order", "slam", "greet",
-            "eat", "throw", "curl", "roll", "dizzy", "belch", "sweep", "kick", "club", "stomp", "smack"};
-    private static final int[] LENGTH = {0, 15, 18, 12, 30, 34, 28, 32, 24, 18, 16, 22, 40, 70, 20, 32, 18, 30, 36, 22, 26, 32, 64, 32, 14, 44, 60, 40, 28, 26, 56, 36, 24};
+            "eat", "throw", "curl", "roll", "dizzy", "belch", "sweep", "kick", "club", "stomp", "smack", "pin", "cage_drop", "coins"};
+    private static final int[] LENGTH = {0, 15, 18, 12, 30, 34, 28, 32, 24, 18, 16, 22, 40, 70, 20, 32, 18, 30, 36, 22, 26, 32, 64, 32, 14, 44, 60, 40, 28, 26, 56, 36, 24, 48, 40, 32};
     private static final DataParameter<Integer> MOVE = EntityDataManager.createKey(EntityGoblin.class, DataSerializers.VARINT);
     private static final DataParameter<Boolean> SNEAK = EntityDataManager.createKey(EntityGoblin.class, DataSerializers.BOOLEAN);
 

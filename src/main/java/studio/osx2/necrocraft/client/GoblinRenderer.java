@@ -168,7 +168,14 @@ final class GoblinRenderer<T extends EntityGoblin> extends Render<T> {
             GlStateManager.enableColorMaterial();
             GlStateManager.enableOutlineMode(getTeamColor(goblin));
         }
-        if (goblin instanceof EntityGoblinKing) fist((EntityGoblinKing) goblin, rig, pose, partial);
+        if (goblin instanceof EntityGoblinKing) {
+            EntityGoblinKing king = (EntityGoblinKing) goblin;
+            fist(king, rig, pose, partial);
+            // The crown knocked off and the cage thrown are not on him.
+            int crown = rig.bone("crown"), cage = rig.bone("cage");
+            if (king.crownless() && crown >= 0) pose[crown][6] = pose[crown][7] = pose[crown][8] = 0;
+            if (king.cageless() && cage >= 0 && king.move() != EntityGoblin.CAGE_DROP) pose[cage][6] = pose[cage][7] = pose[cage][8] = 0;
+        }
         for (int i = 0; i < rig.bones.length; i++) if (rig.bones[i].parent < 0) mesh.draw(i, pose);
         if (renderOutlines) {
             GlStateManager.disableOutlineMode();

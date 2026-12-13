@@ -2358,3 +2358,10 @@ necrocraft.cocoon.escaped=§aТы выбрался из гнезда. Дверь
 
 entity.crimson_executioner.name=Багровый Палач
 entity.necrocraft.crimson_executioner.name=Багровый Палач
+item.necrocraft.goblin_king_crown.name=Корона короля гоблинов
+necrocraft.goblin.king_cage=Король швыряет клетку! Уходи из тени на земле.
+necrocraft.goblin.king_caged=Ты в клетке! Разбей её тремя ударами.
+necrocraft.goblin.king_crown_lost=Корона короля упала! Без неё племя его не слушает.
+necrocraft.goblin.king_crown_back=Король снова в короне.
+necrocraft.goblin.king_crown_snatched=Король вырвал корону из твоих рук!
+necrocraft.goblin.king_crown_victory=Король пал, а его корона у %s. Сокровища племени достаются победителю.

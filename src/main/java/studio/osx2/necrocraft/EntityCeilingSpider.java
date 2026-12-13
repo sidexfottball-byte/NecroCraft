@@ -19,6 +19,9 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 
+import java.util.List;
+import java.util.UUID;
+
 public final class EntityCeilingSpider extends EntityMob {
     public static final int CRAWL=0, WARN=1, FALL=2, PINNED=3, RESET=4, CLIMB=5;
     public static final int WARNING_TICKS=15, FALL_TICKS=6, PIN_TICKS=50, HIT_RECOVERY_TICKS=10, CLIMB_TICKS=14;
@@ -32,10 +35,11 @@ public final class EntityCeilingSpider extends EntityMob {
     private BlockPos destination, lower, upper;
     private double riseFrom, travelY;
     private EntityPlayer prey;
+    private UUID lastPrey;
     private int samples;
     private double lastX,lastZ,vx,vz,stride;
-    private static final double MAX_STRIDE=.36;
-    private static final double MAX_LEAD=8.0;
+    private static final double MAX_STRIDE=.48;
+    private static final double MAX_LEAD=12.0;
 
     public EntityCeilingSpider(World world){
         super(world);
@@ -103,16 +107,41 @@ public final class EntityCeilingSpider extends EntityMob {
         return p.isEntityAlive()&&!p.isCreative()&&!p.isSpectator();
     }
     private boolean inReach(EntityPlayer p){
-        return p!=null&&playable(p)&&getDistanceSq(p)<15*15&&inside(new BlockPos(p));
+        if(p==null||p.world!=world||!playable(p)||!inside(new BlockPos(p)))return false;
+        // Staged mobs hunt the whole encounter, not a 15-block sphere whose
+        // vertical component made far-end players invisible from the ceiling.
+        return lower!=null||getDistanceSq(p)<20*20;
+    }
+    private AxisAlignedBB huntingArea(){
+        return lower!=null&&upper!=null?new AxisAlignedBB(lower,upper.add(1,1,1))
+                :getEntityBoundingBox().grow(20,15,20);
+    }
+    private EntityPlayer selectPrey(){
+        AxisAlignedBB area=huntingArea();
+        List<EntityPlayer> players=world.getEntitiesWithinAABB(EntityPlayer.class,area,this::inReach);
+        if(players.isEmpty())return null;
+        List<EntityCeilingSpider> spiders=world.getEntitiesWithinAABB(EntityCeilingSpider.class,area);
+        EntityPlayer selected=null;
+        int bestClaims=Integer.MAX_VALUE,bestRepeat=Integer.MAX_VALUE;
+        double bestDistance=Double.POSITIVE_INFINITY;
+        for(EntityPlayer p:players){
+            int claims=0;
+            for(EntityCeilingSpider other:spiders)
+                if(other!=this&&other.isEntityAlive()&&other.prey==p)claims++;
+            int repeat=players.size()>1&&p.getUniqueID().equals(lastPrey)?1:0;
+            double distance=Math.hypot(p.posX-posX,p.posZ-posZ);
+            // Split targets first; between equally occupied players alternate
+            // after every dive rather than tunnel-visioning one runner.
+            if(claims<bestClaims||claims==bestClaims&&(repeat<bestRepeat
+                    ||repeat==bestRepeat&&distance<bestDistance)){
+                selected=p;bestClaims=claims;bestRepeat=repeat;bestDistance=distance;
+            }
+        }
+        return selected;
     }
     private void samplePrey(){
         if(!inReach(prey)){
-            prey=null;
-            double best=Double.POSITIVE_INFINITY;
-            for(EntityPlayer p:world.getEntitiesWithinAABB(EntityPlayer.class,getEntityBoundingBox().grow(13,15,13),EntityCeilingSpider::playable)){
-                double d=getDistanceSq(p);
-                if(d<best&&inReach(p)){prey=p;best=d;}
-            }
+            prey=selectPrey();
             samples=0;vx=vz=0;
             if(prey!=null){lastX=prey.posX;lastZ=prey.posZ;}
         }
@@ -139,22 +168,42 @@ public final class EntityCeilingSpider extends EntityMob {
         }
         return null;
     }
+    private BlockPos tryColumn(double x,double z){
+        BlockPos feet=column(x,z,prey);
+        if(feet==null)return null;
+        int roof=findCeiling(world,feet);
+        return roof>0&&planRoute(feet,roof)?feet:null;
+    }
     private BlockPos choose(){
         if(prey==null||samples<3)return null;
-        // The destination can change while crawling. Once the warning starts,
-        // it is frozen until impact, even if the target reverses or jumps.
-        double lead=leadTicks(vx,vz,WARNING_TICKS+FALL_TICKS);
+        // Lead the runner by both crawl travel and marked strike time. Reaching
+        // the chosen column is a commitment, not a moving target every 3 ticks.
+        int travel=(int)Math.ceil(Math.hypot(prey.posX-posX,prey.posZ-posZ)/MAX_STRIDE);
+        double lead=leadTicks(vx,vz,WARNING_TICKS+FALL_TICKS+travel);
         Vec3d start=new Vec3d(prey.posX,prey.posY+.35,prey.posZ);
         // Shorten the prediction at walls and room edges, not through them.
         for(int i=0;i<=6;i++){
             double t=lead*(6-i)/6;
             double x=prey.posX+vx*t,z=prey.posZ+vz*t;
             if(t>0&&world.rayTraceBlocks(start,new Vec3d(x,start.y,z),false,true,false)!=null)continue;
-            BlockPos feet=column(x,z,prey);
-            if(feet==null)continue;
-            int roof=findCeiling(world,feet);
-            if(planRoute(feet,roof))return feet;
+            BlockPos feet=tryColumn(x,z);
+            if(feet!=null)return feet;
             if(lead==0)break;
+        }
+        // A player under a beam or next to a wall may have no clear drop column.
+        // Try nearby tiles rather than waiting forever for that exact block.
+        for(int r=1;r<=4;r++){
+            for(int dx=-r;dx<=r;dx++)for(int dz=-r;dz<=r;dz++){
+                if(Math.abs(dx)+Math.abs(dz)!=r)continue;
+                BlockPos feet=tryColumn(prey.posX+dx,prey.posZ+dz);
+                if(feet!=null)return feet;
+            }
+        }
+        // If a straight ceiling path is blocked, advance toward the player via
+        // a reachable intermediate panel and attack from there.
+        for(double part:new double[]{.75,.5,.25,0}){
+            BlockPos feet=tryColumn(posX+(prey.posX-posX)*part,posZ+(prey.posZ-posZ)*part);
+            if(feet!=null)return feet;
         }
         return null;
     }
@@ -218,10 +267,12 @@ public final class EntityCeilingSpider extends EntityMob {
         motionX=motionY=motionZ=0;
         fallDistance=0;
         age++;
-        samplePrey();
         switch(phase()){
             case CRAWL:
-                if(age>=12&&age%3==0)destination=choose();
+                if(destination==null){
+                    samplePrey();
+                    if(age>=12&&age%3==0)destination=choose();
+                }
                 if(destination==null){stride=0;break;}
                 double x=destination.getX()+.5,z=destination.getZ()+.5;
                 double dx=x-posX,dz=z-posZ,len=Math.sqrt(dx*dx+dz*dz);
@@ -238,13 +289,12 @@ public final class EntityCeilingSpider extends EntityMob {
                     }
                 }else if(Math.abs(posY-(nextCeiling-.8))>.04){
                     setPosition(x,approach(posY,nextCeiling-.8,.26),z);
-                }else if(age%3!=0){
-                    break; // commit only on the tick when the trajectory is refreshed
                 }else if(findCeiling(world,destination)==nextCeiling){
                     ceilingY=nextCeiling;
                     setPosition(x,ceilingY-.80,z);
                     dataManager.set(TILE,destination);
                     dataManager.set(ROOF,ceilingY);
+                    if(prey!=null)lastPrey=prey.getUniqueID();
                     playSound(SoundEvents.BLOCK_TRIPWIRE_CLICK_ON,.95f,.72f);
                     begin(WARN);
                 }else destination=null;
@@ -278,7 +328,7 @@ public final class EntityCeilingSpider extends EntityMob {
                 if(!clear(0,y,0)){riseFrom=posY;begin(RESET);break;}
                 setPosition(posX,y,posZ);
                 if(age==CLIMB_TICKS-2)playSound(SoundEvents.ENTITY_SPIDER_STEP,.7f,1.38f);
-                if(t>=1){destination=null;stride=0;begin(CRAWL);}
+                if(t>=1){destination=null;stride=0;prey=null;samples=0;vx=vz=0;begin(CRAWL);}
                 break;
             default: break;
         }

@@ -138,10 +138,12 @@ public final class BestiaryKills {
         ServantType type = ServantType.byId(mob);
         // A showcase (including /summon and the animation command) is not a tower victory.
         if (victim instanceof EntityNecromancer && !((EntityNecromancer) victim).yieldsShadow()) return;
+        // an honest hunter gives no shadow: only one that turned on its leader
+        if (victim instanceof EntityMercenary && !((EntityMercenary) victim).traitor()) return;
         boolean changed = false;
         ResourceLocation unlockedSoul = null;
         if (mob != null && ("minecraft".equals(mob.getResourceDomain()) || SpiderFieldGuide.of(mob)!=null || EntityThief.ID.equals(mob)
-                || ServantType.isGoblin(mob) || type == ServantType.NECROMANCER)
+                || ServantType.isGoblin(mob) || ServantType.isMercenary(mob) || type == ServantType.NECROMANCER)
                 && (type == null || type.isEnabled())) {
             if (progress.hasUnlocked(mob)) {
                 changed = ShadowArmy.gain(player, progress, mob, (int) victim.getMaxHealth() / 4);

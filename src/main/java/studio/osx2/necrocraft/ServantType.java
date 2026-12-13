@@ -135,7 +135,18 @@ public enum ServantType {
     /** Taken as a shadow after a kill; it does not fight, it keeps its stall: a plain click opens the same shop. */
     GOBLIN_TRADER(new ResourceLocation(NecroCraft.ID,"goblin_trader"),Category.MONSTER,40,1,1,false,EntityGoblinTrader::new,null),
     GOBLIN_KING(new ResourceLocation(NecroCraft.ID,"goblin_king"),Category.BOSS,120,1,1,false,EntityGoblinKing::new,null),
-    NECROMANCER(new ResourceLocation(NecroCraft.ID,"necromancer"),Category.BOSS,140,1,1,false,EntityNecromancer::new,null);
+    NECROMANCER(new ResourceLocation(NecroCraft.ID,"necromancer"),Category.BOSS,140,1,1,false,EntityNecromancer::new,null),
+    /** The shadows of hunters who turned traitor. */
+    MERC_GUARD(new ResourceLocation(NecroCraft.ID,"merc_guard"),Category.MONSTER,70,1,1,false,EntityMercenary.Guard::new,null),
+    MERC_MAGE(new ResourceLocation(NecroCraft.ID,"merc_mage"),Category.MONSTER,70,1,1,false,EntityMercenary.Mage::new,null),
+    MERC_HEALER(new ResourceLocation(NecroCraft.ID,"merc_healer"),Category.MONSTER,70,1,1,false,EntityMercenary.Healer::new,null),
+    MERC_ASSASSIN(new ResourceLocation(NecroCraft.ID,"merc_assassin"),Category.MONSTER,70,1,1,false,EntityMercenary.Assassin::new,null);
+
+    /** A hunter that can be raised as a shadow, by its entity id. */
+    static boolean isMercenary(ResourceLocation mob) {
+        return mob != null && NecroCraft.ID.equals(mob.getResourceDomain()) && mob.getResourcePath().startsWith("merc_")
+                && byId(mob) != null;
+    }
 
     public boolean isBossCompanion() {
         return this == GOBLIN_KING || this == NECROMANCER;

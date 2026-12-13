@@ -246,7 +246,7 @@ public final class EntityGoblinTrap extends Entity {
     private void shoot() {
         Vec3d from = new Vec3d(posX, posY + 1.35, posZ);
         EntityLivingBase target = null;
-        for (EntityLivingBase one : near(8)) {
+        for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(8, 6, 8))) {
             if (!prey(one) || one.getDistanceSq(this) > 64 || target != null && one.getDistanceSq(this) >= target.getDistanceSq(this)) continue;
             if (world.rayTraceBlocks(from, new Vec3d(one.posX, one.posY + one.height * .6, one.posZ), false, true, false) == null) target = one;
         }

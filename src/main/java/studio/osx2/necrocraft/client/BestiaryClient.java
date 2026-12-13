@@ -90,6 +90,8 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityWormGrowth.class, WormGrowthRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityNecromancer.class, NecromancerRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityThief.class, ThiefRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMercenary.class, MercenaryRenderers.Hunter::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMercFx.class, MercenaryRenderers.Effect::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinGatherer.class, manager -> new GoblinRenderer<>(manager, "goblin_gatherer"));
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinTrapper.class, manager -> new GoblinRenderer<>(manager, "goblin_trapper"));
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinWarrior.class, manager -> new GoblinRenderer<>(manager, "goblin_warrior"));

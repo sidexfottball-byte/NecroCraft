@@ -15,7 +15,7 @@ import net.minecraft.world.biome.BiomeProvider;
 final class GoblinCommand extends CommandBase {
     @Override public String getName() { return "necro_goblins"; }
 
-    @Override public String getUsage(ICommandSender sender) { return "/necro_goblins find|go|village|camp|small|pit|mine|outpost|market|caught"; }
+    @Override public String getUsage(ICommandSender sender) { return "/necro_goblins find|go|village|camp|small|pit|mine|outpost|market|caught|bait|tower|passage"; }
 
     @Override public int getRequiredPermissionLevel() { return 2; }
 
@@ -115,6 +115,15 @@ final class GoblinCommand extends CommandBase {
         if (args.length == 1 && args[0].equals("id")) {
             sender.sendMessage(new net.minecraft.util.text.TextComponentString("biome id " + net.minecraft.world.biome.Biome.getIdForBiome(GoblinWilds.biome())
                     + ", here: " + player.world.getBiome(player.getPosition()).getRegistryName()));
+            return;
+        }
+        // the trappers' works, put up at once ahead of the player
+        int work = args.length == 1 ? java.util.Arrays.asList(GoblinTrapWorks.KINDS).indexOf(args[0]) : -1;
+        if (work >= 0) {
+            double facing = Math.toRadians(player.rotationYaw);
+            BlockPos at = new BlockPos(Math.floor(player.posX - Math.sin(facing) * 8), 0, Math.floor(player.posZ + Math.cos(facing) * 8));
+            BlockPos ground = new BlockPos(at.getX(), GoblinCamp.floor(player.world, at.getX(), at.getZ()), at.getZ());
+            for (Runnable step : GoblinTrapWorks.plan(player.world, ground, work, player.getRNG())) step.run();
             return;
         }
         if (args.length == 1 && (args[0].equals("small") || args[0].equals("pit") || args[0].equals("mine") || args[0].equals("outpost") || args[0].equals("market"))) {

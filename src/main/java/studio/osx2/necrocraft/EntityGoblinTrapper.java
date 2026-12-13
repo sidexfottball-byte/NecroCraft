@@ -16,6 +16,8 @@ public final class EntityGoblinTrapper extends EntityGoblin {
     public EntityGoblinTrapper(World world) { super(world); }
 
     private EntityGoblinWarrior spearman;
+    /** A trapper puts up one work in its life. */
+    private boolean built;
 
     /** The net goes out, and the warrior's spear after it. */
     void net(EntityGoblinWarrior warrior) {
@@ -24,7 +26,10 @@ public final class EntityGoblinTrapper extends EntityGoblin {
         perform(NETTHROW);
     }
 
-    @Override void habits() { tasks.addTask(3, new Trapping()); }
+    @Override void habits() {
+        tasks.addTask(3, new Trapping());
+        tasks.addTask(4, new Building());
+    }
 
     @Override int hitTick() { return 7; }
 
@@ -84,6 +89,71 @@ public final class EntityGoblinTrapper extends EntityGoblin {
             if (target == null) return;
             Vec3d away = RandomPositionGenerator.findRandomTargetBlockAwayFrom(EntityGoblinTrapper.this, 6, 3, target.getPositionVector());
             if (away != null) getNavigator().tryMoveToXYZ(away.x, away.y, away.z, 1.2);
+        }
+    }
+
+    @Override public void writeEntityToNBT(net.minecraft.nbt.NBTTagCompound tag) {
+        super.writeEntityToNBT(tag);
+        tag.setBoolean("BuiltWorks", built);
+    }
+
+    @Override public void readEntityFromNBT(net.minecraft.nbt.NBTTagCompound tag) {
+        super.readEntityFromNBT(tag);
+        built = tag.getBoolean("BuiltWorks");
+    }
+
+    /**
+     * A wild trapper with nothing to do, in its own wilds and with nobody close by, looks for a free flat spot, walks
+     * there and hammers a work together step by step.
+     */
+    private class Building extends EntityAIBase {
+        private java.util.List<Runnable> steps = java.util.Collections.emptyList();
+        private BlockPos site;
+        private int next, ticks, walk, wait;
+
+        Building() { setMutexBits(3); }
+
+        private boolean quiet() {
+            return !built && !busyFighting() && Servants.ownerOf(EntityGoblinTrapper.this) == null
+                    && !world.isAnyPlayerWithinRangeAt(posX, posY, posZ, 20);
+        }
+
+        private boolean busyFighting() { return getAttackTarget() != null && getAttackTarget().isEntityAlive(); }
+
+        @Override public boolean shouldExecute() {
+            if (++wait < 30) return false;
+            wait = 0;
+            if (!quiet() || !onGround || !world.getGameRules().getBoolean("mobGriefing")
+                    || world.getBiome(getPosition()) != GoblinWilds.biome() || rand.nextInt(3) != 0) return false;
+            for (int tries = 0; tries < 8; tries++) {
+                BlockPos spot = getPosition().add(rand.nextInt(21) - 10, 0, rand.nextInt(21) - 10);
+                for (int dy = 3; dy >= -3; dy--) {
+                    BlockPos at = spot.up(dy);
+                    if (!GoblinTrapWorks.room(world, at)) continue;
+                    site = at;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override public void startExecuting() {
+            steps = GoblinTrapWorks.plan(world, site, rand.nextInt(GoblinTrapWorks.KINDS.length), rand);
+            next = ticks = walk = 0;
+            // it stands at the edge of the square, not inside what it is building
+            getNavigator().tryMoveToXYZ(site.getX() + .5, site.getY(), site.getZ() + GoblinTrapWorks.HALF + 1.5, 1);
+        }
+
+        @Override public boolean shouldContinueExecuting() { return next < steps.size() && !busyFighting(); }
+
+        @Override public void updateTask() {
+            if (ticks == 0 && !getNavigator().noPath() && ++walk < 200) return;
+            getLookHelper().setLookPosition(site.getX() + .5, site.getY() + 1, site.getZ() + .5, 30, 30);
+            if (ticks % 30 == 0) perform(SET_TRAP);
+            if (ticks++ % 30 == 22) {
+                built = true;
+                steps.get(next++).run();
+            }
         }
     }
 

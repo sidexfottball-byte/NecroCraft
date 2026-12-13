@@ -1874,7 +1874,7 @@ tile.necrocraft.goblin_slate_gold.name=Золотая жила в сланце
 
 subtitles.necrocraft.goblin.mine_chain=Лязг цепей в шахте
 
-necrocraft.goblin_hoist.board=Зайди на платформу и нажми ПКМ пустой рукой по светлой доске в центре.
+necrocraft.goblin_hoist.board=Зайди на платформу и снова нажми ПКМ по каменной кнопке.
 necrocraft.goblin_hoist.called=Подъёмник вызван.
 necrocraft.goblin_hoist.moving=Подъёмник уже движется.
 necrocraft.goblin_hoist.up=Подъёмник идёт наверх.
@@ -2312,6 +2312,7 @@ necrocraft.stitch.wave=§cШовники §f• Волна %s/3
 necrocraft.stitch.jump=§cНизкая нить §f• Перепрыгни при приближении!
 necrocraft.stitch.duck=§6Золотая нить §f• Пригнись и держи Shift!
 necrocraft.stitch.open=§aПанцирь открыт! §fБей Шовников!
+necrocraft.stitch.both=§cНизкие нити: прыгай §f• §6Под золотой: держи Shift
 entity.ceiling_spider.name=Потолочник
 entity.necrocraft.ceiling_spider.name=Потолочник
 item.necrocraft.rune_amethyst.name=Рунный аметист
@@ -2349,3 +2350,11 @@ tile.necrocraft.goblin_slate_vein.name=Сланец с серебристой ж
 tile.necrocraft.goblin_slate_broken.name=Битый сланец
 necrocraft.bestiary.mob.goblin_trader=Гоблин-торговец
 necrocraft.goblin.trader_servant_hint=Твой торговец. Shift+ПКМ по нему — окно слуги: отозвать, приказы.
+
+necrocraft.cocoon.guide=§7Тьма... Держи факел в руке. Иди на Shift. Найди кнопку двери.
+necrocraft.cocoon.noise=§6Коконы услышали тебя: %s/3
+necrocraft.cocoon.burst=§cКокон вскрылся! Не шуми!
+necrocraft.cocoon.escaped=§aТы выбрался из гнезда. Дверь открывается.
+
+entity.crimson_executioner.name=Багровый Палач
+entity.necrocraft.crimson_executioner.name=Багровый Палач

@@ -23,7 +23,13 @@ enum SpiderLairLayout {
             EXPANDED.rooms,
             new Section[]{EXPANDED.passages[0], EXPANDED.passages[1], EXPANDED.passages[2], new Section(6, 145, 184, 9)},
             EXPANDED.gates, new Section(25, 184, 231, 21), 215, false),
-    VAULT(DEEP.rooms, DEEP.passages, DEEP.gates, DEEP.arena, DEEP.bossDepth, true);
+    VAULT(DEEP.rooms, DEEP.passages, DEEP.gates, DEEP.arena, DEEP.bossDepth, true),
+    COCOON_VAULT(
+            new Section[]{DEEP.rooms[0], DEEP.rooms[1], new Section(15, 68, 148, 13),
+                    new Section(17, 158, 193, 15)},
+            new Section[]{DEEP.passages[0], DEEP.passages[1], new Section(5, 148, 158, 8),
+                    new Section(6, 193, 232, 9)},
+            new int[]{27, 63, 152, 198}, new Section(25, 232, 279, 21), 263, true);
 
     static final int QUEEN_STAGE = 4;
 

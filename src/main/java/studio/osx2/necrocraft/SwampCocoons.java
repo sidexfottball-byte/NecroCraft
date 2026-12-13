@@ -147,7 +147,7 @@ public final class SwampCocoons {
     public static void noise(World world, Vec3d at, double radius, int strength) {
         if (world.isRemote || ACTIVE.isEmpty()) return;
         for (Visual cocoon : ACTIVE) {
-            if (cocoon.getWorld() != world) continue;
+            if (cocoon.getWorld() != world || CrimsonCocoonRoom.managed(world, cocoon.getPos())) continue;
             double d = Math.sqrt(cocoon.getPos().distanceSq(at.x, at.y, at.z));
             if (d <= radius) cocoon.hear(Math.max(1, (int) Math.round(strength * (1 - d / radius))));
         }
@@ -188,7 +188,8 @@ public final class SwampCocoons {
             else if (step > .05) noise(world, player.getPositionVector(), 8, 2);
         }
         for (Visual cocoon : ACTIVE) {
-            if (cocoon.getWorld() == world) cocoon.listen((WorldServer) world);
+            if (cocoon.getWorld() == world && !CrimsonCocoonRoom.managed(world, cocoon.getPos()))
+                cocoon.listen((WorldServer) world);
         }
     }
 
@@ -202,6 +203,31 @@ public final class SwampCocoons {
             spider.setLocationAndAngles(pos.getX() + .5, pos.getY() + .12, pos.getZ() + .5, world.rand.nextFloat() * 360F, 0);
         }
         spider.motionY = -.24;
+        return spider;
+    }
+
+    // Same body, twitch animation, sounds and spider roster as the swamp,
+    // but the Crimson room owns the exact three-action threshold.
+    static void passageWarning(WorldServer world, BlockPos pos, int strength) {
+        if (world.getBlockState(pos).getBlock() != BROOD) return;
+        world.addBlockEvent(pos, BROOD, strength, 0);
+        world.playSound(null, pos, strength < 5 ? SoundEvents.BLOCK_TRIPWIRE_CLICK_ON
+                : SoundEvents.ENTITY_SPIDER_AMBIENT, SoundCategory.HOSTILE,
+                strength < 5 ? .35F : .7F, .55F);
+    }
+
+    static EntityLiving burstPassage(WorldServer world, BlockPos pos, int expedition) {
+        if (world.getBlockState(pos).getBlock() != BROOD || !world.setBlockToAir(pos)) return null;
+        EntityLiving spider = rollBrood(world, pos);
+        CrimsonCocoonRoom.tagBrood(spider, expedition);
+        if (!world.spawnEntity(spider)) {
+            world.setBlockState(pos, BROOD.getDefaultState(), 3);
+            return null;
+        }
+        world.playSound(null, pos, SoundEvents.BLOCK_CLOTH_BREAK, SoundCategory.BLOCKS, .9F, .7F);
+        world.playSound(null, pos, SoundEvents.ENTITY_SPIDER_DEATH, SoundCategory.HOSTILE, .8F, .45F);
+        world.spawnParticle(EnumParticleTypes.BLOCK_DUST, pos.getX()+.5, pos.getY()+.5, pos.getZ()+.5,
+                14, .22, .25, .22, .06, Block.getStateId(Blocks.WEB.getDefaultState()));
         return spider;
     }
 
@@ -340,6 +366,7 @@ public final class SwampCocoons {
                 EnumHand hand, EnumFacing face, float hitX, float hitY, float hitZ) {
             if (hand != EnumHand.MAIN_HAND || player.isSpectator() || !world.isBlockModifiable(player, pos)
                     || !player.canPlayerEdit(pos, face, player.getHeldItem(hand))) return false;
+            if (!world.isRemote && CrimsonCocoonRoom.managed(world, pos)) return true;
             if (world.isRemote) player.swingArm(hand);
             else if (world.setBlockToAir(pos)) release((WorldServer) world, pos);
             return true;

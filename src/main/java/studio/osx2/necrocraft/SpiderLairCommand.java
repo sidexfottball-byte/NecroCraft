@@ -26,7 +26,7 @@ import studio.osx2.necrocraft.SpiderLairLayout.Section;
 
 final class SpiderLairCommand extends CommandBase {
     private static final String TEXT = "necrocraft.spider_lair.";
-    private static final SpiderLairLayout PLAN = SpiderLairLayout.VAULT;
+    private static final SpiderLairLayout PLAN = SpiderLairLayout.COCOON_VAULT;
 
     static boolean contains(LairEntranceData data, BlockPos pos) {
         if (data.entrance == null) return false;
@@ -127,7 +127,7 @@ final class SpiderLairCommand extends CommandBase {
             }
         }, () -> {
             for (int stage = 0; stage < PLAN.gates.length; stage++) {
-                linkGate(world, layout.gateRoot(PLAN.gates[stage], false), forward, stage, false, false);
+                linkGate(world, layout.gateRoot(PLAN.gates[stage], false), forward, stage, false, false, stage == 1 || stage == 2);
             }
             linkGate(world, layout.gateRoot(PLAN.arena.start, PLAN.grand), forward, SpiderLairLayout.QUEEN_STAGE, PLAN.grand, false);
             if (buried) QueenDungeonBuilder.clearCreatures(world, footprint(floor, forward));
@@ -258,6 +258,40 @@ final class SpiderLairCommand extends CommandBase {
                 put(torch.x, torch.height + 1, torch.depth, LairDecor.onWall(LairDecor.RED_TORCH, torch.face(forward)));
             }
             if (adorn) greyDecor();
+            cocoonPassage();
+        }
+
+        private void cocoonPassage() {
+            Section room = PLAN.rooms[2];
+            Palette palette = palettes[2];
+            // Keep the existing stonework, arches, quartz/purpur trim and webs.
+            // Black out the chamber and its entrance/exit vestibules at generation.
+            for (Map.Entry<BlockPos, IBlockState> entry : blocks.entrySet()) {
+                BlockPos delta = entry.getKey().subtract(origin);
+                int z = delta.getX() * forward.getFrontOffsetX() + delta.getZ() * forward.getFrontOffsetZ();
+                if (z >= PLAN.gates[1] && z <= PLAN.gates[2] && entry.getValue() == light)
+                    entry.setValue(palette.stone);
+            }
+            // Alternating stone screens hide the exit and create an uninterrupted,
+            // level route around them (no jumps required). Preserve side ribs.
+            for (int z = room.start + 12; z < room.end - 7; z += 14) {
+                boolean left = ((z - room.start - 12) / 14) % 2 == 0;
+                int lo = left ? room.left + 1 : -1;
+                int hi = left ? 0 : room.right - 1;
+                for (int x = lo; x <= hi; x++) {
+                    for (int y = 1; y <= 4; y++) put(x, y, z, y == 4 ? palette.trim : stone(x, y, z));
+                    if (x % 4 == 0) put(x, 5, z, web);
+                }
+            }
+            put(3, 2, PLAN.gates[2] - 1, Blocks.STONE_BUTTON.getDefaultState()
+                    .withProperty(net.minecraft.block.BlockButton.FACING, forward.getOpposite()));
+            for (int i = 0; i < CrimsonCocoonRoom.COUNT; i++) {
+                int x = CrimsonCocoonRoom.x(i), z = room.start + CrimsonCocoonRoom.depth(i);
+                int y = CrimsonCocoonRoom.height(i) + 1;
+                for (int hang = y + 1; hang < room.roof; hang++)
+                    put(x, hang, z, SwampCocoons.SILK.getDefaultState());
+                put(x, y, z, SwampCocoons.BROOD.getDefaultState());
+            }
         }
 
         /**

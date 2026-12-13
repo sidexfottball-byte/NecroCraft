@@ -37,7 +37,8 @@ import java.util.Set;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class HeldTorchLight {
-    private static final Fixture LIGHT = new Fixture();
+    private static final Fixture LIGHT = new Fixture("held_torch_light", 9);
+    private static final Fixture COCOON_LIGHT = new Fixture("cocoon_torch_light", 15);
     private static final Block ABYSS_TORCH = new AbyssTorch();
     private static final int FLAGS = 2 | 16;
     private static final int RECHECK_TICKS = 20;
@@ -49,7 +50,7 @@ public final class HeldTorchLight {
 
     @SubscribeEvent
     public static void register(RegistryEvent.Register<Block> event) {
-        event.getRegistry().registerAll(LIGHT, ABYSS_TORCH);
+        event.getRegistry().registerAll(LIGHT, COCOON_LIGHT, ABYSS_TORCH);
     }
 
     @SubscribeEvent
@@ -66,21 +67,26 @@ public final class HeldTorchLight {
                         state.getValue(BlockTorch.FACING)), FLAGS);
         }
         Set<BlockPos> previous = ACTIVE.getOrDefault(world, Collections.emptySet());
-        Set<BlockPos> next = new HashSet<>();
+        Map<BlockPos, Block> wanted = new HashMap<>();
         for (EntityPlayer player : world.playerEntities) {
             if (!player.isEntityAlive() || player.isSpectator()
                     || !holdingTorch(player)
                     || !DungeonSpawnRules.blocksSpawns(world, player.getPosition())) continue;
             BlockPos body = new BlockPos(player.posX, player.posY + 1, player.posZ);
             if (!lightable(world, body)) body = player.getPosition();
-            if (lightable(world, body)) next.add(body);
-        }
-        for (BlockPos pos : next) {
-            IBlockState state = world.getBlockState(pos);
-            if (state.getBlock() == Blocks.AIR && world.setBlockState(pos, LIGHT.getDefaultState(), FLAGS)) {
-                world.scheduleUpdate(pos, LIGHT, RECHECK_TICKS);
+            if (lightable(world, body)) {
+                Block light = CrimsonCocoonRoom.managed(world, player.getPosition()) ? COCOON_LIGHT : LIGHT;
+                if (wanted.get(body) != COCOON_LIGHT) wanted.put(body, light);
             }
         }
+        for (Map.Entry<BlockPos, Block> entry : wanted.entrySet()) {
+            BlockPos pos = entry.getKey();
+            Block old = world.getBlockState(pos).getBlock(), light = entry.getValue();
+            if (old != light && (old == Blocks.AIR || old == LIGHT || old == COCOON_LIGHT)
+                    && world.setBlockState(pos, light.getDefaultState(), FLAGS))
+                world.scheduleUpdate(pos, light, RECHECK_TICKS);
+        }
+        Set<BlockPos> next = new HashSet<>(wanted.keySet());
         for (BlockPos pos : previous) if (!next.contains(pos)) remove(world, pos);
         if (next.isEmpty()) ACTIVE.remove(world);
         else ACTIVE.put(world, next);
@@ -100,11 +106,11 @@ public final class HeldTorchLight {
     private static boolean lightable(WorldServer world, BlockPos pos) {
         if (!world.isBlockLoaded(pos, false)) return false;
         Block block = world.getBlockState(pos).getBlock();
-        return block == Blocks.AIR || block == LIGHT;
+        return block == Blocks.AIR || block == LIGHT || block == COCOON_LIGHT;
     }
 
     private static void remove(World world, BlockPos pos) {
-        if (world.isBlockLoaded(pos, false) && world.getBlockState(pos).getBlock() == LIGHT) {
+        if (world.isBlockLoaded(pos, false) && (world.getBlockState(pos).getBlock() == LIGHT || world.getBlockState(pos).getBlock() == COCOON_LIGHT)) {
             world.setBlockState(pos, Blocks.AIR.getDefaultState(), FLAGS);
         }
     }
@@ -138,12 +144,12 @@ public final class HeldTorchLight {
     }
 
     private static final class Fixture extends Block {
-        Fixture() {
+        Fixture(String name, int level) {
             // Scheduled block updates skip Material.AIR, including after a chunk is reloaded.
             super(Material.CIRCUITS);
-            setRegistryName(NecroCraft.ID, "held_torch_light");
+            setRegistryName(NecroCraft.ID, name);
             setLightOpacity(0);
-            setLightLevel(9F / 15);
+            setLightLevel(level / 15F);
         }
 
         @Override public boolean isAir(IBlockState state, IBlockAccess world, BlockPos pos) { return true; }
@@ -170,6 +176,7 @@ public final class HeldTorchLight {
         @SubscribeEvent
         public static void register(ModelRegistryEvent event) {
             ModelLoader.setCustomStateMapper(LIGHT, block -> Collections.emptyMap());
+            ModelLoader.setCustomStateMapper(COCOON_LIGHT, block -> Collections.emptyMap());
             ModelLoader.setCustomStateMapper(ABYSS_TORCH, block -> {
                 Map<IBlockState, net.minecraft.client.renderer.block.model.ModelResourceLocation> models = new HashMap<>();
                 for (IBlockState state : block.getBlockState().getValidStates()) {

@@ -16,17 +16,20 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Server-owned relay for room index one. Only the wave and surviving UUIDs persist.
+/** Server-owned simultaneous sweeps for room index one. Only the wave and surviving UUIDs persist.
  * Re-entering starts with a fresh warning rather than a mid-swing hit. */
 final class StitchRoom {
     private int clock, missing;
-    private final Set<UUID> crossed = new HashSet<>();
+    private final List<Set<UUID>> crossed = java.util.Arrays.asList(
+            new HashSet<>(), new HashSet<>(), new HashSet<>());
+    private int lastPass = -1;
     private final EntityCrimsonStitcher[] actors = new EntityCrimsonStitcher[3];
 
     void reset() {
         clock = -24;
         missing = 0;
-        crossed.clear();
+        crossed.forEach(Set::clear);
+        lastPass = -1;
         java.util.Arrays.fill(actors,null);
     }
 
@@ -82,13 +85,8 @@ final class StitchRoom {
         List<EntityPlayer> players=world.getEntitiesWithinAABB(EntityPlayer.class,box,
                 p->p.isEntityAlive()&&!p.isSpectator()&&!p.isCreative());
         Set<UUID> ids=d.occupants.get(1);
-        if(players.isEmpty()){
-            if(clock>=0){
-                for(EntityCrimsonStitcher e:actors)if(e!=null)e.phase(-1);
-                reset();
-            }
-            return;
-        }
+        // A live rotation doesn't reset just because players step outside the room.
+        if(players.isEmpty() && (ids.isEmpty() || clock<0))return;
         if(!world.isAreaLoaded(new BlockPos(box.minX,box.minY,box.minZ),new BlockPos(box.maxX-1,box.maxY-1,box.maxZ-1)))return;
         if(d.stitchWave==0){
             // Migrate only the former room-two wave. A cleared save remains cleared.
@@ -126,34 +124,35 @@ final class StitchRoom {
         }
         missing=0;
         if(clock<0){clock++;return;}
-        int slot=clock/StitchSweep.SLOT, age=clock%StitchSweep.SLOT;
-        boolean open=slot>=d.stitchWave;
-        if(!open&&actors[slot]==null){clock=(slot+1)*StitchSweep.SLOT;return;}
+        int age=clock++;
+        int firstOpen=d.stitchWave*StitchSweep.SLOT;
+        int combatTick=age%(firstOpen+StitchSweep.OPEN);
+        boolean open=combatTick>=firstOpen;
+        int pass=StitchSweep.pass(age);
+        if(pass!=lastPass){
+            crossed.forEach(Set::clear);
+            lastPass=pass;
+        }
+        if(age==0)say(players,actors[2]==null?"jump":"both",d.stitchWave);
         for(EntityCrimsonStitcher e:actors)if(e!=null){
-            boolean active=!open&&slot==e.role();
-            e.phase(open?-2:active?age:-1);
-            if(open&&clock==d.stitchWave*StitchSweep.SLOT)e.playSound(SoundEvents.BLOCK_TRIPWIRE_DETACH,.8f,.78f);
-            if(!active)continue;
-            if(age==0){
-                crossed.clear();
-                say(players,slot==2?"duck":"jump",d.stitchWave);
-                e.playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,1f,slot==2?1.5f:.8f);
-            }
+            e.phase(age,open);
+            if(combatTick==firstOpen)e.playSound(SoundEvents.BLOCK_TRIPWIRE_DETACH,.8f,.78f);
+            if(age==0)e.playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,1f,e.role()==2?1.5f:.8f);
             if(age==15||age==19)e.playSound(SoundEvents.ENTITY_SNOWBALL_THROW,.95f,age==15?1f:1.28f);
             if(age==StitchSweep.WIND)e.playSound(SoundEvents.BLOCK_TRIPWIRE_ATTACH,1f,1.3f);
-            if(age>=StitchSweep.WIND&&age<StitchSweep.END)strike(e,age,players);
+            if(age>=StitchSweep.WIND&&!players.isEmpty())strike(e,age,players);
         }
-        if(clock==d.stitchWave*StitchSweep.SLOT)say(players,"open",d.stitchWave);
-        if(++clock>=d.stitchWave*StitchSweep.SLOT+StitchSweep.OPEN)clock=0;
+        if(combatTick==firstOpen)say(players,"open",d.stitchWave);
     }
 
     private void strike(EntityCrimsonStitcher e,int age,List<EntityPlayer> players){
+        Set<UUID> alreadyHit = crossed.get(e.role());
         // Substeps prevent a fast thread at the far wall from skipping a player.
         for(int step=0;step<=8;step++){
             StitchSweep sweep=new StitchSweep(e.role(),e.axis(),age+step/8.);
             for(EntityPlayer p:players){
-                if(crossed.contains(p.getUniqueID())||!sweep.touches(e,p.getEntityBoundingBox()))continue;
-                crossed.add(p.getUniqueID());
+                if(alreadyHit.contains(p.getUniqueID())||!sweep.touches(e,p.getEntityBoundingBox()))continue;
+                alreadyHit.add(p.getUniqueID());
                 if(e.role()==2 && p.isSneaking() && p.onGround)continue;
                 p.attackEntityFrom(DamageSource.causeMobDamage(e),4f);
             }

@@ -12,11 +12,21 @@ public final class StitchSweep {
     public final boolean high;
     private final double sin,cos;
     private final int dir;
+    private static final double CRUISE = (3 - sqrt(3)) / 6;
+    private static double halfTurns(double age) {
+        double u = (age - WIND) / TURN;
+        return u <= CRUISE ? smooth(u) : smooth(CRUISE) + u - CRUISE;
+    }
+    static int pass(int age) { return (int)floor(halfTurns(age)); }
+
     public StitchSweep(int role, double axis, double age){
         high=role==2;
-        t=age<WIND?age*2.16/WIND:age<END?2.16+(age-WIND)*3.96/TURN:6.12+(age-END)*2.48/(SLOT-END);
-        progress=smooth((t-2.16)/3.96);
-        spin=sin(PI*progress);
+        double motionTime = age < WIND ? age*2.16/WIND : 2.16+(age-WIND)*3.96/TURN;
+        // Play the original cast once. Keep sampling the active pose and silk without
+        // ever reaching the brake/retract keys or jumping back to the windup.
+        t = motionTime <= 4 ? motionTime : 4 + 1.5*sin((motionTime-4)/1.5);
+        progress = halfTurns(age)%2;
+        spin = sin(PI*smooth(min(.5,(age-WIND)/TURN)));
         double load=pulse(t,.73,.36),shoot=pulse(t,1.045,.16),back=pulse(t,1.34,.19);
         double plant=pulse(t,1.88,.27),brake=pulse(t,6.20,.33),pull=pulse(t,7.36,.38);
         double breath=sin(t*4*PI/8.6);

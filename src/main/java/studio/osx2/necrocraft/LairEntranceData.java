@@ -31,6 +31,7 @@ public final class LairEntranceData extends WorldSavedData {
     int stitchWave;
     int ceilingWave; // 0 legacy/new, 1–3 current or next, 4 cleared
     final transient StitchRoom stitch = new StitchRoom();
+    final CrimsonCocoonRoom cocoonRoom = new CrimsonCocoonRoom();
     int chestsInstalled;
     int bonusChests;
     int enhancedChests;
@@ -82,7 +83,7 @@ public final class LairEntranceData extends WorldSavedData {
             queenDefeated = false;
             arenaGateInstalled = false;
             occupants.forEach(Set::clear);
-            wavesStarted = 0; ceilingWave = 0; stitchWave = 0; stitch.reset();
+            wavesStarted = 0; ceilingWave = 0; stitchWave = 0; stitch.reset(); cocoonRoom.newSite();
             chestsInstalled = 0;
             bonusChests = 0;
             enhancedChests = lightingInstalled = 0;
@@ -104,7 +105,8 @@ public final class LairEntranceData extends WorldSavedData {
     public void readFromNBT(NBTTagCompound nbt) {
         entrance = nbt.hasKey("Entrance") ? BlockPos.fromLong(nbt.getLong("Entrance")) : null;
         forward = EnumFacing.getHorizontal(nbt.getInteger("Facing"));
-        layout = nbt.getBoolean("VaultLayout") ? SpiderLairLayout.VAULT
+        layout = nbt.getBoolean("CocoonVaultLayout") ? SpiderLairLayout.COCOON_VAULT
+                : nbt.getBoolean("VaultLayout") ? SpiderLairLayout.VAULT
                 : nbt.getBoolean("DeepLayout") ? SpiderLairLayout.DEEP
                 : nbt.getBoolean("ExpandedLayout") ? SpiderLairLayout.EXPANDED : SpiderLairLayout.LEGACY;
         lastPortalCheck = nbt.hasKey("LastPortalCheck") ? nbt.getLong("LastPortalCheck") : -1;
@@ -116,6 +118,7 @@ public final class LairEntranceData extends WorldSavedData {
         stitchWave = nbt.getInteger("StitchWave");
         ceilingWave = Math.max(0, Math.min(4, nbt.getInteger("CeilingWave")));
         stitch.reset();
+        cocoonRoom.read(nbt.getCompoundTag("CocoonPassage"));
         chestsInstalled = nbt.getInteger("RoomChests");
         bonusChests = nbt.getInteger("RoomBonusLoot");
         enhancedChests = nbt.getInteger("RoomEnhancedLoot");
@@ -153,6 +156,8 @@ public final class LairEntranceData extends WorldSavedData {
         nbt.setBoolean("ExpandedLayout", layout.expanded());
         nbt.setBoolean("DeepLayout", layout == SpiderLairLayout.DEEP || layout.grand);
         nbt.setBoolean("VaultLayout", layout.grand);
+        nbt.setBoolean("CocoonVaultLayout", layout == SpiderLairLayout.COCOON_VAULT);
+        nbt.setTag("CocoonPassage", cocoonRoom.write());
         nbt.setLong("LastPortalCheck", lastPortalCheck);
         nbt.setLong("AutomaticEntranceUntil", automaticEntranceUntil);
         if (queen != null) nbt.setUniqueId("ArenaQueen", queen);

@@ -64,7 +64,8 @@ final class LairPortalCommand extends CommandBase {
             if (entrance.equals(data.entrance) && lairFacing == data.forward) {
                 layout = data.layout;
             } else if (layout.expanded()) {
-                if (hasArenaGate(world, entrance, lairFacing, SpiderLairLayout.VAULT)) layout = SpiderLairLayout.VAULT;
+                if (hasArenaGate(world, entrance, lairFacing, SpiderLairLayout.COCOON_VAULT)) layout = SpiderLairLayout.COCOON_VAULT;
+                else if (hasArenaGate(world, entrance, lairFacing, SpiderLairLayout.VAULT)) layout = SpiderLairLayout.VAULT;
                 else if (hasArenaGate(world, entrance, lairFacing, SpiderLairLayout.DEEP)) layout = SpiderLairLayout.DEEP;
             }
         }

@@ -143,6 +143,8 @@ public final class SpiderGateTile extends TileEntity implements ITickable {
         if (!qa && side < 0 && (design >= FIRST_THEMED_DESIGN
                 ? world instanceof WorldServer && !QueenDungeons.canPass((WorldServer) world, pos, player)
                 : !LairRoomEncounters.canPass(world, pos, player))) return;
+        if (!qa && side < 0 && design < FIRST_THEMED_DESIGN && world instanceof WorldServer)
+            CrimsonCocoonRoom.onExit((WorldServer) world, pos, player);
         entrant = player.getUniqueID();
         approachSide = side;
         crossed = false;

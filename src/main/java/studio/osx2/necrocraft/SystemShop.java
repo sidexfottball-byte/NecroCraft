@@ -67,12 +67,13 @@ public final class SystemShop {
             wares.add(new Ware(new ItemStack(Items.GOLDEN_APPLE), 80, 0));
             wares.add(new Ware(new ItemStack(Items.ENDER_PEARL, 4), 60, 0));
             wares.add(new Ware(new ItemStack(Items.EXPERIENCE_BOTTLE, 8), 90, 0));
-            // The workshop: the System makes tools and armour from smelted ingots for a fee in coins. Wood, stone and leather stay with the player.
-            workshop(Items.GOLD_INGOT, 1, 3, Items.GOLDEN_SWORD, Items.GOLDEN_PICKAXE, Items.GOLDEN_AXE, Items.GOLDEN_SHOVEL, Items.GOLDEN_HOE,
+            // The workshop: the System forges from the player's ingots, for coins, what no crafting table makes: the gear comes
+            // enchanted and with the mark of the System. Ordinary crafting stays; this is the better make.
+            workshop(Items.GOLD_INGOT, 1, 6, Items.GOLDEN_SWORD, Items.GOLDEN_PICKAXE, Items.GOLDEN_AXE, Items.GOLDEN_SHOVEL, Items.GOLDEN_HOE,
                     Items.GOLDEN_HELMET, Items.GOLDEN_CHESTPLATE, Items.GOLDEN_LEGGINGS, Items.GOLDEN_BOOTS);
-            workshop(Items.IRON_INGOT, 1, 4, Items.IRON_SWORD, Items.IRON_PICKAXE, Items.IRON_AXE, Items.IRON_SHOVEL, Items.IRON_HOE,
+            workshop(Items.IRON_INGOT, 1, 8, Items.IRON_SWORD, Items.IRON_PICKAXE, Items.IRON_AXE, Items.IRON_SHOVEL, Items.IRON_HOE,
                     Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS);
-            workshop(Items.DIAMOND, 2, 12, Items.DIAMOND_SWORD, Items.DIAMOND_PICKAXE, Items.DIAMOND_AXE, Items.DIAMOND_SHOVEL, Items.DIAMOND_HOE,
+            workshop(Items.DIAMOND, 2, 20, Items.DIAMOND_SWORD, Items.DIAMOND_PICKAXE, Items.DIAMOND_AXE, Items.DIAMOND_SHOVEL, Items.DIAMOND_HOE,
                     Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS);
         }
         return wares;
@@ -82,8 +83,59 @@ public final class SystemShop {
     private static final int[] INGOTS = {2, 3, 3, 1, 2, 5, 8, 7, 4};
 
     private static void workshop(Item ingot, int rank, int feePerIngot, Item... pieces) {
+        int tier = ingot == Items.DIAMOND ? 3 : ingot == Items.IRON_INGOT ? 2 : 1;
         for (int i = 0; i < pieces.length; i++)
-            wares.add(new Ware(new ItemStack(pieces[i]), INGOTS[i] * feePerIngot, rank, new ItemStack(ingot, INGOTS[i])));
+            wares.add(new Ware(forged(pieces[i], i, tier), INGOTS[i] * feePerIngot, rank, new ItemStack(ingot, INGOTS[i])));
+    }
+
+    /** On gear forged by the System: its tier (1 gold, 2 iron, 3 diamond); the tooltip names the mark. */
+    public static final String MARK = "NecroCraftSystemMark";
+
+    /**
+     * The better make: gold is lucky (Fortune or Looting II, Protection I), iron sharp and hard (II), diamond more so (III)
+     * with Unbreaking II. The mark adds what no enchantment gives: blades +5% (iron) or +10% (diamond) to all their damage,
+     * armour one more point (iron) or a point and a point of toughness (diamond).
+     */
+    private static ItemStack forged(Item item, int piece, int tier) {
+        ItemStack stack = new ItemStack(item);
+        boolean blade = piece == 0 || piece == 2, armour = piece >= 5;
+        int level = tier == 1 ? 1 : tier;
+        if (tier == 1) {
+            if (piece == 0) stack.addEnchantment(net.minecraft.init.Enchantments.LOOTING, 2);
+            else if (!armour) stack.addEnchantment(net.minecraft.init.Enchantments.FORTUNE, 2);
+            else stack.addEnchantment(net.minecraft.init.Enchantments.PROTECTION, 1);
+        } else {
+            if (piece == 0) stack.addEnchantment(net.minecraft.init.Enchantments.SHARPNESS, level);
+            else if (armour) stack.addEnchantment(net.minecraft.init.Enchantments.PROTECTION, level);
+            else stack.addEnchantment(net.minecraft.init.Enchantments.EFFICIENCY, level);
+            if (tier == 3) stack.addEnchantment(net.minecraft.init.Enchantments.UNBREAKING, 2);
+        }
+        if (tier >= 2 && (blade || armour)) {
+            net.minecraft.inventory.EntityEquipmentSlot slot = armour ? ((net.minecraft.item.ItemArmor) item).armorType : net.minecraft.inventory.EntityEquipmentSlot.MAINHAND;
+            // Any modifier written on a stack replaces the item's own, so those are written first.
+            for (java.util.Map.Entry<String, net.minecraft.entity.ai.attributes.AttributeModifier> own : item.getAttributeModifiers(slot, stack).entries())
+                stack.addAttributeModifier(own.getKey(), own.getValue(), slot);
+            java.util.UUID id = java.util.UUID.nameUUIDFromBytes(("necrocraft-mark-" + item.getRegistryName()).getBytes());
+            if (blade) stack.addAttributeModifier(net.minecraft.entity.SharedMonsterAttributes.ATTACK_DAMAGE.getName(),
+                    new net.minecraft.entity.ai.attributes.AttributeModifier(id, "System mark", tier == 3 ? .10 : .05, 2), slot);
+            else {
+                stack.addAttributeModifier(net.minecraft.entity.SharedMonsterAttributes.ARMOR.getName(),
+                        new net.minecraft.entity.ai.attributes.AttributeModifier(id, "System mark", 1, 0), slot);
+                if (tier == 3) stack.addAttributeModifier(net.minecraft.entity.SharedMonsterAttributes.ARMOR_TOUGHNESS.getName(),
+                        new net.minecraft.entity.ai.attributes.AttributeModifier(java.util.UUID.nameUUIDFromBytes(("necrocraft-mark-t-" + item.getRegistryName()).getBytes()), "System mark", 1, 0), slot);
+            }
+        }
+        stack.setTagInfo(MARK, new net.minecraft.nbt.NBTTagInt(tier));
+        return stack;
+    }
+
+    @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
+    public static final class MarkTooltip {
+        @SubscribeEvent public static void tooltip(net.minecraftforge.event.entity.player.ItemTooltipEvent event) {
+            net.minecraft.nbt.NBTTagCompound tag = event.getItemStack().getTagCompound();
+            if (tag == null || !tag.hasKey(MARK)) return;
+            event.getToolTip().add(1, "§b" + net.minecraft.client.resources.I18n.format("necrocraft.shop.mark." + tag.getInteger(MARK)));
+        }
     }
 
     private static int count(EntityPlayerMP player, ItemStack material) {

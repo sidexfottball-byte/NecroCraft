@@ -3,6 +3,7 @@ package studio.osx2.necrocraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityCreature;
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.ai.EntityAILookIdle;
 import net.minecraft.entity.ai.EntityAISwimming;
@@ -12,7 +13,6 @@ import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.MobEffects;
-import net.minecraft.init.SoundEvents;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
@@ -20,8 +20,6 @@ import net.minecraft.network.datasync.EntityDataManager;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumParticleTypes;
-import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -64,12 +62,16 @@ public final class EntityNecromancer extends EntityCreature {
     static final String MINION_TAG = "necrocraft.necro_minion";
     /** Health fractions at which the rituals start. */
     static final float[] RITUALS = {.70F, .35F};
+    private static final DataParameter<Boolean> SHADOW = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.BOOLEAN);
+    private java.util.UUID shadowTarget;
     private static final DataParameter<Integer> POSE = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.VARINT);
     private static final DataParameter<Integer> POSE_START = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> LANDING_VIS = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.VARINT);
+    private static final DataParameter<Boolean> RITUAL_WARD = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.BOOLEAN);
 
     private final BossInfoServer bar = new BossInfoServer(new TextComponentTranslation("entity.necrocraft.necromancer.name"),
             BossInfo.Color.PURPLE, BossInfo.Overlay.NOTCHED_6);
-    private long nextMove, nextCast, nextEcho, stunnedUntil, nextBeam, nextBlink, nextSpin, nextFly;
+    private long nextMove, nextCast, nextEcho, stunnedUntil, nextBeam, nextBlink, nextSpin, nextFly, nextRitual;
     /** The flight: he hovers above the hall while steps of soul stone climb to him; the fighters must reach him and bring him down. */
     private boolean flying;
     private long flightStart;
@@ -87,12 +89,16 @@ public final class EntityNecromancer extends EntityCreature {
     /** Where each fighter stood every second tick, newest last. */
     private final Map<UUID, List<Vec3d>> trails = new HashMap<>();
     private final List<Echo> echoes = new ArrayList<>();
+    private static final java.util.concurrent.atomic.AtomicInteger ECHO_IDS = new java.util.concurrent.atomic.AtomicInteger();
 
     /** A shadow that walks the path of a fighter, {@code delay} ticks behind. */
     private static final class Echo {
         final UUID owner;
         final int delay;
+        final int visualId = ECHO_IDS.incrementAndGet();
         int life = 320;
+        boolean readyToBreakWard;
+        float heading;
 
         Echo(UUID owner, int delay) {
             this.owner = owner;
@@ -111,7 +117,10 @@ public final class EntityNecromancer extends EntityCreature {
     protected void entityInit() {
         super.entityInit();
         dataManager.register(POSE, IDLE);
+        dataManager.register(SHADOW, false);
         dataManager.register(POSE_START, 0);
+        dataManager.register(LANDING_VIS, 0);
+        dataManager.register(RITUAL_WARD, false);
     }
 
     @Override
@@ -134,6 +143,11 @@ public final class EntityNecromancer extends EntityCreature {
     @Override protected boolean canDespawn() { return false; }
 
     public int pose() { return dataManager.get(POSE); }
+    public boolean isDiving() { return dataManager.get(LANDING_VIS) < 0; }
+    public float touchdownSeconds(float partial) {
+        int start = dataManager.get(LANDING_VIS);
+        return start > 0 ? ((int) world.getTotalWorldTime() - start + partial) / 20F : -1;
+    }
 
     /** Seconds the current pose has been playing, including the partial tick. */
     public float poseSeconds(float partial) {
@@ -145,7 +159,104 @@ public final class EntityNecromancer extends EntityCreature {
         dataManager.set(POSE_START, (int) world.getTotalWorldTime());
     }
 
-    private boolean fighting() { return getEntityData().hasKey(NecromancerTower.BOSS_TAG, Constants.NBT.TAG_LONG); }
+    static final String PREVIEW = "necrocraft.necromancer_preview";
+    static final String PREVIEW_MANUAL = "necrocraft.necromancer_manual";
+    public boolean isShadow() { return dataManager.get(SHADOW); }
+    void markShadow() { dataManager.set(SHADOW, true); }
+    boolean yieldsShadow() {
+        return !isPreview() && getEntityData().hasKey(NecromancerTower.BOSS_TAG, Constants.NBT.TAG_LONG);
+    }
+    boolean isPreview() { return getEntityData().getBoolean(PREVIEW); }
+    private boolean manual() { return isPreview() && getEntityData().getBoolean(PREVIEW_MANUAL); }
+    private boolean fighting() { return isPreview() || getEntityData().hasKey(NecromancerTower.BOSS_TAG, Constants.NBT.TAG_LONG); }
+
+    private void fx(int effect, double dy, float size) {
+        NecromancerFx.emit(world, effect, posX, posY + dy, posZ, rotationYaw, size);
+    }
+    private void fxAt(int effect, Vec3d pos, float size) {
+        NecromancerFx.emit(world, effect, pos.x, pos.y, pos.z, rotationYaw, size);
+    }
+    private void cue(String sound, float volume) { NecromancerSounds.play(world, getPosition(), sound, volume); }
+
+    @Override protected net.minecraft.util.SoundEvent getHurtSound(DamageSource source) {
+        return NecromancerSounds.event("hurt");
+    }
+    @Override protected net.minecraft.util.SoundEvent getDeathSound() {
+        return NecromancerSounds.event("death");
+    }
+    @Override protected void playStepSound(BlockPos pos, net.minecraft.block.Block block) {
+        NecromancerSounds.play(world, pos, "step", .48F);
+    }
+
+    void removePreview(WorldServer server) {
+        if (!isPreview()) return;
+        String id = getUniqueID().toString();
+        for (EntityLiving mob : server.getEntities(EntityLiving.class,
+                e -> id.equals(e.getEntityData().getString(MINION_TAG)))) mob.setDead();
+        setDead();
+    }
+
+    void playPreview(WorldServer server, EntityPlayerMP player, String move) {
+        if (!isPreview()) return;
+        getEntityData().setBoolean(PREVIEW_MANUAL, true);
+        if (flying) {
+            clearSteps(server);
+            flying = false;
+            landingFx = false;
+            setNoGravity(false);
+        }
+        landingFx = false;
+        dataManager.set(LANDING_VIS, 0);
+        boltAt = 0;
+        bolts.clear();
+        marks.clear();
+        setWard(0);
+        echoes.clear();
+        queued = IDLE;
+        stunnedUntil = 0;
+        face(player, 360);
+        long now = server.getTotalWorldTime();
+        switch (move) {
+            case "cleave": startMove(server, CLEAVE, phase(), now); break;
+            case "slam": startMove(server, SLAM, phase(), now); break;
+            case "spin": startMove(server, SPIN, phase(), now); break;
+            case "cast": startMove(server, CAST, phase(), now); break;
+            case "beam": startMove(server, BEAM, phase(), now); break;
+            case "blink": startMove(server, BLINK, phase(), now); break;
+            case "summon": startMove(server, SUMMON, phase(), now); break;
+            case "flight": startMove(server, FLOAT, phase(), now); break;
+            case "echo":
+                play(IDLE);
+                echoes.add(new Echo(player.getUniqueID(), 50));
+                cue("echo_call", .86F);
+                break;
+            case "ritual":
+                ritual = 0;
+                beginRitual(server);
+                break;
+            case "roar": roar(server); break;
+            case "stun":
+                stunnedUntil = now + 50;
+                play(STUN);
+                cue("stun", 1.05F);
+                fx(NecromancerFx.STUN, 2.3, 1.5F);
+                break;
+            case "death": attackEntityFrom(DamageSource.OUT_OF_WORLD, 100000F); break;
+            default: break;
+        }
+    }
+
+    private void setWard(int value) {
+        ward = Math.max(0, value);
+        dataManager.set(RITUAL_WARD, ward > 0);
+    }
+
+    @Override public boolean canBePushed() { return !dataManager.get(RITUAL_WARD) && super.canBePushed(); }
+
+    @Override public void applyEntityCollision(Entity other) {
+        if (dataManager.get(RITUAL_WARD) && other instanceof EntityPlayer) return;
+        super.applyEntityCollision(other);
+    }
 
     private long poseAge() { return world.getTotalWorldTime() - dataManager.get(POSE_START); }
 
@@ -160,7 +271,7 @@ public final class EntityNecromancer extends EntityCreature {
     public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
         ritual = tag.getInteger("Ritual");
-        ward = tag.getInteger("Ward");
+        setWard(tag.getInteger("Ward"));
         setNoGravity(false);
     }
 
@@ -181,8 +292,8 @@ public final class EntityNecromancer extends EntityCreature {
     public boolean attackEntityFrom(DamageSource source, float amount) {
         if (!world.isRemote && fighting() && source != DamageSource.OUT_OF_WORLD) {
             if (ward > 0) {
-                world.playSound(null, getPosition(), SoundEvents.BLOCK_ANVIL_LAND, SoundCategory.HOSTILE, .5F, 1.8F);
-                ((WorldServer) world).spawnParticle(EnumParticleTypes.SPELL_WITCH, posX, posY + 1.6, posZ, 8, .5, .8, .5, .05);
+                cue("armored", .74F);
+                fx(NecromancerFx.WARD, 1.25, 1.2F);
                 return false;
             }
             if (minionCount > 0) amount *= .35F;
@@ -201,12 +312,15 @@ public final class EntityNecromancer extends EntityCreature {
             return;
         }
         if (!isEntityAlive()) return;
+        tickTouchdown();
         int pose = pose();
         if (pose != IDLE && !(pose == FLOAT && flying) && poseAge() >= DURATION[pose] + 8 + (pose == CAST ? 10 * Math.max(0, marks.size() - 1) : 0)) {
             dataManager.set(POSE, IDLE);
             pose = IDLE;
         }
-        if (fighting()) {
+        if (Servants.ownerOf(this) != null) {
+            tickShadow(pose);
+        } else if (fighting()) {
             tickFight((WorldServer) world, pose);
         } else if (pose == IDLE && ticksExisted % 100 == 0) {
             // Away from a tower he shows his moves to anyone who comes close.
@@ -215,26 +329,63 @@ public final class EntityNecromancer extends EntityCreature {
         }
     }
 
-    /** Client only: a spiral of soul fire round him, thicker when he casts or calls the dead. */
-    private void aura() {
-        if (ticksExisted % 2 != 0) return;
-        double angle = ticksExisted * .16;
-        int pose = pose();
-        int wisps = pose == IDLE ? 2 : 5;
-        for (int i = 0; i < wisps; i++) {
-            double a = angle + i * Math.PI * 2 / wisps;
-            double rise = (ticksExisted * .04 + i * .55) % 2.8;
-            world.spawnParticle(EnumParticleTypes.REDSTONE, posX + Math.cos(a) * (1.1 - rise * .12), posY + .2 + rise, posZ + Math.sin(a) * (1.1 - rise * .12), .1, 1, .35);
+    /** Squad orders supply the target; tower phases never run on an owned shadow. */
+    private void tickShadow(int pose) {
+        EntityLivingBase target = getAttackTarget();
+        if (target == null || !ServantAi.isAttackable(target) || target.world != world
+                || world.getEntityByID(target.getEntityId()) != target || PetOrders.order(this) == PetOrders.STAY) {
+            shadowTarget = null;
+            if (pose != IDLE) play(IDLE);
+            return;
         }
-        if (pose == CAST || pose == SUMMON) {
-            double head = posY + 2.9;
-            for (int i = 0; i < 3; i++)
-                world.spawnParticle(EnumParticleTypes.SPELL_WITCH, posX + (rand.nextDouble() - .5) * 1.2, head + rand.nextDouble() * .6, posZ + (rand.nextDouble() - .5) * 1.2, 0, .02, 0);
+        double distance = getDistanceSq(target);
+        boolean visible = getEntitySenses().canSee(target);
+        if (pose == IDLE) {
+            if (!visible || distance > 12 * 12) {
+                if (ticksExisted % 8 == 0) getNavigator().tryMoveToEntityLiving(target, 1.15);
+                return;
+            }
+            getNavigator().clearPath();
+            shadowTarget = target.getUniqueID();
+            play(distance <= 4.5 * 4.5 ? CLEAVE : BEAM);
+            return;
         }
-        if (pose == SLAM && poseAge() > 8 && poseAge() < 18)
-            world.spawnParticle(EnumParticleTypes.SMOKE_LARGE, posX + (rand.nextDouble() - .5) * 2, posY + .1, posZ + (rand.nextDouble() - .5) * 2, 0, .02, 0);
-        if (ticksExisted % 6 == 0) world.spawnParticle(EnumParticleTypes.SPELL_MOB, posX + (rand.nextDouble() - .5) * .5, posY + 3.1, posZ + (rand.nextDouble() - .5) * .5, .2, 1, .45);
+        getNavigator().clearPath();
+        if (!target.getUniqueID().equals(shadowTarget)) { play(IDLE); return; }
+        long age = poseAge();
+        if (pose == CLEAVE || pose == BEAM && age <= 14) face(target, 28F);
+        if (pose == CLEAVE) {
+            if (age == 2) cue("cleave_windup", .75F);
+            if (age == 14 || age == 23) {
+                float reach = age == 14 ? 4.6F : 5.2F;
+                cue(age == 14 ? "cleave" : "cleave_finish", 1.02F);
+                fx(NecromancerFx.SLASH, age == 14 ? 1.27 : 1.45, reach);
+                if (visible && distance <= reach * reach)
+                    target.attackEntityFrom(DamageSource.causeMobDamage(this), age == 14 ? 8F : 7F);
+            }
+        } else if (pose == BEAM) {
+            if (age == 14) {
+                cue("beam_charge", .85F);
+                fx(NecromancerFx.BEAM_CHARGE, 2.2, 12F);
+            }
+            if (age == 22) {
+                cue("beam_fire", .92F);
+                fx(NecromancerFx.BEAM_FIRE, 2.2, 12F);
+                Vec3d front = forward();
+                Vec3d offset = new Vec3d(target.posX - posX, 0, target.posZ - posZ);
+                double along = offset.dotProduct(front);
+                if (visible && distance <= 12 * 12 && along > 0
+                        && offset.subtract(front.scale(along)).lengthSquared() <= 2.25)
+                    target.attackEntityFrom(DamageSource.causeMobDamage(this).setMagicDamage(), 9F);
+            }
+        }
     }
+
+    /** Local ambient motes keep the network clear; telegraphs and impacts are server events. */
+    private void aura() {
+        if (ticksExisted % 7 == 0) fx(NecromancerFx.AURA, .32, pose() == IDLE ? .65F : 1F);
+    }
+
     // ------------------------------------------------------------------------------------------------ the fight
 
     @Nullable
@@ -266,7 +417,7 @@ public final class EntityNecromancer extends EntityCreature {
 
     @Nullable
     private NecromancerTower.Tower tower(WorldServer server) {
-        return NecromancerTower.get(server).at(BlockPos.fromLong(getEntityData().getLong(NecromancerTower.BOSS_TAG)));
+        return isPreview() ? null : NecromancerTower.get(server).at(BlockPos.fromLong(getEntityData().getLong(NecromancerTower.BOSS_TAG)));
     }
 
     private void announce(String key) {
@@ -289,20 +440,10 @@ public final class EntityNecromancer extends EntityCreature {
         }
         getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(phase == 3 ? .33 : .26);
         tickEchoes(server, phase, now);
-        if (phase > lastPhase && phase == 3 && ward == 0) {
-            lastPhase = phase;
-            roar(server);
-            return;
-        }
-        lastPhase = Math.max(lastPhase, phase);
-        // A ritual begins when the health crosses its mark.
-        if (ritual < RITUALS.length && ratio <= RITUALS[ritual] && ward == 0) {
-            beginRitual(server);
-            return;
-        }
         EntityPlayer target = target();
         setAttackTarget(target);
         if (nextFly == 0) nextFly = now + 400;
+        // Don't cut off the parkour phase if health crosses a ritual threshold mid-flight.
         if (flying) {
             tickFlight(server, target, phase, now);
             return;
@@ -310,11 +451,31 @@ public final class EntityNecromancer extends EntityCreature {
         if (now < stunnedUntil) {
             getNavigator().clearPath();
             if (pose != STUN && now < stunnedUntil - 6) play(STUN);
-            if (now % 4 == 0) server.spawnParticle(EnumParticleTypes.CRIT_MAGIC, posX, posY + 2.8, posZ, 6, .4, .1, .4, .02);
+            if ((stunnedUntil - now) % 12 == 0) fx(NecromancerFx.STUN, 2.35, .9F);
+            return;
+        }
+        if (ward > 0) {
+            // The ward is a positioning puzzle. The boss holds his ground without attacking.
+            getNavigator().clearPath();
+            moveForward = 0;
+            moveStrafing = 0;
+            motionX = 0;
+            motionZ = 0;
+            if (pose != RITUAL) play(RITUAL);
+            return;
+        }
+        // The vulnerable window from the last echo takes priority over the next phase.
+        if (!manual() && now >= nextRitual && ritual < RITUALS.length && ratio <= RITUALS[ritual]) {
+            beginRitual(server);
+            return;
+        }
+        if (!manual() && phase == 3 && lastPhase < 3) {
+            lastPhase = phase;
+            roar(server);
             return;
         }
         if (pose == IDLE) {
-            if (target == null) {
+            if (target == null || manual() && queued == IDLE) {
                 getNavigator().clearPath();
                 return;
             }
@@ -323,11 +484,7 @@ public final class EntityNecromancer extends EntityCreature {
             double fromMiddle = (posX - middle.getX() - .5) * (posX - middle.getX() - .5) + (posZ - middle.getZ() - .5) * (posZ - middle.getZ() - .5);
             double distance = Math.sqrt(getDistanceSq(target));
             face(target, 18F);
-            if (ward > 0) {
-                // During a ritual he holds the middle of the hall.
-                if (fromMiddle > 4) getNavigator().tryMoveToXYZ(middle.getX() + .5, middle.getY(), middle.getZ() + .5, 1.0);
-                else getNavigator().clearPath();
-            } else if (fromMiddle > 13 * 13) {
+            if (fromMiddle > 13 * 13) {
                 getNavigator().tryMoveToXYZ(middle.getX() + .5, middle.getY(), middle.getZ() + .5, 1.1);
             } else if (distance > 3.4) {
                 // The king walks down his prey instead of waiting for it.
@@ -373,7 +530,7 @@ public final class EntityNecromancer extends EntityCreature {
     }
 
     /** Turns him towards a fighter, a little every tick so that the turn reads as a movement and not a snap. */
-    private void face(EntityPlayer target, float limit) {
+    private void face(EntityLivingBase target, float limit) {
         float want = (float) (MathHelper.atan2(target.posZ - posZ, target.posX - posX) * 180 / Math.PI) - 90F;
         float turn = MathHelper.clamp(MathHelper.wrapDegrees(want - rotationYaw), -limit, limit);
         rotationYaw += turn;
@@ -389,13 +546,9 @@ public final class EntityNecromancer extends EntityCreature {
     /** Close up he cuts and spins, at range he blinks, fires beams and casts, and he calls the dead when there are few. */
     private int chooseMove(int phase, long now, double distance) {
         int limit = phase == 1 ? 3 : phase == 2 ? 5 : 7;
-        boolean summonOk = (phase >= 2 || ward > 0) && minionCount < limit;
+        boolean summonOk = phase >= 2 && minionCount < limit;
         List<Integer> bag = new ArrayList<>();
-        if (ward > 0) {
-            for (int i = 0; i < 3; i++) bag.add(SLAM);
-            if (summonOk) for (int i = 0; i < 4; i++) bag.add(SUMMON);
-            if (now >= nextBeam) for (int i = 0; i < 3; i++) bag.add(BEAM);
-        } else if (distance < 5.2) {
+        if (distance < 5.2) {
             for (int i = 0; i < 5; i++) bag.add(CLEAVE);
             for (int i = 0; i < 2; i++) bag.add(SLAM);
             if (now >= nextFly) for (int i = 0; i < 3; i++) bag.add(FLOAT);
@@ -425,8 +578,12 @@ public final class EntityNecromancer extends EntityCreature {
         if (move == BLINK) nextBlink = now + DURATION[BLINK] + new int[]{190, 140, 100}[p];
         if (move == SPIN) nextSpin = now + DURATION[SPIN] + new int[]{240, 180, 130}[p];
         nextMove = now + DURATION[move] + new int[]{30, 18, 8}[p];
-        if (move == SUMMON || move == CAST || move == BEAM)
-            server.playSound(null, getPosition(), SoundEvents.ENTITY_WITHER_AMBIENT, SoundCategory.HOSTILE, 1.4F, .6F);
+        if (move == CAST || move == SUMMON || move == BEAM) {
+            cue(move == BEAM ? "beam_focus" : "cast_charge", .95F);
+            Vec3d f = forward().scale(.62);
+            fxAt(NecromancerFx.CAST_CHARGE, new Vec3d(posX + f.x, posY + 2.0, posZ + f.z),
+                    move == BEAM ? 1.35F : move == SUMMON ? .9F : 1F);
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ the flight
@@ -434,7 +591,16 @@ public final class EntityNecromancer extends EntityCreature {
     private static final int STEP_COUNT = 9;
     private BlockPos flightMiddle = BlockPos.ORIGIN;
     private double flightAngle;
-    private static final net.minecraft.block.state.IBlockState STEP = net.minecraft.init.Blocks.SEA_LANTERN.getDefaultState();
+    private final java.util.Set<BlockPos> ownedSteps = new java.util.HashSet<>();
+    private boolean landingFx;
+    private void tickTouchdown() {
+        if (landingFx && (onGround || isInWater() || isInLava())) {
+            landingFx = false;
+            dataManager.set(LANDING_VIS, (int) world.getTotalWorldTime());
+            cue("landing", 1.18F);
+            fx(NecromancerFx.LAND, .03, 4.7F);
+        }
+    }
 
     /** Where step {@code i} of the stair stands: a spiral round the middle that climbs a block at a time and tightens towards him. */
     private BlockPos stepPos(int i) {
@@ -458,7 +624,10 @@ public final class EntityNecromancer extends EntityCreature {
         boltAt = 0;
         setNoGravity(true);
         play(FLOAT);
-        server.playSound(null, getPosition(), SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.HOSTILE, 1.2F, 1.6F);
+        landingFx = false;
+        dataManager.set(LANDING_VIS, 0);
+        cue("flight_start", 1.18F);
+        fx(NecromancerFx.FLIGHT, .12, 3.6F);
         announce("necrocraft.tower.boss_fly");
         for (EntityPlayer player : fighters()) {
             Vec3d push = new Vec3d(player.posX - posX, 0, player.posZ - posZ);
@@ -483,14 +652,15 @@ public final class EntityNecromancer extends EntityCreature {
         if (age % 4 == 0 && steps.size() < STEP_COUNT) {
             BlockPos pos = stepPos(steps.size());
             if (world.isAirBlock(pos)) {
-                world.setBlockState(pos, STEP);
-                steps.add(pos);
-                server.spawnParticle(EnumParticleTypes.SPELL_WITCH, pos.getX() + .5, pos.getY() + 1.1, pos.getZ() + .5, 12, .4, .2, .4, .02);
-                server.playSound(null, pos, SoundEvents.BLOCK_GLASS_PLACE, SoundCategory.HOSTILE, .8F, .6F + steps.size() * .08F);
-            } else steps.add(pos);
+                if (world.setBlockState(pos, NecromancerStep.BLOCK.getDefaultState())) {
+                    ownedSteps.add(pos);
+                    fxAt(NecromancerFx.STEP, new Vec3d(pos.getX() + .5, pos.getY() + 1.08, pos.getZ() + .5), .7F);
+                    NecromancerSounds.play(world, pos, "flight_step", .76F, .78F + steps.size() * .055F);
+                }
+            }
+            steps.add(pos);
         }
-        if (ticksExisted % 3 == 0)
-            server.spawnParticle(EnumParticleTypes.SPELL_WITCH, posX, posY + .2, posZ, 6, .5, .1, .5, .02);
+        if (age % 14 == 0) fx(NecromancerFx.FLIGHT, .18, 1.32F);
         // Bolts: marks appear under the fighters and burst 1.1 seconds later; a blow from one throws the fighter off the stair.
         if (age >= 50 && boltAt == 0 && age % 56 == 50) {
             for (EntityPlayer player : fighters()) {
@@ -501,22 +671,14 @@ public final class EntityNecromancer extends EntityCreature {
                 }
             }
             boltAt = now + 22;
-            server.playSound(null, getPosition(), SoundEvents.EVOCATION_ILLAGER_PREPARE_ATTACK, SoundCategory.HOSTILE, 1.4F, .8F);
+            cue("bolt_charge", 1.12F);
+            for (Vec3d mark : bolts) fxAt(NecromancerFx.BOLT_MARK, mark.addVector(0, .05, 0), 2.3F);
         }
         if (boltAt != 0) {
-            if (now % 2 == 0) for (Vec3d mark : bolts) {
-                for (int i = 0; i < 10; i++) {
-                    double a = i * Math.PI / 5;
-                    server.spawnParticle(EnumParticleTypes.SPELL_WITCH, mark.x + Math.cos(a) * 2.2, mark.y + .1, mark.z + Math.sin(a) * 2.2, 1, 0D, 0D, 0D, 0D);
-                }
-                server.spawnParticle(EnumParticleTypes.END_ROD, mark.x, mark.y + 1, mark.z, 1, .1, .6, .1, 0D);
-            }
             if (now >= boltAt) {
                 for (Vec3d mark : bolts) {
-                    server.playSound(null, new BlockPos(mark), SoundEvents.ENTITY_LIGHTNING_IMPACT, SoundCategory.HOSTILE, .9F, 1.6F);
-                    for (double y = mark.y; y < mark.y + 12; y += .8)
-                        server.spawnParticle(EnumParticleTypes.END_ROD, mark.x, y, mark.z, 2, .15, 0D, .15, 0D);
-                    server.spawnParticle(EnumParticleTypes.EXPLOSION_LARGE, mark.x, mark.y + .6, mark.z, 1, .4D, .2D, .4D, 0D);
+                    NecromancerSounds.play(world, new BlockPos(mark), "bolt_hit", 1.05F);
+                    fxAt(NecromancerFx.BOLT_HIT, mark, 12F);
                     for (EntityPlayer player : fighters()) {
                         double dx = player.posX - mark.x, dz = player.posZ - mark.z;
                         if (dx * dx + dz * dz > 2.3 * 2.3 || Math.abs(player.posY - mark.y) > 2.5) continue;
@@ -545,9 +707,10 @@ public final class EntityNecromancer extends EntityCreature {
         boltAt = 0;
         clearSteps(server);
         nextFly = now + new int[]{700, 560, 440}[phase - 1];
-        for (EntityPlayer player : fighters()) player.addPotionEffect(new PotionEffect(MobEffects.RESISTANCE, 90, 4));
-        server.playSound(null, getPosition(), SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.HOSTILE, 1.2F, .7F);
-        server.spawnParticle(EnumParticleTypes.EXPLOSION_LARGE, posX, posY + 1, posZ, 3, .6D, .6D, .6D, 0D);
+        for (EntityPlayer player : fighters()) player.addPotionEffect(new PotionEffect(MobEffects.RESISTANCE, 90, 4, false, false));
+        landingFx = true;
+        dataManager.set(LANDING_VIS, -1);
+        fx(NecromancerFx.DESCENT, .3, 1.5F);
         motionY = -1.2;
         if (brought) {
             stunnedUntil = now + 90;
@@ -560,11 +723,12 @@ public final class EntityNecromancer extends EntityCreature {
     }
 
     private void clearSteps(WorldServer server) {
-        for (BlockPos pos : steps) {
-            if (world.getBlockState(pos).getBlock() != STEP.getBlock()) continue;
+        for (BlockPos pos : ownedSteps) {
+            if (world.getBlockState(pos).getBlock() != NecromancerStep.BLOCK) continue;
             world.setBlockToAir(pos);
-            server.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, 6, .3, .3, .3, .02);
+            fxAt(NecromancerFx.STEP, new Vec3d(pos.getX() + .5, pos.getY() + .6, pos.getZ() + .5), .43F);
         }
+        ownedSteps.clear();
         steps.clear();
     }
 
@@ -590,14 +754,16 @@ public final class EntityNecromancer extends EntityCreature {
             echoes.clear();
             return;
         }
-        if (now >= nextEcho) {
+        if ((!manual() || ward > 0) && now >= nextEcho) {
+            int before = echoes.size();
             int calls = ward > 0 ? fighters.size() : phase == 3 ? 2 : 1;
             for (int i = 0; i < calls && echoes.size() < 6; i++) {
-                EntityPlayer owner = ward > 0 ? fighters.get(i % fighters.size()) : fighters.get(rand.nextInt(fighters.size()));
-                echoes.add(new Echo(owner.getUniqueID(), ward > 0 ? 50 : rand.nextBoolean() ? 50 : 76));
+                EntityPlayer owner = ward > 0 ? fighters.get(i) : fighters.get(rand.nextInt(fighters.size()));
+                if (ward > 0 && echoes.stream().anyMatch(e -> e.owner.equals(owner.getUniqueID()))) continue;
+                echoes.add(new Echo(owner.getUniqueID(), ward > 0 ? 44 : rand.nextBoolean() ? 50 : 76));
             }
-            nextEcho = now + (ward > 0 ? 90 : phase == 1 ? 260 : phase == 2 ? 200 : 150);
-            if (!echoes.isEmpty()) server.playSound(null, getPosition(), SoundEvents.ENTITY_ELDER_GUARDIAN_AMBIENT, SoundCategory.HOSTILE, 1.2F, 1.4F);
+            nextEcho = now + (ward > 0 ? 56 : phase == 1 ? 260 : phase == 2 ? 200 : 150);
+            if (echoes.size() > before) cue("echo_call", .86F);
         }
         for (int i = echoes.size() - 1; i >= 0; i--) {
             // A strike or a burst can end the ritual and clear the whole list in the middle of the walk.
@@ -605,42 +771,53 @@ public final class EntityNecromancer extends EntityCreature {
             Echo echo = echoes.get(i);
             List<Vec3d> trail = trails.get(echo.owner);
             int index = trail == null ? -1 : trail.size() - 1 - echo.delay / 2;
-            if (--echo.life <= 0 || trail == null || index < 0) {
-                if (echo.life <= 0 || trail == null) echoes.remove(i);
+            boolean ownerPresent = fighters.stream().anyMatch(f -> f.getUniqueID().equals(echo.owner));
+            if (--echo.life <= 0 || !ownerPresent) {
+                echoes.remove(i);
+                if (ward > 0) nextEcho = Math.min(nextEcho, now + 24);
                 continue;
             }
+            if (index < 0) continue; // Wait for enough history if the fighter just entered.
             Vec3d at = trail.get(index);
-            if (ticksExisted % 2 == 0) {
-                server.spawnParticle(EnumParticleTypes.SPELL_WITCH, at.x, at.y + .3, at.z, 4, .15, .1, .15, .0);
-                server.spawnParticle(EnumParticleTypes.SPELL_MOB, at.x, at.y + 1.0, at.z, 0, .1, .9, .5, 1);
-                server.spawnParticle(EnumParticleTypes.SPELL_MOB, at.x, at.y + 1.6, at.z, 0, .1, .9, .5, 1);
-            }
-            if (ticksExisted % 4 == 0) {
-                // The path ahead of the echo, so that it can be read and led.
-                for (int k = 1; k <= 8 && index + k < trail.size(); k++) {
-                    Vec3d ahead = trail.get(index + k);
-                    server.spawnParticle(EnumParticleTypes.SPELL_WITCH, ahead.x, ahead.y + .15, ahead.z, 1, 0D, 0D, 0D, 0D);
+            if ((ticksExisted + echo.visualId) % 3 == 0) {
+                Vec3d ahead = trail.get(Math.min(index + 1, trail.size() - 1));
+                double dx = ahead.x - at.x, dz = ahead.z - at.z;
+                if (dx * dx + dz * dz > .0009) echo.heading = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                NecromancerFx.emitTracked(world, NecromancerFx.ECHO, at.x, at.y, at.z,
+                        echo.heading, .96F, echo.visualId, now - (ticksExisted & 1));
+                if ((ticksExisted + echo.visualId) % 6 == 0) {
+                    Vec3d path = trail.get(Math.min(index + 5, trail.size() - 1));
+                    fxAt(NecromancerFx.ECHO_TRAIL, path.addVector(0, .06, 0), ward > 0 ? .54F : .43F);
                 }
             }
             double bx = at.x - posX, bz = at.z - posZ;
-            if (bx * bx + bz * bz <= 1.9 * 1.9 && Math.abs(at.y - posY) < 3) {
+            double radiusSq = bx * bx + bz * bz;
+            boolean sameFloor = Math.abs(at.y - posY) < 3;
+            if (radiusSq > 2.8 * 2.8 || !sameFloor) echo.readyToBreakWard = true;
+            if (sameFloor && (ward > 0 ? echo.readyToBreakWard && radiusSq <= 2.55 * 2.55 : radiusSq <= 1.9 * 1.9)) {
                 echoes.remove(i);
+                fxAt(NecromancerFx.ECHO_BURST, at, .86F);
+                if (ward > 0) nextEcho = Math.min(nextEcho, now + 24);
                 echoStruck(server);
                 continue;
             }
+            // Let the player run through the marked landing area without body-blocking their own echo.
+            if (ward > 0 && sameFloor && radiusSq <= 2.8 * 2.8) continue;
             boolean burst = false;
             for (EntityPlayer player : fighters) {
                 double dx = player.posX - at.x, dz = player.posZ - at.z;
                 if (dx * dx + dz * dz > 1.3 * 1.3 || Math.abs(player.posY - at.y) > 2) continue;
-                player.attackEntityFrom(DamageSource.causeMobDamage(this).setMagicDamage(), 5F + phase * 1.5F);
-                player.addPotionEffect(new PotionEffect(MobEffects.WITHER, 50));
+                // In the positioning phase, a bad route still hurts but cannot throw the player away.
+                player.attackEntityFrom(ward > 0 ? DamageSource.MAGIC : DamageSource.causeMobDamage(this).setMagicDamage(), 5F + phase * 1.5F);
+                player.addPotionEffect(new PotionEffect(MobEffects.WITHER, 50, 0, false, false));
                 burst = true;
             }
             if (burst) {
-                server.playSound(null, new BlockPos(at.x, at.y, at.z), SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.HOSTILE, .7F, 1.6F);
-                server.spawnParticle(EnumParticleTypes.EXPLOSION_LARGE, at.x, at.y + .6, at.z, 1, 0D, 0D, 0D, 0D);
+                NecromancerSounds.play(world, new BlockPos(at), "echo_burst", .92F);
+                fxAt(NecromancerFx.ECHO_BURST, at, 1.3F);
                 // The blow can start a ritual or end the fight (thorns, a servant, a death), which empties the list under us.
                 echoes.remove(echo);
+                if (ward > 0) nextEcho = Math.min(nextEcho, now + 24);
             }
         }
     }
@@ -651,12 +828,17 @@ public final class EntityNecromancer extends EntityCreature {
         stunnedUntil = server.getTotalWorldTime() + 60;
         hurtResistantTime = 0;
         super.attackEntityFrom(DamageSource.OUT_OF_WORLD, getMaxHealth() * .035F);
-        server.playSound(null, getPosition(), SoundEvents.ENTITY_WITHER_HURT, SoundCategory.HOSTILE, 1.5F, .6F);
-        server.spawnParticle(EnumParticleTypes.CRIT_MAGIC, posX, posY + 1.8, posZ, 40, .6, 1, .6, .2);
-        if (ward > 0 && --ward == 0) {
-            echoes.clear();
-            announce("necrocraft.tower.boss_ritual_done");
-        } else if (ward > 0) announce("necrocraft.tower.boss_ritual_hit");
+        cue("stun", 1.05F);
+        fx(NecromancerFx.STUN, 2.3, 1.5F);
+        if (ward > 0) {
+            setWard(ward - 1);
+            if (ward == 0) {
+                echoes.clear();
+                nextRitual = server.getTotalWorldTime() + 100;
+                nextEcho = Math.max(nextEcho, nextRitual);
+                announce("necrocraft.tower.boss_ritual_done");
+            } else announce("necrocraft.tower.boss_ritual_hit");
+        }
     }
 
     private void cast(WorldServer server, @Nullable EntityPlayer target, int phase, long age) {
@@ -671,28 +853,23 @@ public final class EntityNecromancer extends EntityCreature {
                 marks.add(around.addVector(Math.cos(a) * 3.6, 0, Math.sin(a) * 3.6));
             }
         }
-        if (age >= 10 && age < 28 + 10L * patches && age % 2 == 0) {
-            for (int m = 0; m < marks.size(); m++) {
-                if (age >= 28 + 10L * m) continue;
-                Vec3d mark = marks.get(m);
-                for (int i = 0; i < 12; i++) {
-                    double a = i * Math.PI / 6;
-                    server.spawnParticle(EnumParticleTypes.SPELL_WITCH, mark.x + Math.cos(a) * 2.4, mark.y + .1, mark.z + Math.sin(a) * 2.4, 1, 0D, 0D, 0D, 0D);
-                }
-            }
+        if (age == 10) for (int m = 0; m < marks.size(); m++) {
+            Vec3d mark = marks.get(m);
+            NecromancerFx.emit(world, NecromancerFx.CAST_MARK, mark.x, mark.y + .045, mark.z,
+                    rotationYaw, 2.45F, 18 + 10 * m);
         }
         // The patches burst one after another, ten ticks apart, so that each blast can be read and dodged on its own.
         for (int m = 0; m < marks.size(); m++) {
             if (age != 28 + 10L * m) continue;
             Vec3d mark = marks.get(m);
-            server.playSound(null, new BlockPos(mark), SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.HOSTILE, .9F, 1.5F);
-            server.spawnParticle(EnumParticleTypes.EXPLOSION_LARGE, mark.x, mark.y + .6, mark.z, 2, .5D, .2D, .5D, 0D);
+            NecromancerSounds.play(world, new BlockPos(mark), "cast_burst", .98F);
+            fxAt(NecromancerFx.CAST_BURST, mark, 2.5F);
             for (EntityPlayer player : world.playerEntities) {
                 if (player.isSpectator()) continue;
                 double dx = player.posX - mark.x, dz = player.posZ - mark.z;
                 if (dx * dx + dz * dz <= 2.5 * 2.5 && Math.abs(player.posY - mark.y) < 2.5) {
                     player.attackEntityFrom(DamageSource.causeMobDamage(this).setMagicDamage(), 6F + phase);
-                    player.addPotionEffect(new PotionEffect(MobEffects.WITHER, 60));
+                    player.addPotionEffect(new PotionEffect(MobEffects.WITHER, 60, 0, false, false));
                 }
             }
         }
@@ -700,13 +877,8 @@ public final class EntityNecromancer extends EntityCreature {
     private void slam(WorldServer server, int phase, long age) {
         if (age == 14) {
             if (phase == 3 && rand.nextInt(3) > 0) queued = CLEAVE;
-            server.playSound(null, getPosition(), SoundEvents.ENTITY_IRONGOLEM_ATTACK, SoundCategory.HOSTILE, 1.5F, .5F);
-            for (int ring = 1; ring <= 9; ring++)
-                for (int i = 0; i < 6 + ring * 2; i++) {
-                    double a = i * 2 * Math.PI / (6 + ring * 2);
-                    server.spawnParticle(EnumParticleTypes.BLOCK_CRACK, posX + Math.cos(a) * ring, posY + .1, posZ + Math.sin(a) * ring, 1, 0D, .1D, 0D, 0D,
-                            net.minecraft.block.Block.getStateId(net.minecraft.init.Blocks.STONEBRICK.getDefaultState()));
-                }
+            cue("slam", 1.26F);
+            fx(NecromancerFx.SHOCKWAVE, .05, 9.5F);
             for (EntityPlayer player : world.playerEntities) {
                 if (player.isSpectator()) continue;
                 double dx = player.posX - posX, dz = player.posZ - posZ;
@@ -735,23 +907,13 @@ public final class EntityNecromancer extends EntityCreature {
             player.motionZ = away.z * push;
             player.motionY = .32;
             player.velocityChanged = true;
-            if (wither > 0) player.addPotionEffect(new PotionEffect(MobEffects.WITHER, wither));
-        }
-    }
-
-    private void arc(WorldServer server, double range, double halfAngle, int steps) {
-        Vec3d front = forward();
-        double base = Math.atan2(front.z, front.x);
-        for (int i = 0; i <= steps; i++) {
-            double a = base + Math.toRadians(-halfAngle + 2 * halfAngle * i / steps);
-            server.spawnParticle(EnumParticleTypes.SWEEP_ATTACK, posX + Math.cos(a) * range * .8, posY + 1.3, posZ + Math.sin(a) * range * .8, 1, 0D, 0D, 0D, 0D);
-            server.spawnParticle(EnumParticleTypes.SPELL_MOB, posX + Math.cos(a) * range, posY + .3, posZ + Math.sin(a) * range, 0, .2, 1, .5, 1);
+            if (wither > 0) player.addPotionEffect(new PotionEffect(MobEffects.WITHER, wither, 0, false, false));
         }
     }
 
     /** Close combat: a lunging cut, and from the second phase a backhand that follows it at once. */
     private void cleave(WorldServer server, @Nullable EntityPlayer target, int phase, long age) {
-        if (age == 2) server.playSound(null, getPosition(), SoundEvents.ENTITY_WITHER_SHOOT, SoundCategory.HOSTILE, 1F, .6F);
+        if (age == 2) cue("cleave_windup", .75F);
         if (age == 9 && target != null && getDistanceSq(target) > 6) {
             // The first cut comes with a stride, so that stepping back one pace does not dodge it.
             Vec3d f = forward();
@@ -760,13 +922,13 @@ public final class EntityNecromancer extends EntityCreature {
             velocityChanged = true;
         }
         if (age == 14) {
-            server.playSound(null, getPosition(), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, SoundCategory.HOSTILE, 1.6F, .55F);
-            arc(server, 4.6, 75, 10);
+            cue("cleave", 1.12F);
+            fx(NecromancerFx.SLASH, 1.27, 4.6F);
             sweep(server, 4.6, 75, 7F + phase * 1.5F, .9, 0);
         }
         if (age == 23) {
-            server.playSound(null, getPosition(), SoundEvents.ENTITY_PLAYER_ATTACK_STRONG, SoundCategory.HOSTILE, 1.6F, .5F);
-            arc(server, 5.2, 90, 12);
+            cue("cleave_finish", 1.17F);
+            fx(NecromancerFx.SLASH, 1.45, 5.2F);
             sweep(server, 5.2, 90, 6F + phase * 1.2F, 1.3, phase == 3 ? 40 : 0);
             if (phase == 3 && rand.nextInt(3) == 0) queued = SLAM;
         }
@@ -774,14 +936,10 @@ public final class EntityNecromancer extends EntityCreature {
 
     /** A whirlwind of the sword: three hits round him. The way out is away from him, not along the floor. */
     private void spin(WorldServer server, int phase, long age) {
-        if (age == 4) server.playSound(null, getPosition(), SoundEvents.ENTITY_ENDERDRAGON_FLAP, SoundCategory.HOSTILE, 1.4F, .6F);
+        if (age == 4) cue("spin_windup", .95F);
         if (age == 16 || age == 22 || age == 28) {
-            server.playSound(null, getPosition(), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, SoundCategory.HOSTILE, 1.5F, .7F + (age - 16) * .02F);
-            for (int i = 0; i < 16; i++) {
-                double a = i * Math.PI / 8;
-                server.spawnParticle(EnumParticleTypes.SWEEP_ATTACK, posX + Math.cos(a) * 3.6, posY + 1.2, posZ + Math.sin(a) * 3.6, 1, 0D, 0D, 0D, 0D);
-                server.spawnParticle(EnumParticleTypes.SPELL_MOB, posX + Math.cos(a) * 5, posY + .3, posZ + Math.sin(a) * 5, 0, .2, 1, .5, 1);
-            }
+            NecromancerSounds.play(world, getPosition(), "spin", 1.05F, .86F + (age - 16) * .022F);
+            fx(NecromancerFx.SPIN, 1.02 + (age - 16) * .034, 5.15F);
             sweep(server, 5, 180, 4F + phase * 1.5F, age == 28 ? 1.3 : .35, 0);
         }
     }
@@ -794,18 +952,20 @@ public final class EntityNecromancer extends EntityCreature {
     private void beam(WorldServer server, @Nullable EntityPlayer target, int phase, long age) {
         Vec3d front = forward();
         Vec3d origin = new Vec3d(posX, posY + 2.2, posZ);
-        if (age == 14) server.playSound(null, getPosition(), SoundEvents.BLOCK_PORTAL_TRIGGER, SoundCategory.HOSTILE, .6F, 2F);
+        if (age == 14) {
+            cue("beam_charge", 1.03F);
+            fx(NecromancerFx.BEAM_CHARGE, 2.2, 27F);
+        }
         if (age == 22) {
-            server.playSound(null, getPosition(), SoundEvents.ENTITY_LIGHTNING_THUNDER, SoundCategory.HOSTILE, 1.1F, 1.8F);
-            for (double d = 2; d <= 26; d += 3)
-                server.spawnParticle(EnumParticleTypes.EXPLOSION_NORMAL, origin.x + front.x * d, origin.y, origin.z + front.z * d, 2, .2, .2, .2, .02);
+            cue("beam_fire", 1.18F);
+            fx(NecromancerFx.BEAM_FIRE, 2.2, 27F);
             for (EntityPlayer player : fighters()) {
                 Vec3d p = new Vec3d(player.posX, player.posY + .9, player.posZ).subtract(origin);
                 double along = p.dotProduct(front);
                 if (along < 0 || along > 27) continue;
                 if (p.subtract(front.scale(along)).lengthVector() > 1.5) continue;
                 player.attackEntityFrom(DamageSource.causeMobDamage(this).setMagicDamage(), 8F + phase * 1.5F);
-                player.addPotionEffect(new PotionEffect(MobEffects.WITHER, 80));
+                player.addPotionEffect(new PotionEffect(MobEffects.WITHER, 80, 0, false, false));
             }
             if (phase == 3 && rand.nextInt(2) == 0) queued = BEAM;
         }
@@ -813,9 +973,8 @@ public final class EntityNecromancer extends EntityCreature {
     /** He falls to shadow and steps out behind the target, and the cut follows at once. */
     private void blink(WorldServer server, @Nullable EntityPlayer target, long age) {
         if (age == 5) {
-            server.playSound(null, getPosition(), SoundEvents.ENTITY_ENDERMEN_TELEPORT, SoundCategory.HOSTILE, 1.4F, .5F);
-            server.spawnParticle(EnumParticleTypes.SMOKE_LARGE, posX, posY + 1.4, posZ, 30, .5, 1, .5, .04);
-            server.spawnParticle(EnumParticleTypes.PORTAL, posX, posY + 1.4, posZ, 40, .5, 1, .5, .6);
+            cue("blink_out", 1F);
+            fx(NecromancerFx.BLINK_OUT, .05, 1.25F);
         }
         if (age == 7 && target != null) {
             NecromancerTower.Tower tower = tower(server);
@@ -836,9 +995,8 @@ public final class EntityNecromancer extends EntityCreature {
             queued = CLEAVE;
         }
         if (age == 10) {
-            server.spawnParticle(EnumParticleTypes.PORTAL, posX, posY + 1.4, posZ, 40, .5, 1, .5, .6);
-            server.spawnParticle(EnumParticleTypes.SMOKE_LARGE, posX, posY + 1.4, posZ, 20, .5, 1, .5, .04);
-            server.playSound(null, getPosition(), SoundEvents.ENTITY_ENDERMEN_TELEPORT, SoundCategory.HOSTILE, 1.2F, .7F);
+            cue("blink_in", 1F);
+            fx(NecromancerFx.BLINK_IN, .05, 1.25F);
         }
     }
 
@@ -853,10 +1011,10 @@ public final class EntityNecromancer extends EntityCreature {
             if (minion instanceof EntitySkeleton) minion.onInitialSpawn(world.getDifficultyForLocation(getPosition()), null);
             if (server.spawnEntity(minion)) {
                 minion.setAttackTarget(target);
-                server.spawnParticle(EnumParticleTypes.SMOKE_LARGE, minion.posX, minion.posY + .5, minion.posZ, 10, .4, .4, .4, .05);
+                fxAt(NecromancerFx.SUMMON, minion.getPositionVector().addVector(0, .04, 0), 1.15F);
             }
         }
-        server.playSound(null, getPosition(), SoundEvents.ENTITY_ELDER_GUARDIAN_CURSE, SoundCategory.HOSTILE, 1.5F, .7F);
+        cue("summon", 1.06F);
     }
 
     /** He steps to the middle of the hall and cannot be hurt until the echoes of the fighters have been led through him. */
@@ -871,21 +1029,14 @@ public final class EntityNecromancer extends EntityCreature {
         marks.clear();
         echoes.clear();
         nextMove = server.getTotalWorldTime() + DURATION[RITUAL] + 30;
-        nextEcho = server.getTotalWorldTime() + 40;
-        ward = ritual == 1 ? 2 : 3;
-        server.playSound(null, getPosition(), SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.HOSTILE, 1.2F, 1.1F);
+        nextEcho = server.getTotalWorldTime() + 24;
+        setWard(ritual == 1 ? 2 : 3);
+        cue("ritual", 1.12F);
+        fx(NecromancerFx.RITUAL, .045, 4.2F);
         announce("necrocraft.tower.boss_ritual");
-        // The fighters are thrown back so that nobody stands on top of him when the ward goes up.
-        for (EntityPlayer player : fighters()) {
-            Vec3d push = new Vec3d(player.posX - posX, 0, player.posZ - posZ);
-            if (push.lengthSquared() > 4) continue;
-            push = push.lengthSquared() < .01 ? new Vec3d(1, 0, 0) : push.normalize();
-            player.motionX = push.x * 1.1;
-            player.motionZ = push.z * 1.1;
-            player.motionY = .45;
-            player.velocityChanged = true;
-        }
+        // No knockback here: the player needs to be able to cross the boss's position.
     }
+
     /** The last phase begins with a roar that throws the fighters back. */
     private void roar(WorldServer server) {
         queued = IDLE;
@@ -893,8 +1044,8 @@ public final class EntityNecromancer extends EntityCreature {
         getNavigator().clearPath();
         marks.clear();
         nextMove = server.getTotalWorldTime() + DURATION[ROAR] + 20;
-        server.playSound(null, getPosition(), SoundEvents.ENTITY_ENDERDRAGON_GROWL, SoundCategory.HOSTILE, 1.8F, .7F);
-        server.spawnParticle(EnumParticleTypes.EXPLOSION_HUGE, posX, posY + 1.2, posZ, 3, 1.5, .3, 1.5, 0);
+        cue("roar", 1.18F);
+        fx(NecromancerFx.ROAR, .1, 8F);
         announce("necrocraft.tower.boss_roar");
         for (EntityPlayer player : fighters()) {
             Vec3d push = new Vec3d(player.posX - posX, 0, player.posZ - posZ);
@@ -904,7 +1055,7 @@ public final class EntityNecromancer extends EntityCreature {
             player.motionZ = push.z * 1.3;
             player.motionY = .55;
             player.velocityChanged = true;
-            player.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 40, 1));
+            player.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 40, 1, false, false));
         }
     }
 
@@ -914,12 +1065,14 @@ public final class EntityNecromancer extends EntityCreature {
         flying = false;
         setNoGravity(false);
         boolean tower = fighting() && !world.isRemote && !dead;
+        if (!world.isRemote) fx(NecromancerFx.DEATH, .08, 2.5F);
         super.onDeath(source);
         if (!tower) return;
         WorldServer server = (WorldServer) world;
         String boss = getUniqueID().toString();
         for (EntityLiving mob : server.getEntities(EntityLiving.class, e -> boss.equals(e.getEntityData().getString(MINION_TAG)))) mob.setDead();
         echoes.clear();
+        if (isPreview()) return; // A test boss never grants quest credit, tower chests or XP.
         for (EntityPlayer player : server.playerEntities) {
             if (getDistanceSq(player) > 40 * 40) continue;
             player.addExperience(600);

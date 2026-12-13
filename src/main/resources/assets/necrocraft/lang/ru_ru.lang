@@ -2368,3 +2368,15 @@ necrocraft.goblin.king_crown_victory=Король пал, а его корона
 necrocraft.shop.mark.1=Метка Системы: удачная выделка
 necrocraft.shop.mark.2=Метка Системы: клинок +5%% урона, броня +1 защиты
 necrocraft.shop.mark.3=Метка Системы: клинок +10%% урона, броня +1 защиты и +1 прочности
+
+necrocraft.necromancer_preview.usage=/necro_necromancer <spawn|fight|attack имя|remove>
+necrocraft.necromancer_preview.already=Тестовый Некромант уже есть поблизости.
+necrocraft.necromancer_preview.space=Встань на ровный пол: нужны шесть свободных блоков впереди и место сверху.
+necrocraft.necromancer_preview.spawned=Тестовый Некромант готов. /necro_necromancer fight для боя или /necro_necromancer attack <имя> для показа приёма.
+necrocraft.necromancer_preview.missing=Тестового Некроманта рядом нет. Сначала /necro_necromancer spawn.
+necrocraft.necromancer_preview.removed=Тестовый Некромант и его прислужники убраны.
+necrocraft.necromancer_preview.fighting=Тестовый Некромант перешёл в обычный режим боя.
+necrocraft.necromancer_preview.moves=Приёмы для проверки: %s
+necrocraft.necromancer_preview.played=Проверка: %s
+necrocraft.bestiary.mob.goblin_king=Король гоблинов
+necrocraft.bestiary.mob.necromancer=Владыка-Некромант

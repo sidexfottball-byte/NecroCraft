@@ -703,7 +703,7 @@ public abstract class EntityGoblin extends EntityMob {
     void servantCombat() {
         for (net.minecraft.entity.ai.EntityAITasks.EntityAITaskEntry entry : new java.util.ArrayList<>(tasks.taskEntries))
             if (entry.action instanceof net.minecraft.entity.ai.EntityAIAttackMelee) tasks.removeTask(entry.action);
-        habits();
+        if (!(this instanceof EntityGoblinKing)) habits();
         tasks.addTask(5, new Fight());
     }
 

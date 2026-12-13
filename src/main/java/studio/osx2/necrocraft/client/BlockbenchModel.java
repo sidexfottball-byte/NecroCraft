@@ -101,7 +101,18 @@ final class BlockbenchModel {
             }
             cubes.put(object.get("uuid").getAsString(), cube);
         }
-        for (JsonElement child : json.getAsJsonArray("outliner")) attach(root, child, cubes);
+        // Blockbench 5 stores rig names/transforms in a separate UUID-indexed groups table.
+        // The outliner contains only the tree shape and UUIDs. Older files embed both inline.
+        Map<String, JsonObject> groupMetadata = new HashMap<>();
+        if (json.has("groups") && json.get("groups").isJsonArray()) {
+            for (JsonElement entry : json.getAsJsonArray("groups")) {
+                if (!entry.isJsonObject()) continue;
+                JsonObject group = entry.getAsJsonObject();
+                if (group.has("uuid") && group.get("uuid").isJsonPrimitive())
+                    groupMetadata.put(group.get("uuid").getAsString(), group);
+            }
+        }
+        for (JsonElement child : json.getAsJsonArray("outliner")) attach(root, child, cubes, groupMetadata);
         if (json.has("animations")) {
             for (JsonElement element : json.getAsJsonArray("animations")) {
                 JsonObject object = element.getAsJsonObject();
@@ -110,8 +121,11 @@ final class BlockbenchModel {
                 if (object.has("animators")) {
                     for (Map.Entry<String, JsonElement> animator : object.getAsJsonObject("animators").entrySet()) {
                         JsonObject data = animator.getValue().getAsJsonObject();
-                        if (!data.has("name") || !data.has("keyframes") || data.getAsJsonArray("keyframes").size() == 0) continue;
-                        Track track = animation.tracks.computeIfAbsent(data.get("name").getAsString(), k -> new Track());
+                        if (!data.has("keyframes") || data.getAsJsonArray("keyframes").size() == 0) continue;
+                        JsonObject metadata = groupMetadata.get(animator.getKey());
+                        JsonElement name = metadata != null && metadata.has("name") ? metadata.get("name") : data.get("name");
+                        if (name == null || !name.isJsonPrimitive()) continue;
+                        Track track = animation.tracks.computeIfAbsent(name.getAsString(), k -> new Track());
                         for (JsonElement frame : data.getAsJsonArray("keyframes")) {
                             JsonObject key = frame.getAsJsonObject();
                             JsonArray points = key.getAsJsonArray("data_points");
@@ -136,7 +150,7 @@ final class BlockbenchModel {
         }
     }
 
-    private static void attach(Group parent, JsonElement child, Map<String, Cube> cubes) {
+    private static void attach(Group parent, JsonElement child, Map<String, Cube> cubes, Map<String, JsonObject> groupMetadata) {
         if (child.isJsonPrimitive()) {
             Cube cube = cubes.get(child.getAsString());
             if (cube != null) parent.cubes.add(cube);
@@ -144,11 +158,22 @@ final class BlockbenchModel {
         }
         JsonObject object = child.getAsJsonObject();
         Group group = new Group();
-        group.name = object.has("name") ? object.get("name").getAsString() : "";
-        group.origin = object.has("origin") ? vector(object.get("origin"), 0) : new double[3];
-        group.rotation = object.has("rotation") ? vector(object.get("rotation"), 0) : new double[3];
-        if (object.has("children")) for (JsonElement grandchild : object.getAsJsonArray("children")) attach(group, grandchild, cubes);
+        JsonElement id = object.get("uuid");
+        JsonObject metadata = id != null && id.isJsonPrimitive() ? groupMetadata.get(id.getAsString()) : null;
+        JsonElement name = inlineOrMetadata(object, metadata, "name");
+        group.name = name != null && name.isJsonPrimitive() ? name.getAsString() : "";
+        group.origin = vector(inlineOrMetadata(object, metadata, "origin"), 0);
+        group.rotation = vector(inlineOrMetadata(object, metadata, "rotation"), 0);
+        if (object.has("children")) for (JsonElement grandchild : object.getAsJsonArray("children"))
+            attach(group, grandchild, cubes, groupMetadata);
         parent.groups.add(group);
+    }
+
+    @Nullable
+    private static JsonElement inlineOrMetadata(JsonObject inline, @Nullable JsonObject metadata, String field) {
+        JsonElement value = inline.get(field);
+        if (value != null && !value.isJsonNull()) return value;
+        return metadata == null ? null : metadata.get(field);
     }
 
     private static double number(@Nullable JsonElement element) {

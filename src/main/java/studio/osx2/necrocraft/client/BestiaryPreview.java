@@ -32,7 +32,7 @@ final class BestiaryPreview {
         entries.add(new BestiaryPreview("elder_guardian", EntityElderGuardian::new));
         entries.add(new BestiaryPreview("ender_dragon", EntityDragon::new));
         for (ServantType type : ServantType.values()) {
-            if (type.isQueen() || type.isNamed()) entries.add(new BestiaryPreview(type, type::create));
+            if (type.category == Category.BOSS) entries.add(new BestiaryPreview(type, type::create));
         }
         return entries;
     }

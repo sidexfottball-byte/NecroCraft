@@ -217,6 +217,7 @@ public final class EntityGoblinKing extends EntityGoblin {
     @Override public void onLivingUpdate() {
         super.onLivingUpdate();
         if (world.isRemote || getHealth() <= 0) return;
+        if (Servants.ownerOf(this) != null) return;
         if(mineIntroActive()){tickMineIntro();return;}
         SpiderCombat.noticeCreative(this);
         updateLocalBar();
@@ -841,6 +842,7 @@ public final class EntityGoblinKing extends EntityGoblin {
     }
 
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
+        if (Servants.ownerOf(this) != null) return super.attackEntityFrom(source, amount);
         if(mineIntroActive()&&source!=DamageSource.OUT_OF_WORLD)return false;
         // Without his crown, without his fork or with the coins in the air, he is open.
         if (crownless()) amount *= 1.5F;
@@ -873,7 +875,7 @@ public final class EntityGoblinKing extends EntityGoblin {
         if (!world.isRemote) clearLocalBar();
         if (!world.isRemote && meal != EMPTY) spit();
         super.onDeath(source);
-        if (world.isRemote) return;
+        if (world.isRemote || Servants.ownerOf(this) != null) return;
         // Beaten with his crown in a hunter's hands: the tribe's hoard goes with it.
         EntityPlayer holder = crownless() ? GoblinCrown.holder(world, this, 40) : null;
         if (holder != null) {

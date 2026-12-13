@@ -109,6 +109,10 @@ public final class Servants {
         servant.getEntityData().setUniqueId(BestiaryKills.SERVANT_OWNER_TAG, owner);
         servant.setCanPickUpLoot(false);
         servant.enablePersistence();
+        if (type.isBossCompanion()) {
+            servant.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH)
+                    .setBaseValue(type == ServantType.GOBLIN_KING ? 140 : 160);
+        }
         PetTraining.attributes(servant,progress.soul(type.id),ShadowMonarch.is(progress.system));
         servant.setHealth(servant.getMaxHealth());
         if (servant instanceof EntityZombie) {

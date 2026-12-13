@@ -140,6 +140,7 @@ public final class NecroCraft {
         ServantTags.register();
         SquadCombat.register();
         NecroSounds.network();
+        NecromancerFx.network();
         CocoonVisibility.network();
         ItemVenomDagger.register();
         if (event.getSide() == Side.CLIENT) {
@@ -155,6 +156,7 @@ public final class NecroCraft {
         event.registerServerCommand(new NestCommand());
         event.registerServerCommand(new NinjaCommand());
         event.registerServerCommand(new TowerCommand());
+        event.registerServerCommand(new NecromancerPreviewCommand());
         event.registerServerCommand(new SwampCommand());
         event.registerServerCommand(new SystemCommand());
         event.registerServerCommand(new PenaltyCommand());

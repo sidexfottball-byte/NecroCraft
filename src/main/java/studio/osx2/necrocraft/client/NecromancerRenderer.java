@@ -17,15 +17,34 @@ final class NecromancerRenderer extends RenderLiving<EntityNecromancer> {
     private static final ResourceLocation GLOW = new ResourceLocation(NecroCraft.ID, "textures/entity/necromancer_glow.png");
     private static final ResourceLocation MODEL = new ResourceLocation(NecroCraft.ID, "models/entity/necromancer.bbmodel");
     private static final String[] POSES = {"idle", "cast", "summon", "slam", "ritual", "stun", "roar", "cleave", "beam", "blink", "spin", "float"};
-    /** What each Necromancer played last, so that one pose melts into the next instead of snapping. */
-    private static final java.util.Map<Integer, Memory> MEMORY = new java.util.HashMap<>();
+    // Key by entity identity, not a reused network ID; stale rigs disappear on unload.
+    private static final java.util.Map<EntityNecromancer, Memory> MEMORY = new java.util.WeakHashMap<>();
+    private static final double STRIDE_BLOCKS = 2.30;
 
     private static final class Memory {
-        String name = "idle";
+        String name;
         double time;
         String from;
         double fromTime;
-        long changedAt;
+        double changedAt;
+        int motionTick = Integer.MIN_VALUE;
+        double distance, lastStride, filteredStride;
+        boolean walking;
+
+        void measure(EntityNecromancer mob) {
+            if (motionTick == mob.ticksExisted) return;
+            if (motionTick != Integer.MIN_VALUE) distance = (distance + lastStride) % STRIDE_BLOCKS;
+            // Do not turn a teleport, packet correction or the fall into a giant walking step.
+            double moved = Math.hypot(mob.posX - mob.prevPosX, mob.posZ - mob.prevPosZ);
+            lastStride = mob.onGround && moved < .85 ? moved : 0;
+            filteredStride = .58 * filteredStride + .42 * lastStride;
+            walking = mob.onGround && filteredStride > (walking ? .012 : .026);
+            motionTick = mob.ticksExisted;
+        }
+
+        double walkTime(double length, float partial) {
+            return (distance + partial * lastStride) * length / STRIDE_BLOCKS;
+        }
     }
     private static BlockbenchModel model;
     private static boolean failed;
@@ -54,28 +73,46 @@ final class NecromancerRenderer extends RenderLiving<EntityNecromancer> {
             String name = "idle";
             double time = age / 20.0;
             float partial = Math.max(0, Math.min(1, age - necromancer.ticksExisted));
+            Memory memory = MEMORY.computeIfAbsent(necromancer, id -> new Memory());
+            memory.measure(necromancer);
             if (necromancer.deathTime > 0) {
                 name = "death";
                 time = (necromancer.deathTime + partial) / 20.0;
             } else if (necromancer.pose() != EntityNecromancer.IDLE) {
                 name = POSES[necromancer.pose()];
                 time = necromancer.poseSeconds(partial);
-            } else if (speed > .04F) {
+                BlockbenchModel.Animation floatEntry = necromancer.pose() == EntityNecromancer.FLOAT ? data.animation("float") : null;
+                if (floatEntry != null && time >= floatEntry.length() && data.animation("float_cycle") != null) {
+                    name = "float_cycle";
+                    time -= floatEntry.length();
+                } else if (necromancer.isDiving() && data.animation("dive") != null) {
+                    name = "dive";
+                } else if (necromancer.pose() == EntityNecromancer.STUN && data.animation("land") != null) {
+                    float touchdown = necromancer.touchdownSeconds(partial);
+                    if (touchdown >= 0 && touchdown < .65F) {
+                        name = "land";
+                        time = touchdown;
+                    }
+                }
+            } else if (memory.walking && data.animation("walk") != null) {
                 name = "walk";
-                time = step * .106;
+                time = memory.walkTime(data.animation("walk").length(), partial);
             }
             BlockbenchModel.Animation animation = data.animation(name);
-            // Cross-fade: when the animation changes, the last pose of the old one melts into the first of the new one.
-            long nowMs = net.minecraft.client.Minecraft.getSystemTime();
-            Memory memory = MEMORY.computeIfAbsent(entity.getEntityId(), id -> new Memory());
+            // Blend in entity ticks, not system time. The first bolt and subsequent loops meet
+            // on the exact same authored pose; a freeze-frame crossfade there only delays the gesture.
             if (!name.equals(memory.name)) {
-                memory.from = memory.name;
+                boolean continuous = "float_cycle".equals(name) && "float".equals(memory.name)
+                        || "land".equals(name) && "dive".equals(memory.name);
+                memory.from = continuous ? null : memory.name;
                 memory.fromTime = memory.time;
-                memory.changedAt = nowMs;
+                memory.changedAt = age;
                 memory.name = name;
             }
             memory.time = time;
-            double mix = memory.from == null ? 1 : Math.min(1, (nowMs - memory.changedAt) / 260.0);
+            double blendTicks = "blink".equals(name) || "land".equals(name) || "dive".equals(name) ? 1.5
+                    : "walk".equals(name) || "idle".equals(name) ? 3.4 : 2.35;
+            double mix = memory.from == null ? 1 : Math.max(0, Math.min(1, (age - memory.changedAt) / blendTicks));
             mix = mix * mix * (3 - 2 * mix);
             BlockbenchModel.Animation fromAnimation = memory.from == null || mix >= 1 ? null : data.animation(memory.from);
             double fromTime = memory.fromTime;

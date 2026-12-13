@@ -133,7 +133,13 @@ public enum ServantType {
     GOBLIN_DEFENDER(new ResourceLocation(NecroCraft.ID,"goblin_defender"),Category.MONSTER,55,1,1,false,EntityGoblinDefender::new,null),
     GOBLIN_SHAMAN(new ResourceLocation(NecroCraft.ID,"goblin_shaman"),Category.MONSTER,60,1,1,false,EntityGoblinShaman::new,null),
     /** Taken as a shadow after a kill; it does not fight, it keeps its stall: a plain click opens the same shop. */
-    GOBLIN_TRADER(new ResourceLocation(NecroCraft.ID,"goblin_trader"),Category.MONSTER,40,1,1,false,EntityGoblinTrader::new,null);
+    GOBLIN_TRADER(new ResourceLocation(NecroCraft.ID,"goblin_trader"),Category.MONSTER,40,1,1,false,EntityGoblinTrader::new,null),
+    GOBLIN_KING(new ResourceLocation(NecroCraft.ID,"goblin_king"),Category.BOSS,120,1,1,false,EntityGoblinKing::new,null),
+    NECROMANCER(new ResourceLocation(NecroCraft.ID,"necromancer"),Category.BOSS,140,1,1,false,EntityNecromancer::new,null);
+
+    public boolean isBossCompanion() {
+        return this == GOBLIN_KING || this == NECROMANCER;
+    }
 
     /** A goblin that can be won as a servant, by its entity id. */
     static boolean isGoblin(ResourceLocation mob) {

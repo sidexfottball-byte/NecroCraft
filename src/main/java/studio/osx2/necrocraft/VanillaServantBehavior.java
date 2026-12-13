@@ -122,6 +122,10 @@ public final class VanillaServantBehavior {
             servant.tasks.addTask(0, new EntityAISwimming(servant));
         }
 
+        if (servant instanceof EntityNecromancer) {
+            ((EntityNecromancer) servant).markShadow();
+            return; // Skill timing and pursuit are handled by the body, not the vanilla melee goal.
+        }
         if (!canAttack(servant)) return;
         EntityAIBase attack;
         if (servant instanceof EntityStray && !(servant.getHeldItemMainhand().getItem() instanceof net.minecraft.item.ItemSword)) {
@@ -150,7 +154,7 @@ public final class VanillaServantBehavior {
             return servant instanceof EntityMagmaCube || !((EntitySlime) servant).isSmallSlime();
         }
         if (servant instanceof EntityRabbit) return ((EntityRabbit) servant).getRabbitType() == 99;
-        return servant instanceof EntityMob || servant instanceof EntityGhast || servant instanceof EntityShulker
+        return servant instanceof EntityNecromancer || servant instanceof EntityMob || servant instanceof EntityGhast || servant instanceof EntityShulker
                 || servant instanceof EntityIronGolem || servant instanceof EntitySnowman
                 || servant instanceof EntityWolf || servant instanceof EntityOcelot
                 || servant instanceof EntityPolarBear || servant instanceof EntityLlama;

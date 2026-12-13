@@ -571,7 +571,8 @@ public final class SystemQuests {
     public static void onDrink(LivingEntityUseItemEvent.Finish event) {
         if (!(event.getEntityLiving() instanceof EntityPlayerMP) || !(event.getItem().getItem() instanceof ItemPotion)) return;
         EntityPlayerMP player = (EntityPlayerMP) event.getEntityLiving();
-        if (!player.world.getEntitiesWithinAABB(EntityNecromancer.class, player.getEntityBoundingBox().grow(48)).isEmpty())
+        if (!player.world.getEntitiesWithinAABB(EntityNecromancer.class, player.getEntityBoundingBox().grow(48),
+                boss -> Servants.ownerOf(boss) == null && !boss.isPreview()).isEmpty())
             spoil(player, Quest.TRIAL_LORD, "potion");
     }
 }

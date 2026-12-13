@@ -2368,3 +2368,15 @@ necrocraft.goblin.king_crown_victory=The king has fallen and %s holds his crown.
 necrocraft.shop.mark.1=System mark: lucky make
 necrocraft.shop.mark.2=System mark: blade +5%% damage, armour +1 armour
 necrocraft.shop.mark.3=System mark: blade +10%% damage, armour +1 armour and +1 toughness
+
+necrocraft.necromancer_preview.usage=/necro_necromancer <spawn|fight|attack name|remove>
+necrocraft.necromancer_preview.already=You already have a test Necromancer nearby.
+necrocraft.necromancer_preview.space=Stand on a flat floor with six clear blocks in front of you and room above.
+necrocraft.necromancer_preview.spawned=Test Necromancer ready. Use /necro_necromancer fight or /necro_necromancer attack <name>.
+necrocraft.necromancer_preview.missing=No test Necromancer nearby. Run /necro_necromancer spawn first.
+necrocraft.necromancer_preview.removed=Test Necromancer and his minions removed.
+necrocraft.necromancer_preview.fighting=Test Necromancer switched to the full fight.
+necrocraft.necromancer_preview.moves=Attack choices: %s
+necrocraft.necromancer_preview.played=Testing: %s
+necrocraft.bestiary.mob.goblin_king=Goblin King
+necrocraft.bestiary.mob.necromancer=Necromancer Lord

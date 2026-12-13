@@ -70,7 +70,9 @@ public final class GateMusic {
                 EntitySpiderQueen one = (EntitySpiderQueen) entity;
                 // The first queen's lair is scored elsewhere; a summoned queen is a servant.
                 if (!one.isSummonedQueen() && one.variant() != QueenVariant.CRIMSON) queen = Math.min(queen, distance);
-            } else if (entity instanceof EntityNecromancer) necromancer = Math.min(necromancer, distance);
+            } else if (entity instanceof EntityNecromancer) {
+                if (!((EntityNecromancer) entity).isShadow()) necromancer = Math.min(necromancer, distance);
+            }
             else if (entity instanceof EntityGoblin && distance < 32 * 32 && SquadClient.find(entity.getUniqueID()) == null) {
                 goblins++;
                 if (((EntityGoblin) entity).alert()) angry++;

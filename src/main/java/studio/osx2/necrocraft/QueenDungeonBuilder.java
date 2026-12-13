@@ -640,7 +640,8 @@ final class QueenDungeonBuilder {
         abyssHallLights(-7, 7, start + 4, ABYSS_FOYER_END - 2, 6, 6, light);
         abyssSearchBays(start,ABYSS_FOYER_END,15);
         for (int i=0;i<AbyssRoomPuzzles.SEAL_SPOTS.length;i++)
-            putAbyssPuzzle(AbyssRoomPuzzles.SEAL_SPOTS[i],ABYSS_FOYER_END,AbyssPuzzleFixtures.rune(1+i%3));
+            putAbyssPuzzle(AbyssRoomPuzzles.hung(AbyssRoomPuzzles.SEAL_SPOTS[i],AbyssRoomPuzzles.FOYER_POST),
+                    ABYSS_FOYER_END,AbyssPuzzleFixtures.rune(1+i%3));
         putAbyssPuzzle(AbyssRoomPuzzles.FOYER_TABLET,ABYSS_FOYER_END,AbyssPuzzleFixtures.rune(10));
 
         Room[] rooms = new Room[ABYSS_GATES.length];
@@ -751,9 +752,8 @@ final class QueenDungeonBuilder {
     private void abyssRunes(int rear) {
         for (int i=0;i<AbyssRoomPuzzles.CLUES.length;i++) {
             BlockPos clue=AbyssRoomPuzzles.CLUES[i];
-            put(clue.getX(),0,rear+clue.getZ(),POLISHED_ANDESITE);
-            putAbyssPuzzle(clue,rear,AbyssPuzzleFixtures.rune(0));
-            putAbyssPuzzle(clue.add(0,0,1),rear,AbyssPuzzleFixtures.rune(7+i));
+            putAbyssPuzzle(AbyssRoomPuzzles.hung(clue,AbyssRoomPuzzles.RUNE_POST),rear,AbyssPuzzleFixtures.rune(0));
+            putAbyssPuzzle(AbyssRoomPuzzles.hung(clue.add(0,0,1),AbyssRoomPuzzles.RUNE_POST),rear,AbyssPuzzleFixtures.rune(7+i));
         }
         putAbyssPuzzle(AbyssRoomPuzzles.TABLET,rear,AbyssPuzzleFixtures.rune(10));
         for (int i=0;i<AbyssRoomPuzzles.KEYS.length;i++)

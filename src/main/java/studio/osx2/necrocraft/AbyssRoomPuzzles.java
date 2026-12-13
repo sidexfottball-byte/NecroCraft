@@ -104,6 +104,13 @@ final class AbyssRoomPuzzles {
     static final BlockPos FOYER_TABLET=new BlockPos(-1,1,-29);
     static final BlockPos[] SEALS={new BlockPos(-11,1,-23),new BlockPos(11,1,-10),new BlockPos(11,1,-23)};
     static final int ALL_MARKS=7;
+    /** The posts of the arches before the side niches, out from the middle of the hall; their lintels are at height 5. */
+    static final int FOYER_POST=9, RUNE_POST=13+3*AbyssBoulderRoom.STAGE;
+
+    /** Where a niche plate hangs: under the lintel of the arch in front of the niche, in sight of the whole hall. */
+    static BlockPos hung(BlockPos niche,int post) {
+        return new BlockPos(Integer.signum(niche.getX())*post,4,niche.getZ());
+    }
     /** Expanded foyer: four seals in the four niches and a six-step light sequence to repeat. */
     static final BlockPos[] SEAL_SPOTS={SEALS[0],SEALS[1],SEALS[2],new BlockPos(-11,1,-10)};
     static final int SEQUENCE=6;
@@ -262,9 +269,31 @@ final class AbyssRoomPuzzles {
     int keyAt(BlockPos pos) {return index(pos,runeOrigin,KEYS);}
     int clueAt(BlockPos pos) {
         int clue=index(pos,runeOrigin,CLUES);
-        return clue>=0?clue:index(pos.offset(forward.getOpposite()),runeOrigin,CLUES);
+        if (clue<0) clue=index(pos.offset(forward.getOpposite()),runeOrigin,CLUES);
+        for (int i=0;i<CLUES.length && clue<0;i++) {
+            BlockPos hung=at(runeOrigin,hung(CLUES[i],RUNE_POST));
+            if (pos.equals(hung) || pos.offset(forward.getOpposite()).equals(hung)) clue=i;
+        }
+        return clue;
     }
-    int sealAt(BlockPos pos) {return index(pos,foyerOrigin,sealSpots());}
+    int sealAt(BlockPos pos) {
+        int seal=index(pos,foyerOrigin,sealSpots());
+        for (int i=0;i<sealSpots().length && seal<0;i++)
+            if (pos.equals(at(foyerOrigin,hung(sealSpots()[i],FOYER_POST)))) seal=i;
+        return seal;
+    }
+
+    /**
+     * The place of a niche plate: under its arch where the arch stands, taking the old floor plate away; on the floor of
+     * a lair built without one.
+     */
+    private BlockPos place(WorldServer world,BlockPos origin,BlockPos niche,int post) {
+        BlockPos floor=at(origin,niche), up=at(origin,hung(niche,post));
+        if (!world.isBlockLoaded(up,false) || !world.getBlockState(up.up()).getMaterial().blocksMovement()) return floor;
+        if (world.isBlockLoaded(floor,false) && world.getBlockState(floor).getBlock()==AbyssPuzzleFixtures.RUNE)
+            world.setBlockToAir(floor);
+        return up;
+    }
     boolean tabletAt(BlockPos pos) {return pos.equals(at(runeOrigin,TABLET));}
     boolean foyerTabletAt(BlockPos pos) {return pos.equals(at(foyerOrigin,FOYER_TABLET));}
 
@@ -322,9 +351,10 @@ final class AbyssRoomPuzzles {
             boolean lit=(seals>>i&1)!=0;
             if (flash>=0 && flash%2==0 && flash/2<SEQUENCE) lit=sequence[flash/2]==i;
             else if (flash>=0) lit=false;
-            setRune(world,at(foyerOrigin,SEAL_SPOTS[i]),sealKind(i,lit));
+            BlockPos plate=place(world,foyerOrigin,SEAL_SPOTS[i],FOYER_POST);
+            setRune(world,plate,sealKind(i,lit));
             if (flash>=0 && flash%2==0 && flash/2<SEQUENCE && sequence[flash/2]==i)
-                world.playSound(null,at(foyerOrigin,SEAL_SPOTS[i]),SoundEvents.BLOCK_NOTE_CHIME,SoundCategory.BLOCKS,.9F,.7F+i*.22F);
+                world.playSound(null,plate,SoundEvents.BLOCK_NOTE_CHIME,SoundCategory.BLOCKS,.9F,.7F+i*.22F);
         }
         if (flash>=0) flash=flash+1>=SEQUENCE*2+1?-1:flash+1;
     }
@@ -439,8 +469,8 @@ final class AbyssRoomPuzzles {
             BlockPos old=at(runeOrigin,OLD_CLUES[i]);
             if (world.isBlockLoaded(old,false) && world.getBlockState(old).getBlock()==AbyssPuzzleFixtures.RUNE)
                 world.setBlockToAir(old);
-            setRune(world,at(runeOrigin,CLUES[i]),fought && dark && !runeSolved()?4+order[i]:0);
-            setRune(world,at(runeOrigin,CLUES[i].add(0,0,1)),7+i);
+            setRune(world,place(world,runeOrigin,CLUES[i],RUNE_POST),fought && dark && !runeSolved()?4+order[i]:0);
+            setRune(world,place(world,runeOrigin,CLUES[i].add(0,0,1),RUNE_POST),7+i);
             int entry=i;
             boolean accepted=false;
             for (int n=runesEntered>=KEYS.length?KEYS.length:0;n<runesEntered;n++) {
@@ -458,7 +488,7 @@ final class AbyssRoomPuzzles {
             setRune(world,at(foyerOrigin,FOYER_TABLET),10);
             return;
         }
-        for (int i=0;i<SEALS.length;i++) setRune(world,at(foyerOrigin,SEALS[i]),(seals&(1<<i))!=0?4+i:1+i);
+        for (int i=0;i<SEALS.length;i++) setRune(world,place(world,foyerOrigin,SEALS[i],FOYER_POST),(seals&(1<<i))!=0?4+i:1+i);
         setRune(world,at(foyerOrigin,FOYER_TABLET),10);
     }
 

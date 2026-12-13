@@ -808,10 +808,10 @@ public final class PlagueVaultCheck {
         BlockPos lever=atAbyss(runeOrigin,facing,AbyssBoulderRoom.WIDE_SWITCH);
         require(map.get(lever.offset(facing.getOpposite())).isFullCube());
         for (int i=0;i<3;i++) {
-            require(map.get(atAbyss(runeOrigin,facing,AbyssRoomPuzzles.CLUES[i])).equals(AbyssPuzzleFixtures.rune(0)));
-            require(map.get(atAbyss(runeOrigin,facing,AbyssRoomPuzzles.CLUES[i].add(0,0,1))).equals(AbyssPuzzleFixtures.rune(7+i)));
+            require(map.get(atAbyss(runeOrigin,facing,AbyssRoomPuzzles.hung(AbyssRoomPuzzles.CLUES[i],AbyssRoomPuzzles.RUNE_POST))).equals(AbyssPuzzleFixtures.rune(0)));
+            require(map.get(atAbyss(runeOrigin,facing,AbyssRoomPuzzles.hung(AbyssRoomPuzzles.CLUES[i].add(0,0,1),AbyssRoomPuzzles.RUNE_POST))).equals(AbyssPuzzleFixtures.rune(7+i)));
             require(map.get(atAbyss(runeOrigin,facing,AbyssRoomPuzzles.KEYS[i])).equals(AbyssPuzzleFixtures.rune(i+1)));
-            require(map.get(atAbyss(foyerOrigin,facing,AbyssRoomPuzzles.SEALS[i])).equals(AbyssPuzzleFixtures.rune(i+1)));
+            require(map.get(atAbyss(foyerOrigin,facing,AbyssRoomPuzzles.hung(AbyssRoomPuzzles.SEALS[i],AbyssRoomPuzzles.FOYER_POST))).equals(AbyssPuzzleFixtures.rune(i+1)));
         }
         int wins=0;
         for (int a=0;a<3;a++) for (int b=0;b<3;b++) for (int c=0;c<3;c++) {

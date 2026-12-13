@@ -26,6 +26,8 @@ import net.minecraftforge.fml.common.registry.GameRegistry;
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class AbyssPuzzleFixtures {
     private static final PropertyInteger KIND=PropertyInteger.create("kind",0,10);
+    /** 0 lies on the floor; 1 and 2 hang under an arch whose lintel runs east-west or north-south. */
+    private static final PropertyInteger HUNG=PropertyInteger.create("hung",0,2);
     static final Block SOURCE=new Optic("abyss_beam_source",true);
     static final Block MIRROR=new Optic("abyss_mirror_pedestal",false);
     static final Block RECEIVER=new Optic("abyss_beam_receiver",false);
@@ -145,15 +147,24 @@ public final class AbyssPuzzleFixtures {
 
     private static final class RunePlate extends Block {
         private static final AxisAlignedBB PLATE=new AxisAlignedBB(.06,0,.06,.94,.10,.94);
+        private static final AxisAlignedBB HUNG_X=new AxisAlignedBB(.06,.06,.38,.94,.94,.62), HUNG_Z=new AxisAlignedBB(.38,.06,.06,.62,.94,.94);
         RunePlate() {
             super(Material.ROCK);
             setRegistryName(NecroCraft.ID,"abyss_rune_plate");
             setUnlocalizedName(NecroCraft.ID+".abyss_rune_plate");
             setBlockUnbreakable();
             setLightOpacity(0);
-            setDefaultState(blockState.getBaseState().withProperty(KIND,0));
+            setDefaultState(blockState.getBaseState().withProperty(KIND,0).withProperty(HUNG,0));
         }
-        @Override protected BlockStateContainer createBlockState() {return new BlockStateContainer(this,KIND);}
+        @Override protected BlockStateContainer createBlockState() {return new BlockStateContainer(this,KIND,HUNG);}
+        /** A plate with nothing under it and stone over it is a tablet hung from that stone. */
+        @Override public IBlockState getActualState(IBlockState state,IBlockAccess world,BlockPos pos) {
+            if (!world.isAirBlock(pos.down()) || !world.getBlockState(pos.up()).getMaterial().blocksMovement())
+                return state.withProperty(HUNG,0);
+            boolean northSouth=world.getBlockState(pos.up().north()).getMaterial().blocksMovement()
+                    || world.getBlockState(pos.up().south()).getMaterial().blocksMovement();
+            return state.withProperty(HUNG,northSouth?2:1);
+        }
         @Override public IBlockState getStateFromMeta(int meta) {return rune(Math.min(10,meta&15));}
         @Override public int getMetaFromState(IBlockState state) {return state.getValue(KIND);}
         @Override public int getLightValue(IBlockState state,IBlockAccess world,BlockPos pos) {
@@ -166,7 +177,10 @@ public final class AbyssPuzzleFixtures {
         @Override public boolean isFullCube(IBlockState state) {return false;}
         @Override public boolean isOpaqueCube(IBlockState state) {return false;}
         @Override public boolean isPassable(IBlockAccess world,BlockPos pos) {return true;}
-        @Override public AxisAlignedBB getBoundingBox(IBlockState state,IBlockAccess world,BlockPos pos) {return PLATE;}
+        @Override public AxisAlignedBB getBoundingBox(IBlockState state,IBlockAccess world,BlockPos pos) {
+            int hung=getActualState(state,world,pos).getValue(HUNG);
+            return hung==0?PLATE:hung==1?HUNG_X:HUNG_Z;
+        }
         @Override public AxisAlignedBB getCollisionBoundingBox(IBlockState state,IBlockAccess world,BlockPos pos) {return NULL_AABB;}
         @Override public boolean onBlockActivated(World world,BlockPos pos,IBlockState state,EntityPlayer player,EnumHand hand,
                                                    EnumFacing side,float x,float y,float z) {return true;}

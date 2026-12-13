@@ -1,37 +1,114 @@
 {
-  "variants": {
-    "kind=0": {
-      "model": "necrocraft:abyss_rune_blank"
-    },
-    "kind=1": {
-      "model": "necrocraft:abyss_rune_0"
-    },
-    "kind=2": {
-      "model": "necrocraft:abyss_rune_1"
-    },
-    "kind=3": {
-      "model": "necrocraft:abyss_rune_2"
-    },
-    "kind=4": {
-      "model": "necrocraft:abyss_rune_0_lit"
-    },
-    "kind=5": {
-      "model": "necrocraft:abyss_rune_1_lit"
-    },
-    "kind=6": {
-      "model": "necrocraft:abyss_rune_2_lit"
-    },
-    "kind=7": {
-      "model": "necrocraft:abyss_sun_tablet_0"
-    },
-    "kind=8": {
-      "model": "necrocraft:abyss_sun_tablet_1"
-    },
-    "kind=9": {
-      "model": "necrocraft:abyss_sun_tablet_2"
-    },
-    "kind=10": {
-      "model": "necrocraft:abyss_sun_tablet_3"
-    }
+ "variants": {
+  "hung=0,kind=0": {
+   "model": "necrocraft:abyss_rune_blank"
+  },
+  "hung=1,kind=0": {
+   "model": "necrocraft:abyss_rune_blank_hung"
+  },
+  "hung=2,kind=0": {
+   "model": "necrocraft:abyss_rune_blank_hung",
+   "y": 90
+  },
+  "hung=0,kind=1": {
+   "model": "necrocraft:abyss_rune_0"
+  },
+  "hung=1,kind=1": {
+   "model": "necrocraft:abyss_rune_0_hung"
+  },
+  "hung=2,kind=1": {
+   "model": "necrocraft:abyss_rune_0_hung",
+   "y": 90
+  },
+  "hung=0,kind=2": {
+   "model": "necrocraft:abyss_rune_1"
+  },
+  "hung=1,kind=2": {
+   "model": "necrocraft:abyss_rune_1_hung"
+  },
+  "hung=2,kind=2": {
+   "model": "necrocraft:abyss_rune_1_hung",
+   "y": 90
+  },
+  "hung=0,kind=3": {
+   "model": "necrocraft:abyss_rune_2"
+  },
+  "hung=1,kind=3": {
+   "model": "necrocraft:abyss_rune_2_hung"
+  },
+  "hung=2,kind=3": {
+   "model": "necrocraft:abyss_rune_2_hung",
+   "y": 90
+  },
+  "hung=0,kind=4": {
+   "model": "necrocraft:abyss_rune_0_lit"
+  },
+  "hung=1,kind=4": {
+   "model": "necrocraft:abyss_rune_0_lit_hung"
+  },
+  "hung=2,kind=4": {
+   "model": "necrocraft:abyss_rune_0_lit_hung",
+   "y": 90
+  },
+  "hung=0,kind=5": {
+   "model": "necrocraft:abyss_rune_1_lit"
+  },
+  "hung=1,kind=5": {
+   "model": "necrocraft:abyss_rune_1_lit_hung"
+  },
+  "hung=2,kind=5": {
+   "model": "necrocraft:abyss_rune_1_lit_hung",
+   "y": 90
+  },
+  "hung=0,kind=6": {
+   "model": "necrocraft:abyss_rune_2_lit"
+  },
+  "hung=1,kind=6": {
+   "model": "necrocraft:abyss_rune_2_lit_hung"
+  },
+  "hung=2,kind=6": {
+   "model": "necrocraft:abyss_rune_2_lit_hung",
+   "y": 90
+  },
+  "hung=0,kind=7": {
+   "model": "necrocraft:abyss_sun_tablet_0"
+  },
+  "hung=1,kind=7": {
+   "model": "necrocraft:abyss_sun_tablet_0_hung"
+  },
+  "hung=2,kind=7": {
+   "model": "necrocraft:abyss_sun_tablet_0_hung",
+   "y": 90
+  },
+  "hung=0,kind=8": {
+   "model": "necrocraft:abyss_sun_tablet_1"
+  },
+  "hung=1,kind=8": {
+   "model": "necrocraft:abyss_sun_tablet_1_hung"
+  },
+  "hung=2,kind=8": {
+   "model": "necrocraft:abyss_sun_tablet_1_hung",
+   "y": 90
+  },
+  "hung=0,kind=9": {
+   "model": "necrocraft:abyss_sun_tablet_2"
+  },
+  "hung=1,kind=9": {
+   "model": "necrocraft:abyss_sun_tablet_2_hung"
+  },
+  "hung=2,kind=9": {
+   "model": "necrocraft:abyss_sun_tablet_2_hung",
+   "y": 90
+  },
+  "hung=0,kind=10": {
+   "model": "necrocraft:abyss_sun_tablet_3"
+  },
+  "hung=1,kind=10": {
+   "model": "necrocraft:abyss_sun_tablet_3_hung"
+  },
+  "hung=2,kind=10": {
+   "model": "necrocraft:abyss_sun_tablet_3_hung",
+   "y": 90
   }
+ }
 }

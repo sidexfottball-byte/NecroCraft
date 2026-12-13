@@ -2,6 +2,7 @@ package studio.osx2.necrocraft;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.MoverType;
 import net.minecraft.entity.EnumCreatureAttribute;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.monster.EntityMob;
@@ -28,23 +29,25 @@ import java.util.UUID;
 public final class EntityCrimsonExecutioner extends EntityMob {
     private static final DataParameter<Integer> CLIP=EntityDataManager.createKey(EntityCrimsonExecutioner.class,DataSerializers.VARINT);
     private static final DataParameter<Integer> START=EntityDataManager.createKey(EntityCrimsonExecutioner.class,DataSerializers.VARINT);
+    private static final DataParameter<Boolean> FINISHER=EntityDataManager.createKey(EntityCrimsonExecutioner.class,DataSerializers.BOOLEAN);
     private static final DataParameter<Boolean> MIRROR=EntityDataManager.createKey(EntityCrimsonExecutioner.class,DataSerializers.BOOLEAN);
     private final BossInfoServer bar=new BossInfoServer(new TextComponentTranslation("entity.necrocraft.crimson_executioner.name"),
             BossInfo.Color.RED,BossInfo.Overlay.PROGRESS);
     private BlockPos lower,upper,home;
     private EntityLivingBase prey;
     private UUID lastVictim;
-    private int rest=16,attackIndex;
+    private int rest=6,attackIndex,comboLeft,lungeCooldown,previousAttack;
+    private double lungeDistance,lungeTravel;
     private float strikeYaw;
     private boolean landed;
 
     public EntityCrimsonExecutioner(World world){super(world);setSize(2.25F,1.70F);experienceValue=35;stepHeight=1.0F;}
-    @Override protected void entityInit(){super.entityInit();dataManager.register(CLIP,0);dataManager.register(START,0);dataManager.register(MIRROR,false);}
+    @Override protected void entityInit(){super.entityInit();dataManager.register(CLIP,0);dataManager.register(START,0);dataManager.register(MIRROR,false);dataManager.register(FINISHER,true);}
     @Override protected void initEntityAI(){}
     @Override protected void applyEntityAttributes(){
         super.applyEntityAttributes();
         getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(96);
-        getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.31);
+        getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.39);
         getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(3);
         getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.9);
         getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(48);
@@ -61,7 +64,8 @@ public final class EntityCrimsonExecutioner extends EntityMob {
     public int phase(){return dataManager.get(CLIP);}
     public int phaseAge(){return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
     public boolean mirrored(){return dataManager.get(MIRROR);}
-    public boolean exposed(){return ExecutionerMotion.exposed(phase(),phaseAge());}
+    public boolean finisher(){return dataManager.get(FINISHER);}
+    public boolean exposed(){return finisher()&&ExecutionerMotion.exposed(phase(),phaseAge());}
     public boolean stage(BlockPos feet,AxisAlignedBB area,float yaw){
         lower=new BlockPos(area.minX+1,area.minY,area.minZ+1);
         upper=new BlockPos(area.maxX-2,area.maxY-1,area.maxZ-2);
@@ -84,7 +88,14 @@ public final class EntityCrimsonExecutioner extends EntityMob {
     }
     private void enter(int clip){
         dataManager.set(START,(int)world.getTotalWorldTime());dataManager.set(CLIP,clip);landed=false;
-        if(clip!=0){getNavigator().clearPath();strikeYaw=rotationYaw;dataManager.set(MIRROR,(attackIndex&1)!=0);}
+        if(clip!=0){
+            getNavigator().clearPath();strikeYaw=rotationYaw;dataManager.set(MIRROR,rand.nextBoolean());
+            dataManager.set(FINISHER,comboLeft==0);previousAttack=clip;attackIndex++;
+            if(clip==ExecutionerMotion.LUNGE){
+                lungeDistance=foe(prey)?MathHelper.clamp(Math.hypot(prey.posX-posX,prey.posZ-posZ)-2.0,2,5.2):3.5;
+                lungeTravel=0;lungeCooldown=45;
+            }
+        }
     }
     @Override public boolean attackEntityFrom(DamageSource source,float amount){
         if(source==DamageSource.IN_WALL||source==DamageSource.FALL)return false;
@@ -92,10 +103,37 @@ public final class EntityCrimsonExecutioner extends EntityMob {
         if(!exposed()&&source!=DamageSource.OUT_OF_WORLD&&!source.isCreativePlayer()&&!source.isUnblockable())amount*=.48F;
         return super.attackEntityFrom(source,amount);
     }
+    private int decide(EntityLivingBase target,boolean followup){
+        double d=Math.hypot(target.posX-posX,target.posZ-posZ);
+        float angle=Math.abs(MathHelper.wrapDegrees(SpiderAim.yaw(posX,posZ,target.getPositionVector())-rotationYaw));
+        if(d>4.3&&d<=8.7&&lungeCooldown<=0&&angle<75)return ExecutionerMotion.LUNGE;
+        if(d>4.6)return 0;
+        if(angle>83)return ExecutionerMotion.SWEEP;
+        int roll=rand.nextInt(100);
+        int attack=roll<34?ExecutionerMotion.EXECUTION:roll<62?ExecutionerMotion.FEINT:
+                roll<85?ExecutionerMotion.CLAMP:ExecutionerMotion.SWEEP;
+        if(attack==previousAttack)attack=attack==ExecutionerMotion.EXECUTION?ExecutionerMotion.FEINT:ExecutionerMotion.EXECUTION;
+        // A player hugging the head cannot be hit by the clamp, so do not
+        // repeat it blindly. It is still a real safe zone once the move starts.
+        if(attack==ExecutionerMotion.CLAMP&&d<2.2)attack=ExecutionerMotion.FEINT;
+        return attack;
+    }
+    private void startAttack(int clip){
+        enter(clip);
+        playSound(SoundEvents.ENTITY_SPIDER_HURT,.88F,clip==ExecutionerMotion.CLAMP?.72F:1.18F);
+    }
+    private void chase(EntityLivingBase target){
+        double speed=1.36;
+        if(!getNavigator().tryMoveToEntityLiving(target,speed)){
+            for(int[] offset:new int[][]{{2,0},{-2,0},{0,2},{0,-2}})
+                if(getNavigator().tryMoveToXYZ(target.posX+offset[0],target.posY,target.posZ+offset[1],speed))break;
+        }
+    }
     @Override public void onUpdate(){
         super.onUpdate();
         if(world.isRemote||!isEntityAlive())return;
         bar.setPercent(getHealth()/getMaxHealth());
+        if(lungeCooldown>0)lungeCooldown--;
         if(ticksExisted%10==0)for(net.minecraft.entity.player.EntityPlayer player:world.playerEntities)
             if(player instanceof EntityPlayerMP){
                 if(!player.isSpectator()&&area().contains(player.getPositionVector()))bar.addPlayer((EntityPlayerMP)player);
@@ -104,7 +142,7 @@ public final class EntityCrimsonExecutioner extends EntityMob {
         int clip=phase(),age=phaseAge();
         if(clip==ExecutionerMotion.IDLE){
             if(rest>0)rest--;
-            if(!foe(prey)||ticksExisted%16==0)prey=choose();
+            if(!foe(prey)||ticksExisted%12==0)prey=choose();
             if(!foe(prey)){
                 if(home!=null&&getDistanceSq(home.getX()+.5,home.getY(),home.getZ()+.5)>10){
                     if(ticksExisted%12==0||getNavigator().noPath())
@@ -112,49 +150,43 @@ public final class EntityCrimsonExecutioner extends EntityMob {
                 }else getNavigator().clearPath();
                 return;
             }
-            double d=Math.hypot(prey.posX-posX,prey.posZ-posZ);
-            float desired=SpiderAim.yaw(posX,posZ,prey.getPositionVector());
-            float angle=Math.abs(MathHelper.wrapDegrees(desired-rotationYaw));
-            if(rest<=0&&d<=4.15&&Math.abs(prey.posY-posY)<2.1&&canEntityBeSeen(prey)){
-                int next=angle>90?ExecutionerMotion.SWEEP:
-                        new int[]{ExecutionerMotion.EXECUTION,ExecutionerMotion.FEINT,ExecutionerMotion.CLAMP,ExecutionerMotion.EXECUTION}[attackIndex%4];
-                attackIndex++;lastVictim=prey.getUniqueID();enter(next);
-                playSound(SoundEvents.BLOCK_STONE_PLACE,1.15F,.53F);
-            }else if(ticksExisted%8==0||getNavigator().noPath()){
-                double speed=d>6?1.25:1.0;
-                if(!getNavigator().tryMoveToEntityLiving(prey,speed)){
-                    // Large body cannot follow a player into a tiny corner. Approach
-                    // the reachable sides of that corner instead of idling forever.
-                    for(int[] offset:new int[][]{{2,0},{-2,0},{0,2},{0,-2}})
-                        if(getNavigator().tryMoveToXYZ(prey.posX+offset[0],prey.posY,prey.posZ+offset[1],speed))break;
-                }
-            }
+            int next=rest<=0&&Math.abs(prey.posY-posY)<2.1&&canEntityBeSeen(prey)?decide(prey,false):0;
+            if(next!=0){
+                // Random-length pressure bursts; recovery is after the complete
+                // sequence, not one predictable long pause after every swing.
+                comboLeft=rand.nextInt(100)<(getHealth()<getMaxHealth()*.5F?72:52)?1+rand.nextInt(2):0;
+                lastVictim=prey.getUniqueID();startAttack(next);
+            }else if(ticksExisted%5==0||getNavigator().noPath())chase(prey);
             return;
         }
-        getNavigator().clearPath();setAIMoveSpeed(0);motionX*=.25;motionZ*=.25;
-        if(clip!=ExecutionerMotion.SWEEP&&age<=8&&foe(prey))
-            strikeYaw=SpiderAim.turn(strikeYaw,SpiderAim.yaw(posX,posZ,prey.getPositionVector()),8);
+        getNavigator().clearPath();setAIMoveSpeed(0);motionX*=.18;motionZ*=.18;
+        // The body adjusts early, then commits to the actual strike direction.
+        // No floor safe-zone graphics; the motion itself is the warning.
+        if(clip!=ExecutionerMotion.SWEEP&&age<=4&&foe(prey))
+            strikeYaw=SpiderAim.turn(strikeYaw,SpiderAim.yaw(posX,posZ,prey.getPositionVector()),18);
         float yaw=strikeYaw+(float)ExecutionerMotion.spin(clip,age);
         rotationYaw=rotationYawHead=renderYawOffset=yaw;
-        if(age>=8&&age<ExecutionerMotion.HIT[clip]&&age%4==0)telegraph(clip);
+        if(clip==ExecutionerMotion.LUNGE&&age>4&&age<=12){
+            double progress=ExecutionerMotion.lungeProgress(age);
+            double stride=(progress-lungeTravel)*lungeDistance;
+            lungeTravel=progress;
+            Vec3d direction=Vec3d.fromPitchYaw(0,strikeYaw);
+            double dx=direction.x*stride,dz=direction.z*stride;
+            AxisAlignedBB next=getEntityBoundingBox().offset(dx,0,dz);
+            AxisAlignedBB limit=area();
+            if(lower==null||next.minX>=limit.minX&&next.maxX<=limit.maxX&&next.minZ>=limit.minZ&&next.maxZ<=limit.maxZ)
+                move(MoverType.SELF,dx,0,dz);
+        }
         if(!landed&&age>=ExecutionerMotion.HIT[clip]){
-            landed=true;strike(clip);playSound(SoundEvents.ENTITY_IRONGOLEM_ATTACK,1.15F,.60F);
+            landed=true;strike(clip);playSound(SoundEvents.ENTITY_IRONGOLEM_ATTACK,1.25F,.76F);
         }
         if(age>=ExecutionerMotion.DURATION[clip]){
-            prey=null;rest=7;enter(ExecutionerMotion.IDLE);
-        }
-    }
-    private void telegraph(int clip){
-        if(!(world instanceof WorldServer))return;
-        WorldServer w=(WorldServer)world;
-        int n=clip==ExecutionerMotion.SWEEP?24:16;
-        double span=clip==ExecutionerMotion.SWEEP?360:clip==ExecutionerMotion.CLAMP?128:82;
-        double radius=clip==ExecutionerMotion.CLAMP?4.8:clip==ExecutionerMotion.SWEEP?4.05:4.45;
-        for(int i=0;i<=n;i++){
-            double a=Math.toRadians(strikeYaw-span*.5+span*i/n);
-            w.spawnParticle(EnumParticleTypes.REDSTONE,posX-Math.sin(a)*radius,posY+.10,posZ+Math.cos(a)*radius,1,0D,0D,0D,0D);
-            if(clip==ExecutionerMotion.CLAMP&&i%2==0)
-                w.spawnParticle(EnumParticleTypes.VILLAGER_HAPPY,posX-Math.sin(a)*1.8,posY+.10,posZ+Math.cos(a)*1.8,1,0D,0D,0D,0D);
+            if(comboLeft>0){
+                EntityLivingBase target=foe(prey)?prey:choose();
+                int next=foe(target)&&Math.abs(target.posY-posY)<2.1&&canEntityBeSeen(target)?decide(target,true):0;
+                if(next!=0){prey=target;comboLeft--;startAttack(next);return;}
+            }
+            prey=null;comboLeft=0;rest=6+rand.nextInt(4);enter(ExecutionerMotion.IDLE);
         }
     }
     private void strike(int clip){
@@ -164,10 +196,10 @@ public final class EntityCrimsonExecutioner extends EntityMob {
             double f=dx*forward.x+dz*forward.z,s=dx*forward.z-dz*forward.x;
             if(mirrored()&&clip==ExecutionerMotion.FEINT)s=-s;
             if(!ExecutionerMotion.hits(clip,f,s,t.posY-posY)||!canEntityBeSeen(t))continue;
-            float dmg=clip==ExecutionerMotion.CLAMP?9:clip==ExecutionerMotion.SWEEP?6:8;
+            float dmg=clip==ExecutionerMotion.CLAMP?13:clip==ExecutionerMotion.LUNGE?12:clip==ExecutionerMotion.SWEEP?10:11;
             if(t.attackEntityFrom(DamageSource.causeMobDamage(this),dmg)){
                 double d=Math.max(.25,Math.hypot(dx,dz));
-                t.addVelocity(dx/d*.48,.12,dz/d*.48);t.velocityChanged=true;
+                t.addVelocity(dx/d*.39,.10,dz/d*.39);t.velocityChanged=true;
             }
         }
         if(world instanceof WorldServer)((WorldServer)world).spawnParticle(EnumParticleTypes.BLOCK_DUST,

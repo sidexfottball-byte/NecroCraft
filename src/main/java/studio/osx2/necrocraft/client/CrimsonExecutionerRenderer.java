@@ -76,16 +76,16 @@ final class CrimsonExecutionerRenderer extends RenderLiving<EntityCrimsonExecuti
                 for(int row=0;row<3;row++){
                     int i=sideIndex*3+row;
                     ModelRenderer leg=legs[i]=group(root,side*10,-11,-8+row*9);
-                    along(leg,DARK,side,0,14,5,5,0,0);
-                    along(leg,RED,side,3,12,6,6,-1,0);
-                    along(leg,PLATE,side,8,6,7,7,-1,0);
-                    ModelRenderer shin=shins[i]=group(leg,side*14,0,0);
+                    along(leg,DARK,side,0,17,5,5,0,0);
+                    along(leg,RED,side,3,14,6,6,-1,0);
+                    along(leg,PLATE,side,10,6,7,7,-1.5F,0);
+                    ModelRenderer shin=shins[i]=group(leg,side*17,0,0);
                     box(shin,BONE,-3,-3,-3,6,6,6);
-                    along(shin,DARK,side,0,17,4,4,0,0);
-                    along(shin,RED,side,1,12,5,5,0,0);
-                    along(shin,BONE,side,14,5,4,5,0,0);
+                    along(shin,DARK,side,0,19,4,4,0,0);
+                    along(shin,RED,side,1,14,5,5,-.4F,0);
+                    along(shin,BONE,side,16,5,5,5,.3F,0);
                 }
-                ModelRenderer shoulder=shoulders[sideIndex]=group(root,side*8,-11,-15);
+                ModelRenderer shoulder=shoulders[sideIndex]=group(root,side*9,-13,-15);
                 along(shoulder,DARK,side,0,13,6,7,0,0);
                 along(shoulder,RED,side,2,12,8,8,-1,0);
                 along(shoulder,PLATE,side,5,7,9,9,-2,0);
@@ -97,19 +97,20 @@ final class CrimsonExecutionerRenderer extends RenderLiving<EntityCrimsonExecuti
                 ModelRenderer blade=blades[sideIndex]=group(wrist,side*12,0,0);
                 // Broad claw blade made from connected, tapered cuboids; every
                 // blade pivots with its wrist, never floats independently.
-                along(blade,RED,side,0,8,10,9,0,0);
-                along(blade,PLATE,side,1,8,8,10,-1,0);
-                along(blade,BONE,side,1,9,4,3,2,-3);
-                ModelRenderer mid=group(blade,side*8,1,0);
-                mid.rotateAngleZ=side*.21F;mid.rotateAngleY=side*.22F;
-                along(mid,RED,side,0,8,7,7,0,0);
-                along(mid,PLATE,side,0,7,7,8,-1,0);
-                along(mid,BONE,side,0,8,3,3,2,-2);
-                ModelRenderer tip=group(mid,side*8,1,0);
-                tip.rotateAngleZ=side*.26F;tip.rotateAngleY=side*.20F;
-                along(tip,RED,side,0,5,5,5,0,0);
-                along(tip,BONE,side,2,6,3,3,1,-1);
-                along(tip,BONE,side,7,3,2,1,1,-1);
+                along(blade,RED,side,0,9,8,8,0,0);
+                along(blade,PLATE,side,1,8,6,9,-2.2F,.3F);
+                along(blade,BONE,side,0,9,6,3,1,-5.4F);
+                ModelRenderer mid=group(blade,side*9,.4F,0);
+                mid.rotateAngleZ=side*.16F;mid.rotateAngleY=side*.25F;
+                along(mid,RED,side,0,8,6,6,0,0);
+                along(mid,PLATE,side,0,7,4,6,-2F,.5F);
+                along(mid,BONE,side,0,8,5,3,.4F,-4.4F);
+                ModelRenderer tip=group(mid,side*8,.4F,0);
+                tip.rotateAngleZ=side*.16F;tip.rotateAngleY=side*.28F;
+                along(tip,RED,side,0,5,4,4,0,0);
+                along(tip,BONE,side,0,7,3,3,.5F,-2.8F);
+                along(tip,BONE,side,6,3,2,2,.5F,-2.8F);
+                along(tip,BONE,side,9,2,1,1,.7F,-2.8F);
             }
         }
         private ModelRenderer group(ModelRenderer parent,float x,float y,float z){
@@ -129,14 +130,14 @@ final class CrimsonExecutionerRenderer extends RenderLiving<EntityCrimsonExecuti
             double elapsed=spider.phaseAge()+partial;
             double[] p=ExecutionerMotion.pose(clip,elapsed);
             if(spider.mirrored()&&clip==ExecutionerMotion.FEINT){double t=p[0];p[0]=p[1];p[1]=t;t=p[2];p[2]=p[3];p[3]=t;}
-            float gait=(float)(Math.min(1,speed)*ExecutionerMotion.walkingWeight(clip,elapsed));
+            float gait=(float)(Math.min(1,speed*1.3F)*ExecutionerMotion.walkingWeight(clip,elapsed));
             float breath=(float)Math.sin(total*.13)*.22F;
             root.rotationPointY=24+breath+(float)p[4]*2.2F+(float)Math.sin(step*1.2)*gait*.35F;
             root.rotateAngleX=(float)(p[4]*.08);
             root.rotateAngleZ=0;
             abdomen.rotateAngleX=(float)(Math.sin(total*.13)*.017-p[4]*.05);
             head.rotateAngleX=(float)(p[4]*-.06);
-            double crack=ExecutionerMotion.exposure(clip,elapsed);
+            double crack=spider.finisher()?ExecutionerMotion.exposure(clip,elapsed):0;
             for(int sideIndex=0;sideIndex<2;sideIndex++)for(int row=0;row<4;row++){
                 int side=sideIndex==0?-1:1;
                 ModelRenderer plate=shell[sideIndex][row];
@@ -149,17 +150,17 @@ final class CrimsonExecutionerRenderer extends RenderLiving<EntityCrimsonExecuti
                 for(int row=0;row<3;row++){
                     int i=sideIndex*3+row;
                     double wave=step*.82+row*Math.PI*.67+sideIndex*Math.PI;
-                    legs[i].rotateAngleY=(float)(side*(.62-row*.62)+Math.sin(wave)*.24*gait);
+                    legs[i].rotateAngleY=(float)(side*(.31-row*.46)+Math.sin(wave)*.24*gait);
                     legs[i].rotateAngleZ=(float)(side*(-.55-Math.max(0,Math.cos(wave))*.18*gait));
-                    shins[i].rotateAngleZ=(float)(side*(1.39+Math.max(0,Math.cos(wave))*.19*gait));
+                    shins[i].rotateAngleZ=(float)(side*(1.31+Math.max(0,Math.cos(wave))*.19*gait));
                 }
                 double lift=p[sideIndex],spread=p[sideIndex+2];
                 shoulders[sideIndex].rotateAngleY=(float)(side*(.78-.50*spread)+Math.sin(step*.65+sideIndex*Math.PI)*.08*gait);
                 shoulders[sideIndex].rotateAngleZ=(float)(side*(-.36-.92*lift));
                 wrists[sideIndex].rotateAngleY=(float)(side*(.54-.16*spread));
-                wrists[sideIndex].rotateAngleZ=(float)(side*(.71+.31*lift));
+                wrists[sideIndex].rotateAngleZ=(float)(side*(.60+.31*lift));
                 blades[sideIndex].rotateAngleY=(float)(side*(.29-.31*spread));
-                blades[sideIndex].rotateAngleZ=(float)(side*(.17-.20*lift));
+                blades[sideIndex].rotateAngleZ=(float)(side*(.10-.20*lift));
             }
             root.render(scale);
             // Eyes are local to the same head joint and remain emissive under dungeon lighting.

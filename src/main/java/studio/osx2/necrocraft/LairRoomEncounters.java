@@ -142,6 +142,7 @@ public final class LairRoomEncounters {
             if (world.getDifficulty() != EnumDifficulty.PEACEFUL
                     && hasVisitor(world, section.bounds(data), true)) {
                 if (room == 0) populateCeilingWave(world, data);
+                else if (room == 3 && data.layout.expanded()) populateExecutioner(world, data, section);
                 else if (room != 1) populate(world, data, room);
             }
             ambience(world, data, section, room, now);
@@ -270,6 +271,48 @@ public final class LairRoomEncounters {
         for (EntityPlayer player : world.getEntitiesWithinAABB(EntityPlayer.class, bounds)) {
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.lair.ceiling.wave", data.ceilingWave), true);
         }
+    }
+
+    private static void populateExecutioner(WorldServer world, LairEntranceData data, SpiderLairLayout.Section section) {
+        int bit = 1 << 3;
+        Set<UUID> occupants = data.occupants.get(3);
+        if ((data.wavesStarted & bit) != 0 && occupants.isEmpty()) return;
+        AxisAlignedBB bounds = section.bounds(data);
+        if (!world.isAreaLoaded(new BlockPos(bounds.minX, bounds.minY, bounds.minZ),
+                new BlockPos(bounds.maxX-1, bounds.maxY-1, bounds.maxZ-1))) return;
+        for (UUID id : occupants) if (world.getEntityFromUuid(id) instanceof EntityCrimsonExecutioner) return;
+        int center = (section.start + section.end) / 2;
+        EntityCrimsonExecutioner boss = null;
+        for (int r = 0; r <= 5 && boss == null; r++) {
+            for (int dz = -r; dz <= r && boss == null; dz++) for (int dx = -r; dx <= r; dx++) {
+                if (Math.abs(dx)+Math.abs(dz)!=r) continue;
+                BlockPos feet = at(data, dx, center+dz);
+                if (!ServantAi.safeGround(world, feet)) continue;
+                EntityCrimsonExecutioner candidate = new EntityCrimsonExecutioner(world);
+                float yaw = SpiderAim.yaw(feet.getX()+.5,feet.getZ()+.5,
+                        new net.minecraft.util.math.Vec3d(at(data,0,section.start+2)).addVector(.5,0,.5));
+                if (!candidate.stage(feet, bounds, yaw)) continue;
+                boss = candidate;
+                break;
+            }
+        }
+        if (boss == null) return;
+        // Migrate an unfinished older wave; never respawn a completed room.
+        Set<UUID> old = new java.util.HashSet<>(occupants);
+        occupants.add(boss.getUniqueID());
+        boss.getEntityData().setInteger(ROOM, 4);
+        if (!world.spawnEntity(boss)) {
+            occupants.remove(boss.getUniqueID());
+            return;
+        }
+        for (UUID id : old) {
+            Entity entity = world.getEntityFromUuid(id);
+            if (entity != null && Servants.ownerOf(entity)==null) entity.setDead();
+            occupants.remove(id);
+        }
+        data.wavesStarted |= bit;
+        data.markDirty();
+        boss.playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,1.2F,.52F);
     }
 
     private static void populate(WorldServer world, LairEntranceData data, int room) {

@@ -2355,3 +2355,6 @@ necrocraft.cocoon.guide=§7Darkness... Hold your torch. Sneak. Find the door but
 necrocraft.cocoon.noise=§6The cocoons heard you: %s/3
 necrocraft.cocoon.burst=§cA cocoon burst! Stay quiet!
 necrocraft.cocoon.escaped=§aYou escaped the nest. The door is opening.
+
+entity.crimson_executioner.name=Crimson Executioner
+entity.necrocraft.crimson_executioner.name=Crimson Executioner

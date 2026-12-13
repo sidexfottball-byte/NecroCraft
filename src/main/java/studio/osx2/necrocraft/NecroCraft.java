@@ -112,6 +112,8 @@ public final class NecroCraft {
                 "crimson_stitcher",52,this,64,2,true,0x36212a,0xe34954);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"ceiling_spider"),EntityCeilingSpider.class,
                 "ceiling_spider",53,this,64,1,true,0x38212b,0xe2b874);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"crimson_executioner"),EntityCrimsonExecutioner.class,
+                "crimson_executioner",54,this,80,1,true,0x42121c,0xddc6a4);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
         // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
         // (NecromancerTower.Generator is kept for old worlds' sake but not registered.)

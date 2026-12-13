@@ -46,6 +46,14 @@ public final class CrimsonCocoonRoom {
     private static final int[] HEIGHTS = {2, 7, 4, 9, 3, 6, 10, 2, 5};
     private final Set<UUID> supplied = new HashSet<>();
     private final Map<UUID, Movement> movement = new HashMap<>();
+    private final Map<Integer, Hatch> chain = new HashMap<>();
+    private static final int CHAIN_HOPS = 3, CHAIN_DELAY = 6;
+    private static final double CHAIN_DISTANCE_SQ = 4.8 * 4.8;
+    private static final class Hatch {
+        final long due;
+        final int hops;
+        Hatch(long due, int hops) { this.due = due; this.hops = hops; }
+    }
     private BitSet opened = new BitSet(COUNT), restore = new BitSet(COUNT), installed = new BitSet(COUNT);
     private int alarm, expedition;
     private boolean cleared;
@@ -91,6 +99,7 @@ public final class CrimsonCocoonRoom {
         cleared = false;
         supplied.clear();
         movement.clear();
+        chain.clear();
         expedition++;
     }
 
@@ -106,6 +115,14 @@ public final class CrimsonCocoonRoom {
         cleared = tag.getBoolean("Cleared");
         supplied.clear();
         movement.clear();
+        chain.clear();
+        NBTTagList pending = tag.getTagList("Chain", 10);
+        for (int i = 0; i < pending.tagCount(); i++) {
+            NBTTagCompound row = pending.getCompoundTagAt(i);
+            int index = row.getInteger("Index");
+            if (index >= 0 && index < COUNT && !opened.get(index))
+                chain.put(index, new Hatch(row.getLong("Due"), Math.max(0, Math.min(CHAIN_HOPS, row.getInteger("Hops")))));
+        }
         NBTTagList list = tag.getTagList("Supplied", 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound row = list.getCompoundTagAt(i);
@@ -121,6 +138,15 @@ public final class CrimsonCocoonRoom {
         tag.setInteger("Alarm", alarm);
         tag.setInteger("Expedition", expedition);
         tag.setBoolean("Cleared", cleared);
+        NBTTagList pending = new NBTTagList();
+        for (Map.Entry<Integer, Hatch> entry : chain.entrySet()) {
+            NBTTagCompound row = new NBTTagCompound();
+            row.setInteger("Index", entry.getKey());
+            row.setLong("Due", entry.getValue().due);
+            row.setInteger("Hops", entry.getValue().hops);
+            pending.appendTag(row);
+        }
+        tag.setTag("Chain", pending);
         NBTTagList list = new NBTTagList();
         for (UUID id : supplied) {
             NBTTagCompound row = new NBTTagCompound();
@@ -162,6 +188,7 @@ public final class CrimsonCocoonRoom {
             installExtra(world, d);
         }
         if (cleared) return;
+        if (world.getDifficulty() != EnumDifficulty.PEACEFUL) advanceChain(world, d, now);
         if (now % 40 == 0) {
             for (Entity mob : world.getEntitiesWithinAABB(EntityLiving.class, bounds(d).grow(8),
                     e -> e.getEntityData().hasKey(BROOD) && e.getEntityData().getInteger(BROOD) != expedition
@@ -195,6 +222,7 @@ public final class CrimsonCocoonRoom {
                 d.markDirty();
             }
             if (world.getDifficulty() == EnumDifficulty.PEACEFUL) continue;
+            touchCocoons(world, d, player);
             Movement m = movement.computeIfAbsent(player.getUniqueID(), id -> new Movement());
             // Vanilla sends CPacketAnimation even for a miss in the air. Observe the
             // server arm animation once per cycle; also catch a restarted swing.
@@ -252,6 +280,61 @@ public final class CrimsonCocoonRoom {
         if (changed) d.markDirty();
     }
 
+    private void advanceChain(WorldServer world, LairEntranceData d, long now) {
+        for (Map.Entry<Integer, Hatch> entry : new java.util.ArrayList<>(chain.entrySet())) {
+            int i = entry.getKey();
+            Hatch hatch = entry.getValue();
+            if (hatch.due > now || !world.isBlockLoaded(cocoon(d, i))) continue;
+            chain.remove(i);
+            burst(world, d, i, hatch.hops);
+            d.markDirty();
+        }
+    }
+
+    private void touchCocoons(WorldServer world, LairEntranceData d, EntityPlayer player) {
+        AxisAlignedBB body = player.getEntityBoundingBox();
+        for (int i = 0; i < COUNT; i++) {
+            if (opened.get(i)) continue;
+            BlockPos pos = cocoon(d, i);
+            if (!body.intersects(new AxisAlignedBB(pos)) || !world.isBlockLoaded(pos)) continue;
+            net.minecraft.block.state.IBlockState state = world.getBlockState(pos);
+            if (state.getBlock() != SwampCocoons.BROOD || !body.intersects(state.getBoundingBox(world, pos).offset(pos))) continue;
+            if (burst(world, d, i, CHAIN_HOPS)) {
+                alarm = 0;
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.burst"), true);
+                d.markDirty();
+            }
+        }
+    }
+
+    private boolean burst(WorldServer world, LairEntranceData d, int index, int hops) {
+        if (opened.get(index)) return false;
+        BlockPos origin = cocoon(d, index);
+        if (SwampCocoons.burstPassage(world, origin, expedition) == null) return false;
+        opened.set(index);
+        chain.remove(index);
+        // Every rupture shakes its two nearest connected neighbours. A short
+        // local cascade is dangerous but never spawns all 190 mobs at once.
+        for (int branch = 0; branch < 2 && hops > 0; branch++) {
+            int nearest = -1;
+            double best = CHAIN_DISTANCE_SQ;
+            for (int i = 0; i < COUNT; i++) {
+                if (opened.get(i) || chain.containsKey(i)) continue;
+                BlockPos candidate = cocoon(d, i);
+                double dist = candidate.distanceSq(origin);
+                if (dist > best || !world.isBlockLoaded(candidate)
+                        || world.getBlockState(candidate).getBlock() != SwampCocoons.BROOD) continue;
+                best = dist;
+                nearest = i;
+            }
+            if (nearest < 0) break;
+            chain.put(nearest, new Hatch(world.getTotalWorldTime() + CHAIN_DELAY + branch * 2, hops - 1));
+            SwampCocoons.passageWarning(world, cocoon(d, nearest), 9);
+        }
+        d.markDirty();
+        return true;
+    }
+
     private int nearest(WorldServer world, LairEntranceData d, EntityPlayer player, double radius) {
         int selected = -1;
         double best = radius * radius;
@@ -282,9 +365,7 @@ public final class CrimsonCocoonRoom {
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.noise", alarm), true);
         } else {
             alarm = 0;
-            EntityLiving mob = SwampCocoons.burstPassage(world, pos, expedition);
-            if (mob != null) {
-                opened.set(next);
+            if (burst(world, d, next, CHAIN_HOPS)) {
                 player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.burst"), true);
             }
         }
@@ -334,6 +415,7 @@ public final class CrimsonCocoonRoom {
         d.cocoonRoom.cleared = true;
         d.cocoonRoom.alarm = 0;
         d.cocoonRoom.movement.clear();
+        d.cocoonRoom.chain.clear();
         d.wavesStarted |= 1 << 2;
         d.markDirty();
         player.sendStatusMessage(new TextComponentTranslation("necrocraft.cocoon.escaped"), true);

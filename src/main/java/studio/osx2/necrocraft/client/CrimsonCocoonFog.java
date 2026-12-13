@@ -13,7 +13,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import studio.osx2.necrocraft.CocoonVisibility;
 import studio.osx2.necrocraft.NecroCraft;
 
-/** Black fog with an actual five-block cut-off, independent of the gamma setting. */
+/** Black fog with an actual fifteen-block cut-off, independent of the gamma setting. */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class CrimsonCocoonFog {
     private CrimsonCocoonFog() {}
@@ -23,8 +23,8 @@ public final class CrimsonCocoonFog {
         if (!CocoonVisibility.inside(event.getEntity())) return;
         boolean torch = CocoonVisibility.torch(event.getEntity());
         GlStateManager.setFog(GlStateManager.FogMode.LINEAR);
-        GlStateManager.setFogStart(torch ? 1.6F : 0F);
-        GlStateManager.setFogEnd(torch ? 5F : .55F);
+        GlStateManager.setFogStart(torch ? 5F : 0F);
+        GlStateManager.setFogEnd(torch ? 15F : .55F);
         event.setDensity(1F);
         event.setCanceled(true);
     }

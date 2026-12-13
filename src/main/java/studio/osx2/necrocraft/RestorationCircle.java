@@ -29,7 +29,8 @@ public final class RestorationCircle {
         if (!player.isEntityAlive() || player.isSpectator() || player.getLowestRidingEntity() != player) return;
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null) return;
-        if (!progress.hasUnlocked(CHALLENGE_MOB)) { tell(player, "locked"); return; }
+        // the same answer the menu gives: won by zombies, by the hero's stats or granted before
+        if ((PersonalSkills.unlocked(progress) & PersonalSkill.CIRCLE.bit()) == 0) { tell(player, "locked"); return; }
         long now = player.getServerWorld().getMinecraftServer().getWorld(0).getTotalWorldTime();
         if (now < progress.circleReadyAt) {
             tell(player, "cooldown", (progress.circleReadyAt - now + 19) / 20);

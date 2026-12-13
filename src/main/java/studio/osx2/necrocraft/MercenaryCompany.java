@@ -31,8 +31,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 /**
- * Squads of hunters for hire: they wait at gates, join for a share, fight beside their leader, and some of them betray
- * it. The squad is written in the leader's record; the bodies are made again wherever the leader goes.
+ * Squads of hunters for hire: they wait at gates or wander the wilds, join for a share, fight beside their leader, and some
+ * of them betray it. The squad is written in the leader's record; the bodies are made again wherever the leader goes.
  */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class MercenaryCompany {
@@ -83,7 +83,39 @@ public final class MercenaryCompany {
         if (player.ticksExisted % 10 != 0 || !player.isEntityAlive() || player.isSpectator()) return;
         NBTTagCompound squad = record(player);
         if (squad != null) lead(player, squad);
-        else if (player.dimension == 0 && player.ticksExisted % 40 == 0) offer(player);
+        else if (player.dimension == 0 && player.ticksExisted % 40 == 0) {
+            offer(player);
+            if (player.ticksExisted % 200 == 0) wander(player);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ on the road
+
+    /** Now and then travellers cross the player's path. Most mean well; some only look as if they did. */
+    private static void wander(EntityPlayerMP player) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        World world = player.world;
+        if (progress == null || player.isCreative() || !world.getGameRules().getBoolean("doMobSpawning")) return;
+        long now = world.getTotalWorldTime();
+        if (now - progress.system.getLong("MercSeen") < 6000 || player.getRNG().nextInt(24) != 0) return;
+        if (!world.canSeeSky(player.getPosition().up()) || !world.getEntitiesWithinAABB(EntityMercenary.class,
+                player.getEntityBoundingBox().grow(80, 24, 80)).isEmpty()) return;
+        // out of the way the player is looking, a short walk off
+        double angle = Math.toRadians(player.rotationYaw + 100 + player.getRNG().nextInt(160));
+        BlockPos at = new BlockPos(player.posX - Math.sin(angle) * 24, 0, player.posZ + Math.cos(angle) * 24);
+        if (!world.isBlockLoaded(at)) return;
+        at = world.getTopSolidOrLiquidBlock(at);
+        if (world.getBlockState(at.down()).getMaterial().isLiquid() || Math.abs(at.getY() - player.posY) > 12) return;
+        progress.system.setLong("MercSeen", now);
+        meet(player, at, player.getRNG().nextInt(100) < 40);
+    }
+
+    /** A party of travellers at {@code at}; {@code bad} ones are robbers in all but looks. */
+    static void meet(EntityPlayerMP player, BlockPos at, boolean bad) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        int level = progress == null ? 1 : SoulProgress.levelAt(progress.playerExperience());
+        muster(player, at, GateRules.highest(level), 2 + player.getRNG().nextInt(3), true, bad);
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.merc.seen"), true);
     }
 
     /** A squad does not wait for a fallen leader, and traitors do not lie in wait for the one who comes back. */
@@ -108,11 +140,13 @@ public final class MercenaryCompany {
 
     /** Three to five hunters of different trades, standing beside {@code at}. */
     static void gather(EntityPlayerMP player, BlockPos at, int rank) {
+        muster(player, at, rank, 3 + player.getRNG().nextInt(3), false, false);
+    }
+
+    private static void muster(EntityPlayerMP player, BlockPos at, int rank, int count, boolean wild, boolean bad) {
         List<Integer> kinds = new ArrayList<>();
-        for (int i = 0; i < 4; i++) kinds.add(i);
+        for (int i = 0; i < EntityMercenary.Kind.values().length; i++) kinds.add(i);
         Collections.shuffle(kinds, player.getRNG());
-        int count = 3 + player.getRNG().nextInt(3);
-        if (count > 4) kinds.add(player.getRNG().nextInt(4));
         UUID squad = UUID.randomUUID();
         EntityMercenary first = null;
         for (int i = 0; i < count; i++) {
@@ -127,13 +161,17 @@ public final class MercenaryCompany {
             hunter.waitAt(squad, player.getUniqueID(), i);
             hunter.setCustomNameTag(NAMES[player.getRNG().nextInt(NAMES.length)]);
             hunter.getEntityData().setInteger("MercRank", rank);
+            hunter.getEntityData().setBoolean("MercWild", wild);
+            hunter.getEntityData().setBoolean("MercBad", bad);
             if (player.world.spawnEntity(hunter) && first == null) first = hunter;
         }
-        if (first != null) talk(player, first);
+        // travellers speak when the player comes up to them; those at a gate call out at once
+        if (first != null && !wild) talk(player, first);
     }
 
     static void talk(EntityPlayerMP player, EntityMercenary hunter) {
-        say(player, hunter, "necrocraft.merc.offer");
+        sayOne(player, hunter, hunter.wild() ? "necrocraft.merc.road" : "necrocraft.merc.offer", 3);
+        say(player, hunter, "necrocraft.merc.i_am." + hunter.kind().id());
         TextComponentString line = new TextComponentString("  ");
         line.appendSibling(button("necrocraft.merc.accept", "/necro_merc accept", TextFormatting.GREEN));
         line.appendText("   ");
@@ -157,6 +195,11 @@ public final class MercenaryCompany {
         player.sendMessage(line.appendSibling(words));
     }
 
+    /** One of several ways of saying the same thing. */
+    private static void sayOne(EntityPlayerMP player, EntityMercenary hunter, String key, int ways) {
+        say(player, hunter, key + player.getRNG().nextInt(ways));
+    }
+
     private static List<EntityMercenary> waiting(EntityPlayerMP player) {
         List<EntityMercenary> all = new ArrayList<>();
         for (EntityMercenary hunter : player.world.getEntitiesWithinAABB(EntityMercenary.class, player.getEntityBoundingBox().grow(24, 8, 24)))
@@ -168,8 +211,23 @@ public final class MercenaryCompany {
     private static void refuse(EntityPlayerMP player) {
         List<EntityMercenary> all = waiting(player);
         if (all.isEmpty()) return;
-        say(player, all.get(0), "necrocraft.merc.refused");
-        for (EntityMercenary hunter : all) hunter.setDead();
+        EntityMercenary first = all.get(0);
+        if (first.wild() && first.getEntityData().getBoolean("MercBad") && player.getRNG().nextInt(100) < 65) {
+            sayOne(player, first, "necrocraft.merc.stickup", 2);
+            for (EntityMercenary hunter : all) hunter.turnTraitor(player);
+            return;
+        }
+        sayOne(player, first, "necrocraft.merc.refused", 3);
+        // good people do not take offence, and share what they have
+        if (first.wild() && !first.getEntityData().getBoolean("MercBad")) {
+            first.entityDropItem(player.getRNG().nextBoolean() ? new ItemStack(net.minecraft.init.Items.GOLDEN_APPLE)
+                    : new ItemStack(net.minecraft.init.Items.COOKED_BEEF, 6), .5F);
+            say(player, first, "necrocraft.merc.gift");
+        }
+        for (EntityMercenary hunter : all) {
+            EntityMercFx.show(hunter.world, EntityMercFx.BLINK, hunter);
+            hunter.setDead();
+        }
     }
 
     private static void accept(EntityPlayerMP player) {
@@ -177,6 +235,7 @@ public final class MercenaryCompany {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (all.isEmpty() || progress == null || record(player) != null) return;
         int rank = all.get(0).getEntityData().getInteger("MercRank");
+        boolean wild = all.get(0).wild(), bad = all.get(0).getEntityData().getBoolean("MercBad");
         NBTTagCompound squad = new NBTTagCompound();
         NBTTagList members = new NBTTagList();
         for (int slot = 0; slot < all.size(); slot++) {
@@ -193,7 +252,8 @@ public final class MercenaryCompany {
         // Richer gates and a weak leader tempt them; a great army of shadows puts them off.
         int chance = 30 + rank * 6 + (player.getHealth() < player.getMaxHealth() * .6F ? 20 : 0) - shadows(player) * 6;
         int traitors = 0;
-        if (player.getRNG().nextInt(100) < Math.max(5, chance)) {
+        // travellers are what they are: the good never turn, the bad always mean to
+        if (wild ? bad : player.getRNG().nextInt(100) < Math.max(5, chance)) {
             int count = 1 + player.getRNG().nextInt(Math.max(1, all.size() - 2));
             List<Integer> slots = new ArrayList<>();
             for (int i = 0; i < all.size(); i++) slots.add(i);
@@ -201,10 +261,13 @@ public final class MercenaryCompany {
             for (int i = 0; i < count; i++) traitors |= 1 << slots.get(i);
         }
         squad.setInteger("Traitors", traitors);
-        squad.setInteger("Way", player.getRNG().nextInt(3));
-        squad.setInteger("Gate", progress.system.getInteger(ASKED) - 1);
+        squad.setInteger("Way", wild ? AMBUSH : player.getRNG().nextInt(3));
+        squad.setInteger("Gate", wild ? -1 : progress.system.getInteger(ASKED) - 1);
+        squad.setBoolean("Wild", wild);
+        // how long robbers on the road can hold themselves back
+        squad.setInteger("Patience", 1200 + player.getRNG().nextInt(3600));
         progress.system.setTag(BOOK, squad);
-        say(player, all.get(0), "necrocraft.merc.joined");
+        sayOne(player, all.get(0), "necrocraft.merc.joined", 3);
     }
 
     private static int shadows(EntityPlayerMP player) {
@@ -244,7 +307,30 @@ public final class MercenaryCompany {
         remake(player, squad, members);
         List<EntityMercenary> here = bodies(player.world, player.getUniqueID());
         if (inside && gate != null) plot(player, squad, gate, here);
+        else if (!inside && squad.getBoolean("Wild") && !road(player, squad, here)) return;
         chatter(player, squad, here);
+    }
+
+    /** Company on the road: robbers wait for their chance, honest folk part after a while. False when it is over. */
+    private static boolean road(EntityPlayerMP player, NBTTagCompound squad, List<EntityMercenary> here) {
+        if (squad.getBoolean("Turned")) return true;
+        int age = squad.getInteger("Age") + 10, traitors = squad.getInteger("Traitors");
+        squad.setInteger("Age", age);
+        boolean weak = player.getHealth() < player.getMaxHealth() * .5F && age > 200;
+        if (traitors != 0 && (weak || age > squad.getInteger("Patience")) && shadows(player) < 4) {
+            List<EntityMercenary> false_ = new ArrayList<>();
+            for (EntityMercenary hunter : here) if ((traitors & 1 << hunter.slot()) != 0) false_.add(hunter);
+            if (false_.isEmpty()) return true;
+            squad.setBoolean("Turned", true);
+            sayOne(player, false_.get(0), "necrocraft.merc.stickup", 2);
+            player.world.playSound(null, player.getPosition(), SoundEvents.ITEM_ARMOR_EQUIP_IRON, SoundCategory.HOSTILE, 1F, .7F);
+            for (EntityMercenary hunter : false_) hunter.turnTraitor(player);
+        } else if (traitors == 0 && age > 24000 && !here.isEmpty()) {
+            say(player, here.get(0), "necrocraft.merc.farewell");
+            dismiss(player);
+            return false;
+        }
+        return true;
     }
 
     /** Bodies that are not where the leader is are made again beside it. */
@@ -373,7 +459,11 @@ public final class MercenaryCompany {
         squad.setInteger("Talk", 500 + player.getRNG().nextInt(600));
         EntityMercenary one = here.get(player.getRNG().nextInt(here.size()));
         boolean sly = (squad.getInteger("Traitors") & 1 << one.slot()) != 0 && player.getRNG().nextInt(3) != 0;
-        say(player, one, (sly ? "necrocraft.merc.sly" : "necrocraft.merc.talk") + player.getRNG().nextInt(4));
+        // what is going on round them comes before small talk
+        if (!sly && player.getHealth() < player.getMaxHealth() * .4F) say(player, one, "necrocraft.merc.worry");
+        else if (!sly && player.world.getDifficulty() != net.minecraft.world.EnumDifficulty.PEACEFUL && !player.world.isDaytime()
+                && player.dimension == 0 && player.getRNG().nextBoolean()) say(player, one, "necrocraft.merc.night");
+        else say(player, one, (sly ? "necrocraft.merc.sly" : "necrocraft.merc.talk") + player.getRNG().nextInt(sly ? 5 : 6));
     }
 
     private static void gone(NBTTagCompound squad, EntityMercenary hunter) {
@@ -387,20 +477,35 @@ public final class MercenaryCompany {
         forget(player);
     }
 
-    /** The leader's own blows: a suspicion tried. A traitor shows itself; an honest hand walks off at the third. */
+    /**
+     * The leader's own blows, counted while they come without a pause. One is an accident. A traitor gives itself away at
+     * the fourth; an honest hand has had enough at the sixth.
+     */
     static void struck(EntityMercenary hunter, EntityPlayerMP leader, int times) {
         NBTTagCompound squad = record(leader);
-        if (squad == null) return;
+        if (squad == null) {
+            // not hired yet: travellers lose patience, those at a gate simply leave
+            if (times >= 4) {
+                sayOne(leader, hunter, "necrocraft.merc.enough", 2);
+                for (EntityMercenary other : waiting(leader)) {
+                    if (hunter.wild()) other.turnTraitor(leader);
+                    else other.setDead();
+                }
+            } else if (times == 1) sayOne(leader, hunter, "necrocraft.merc.hey", 3);
+            else say(leader, hunter, "necrocraft.merc.warn");
+            return;
+        }
         int traitors = squad.getInteger("Traitors");
-        if ((traitors & 1 << hunter.slot()) != 0 && times >= 2) {
+        if ((traitors & 1 << hunter.slot()) != 0 && times >= 4) {
             squad.setBoolean("Turned", true);
             say(leader, hunter, "necrocraft.merc.caught");
             for (EntityMercenary other : bodies(leader.world, leader.getUniqueID()))
                 if ((traitors & 1 << other.slot()) != 0) other.turnTraitor(leader);
-        } else if (times >= 3 && (traitors & 1 << hunter.slot()) == 0) {
+        } else if (times >= 6) {
             say(leader, hunter, "necrocraft.merc.quit");
             gone(squad, hunter);
-        } else say(leader, hunter, "necrocraft.merc.hey");
+        } else if (times == 1) sayOne(leader, hunter, "necrocraft.merc.hey", 3);
+        else if (times == 3 || times == 5) say(leader, hunter, "necrocraft.merc.warn");
     }
 
     static void fell(EntityMercenary hunter) {
@@ -421,7 +526,7 @@ public final class MercenaryCompany {
     static final class Command extends CommandBase {
         @Override public String getName() { return "necro_merc"; }
 
-        @Override public String getUsage(ICommandSender sender) { return "/necro_merc accept|refuse|squad|betray <abandon|ambush|loot>"; }
+        @Override public String getUsage(ICommandSender sender) { return "/necro_merc accept|refuse|squad|meet [bad]|betray <abandon|ambush|loot>"; }
 
         @Override public int getRequiredPermissionLevel() { return 0; }
 
@@ -440,6 +545,9 @@ public final class MercenaryCompany {
                 BestiaryProgress progress = BestiaryProgress.get(player);
                 if (progress != null) progress.system.setInteger(ASKED, 0);
                 gather(player, player.getPosition().offset(ahead, 5), 1);
+            } else if (args[0].equals("meet")) {
+                dismiss(player);
+                meet(player, player.getPosition().offset(player.getHorizontalFacing(), 5), args.length > 1 && args[1].equals("bad"));
             } else if (args[0].equals("betray") && args.length > 1) {
                 NBTTagCompound squad = record(player);
                 int way = java.util.Arrays.asList(WAYS).indexOf(args[1]);
@@ -455,7 +563,7 @@ public final class MercenaryCompany {
         }
 
         @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, @Nullable BlockPos pos) {
-            if (args.length == 1) return getListOfStringsMatchingLastWord(args, "accept", "refuse", "squad", "betray");
+            if (args.length == 1) return getListOfStringsMatchingLastWord(args, "accept", "refuse", "squad", "meet", "betray");
             return args.length == 2 ? getListOfStringsMatchingLastWord(args, WAYS) : Collections.<String>emptyList();
         }
     }

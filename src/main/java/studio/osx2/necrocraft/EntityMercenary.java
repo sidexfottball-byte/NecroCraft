@@ -1,5 +1,7 @@
 package studio.osx2.necrocraft;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.entity.EntityCreature;
@@ -12,6 +14,7 @@ import net.minecraft.entity.ai.EntityAIWatchClosest;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.MobEffects;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -19,6 +22,7 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.BlockPos;
@@ -27,13 +31,16 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 /**
- * A hunter for hire. Four kinds, each fighting its own way: the guard holds the front behind a shield, the mage throws
- * bolts from afar, the healer mends the others and its leader, the assassin darts behind the enemy. None of them raises
- * anything. The same body serves a hired hand, a traitor turning on its leader and a shadow raised from one.
+ * A hunter for hire. Seven kinds, each fighting its own way: the guard holds the front behind a shield, charges and
+ * slams the ground; the mage throws bolts and blinks away; the healer mends one or all; the assassin leaps behind and
+ * fades from sight; the archer keeps its distance and looses volleys; the berserker leaps in and rages when hurt; the
+ * alchemist throws flasks and shares tonics. None of them raises anything. The same body serves a hired hand, a
+ * traveller met in the wilds, a traitor turning on its leader and a shadow raised from one.
  */
 public abstract class EntityMercenary extends EntityCreature {
     public enum Kind {
-        GUARD(48, 5, .29), MAGE(24, 6, .28), HEALER(30, 3, .29), ASSASSIN(30, 5, .34);
+        GUARD(52, 6, .29), MAGE(26, 7, .29), HEALER(32, 3, .3), ASSASSIN(30, 6, .4), ARCHER(28, 5, .31), BERSERK(46, 8, .31),
+        ALCHEMIST(30, 5, .29);
 
         final double health, damage, speed;
 
@@ -42,14 +49,17 @@ public abstract class EntityMercenary extends EntityCreature {
         public String id() { return "merc_" + name().toLowerCase(java.util.Locale.ROOT); }
     }
 
-    /** WAITING offers itself at a gate, HIRED follows, TRAITOR attacks its leader, ROBBER runs off with the loot. */
+    /** WAITING offers itself, HIRED follows, TRAITOR attacks its leader, ROBBER runs off with the loot. */
     public static final int WAITING = 0, HIRED = 1, TRAITOR = 2, ROBBER = 3;
     public static final int NONE = 0, ATTACK = 1, ATTACK2 = 2;
+    /** A living hunter is this many times tougher than the shadow raised from one. */
+    private static final double TOUGH = 3;
 
     private static final DataParameter<Integer> ACT = EntityDataManager.createKey(EntityMercenary.class, DataSerializers.VARINT);
     private static final DataParameter<Integer> START = EntityDataManager.createKey(EntityMercenary.class, DataSerializers.VARINT);
 
-    private int state = WAITING, slot = -1, cooldown, second, flash, provoked;
+    private int state = WAITING, slot = -1, cooldown, second, skill = 60, flash, provoked, forgetBlows, casts, hidden;
+    private boolean group, raging, slam;
     private UUID leader, squad;
     /** What a robber carries away; dropped when it is cut down. */
     private final NBTTagList pack = new NBTTagList();
@@ -103,7 +113,7 @@ public abstract class EntityMercenary extends EntityCreature {
 
     UUID squad() { return squad; }
 
-    /** A waiting hunter: one of a squad that offers itself at a gate. */
+    /** A waiting hunter: one of a squad that offers itself. */
     void waitAt(UUID squad, UUID forWhom, int slot) {
         this.squad = squad;
         this.leader = forWhom;
@@ -120,7 +130,7 @@ public abstract class EntityMercenary extends EntityCreature {
 
     /** Makes the hunter as strong as the gate it is to clear. */
     void rank(int rank) {
-        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(kind().health * (1 + rank * .35));
+        getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(kind().health * TOUGH * (1 + rank * .35));
         getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(kind().damage * (1 + rank * .18));
         setHealth(getMaxHealth());
     }
@@ -130,6 +140,7 @@ public abstract class EntityMercenary extends EntityCreature {
         setAttackTarget(victim);
         // a moment to see the blades come out
         cooldown = second = 30;
+        skill = 60;
     }
 
     void rob(NBTTagList loot, BlockPos way) {
@@ -142,6 +153,15 @@ public abstract class EntityMercenary extends EntityCreature {
 
     private boolean shadow() { return Servants.ownerOf(this) != null; }
 
+    /** Met out in the world, not at a gate: it walks about, keeps the monsters off and comes over to talk. */
+    boolean wild() { return getEntityData().getBoolean("MercWild"); }
+
+    /** No one who has not turned raises a hand against its own leader, however it was struck. */
+    @Override public void setAttackTarget(@Nullable EntityLivingBase target) {
+        if (target instanceof EntityPlayer && !shadow() && !traitor() && leader != null && leader.equals(target.getUniqueID())) target = null;
+        super.setAttackTarget(target);
+    }
+
     // ------------------------------------------------------------------------------------------------ living
 
     @Override public void onLivingUpdate() {
@@ -149,14 +169,19 @@ public abstract class EntityMercenary extends EntityCreature {
         if (world.isRemote || !isEntityAlive()) return;
         if (cooldown > 0) cooldown--;
         if (second > 0) second--;
+        if (skill > 0) skill--;
+        if (forgetBlows > 0 && --forgetBlows == 0) provoked = 0;
+        if (hidden > 0 && --hidden == 0) setInvisible(false);
         if (flash > 0 && --flash == 0) setGlowing(false);
+        if (kind() == Kind.BERSERK) rage();
         EntityPlayer master = leader == null ? null : world.getPlayerEntityByUUID(leader);
         if (!shadow() && squad == null && state == HIRED && ticksExisted % 40 == 0 && (master == null || !master.isEntityAlive())) {
             setDead();
             return;
         }
         if (state == WAITING && !shadow()) {
-            if (ticksExisted > 6000) setDead();
+            if (ticksExisted > (wild() ? 12000 : 6000)) setDead();
+            else if (wild()) roam(master);
             return;
         }
         if (state == ROBBER) {
@@ -168,22 +193,47 @@ public abstract class EntityMercenary extends EntityCreature {
             return;
         }
         if (ticksExisted % 10 == 0) choose(master);
+        if (support()) return;
         EntityLivingBase target = getAttackTarget();
-        if (kind() == Kind.HEALER && cooldown == 0) {
-            EntityLivingBase hurt = wounded();
-            if (hurt != null) {
-                aim = hurt;
-                start(ATTACK);
-                cooldown = 110;
-                return;
-            }
-        }
         if (target != null && target.isEntityAlive()) fight(target);
         else if (state == HIRED && !shadow() && master != null) follow(master);
     }
 
+    /** Travellers on the road: they stroll, keep the monsters off, and drift towards the one they might serve. */
+    private void roam(@Nullable EntityPlayer guest) {
+        if (act() != NONE) {
+            perform((int) world.getTotalWorldTime() - dataManager.get(START));
+            return;
+        }
+        EntityLivingBase target = getAttackTarget();
+        if (ticksExisted % 10 == 0 && (target == null || !target.isEntityAlive())) {
+            target = null;
+            for (EntityLiving mob : world.getEntitiesWithinAABB(EntityLiving.class, getEntityBoundingBox().grow(10, 4, 10)))
+                if (mob.isEntityAlive() && mob instanceof IMob && !(mob instanceof EntityMercenary) && Servants.ownerOf(mob) == null
+                        && canEntityBeSeen(mob) && (target == null || getDistanceSq(mob) < getDistanceSq(target))) target = mob;
+            setAttackTarget(target);
+        }
+        if (support()) return;
+        if (target != null && target.isEntityAlive()) {
+            fight(target);
+            return;
+        }
+        double far = guest == null ? 1000 : getDistanceSq(guest);
+        if (slot == 0 && far < 7 * 7 && guest instanceof EntityPlayerMP && !getEntityData().getBoolean("MercGreeted")) {
+            getEntityData().setBoolean("MercGreeted", true);
+            MercenaryCompany.talk((EntityPlayerMP) guest, this);
+        }
+        if (far < 4 * 4) {
+            getNavigator().clearPath();
+            getLookHelper().setLookPositionWithEntity(guest, 30, 30);
+        } else if (far < 16 * 16) {
+            if (ticksExisted % 20 == 0) getNavigator().tryMoveToEntityLiving(guest, .8);
+        } else if (ticksExisted % 100 == slot * 7 % 100 && rand.nextBoolean())
+            getNavigator().tryMoveToXYZ(posX + rand.nextInt(13) - 6, posY, posZ + rand.nextInt(13) - 6, .8);
+    }
+
     private boolean friend(EntityLivingBase one) {
-        if (one == this || one instanceof EntityPlayer && leader != null && one.getUniqueID().equals(leader)) return true;
+        if (one == this || one instanceof EntityPlayer && leader != null && !traitor() && one.getUniqueID().equals(leader)) return true;
         return one instanceof EntityMercenary && leader != null && leader.equals(((EntityMercenary) one).leader)
                 && ((EntityMercenary) one).traitor() == traitor();
     }
@@ -229,81 +279,207 @@ public abstract class EntityMercenary extends EntityCreature {
         } else getNavigator().clearPath();
     }
 
+    // ------------------------------------------------------------------------------------------------ the trades
+
+    /** What a supporter does before any blow: true when it has started on it. */
+    private boolean support() {
+        if (kind() == Kind.HEALER) {
+            if (skill == 0 && wounds(.7F) >= 2) {
+                group = true;
+                start(ATTACK);
+                skill = 400;
+                cooldown = 70;
+                return true;
+            }
+            if (cooldown == 0) {
+                EntityLivingBase hurt = wounded(.75F);
+                if (hurt != null) {
+                    aim = hurt;
+                    group = false;
+                    start(ATTACK);
+                    cooldown = 100;
+                    return true;
+                }
+            }
+        }
+        if (kind() == Kind.ALCHEMIST && skill == 0 && getAttackTarget() != null) {
+            group = true;
+            start(ATTACK);
+            skill = 300;
+            return true;
+        }
+        return false;
+    }
+
+    /** The berserker, hurt past half, stops holding anything back. */
+    private void rage() {
+        if (raging || shadow() || getHealth() > getMaxHealth() * .5F) return;
+        raging = true;
+        getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(kind().speed * 1.3);
+        EntityMercFx.show(world, EntityMercFx.RAGE, this);
+        playSound(SoundEvents.ENTITY_ENDERDRAGON_GROWL, .5F, 1.6F);
+    }
+
     private void fight(EntityLivingBase target) {
         getLookHelper().setLookPositionWithEntity(target, 30, 30);
         double range = getDistanceSq(target);
         boolean sees = canEntityBeSeen(target);
-        double reach = 1.8 + target.width * .5 + (kind() == Kind.GUARD ? .4 : 0);
+        double reach = 1.8 + target.width * .5 + (kind() == Kind.GUARD || kind() == Kind.BERSERK ? .5 : 0);
         switch (kind()) {
             case MAGE:
-                if (range < 5 * 5 && ticksExisted % 8 == 0) retreat(target, 7);
-                else if (range > 13 * 13 || !sees) getNavigator().tryMoveToEntityLiving(target, 1);
-                else if (range >= 5 * 5) getNavigator().clearPath();
-                if (cooldown == 0 && sees && range < 16 * 16) { aim = target; start(ATTACK); cooldown = 46; }
+                // too close: gone in a flicker to the other side
+                if (range < 4 * 4 && skill == 0 && blink(target)) return;
+                keepAway(target, range, sees, 5, 13);
+                if (cooldown == 0 && sees && range < 18 * 18) { aim = target; start(ATTACK); cooldown = 36; }
+                return;
+            case ARCHER:
+                if (range < 5 * 5 && second == 0 && onGround) {
+                    leap(getPositionVector().subtract(target.getPositionVector()).normalize().scale(6), .4);
+                    second = 70;
+                    return;
+                }
+                keepAway(target, range, sees, 7, 16);
+                if (cooldown == 0 && sees && range < 22 * 22) {
+                    aim = target;
+                    boolean volley = skill == 0;
+                    start(volley ? ATTACK2 : ATTACK);
+                    if (volley) skill = 140;
+                    cooldown = 30;
+                }
+                return;
+            case ALCHEMIST:
+                keepAway(target, range, sees, 5, 11);
+                if (cooldown == 0 && sees && range < 14 * 14) { aim = target; group = false; start(ATTACK); cooldown = 50; }
                 return;
             case HEALER:
-                // keeps out of the thick of it and only strikes what reaches it
+                // keeps out of the thick of it and strikes from behind the others
                 if (range < 4 * 4 && ticksExisted % 8 == 0) retreat(target, 6);
-                else if (range > 10 * 10) getNavigator().tryMoveToEntityLiving(target, 1);
-                if (second == 0 && sees && range < 12 * 12) { aim = target; start(ATTACK2); second = 60; }
+                else if (range > 10 * 10) getNavigator().tryMoveToEntityLiving(target, 1.1);
+                if (second == 0 && sees && range < 14 * 14) { aim = target; start(ATTACK2); second = 40; }
                 return;
             case ASSASSIN:
-                if (second == 0 && onGround && sees && range > 3 * 3 && range < 9 * 9) {
-                    // a low leap to the far side of the target
+                if (second == 0 && onGround && sees && range > 2.5 * 2.5 && range < 11 * 11) {
+                    // a low leap to the far side of the target, out of sight on the way
                     Vec3d behind = target.getPositionVector().subtract(Vec3d.fromPitchYaw(0, target.rotationYaw).scale(1.6));
-                    Vec3d jump = behind.subtract(getPositionVector());
-                    motionX = jump.x * .19;
-                    motionY = .36;
-                    motionZ = jump.z * .19;
-                    second = 90;
+                    EntityMercFx.show(world, EntityMercFx.BLINK, this);
+                    leap(behind.subtract(getPositionVector()), .36);
+                    setInvisible(true);
+                    hidden = 30;
+                    second = 70;
                     cooldown = 8;
-                    playSound(SoundEvents.ENTITY_ENDERDRAGON_FLAP, .35F, 1.8F);
+                    return;
+                }
+                break;
+            case BERSERK:
+                if (slam && onGround) {
+                    slam = false;
+                    aim = target;
+                    start(ATTACK2);
+                    return;
+                }
+                if (skill == 0 && onGround && sees && range > 3.5 * 3.5 && range < 11 * 11) {
+                    leap(target.getPositionVector().subtract(getPositionVector()), .5);
+                    slam = true;
+                    skill = raging ? 80 : 140;
                     return;
                 }
                 break;
             case GUARD:
                 if (second == 0 && target instanceof EntityLiving && !shadow()) {
                     // it calls the enemies round it onto its shield
-                    for (EntityLiving mob : world.getEntitiesWithinAABB(EntityLiving.class, getEntityBoundingBox().grow(7, 3, 7)))
+                    for (EntityLiving mob : world.getEntitiesWithinAABB(EntityLiving.class, getEntityBoundingBox().grow(8, 3, 8)))
                         if (mob != this && !friend(mob) && mob.getAttackTarget() != null && friend(mob.getAttackTarget())) mob.setAttackTarget(this);
-                    second = 80;
+                    second = 60;
+                }
+                if (skill == 0 && sees && onGround && range < 3.5 * 3.5) {
+                    aim = target;
+                    start(ATTACK2);
+                    skill = 150;
+                    return;
+                }
+                if (cooldown == 0 && sees && onGround && range > 4 * 4 && range < 10 * 10) {
+                    // the shield charge
+                    aim = target;
+                    start(ATTACK);
+                    leap(target.getPositionVector().subtract(getPositionVector()), .2);
+                    cooldown = 50;
+                    return;
                 }
                 break;
             default:
         }
         if (range > reach * reach) {
-            if (ticksExisted % 4 == 0 || getNavigator().noPath()) getNavigator().tryMoveToEntityLiving(target, 1.15);
+            if (ticksExisted % 4 == 0 || getNavigator().noPath()) getNavigator().tryMoveToEntityLiving(target, raging ? 1.3 : 1.15);
         } else {
             getNavigator().clearPath();
             if (cooldown == 0 && sees) {
                 aim = target;
-                boolean other = kind() == Kind.GUARD && rand.nextBoolean();
-                start(other ? ATTACK2 : ATTACK);
-                cooldown = kind() == Kind.ASSASSIN ? 22 : 30;
+                start(ATTACK);
+                cooldown = kind() == Kind.ASSASSIN ? 17 : kind() == Kind.BERSERK && raging ? 18 : 26;
             }
         }
     }
 
+    private void keepAway(EntityLivingBase target, double range, boolean sees, double least, double most) {
+        if (range < least * least && ticksExisted % 8 == 0) retreat(target, 7);
+        else if (range > most * most || !sees) getNavigator().tryMoveToEntityLiving(target, 1.1);
+        else if (range >= least * least) getNavigator().clearPath();
+    }
+
+    private void leap(Vec3d way, double up) {
+        motionX = way.x * .19;
+        motionY = up;
+        motionZ = way.z * .19;
+        velocityChanged = true;
+        playSound(SoundEvents.ENTITY_ENDERDRAGON_FLAP, .35F, 1.8F);
+    }
+
+    private boolean blink(EntityLivingBase from) {
+        Vec3d away = getPositionVector().subtract(from.getPositionVector()).normalize();
+        for (int i = 0; i < 4; i++) {
+            Vec3d to = getPositionVector().add(away.rotateYaw((float) (i * .7 * (i % 2 == 0 ? 1 : -1))).scale(8));
+            EntityMercFx.show(world, EntityMercFx.BLINK, this);
+            if (attemptTeleport(to.x, posY + 1, to.z)) {
+                EntityMercFx.show(world, EntityMercFx.BLINK, this);
+                playSound(SoundEvents.ENTITY_ENDERMEN_TELEPORT, .6F, 1.6F);
+                skill = 110;
+                return true;
+            }
+        }
+        skill = 30;
+        return false;
+    }
+
     private void retreat(EntityLivingBase from, double to) {
         Vec3d away = getPositionVector().subtract(from.getPositionVector()).normalize().scale(to * .7);
-        getNavigator().tryMoveToXYZ(posX + away.x, posY, posZ + away.z, 1.15);
+        getNavigator().tryMoveToXYZ(posX + away.x, posY, posZ + away.z, 1.2);
+    }
+
+    private boolean tends(EntityLivingBase one) {
+        if (!one.isEntityAlive() || !friend(one) && !(shadow() && one.getUniqueID().equals(Servants.ownerOf(this)))) return false;
+        // a traitor tends only its fellows
+        return !(traitor() && one instanceof EntityPlayer);
     }
 
     @Nullable
-    private EntityLivingBase wounded() {
+    private EntityLivingBase wounded(float below) {
         EntityLivingBase worst = null;
-        float lowest = .75F;
-        for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(12, 4, 12))) {
-            if (!one.isEntityAlive() || !friend(one) && !(shadow() && one.getUniqueID().equals(Servants.ownerOf(this)))) continue;
-            // a traitor tends only its fellows
-            if (traitor() && one instanceof EntityPlayer) continue;
+        float lowest = below;
+        for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(14, 4, 14))) {
             float left = one.getHealth() / one.getMaxHealth();
-            if (left < lowest) {
+            if (tends(one) && left < lowest) {
                 lowest = left;
                 worst = one;
             }
         }
         return worst;
+    }
+
+    private int wounds(float below) {
+        int count = 0;
+        for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(10, 4, 10)))
+            if (tends(one) && one.getHealth() < one.getMaxHealth() * below) count++;
+        return count;
     }
 
     private void start(int act) {
@@ -312,39 +488,105 @@ public abstract class EntityMercenary extends EntityCreature {
         getNavigator().clearPath();
     }
 
+    /** Ticks each movement takes; the clips in docs/art/mercenaries.js are as long. */
+    private int length(int act) {
+        switch (kind()) {
+            case MAGE: return 26;
+            case HEALER: return act == ATTACK ? 30 : 26;
+            case ASSASSIN: return 16;
+            case ARCHER: return act == ATTACK ? 22 : 28;
+            case BERSERK: return act == ATTACK ? 20 : 18;
+            case ALCHEMIST: return 22;
+            default: return 20;
+        }
+    }
+
     /** The blows and spells land on fixed ticks of their clips. */
     private void perform(int age) {
-        int act = act(), length = kind() == Kind.MAGE ? 26 : kind() == Kind.HEALER ? (act == ATTACK ? 30 : 26) : kind() == Kind.ASSASSIN ? 16 : 20;
+        int act = act(), length = length(act);
         getNavigator().clearPath();
-        motionX *= .6;
-        motionZ *= .6;
+        // a charging shield keeps its speed
+        if (kind() != Kind.GUARD || act != ATTACK || age > 9) {
+            motionX *= .6;
+            motionZ *= .6;
+        }
         if (aim != null && aim != this && age < 14) {
             float wanted = SpiderAim.yaw(posX, posZ, aim.getPositionVector());
             rotationYaw = renderYawOffset = rotationYawHead = SpiderAim.turn(rotationYaw, wanted, 24);
         }
         float damage = (float) getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
+        boolean there = aim != null && aim.isEntityAlive();
         switch (kind()) {
             case MAGE:
-                if (age == 16 && aim != null && aim.isEntityAlive()) EntityMercFx.bolt(this, aim, damage);
+                // every third cast is three bolts at once
+                if (age == 16 && there) {
+                    boolean fan = ++casts % 3 == 0;
+                    for (int i = fan ? -1 : 0; i <= (fan ? 1 : 0); i++) EntityMercFx.bolt(this, aim, fan ? damage * .7F : damage, i * 35);
+                }
                 break;
             case HEALER:
-                if (act == ATTACK && age == 18 && aim != null && aim.isEntityAlive()) {
-                    aim.heal(4 + aim.getMaxHealth() * .15F);
-                    EntityMercFx.show(world, EntityMercFx.HEAL, aim);
+                if (act == ATTACK && age == 18) {
+                    if (group) {
+                        for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(10, 4, 10)))
+                            if (tends(one)) mend(one, 4 + one.getMaxHealth() * .1F);
+                        EntityMercFx.show(world, EntityMercFx.WAVE_HEAL, this);
+                    } else if (there) mend(aim, 5 + aim.getMaxHealth() * .12F);
                     playSound(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, .9F, 1.5F);
-                } else if (act == ATTACK2 && age == 16 && aim != null && aim.isEntityAlive()) EntityMercFx.bolt(this, aim, damage);
+                } else if (act == ATTACK2 && age == 16 && there) EntityMercFx.bolt(this, aim, damage, 0);
+                break;
+            case ARCHER:
+                if (there && (act == ATTACK ? age == 13 : age == 13 || age == 18 || age == 23)) EntityMercFx.arrow(this, aim, damage);
+                break;
+            case ALCHEMIST:
+                if (age == 12) {
+                    if (group) tonic();
+                    else if (there) EntityMercFx.flask(this, aim, damage);
+                }
+                break;
+            case BERSERK:
+                if (age == (act == ATTACK ? 9 : 5)) {
+                    float hard = raging ? damage * 1.4F : damage;
+                    if (act == ATTACK) strike(hard, 3.2, .7F, EntityMercFx.SLASH, false);
+                    else strike(hard * 1.2F, 3.6, 1F, EntityMercFx.WAVE, true);
+                }
                 break;
             case GUARD:
-                if (age == 10) strike(act == ATTACK ? damage * .8F : damage, 2.9, act == ATTACK ? 1.1F : .4F,
-                        act == ATTACK ? EntityMercFx.BASH : EntityMercFx.SLASH);
+                if (act == ATTACK) {
+                    if (age == 9) strike(damage * .8F, 2.9, 1.3F, EntityMercFx.BASH, false);
+                } else if (age == 10) {
+                    // the shield into the ground: everyone round it reels
+                    for (EntityLivingBase one : strike(damage, 4.2, 1.1F, EntityMercFx.WAVE, true))
+                        one.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 50, 2));
+                }
                 break;
             default:
-                if (age == 6 || age == 11) strike(damage * (behind(aim) ? 1.1F : .7F), 2.4, .15F, EntityMercFx.SLASH);
+                if (age == 6 || age == 11) {
+                    boolean back = behind(aim);
+                    for (EntityLivingBase one : strike(damage * (back ? 1.2F : .75F), 2.5, .15F, EntityMercFx.SLASH, false))
+                        if (back) one.addPotionEffect(new PotionEffect(MobEffects.POISON, 70, 0));
+                }
         }
         if (age >= length) {
             dataManager.set(ACT, NONE);
             aim = null;
+            group = false;
         }
+    }
+
+    private void mend(EntityLivingBase one, float much) {
+        one.heal(much);
+        EntityMercFx.show(world, EntityMercFx.HEAL, one);
+    }
+
+    /** A flask shared round: its friends strike harder and run faster for a while. */
+    private void tonic() {
+        for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(10, 4, 10))) {
+            if (!tends(one)) continue;
+            one.addPotionEffect(new PotionEffect(MobEffects.STRENGTH, 200, 0));
+            one.addPotionEffect(new PotionEffect(MobEffects.SPEED, 200, 0));
+            EntityMercFx.show(world, EntityMercFx.HEAL, one);
+        }
+        playSound(SoundEvents.ENTITY_SPLASH_POTION_BREAK, .8F, 1.3F);
     }
 
     private boolean behind(@Nullable EntityLivingBase target) {
@@ -353,21 +595,26 @@ public abstract class EntityMercenary extends EntityCreature {
         return look.x * to.x + look.z * to.z < 0;
     }
 
-    private void strike(float damage, double reach, float push, int effect) {
+    /** A blow in front, or all round; returns whom it hurt. */
+    private List<EntityLivingBase> strike(float damage, double reach, float push, int effect, boolean round) {
         Vec3d course = Vec3d.fromPitchYaw(0, rotationYaw);
+        List<EntityLivingBase> hurt = new ArrayList<>();
         EntityMercFx.show(world, effect, this);
-        playSound(effect == EntityMercFx.BASH ? SoundEvents.ITEM_SHIELD_BLOCK : SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, .9F,
-                .9F + rand.nextFloat() * .2F);
+        playSound(effect == EntityMercFx.BASH || effect == EntityMercFx.WAVE ? SoundEvents.ITEM_SHIELD_BLOCK
+                : SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, .9F, .9F + rand.nextFloat() * .2F);
         for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(reach, 1, reach))) {
-            if (one == this || one != aim && (friend(one) || !(one instanceof IMob))) continue;
+            if (one == this || one != aim && (friend(one) || !(one instanceof IMob) && !(traitor() && one.getUniqueID().equals(leader)))) continue;
             double x = one.posX - posX, z = one.posZ - posZ, away = Math.sqrt(x * x + z * z);
-            if (away > reach + one.width * .5 || away > .7 && (x * course.x + z * course.z) / away < .35) continue;
-            // a player keeps the usual moment of grace and takes less: two or three traitors at once must be survivable
+            if (away > reach + one.width * .5 || !round && away > .7 && (x * course.x + z * course.z) / away < .35) continue;
+            // a player keeps the usual moment of grace and takes a little less: several traitors at once stay survivable
             boolean player = one instanceof EntityPlayer;
             if (!player) one.hurtResistantTime = 0;
-            if (one.attackEntityFrom(DamageSource.causeMobDamage(this), player ? damage * .55F : damage))
-                one.knockBack(this, push, -course.x, -course.z);
+            if (one.attackEntityFrom(DamageSource.causeMobDamage(this), player ? damage * .75F : damage)) {
+                one.knockBack(this, push, round ? -x : -course.x, round ? -z : -course.z);
+                hurt.add(one);
+            }
         }
+        return hurt;
     }
 
     private void flee() {
@@ -385,23 +632,30 @@ public abstract class EntityMercenary extends EntityCreature {
     // ------------------------------------------------------------------------------------------------ harm and talk
 
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
+        net.minecraft.entity.Entity by = source.getTrueSource();
         if (!world.isRemote && !shadow()) {
-            net.minecraft.entity.Entity by = source.getTrueSource();
-            boolean leaders = by != null && leader != null && by.getUniqueID().equals(leader);
             if (by instanceof EntityMercenary && leader != null && leader.equals(((EntityMercenary) by).leader)
                     && ((EntityMercenary) by).traitor() == traitor()) return false;
-            if (state == WAITING && by != null && !(by instanceof EntityPlayer)) return false;
-            if (state == HIRED && leaders && by instanceof EntityPlayerMP) MercenaryCompany.struck(this, (EntityPlayerMP) by, ++provoked);
+            if (state == WAITING && !wild() && by != null && !(by instanceof EntityPlayer)) return false;
         }
         // the shield stops most of what comes from the front
         if (kind() == Kind.GUARD && source.getImmediateSource() != null && !source.isUnblockable()) {
             Vec3d look = Vec3d.fromPitchYaw(0, renderYawOffset), to = source.getImmediateSource().getPositionVector().subtract(getPositionVector());
             if (look.x * to.x + look.z * to.z > 0) {
-                amount *= .45F;
+                amount *= .3F;
                 playSound(SoundEvents.ITEM_SHIELD_BLOCK, .5F, 1.2F);
             }
         }
-        return super.attackEntityFrom(source, amount);
+        // a hunter does not fall to one blow, whatever it is dealt with
+        if (!shadow() && !source.canHarmInCreative()) amount = Math.min(amount, getMaxHealth() * (kind() == Kind.GUARD ? .14F : .22F));
+        boolean hit = super.attackEntityFrom(source, amount);
+        // a stray blow is forgiven; only one after another, without a pause, is taken to heart
+        if (hit && !world.isRemote && !shadow() && !traitor() && isEntityAlive() && by instanceof EntityPlayerMP
+                && leader != null && by.getUniqueID().equals(leader)) {
+            forgetBlows = 200;
+            MercenaryCompany.struck(this, (EntityPlayerMP) by, ++provoked);
+        }
+        return hit;
     }
 
     @Override protected boolean processInteract(EntityPlayer player, EnumHand hand) {
@@ -454,11 +708,14 @@ public abstract class EntityMercenary extends EntityCreature {
 
     @Nullable
     static EntityMercenary create(World world, int kind) {
-        switch (MathHelper.clamp(kind, 0, 3)) {
+        switch (MathHelper.clamp(kind, 0, Kind.values().length - 1)) {
             case 0: return new Guard(world);
             case 1: return new Mage(world);
             case 2: return new Healer(world);
-            default: return new Assassin(world);
+            case 3: return new Assassin(world);
+            case 4: return new Archer(world);
+            case 5: return new Berserk(world);
+            default: return new Alchemist(world);
         }
     }
 
@@ -480,5 +737,20 @@ public abstract class EntityMercenary extends EntityCreature {
     public static final class Assassin extends EntityMercenary {
         public Assassin(World world) { super(world); }
         @Override public Kind kind() { return Kind.ASSASSIN; }
+    }
+
+    public static final class Archer extends EntityMercenary {
+        public Archer(World world) { super(world); }
+        @Override public Kind kind() { return Kind.ARCHER; }
+    }
+
+    public static final class Berserk extends EntityMercenary {
+        public Berserk(World world) { super(world); }
+        @Override public Kind kind() { return Kind.BERSERK; }
+    }
+
+    public static final class Alchemist extends EntityMercenary {
+        public Alchemist(World world) { super(world); }
+        @Override public Kind kind() { return Kind.ALCHEMIST; }
     }
 }

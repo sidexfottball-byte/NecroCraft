@@ -140,7 +140,10 @@ public enum ServantType {
     MERC_GUARD(new ResourceLocation(NecroCraft.ID,"merc_guard"),Category.MONSTER,70,1,1,false,EntityMercenary.Guard::new,null),
     MERC_MAGE(new ResourceLocation(NecroCraft.ID,"merc_mage"),Category.MONSTER,70,1,1,false,EntityMercenary.Mage::new,null),
     MERC_HEALER(new ResourceLocation(NecroCraft.ID,"merc_healer"),Category.MONSTER,70,1,1,false,EntityMercenary.Healer::new,null),
-    MERC_ASSASSIN(new ResourceLocation(NecroCraft.ID,"merc_assassin"),Category.MONSTER,70,1,1,false,EntityMercenary.Assassin::new,null);
+    MERC_ASSASSIN(new ResourceLocation(NecroCraft.ID,"merc_assassin"),Category.MONSTER,70,1,1,false,EntityMercenary.Assassin::new,null),
+    MERC_ARCHER(new ResourceLocation(NecroCraft.ID,"merc_archer"),Category.MONSTER,70,1,1,false,EntityMercenary.Archer::new,null),
+    MERC_BERSERK(new ResourceLocation(NecroCraft.ID,"merc_berserk"),Category.MONSTER,70,1,1,false,EntityMercenary.Berserk::new,null),
+    MERC_ALCHEMIST(new ResourceLocation(NecroCraft.ID,"merc_alchemist"),Category.MONSTER,70,1,1,false,EntityMercenary.Alchemist::new,null);
 
     /** A hunter that can be raised as a shadow, by its entity id. */
     static boolean isMercenary(ResourceLocation mob) {

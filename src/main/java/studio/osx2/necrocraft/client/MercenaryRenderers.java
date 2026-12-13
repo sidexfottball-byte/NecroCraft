@@ -24,8 +24,8 @@ final class MercenaryRenderers {
     private MercenaryRenderers() {}
 
     static final class Hunter extends RenderLiving<EntityMercenary> {
-        private static final BlockbenchModel[] MODELS = new BlockbenchModel[4];
-        private static final ResourceLocation[] TEXTURES = new ResourceLocation[4];
+        private static final BlockbenchModel[] MODELS = new BlockbenchModel[EntityMercenary.Kind.values().length];
+        private static final ResourceLocation[] TEXTURES = new ResourceLocation[EntityMercenary.Kind.values().length];
 
         Hunter(RenderManager manager) { super(manager, new Pose(), .45F); }
 
@@ -105,6 +105,72 @@ final class MercenaryRenderers {
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
             BufferBuilder b = Tessellator.getInstance().getBuffer();
             switch (fx.kind()) {
+                case EntityMercFx.ARROW: {
+                    // a bright shaft lying along its flight
+                    float along = (float) Math.toDegrees(Math.atan2(fx.motionX, fx.motionZ));
+                    float down = (float) -Math.toDegrees(Math.atan2(fx.motionY, Math.sqrt(fx.motionX * fx.motionX + fx.motionZ * fx.motionZ)));
+                    GlStateManager.rotate(along, 0, 1, 0);
+                    GlStateManager.rotate(down, 1, 0, 0);
+                    for (int i = 0; i < 9; i++) {
+                        GlStateManager.pushMatrix();
+                        GlStateManager.translate(0, 0, .35 - i * .16);
+                        GlStateManager.rotate(90, 1, 0, 0);
+                        crystal(b, i == 0 ? .09F : .05F - i * .004F, 1F, .93F, .7F, i == 0 ? 1F : .8F - i * .08F);
+                        GlStateManager.popMatrix();
+                    }
+                    break;
+                }
+                case EntityMercFx.FLASK:
+                    GlStateManager.rotate(age * 25, 1, 0, .4F);
+                    crystal(b, .17F, .5F, 1F, .35F, .9F);
+                    crystal(b, .09F, .95F, 1F, .9F, .9F);
+                    break;
+                case EntityMercFx.SPLASH: {
+                    float t = Math.min(1, age / 30F), wide = Math.min(1, age / 6F);
+                    GlStateManager.translate(0, .08, 0);
+                    ring(b, .4F + wide * 2.6F, .9F, 0, 360, .45F, .95F, .25F, (1 - t) * .7F);
+                    for (int i = 0; i < 9; i++) {
+                        GlStateManager.pushMatrix();
+                        double a = i * 2.4;
+                        float out = .5F + i % 3 * .8F;
+                        GlStateManager.translate(Math.sin(a) * out * wide, t * (1 + i % 4 * .3), Math.cos(a) * out * wide);
+                        GlStateManager.rotate(age * 9 + i * 40, .3F, 1, .2F);
+                        crystal(b, .11F * (1 - t), .55F, 1F, .3F, .8F * (1 - t));
+                        GlStateManager.popMatrix();
+                    }
+                    break;
+                }
+                case EntityMercFx.WAVE:
+                case EntityMercFx.WAVE_HEAL: {
+                    boolean heal = fx.kind() == EntityMercFx.WAVE_HEAL;
+                    float t = Math.min(1, age / (heal ? 20F : 9F)), size = .5F + t * (heal ? 8 : 3.8F);
+                    GlStateManager.translate(0, .1, 0);
+                    ring(b, size, (heal ? 1.4F : .9F) * (1 - t) + .1F, 0, 360, heal ? .45F : 1F, heal ? 1F : .8F, heal ? .65F : .45F, (1 - t) * .9F);
+                    for (int i = 0; i < 12 && !heal; i++) {
+                        GlStateManager.pushMatrix();
+                        double a = i * Math.PI / 6;
+                        GlStateManager.translate(Math.sin(a) * size, Math.sin(t * Math.PI) * .7, Math.cos(a) * size);
+                        GlStateManager.rotate(i * 50 + age * 20, 1, .4F, 0);
+                        crystal(b, .14F * (1 - t), .75F, .68F, .55F, .9F);
+                        GlStateManager.popMatrix();
+                    }
+                    break;
+                }
+                case EntityMercFx.BLINK:
+                case EntityMercFx.RAGE: {
+                    boolean rage = fx.kind() == EntityMercFx.RAGE;
+                    float t = Math.min(1, age / (rage ? 20F : 9F));
+                    for (int i = 0; i < 14; i++) {
+                        GlStateManager.pushMatrix();
+                        double a = i * 2.4 + age * .2;
+                        float out = rage ? .7F : .2F + t * 1.1F;
+                        GlStateManager.translate(Math.sin(a) * out, .2 + i % 7 * .27 + (rage ? t * .9 : 0), Math.cos(a) * out);
+                        GlStateManager.rotate(age * 30 + i * 25, .5F, 1, .2F);
+                        crystal(b, .1F * (1 - t), rage ? 1F : .65F, rage ? .2F : .5F, rage ? .12F : 1F, 1 - t);
+                        GlStateManager.popMatrix();
+                    }
+                    break;
+                }
                 case EntityMercFx.BOLT:
                     // a turning crystal in a halo, with a tapering tail behind it
                     GlStateManager.translate(0, .15, 0);

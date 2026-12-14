@@ -1,0 +1,1 @@
+{"variants": {"facing=south": {"model": "necrocraft:weave_pad_live", "y": 0}, "facing=west": {"model": "necrocraft:weave_pad_live", "y": 90}, "facing=north": {"model": "necrocraft:weave_pad_live", "y": 180}, "facing=east": {"model": "necrocraft:weave_pad_live", "y": 270}}}

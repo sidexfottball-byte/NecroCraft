@@ -510,6 +510,12 @@ public final class Servants {
         if (owner == null) {
             return;
         }
+        if (EntityRoyalHerald.isEscort(entity)) {
+            EntityLiving knight = (EntityLiving) entity;
+            if (EntityRoyalHerald.linked(knight)) ServantAi.install(knight);
+            else { knight.setDead(); event.setCanceled(true); }
+            return;
+        }
         Map<UUID, EntityLiving> servants = ARMY.get(owner);
         EntityLiving tracked = servants == null ? null : servants.get(entity.getUniqueID());
         if (entity instanceof EntitySpiderQueen && event.getWorld() instanceof WorldServer

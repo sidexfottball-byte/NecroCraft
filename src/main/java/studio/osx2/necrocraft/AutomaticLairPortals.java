@@ -110,20 +110,47 @@ public final class AutomaticLairPortals {
     /** A lair is built once, in the world of the lairs; every portal after it leads to the same one. */
     static boolean open(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing facing, LairPortalKind kind)
             throws CommandException {
+        return open(world, player, base, facing, kind, null);
+    }
+
+    /** Purchases are settled only after the actual spawn, never when work is queued. */
+    static boolean open(WorldServer world, EntityPlayerMP player, BlockPos base, EnumFacing facing, LairPortalKind kind,
+                        @Nullable RunePortals.Purchase purchase) throws CommandException {
         WorldServer lairs = LairWorld.get(world.getMinecraftServer());
         if (lairs == null) return false;
         NaturalLairRoutes routes = NaturalLairRoutes.get(lairs);
         NaturalLairRoutes.Route route = kind == LairPortalKind.STANDARD ? LairPortals.standardRoute(lairs) : routes.route(kind);
         if (route != null && kind.variant != null && !QueenDungeons.hasRoomsAt(lairs, route.entry)) route = null;
-        if (route != null) return spawn(world, lairs, player, base, facing, kind, route);
+        // Only a new portal selects a destination. Already linked portals retain their own entry.
+        if (kind == LairPortalKind.VOID && route != null) {
+            for (QueenDungeons.Site site : QueenDungeons.sites(lairs)) {
+                if (site.variant == QueenVariant.VOID && site.arrival().equals(route.entry)) {
+                    if (site.voidWing == null || site.voidWing.visualVersion < 2) route = null;
+                    break;
+                }
+            }
+        }
+        if (route != null) return complete(world, lairs, player, base, facing, kind, route, purchase);
 
         EnumFacing lairFacing = EnumFacing.SOUTH;
         BlockPos origin = new BlockPos(kind.slot(), QueenDungeonBuilder.BURIED_FLOOR, 0);
+        if (kind == LairPortalKind.VOID) {
+            // Reserve a second generation lane down the same kind's column. Never rebuild a
+            // registered site; ordinary terrain/protection checks still run inside prepare().
+            for (int lane = 0; lane < 8; lane++) {
+                origin = new BlockPos(kind.slot(), QueenDungeonBuilder.BURIED_FLOOR, lane * 384);
+                if (!QueenDungeons.intersectsExisting(lairs,
+                        QueenDungeonBuilder.footprint(kind.variant, origin, lairFacing))) break;
+                if (lane == 7) throw new CommandException("necrocraft.dungeon.overlap");
+            }
+        }
         if (kind == LairPortalKind.NECROMANCER) {
             NaturalLairRoutes.Route site = NecromancerTower.lairSite(lairs, new BlockPos(kind.slot(), 64, 0));
             routes.record(kind, site.entry, site.facing);
-            return spawn(world, lairs, player, base, facing, kind, site);
+            return complete(world, lairs, player, base, facing, kind, site, purchase);
         }
+        requireIdle(world);
+        requireIdle(lairs);
         LairBuildWork work;
         if (kind == LairPortalKind.STANDARD) {
             work = SpiderLairCommand.prepare(lairs, player, origin, lairFacing, true, () -> {});
@@ -133,10 +160,19 @@ public final class AutomaticLairPortals {
                 routes.record(kind, plan.lobby != null ? plan.lobby : plan.entry, lairFacing);
             });
         }
-        queue(world, work, null, () -> {
+        queue(world, work, purchase == null ? null : player, () -> {
             NaturalLairRoutes.Route built = kind == LairPortalKind.STANDARD ? LairPortals.standardRoute(lairs) : routes.route(kind);
-            if (built != null) spawn(world, lairs, player, base, facing, kind, built);
+            if (!complete(world, lairs, player, base, facing, kind, built, purchase) && purchase != null) purchase.failed();
         });
+        return true;
+    }
+
+    private static boolean complete(WorldServer world, WorldServer lairs, EntityPlayerMP player, BlockPos base,
+                                    EnumFacing facing, LairPortalKind kind, @Nullable NaturalLairRoutes.Route route,
+                                    @Nullable RunePortals.Purchase purchase) {
+        if (route == null || (purchase != null && !purchase.valid())) return false;
+        if (!spawn(world, lairs, player, base, facing, kind, route)) return false;
+        if (purchase != null) purchase.pay();
         return true;
     }
 

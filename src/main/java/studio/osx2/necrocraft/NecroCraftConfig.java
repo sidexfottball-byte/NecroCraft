@@ -196,7 +196,6 @@ public final class NecroCraftConfig {
         @Config.RangeInt(min = 1, max = 60) public int bladeVenomSeconds = 4;
         @Config.RangeInt(min = 1, max = 120) public int bladeVenomCooldownSeconds = 8;
         @Config.RangeInt(min = 0, max = 100) public int bladeDropChance = 15;
-        @Config.RangeInt(min = 0, max = 100) public int chestplateDropChance = 15;
         @Config.RangeInt(min = 1, max = 100) public int tameBaseChance = 25;
         @Config.RangeInt(min = 0, max = 100) public int tameFailureBonus = 5;
         @Config.RangeInt(min = 1, max = 100) public int tameChanceCap = 70;

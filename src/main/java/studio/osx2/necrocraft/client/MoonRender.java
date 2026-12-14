@@ -20,7 +20,7 @@ public final class MoonRender<T extends EntityMoonWolf> extends RenderLiving<T>{
  public MoonRender(RenderManager rm,int k,String id){super(rm,new Rig(k),k==2?1.32f:.56f);skin=new ResourceLocation("necrocraft","textures/entity/"+id+".png");}
  protected ResourceLocation getEntityTexture(T m){return skin;}
  protected void preRenderCallback(T m,float pt){if(m.kind()==2)scale(1.86f,1.86f,1.86f);}
- protected void applyRotations(T m,float a,float yaw,float pt){super.applyRotations(m,a,m.age()>0?m.facing():yaw,pt);}
+ protected void applyRotations(T m,float a,float yaw,float pt){super.applyRotations(m,a,m.visualYaw(pt),pt);}
  static double ease(double a,double b,double t){double f=Math.min(1,Math.max(0,(t-a)/(b-a)));return f*f*(3-2*f);}
  static void v(BufferBuilder b,double x,double y,double z,int rgb,double f){
   b.pos(x,y,z).color((rgb>>16)&255,(rgb>>8)&255,rgb&255,(int)(Math.min(1,Math.max(0,f))*255)).endVertex();
@@ -64,8 +64,8 @@ public final class MoonRender<T extends EntityMoonWolf> extends RenderLiving<T>{
  }
  public void doRender(T m,double x,double y,double z,float yaw,float pt){
   super.doRender(m,x,y,z,yaw,pt);
-  if(((net.minecraft.entity.EntityLivingBase)m).deathTime>0||renderOutlines||m.age()==0)return;
-  Entity e=m;double t=m.age()+pt;
+  if(((net.minecraft.entity.EntityLivingBase)m).deathTime>0||renderOutlines||m.visualAge(pt)==0)return;
+  Entity e=m;double t=m.visualAge(pt);
   GL11.glPushAttrib(GL11.GL_ENABLE_BIT|GL11.GL_COLOR_BUFFER_BIT|GL11.GL_DEPTH_BUFFER_BIT|GL11.GL_CURRENT_BIT);
   pushMatrix();try{
    translate(x,y,z);
@@ -73,7 +73,7 @@ public final class MoonRender<T extends EntityMoonWolf> extends RenderLiving<T>{
    GL11.glEnable(GL11.GL_DEPTH_TEST);GL11.glEnable(GL11.GL_BLEND);GL11.glBlendFunc(770,771);GL11.glDepthMask(false);
    Tessellator tes=Tessellator.getInstance(); BufferBuilder b=tes.getBuffer();
    b.begin(7,DefaultVertexFormats.POSITION_COLOR);
-   if(t>=131){
+   if(t>130){
     rotate(-m.facing(),0,1,0);
     pawFX(b,m.kind(),t-130,m.pawReach());
    }else if(m.kind()==0&&t<37){
@@ -206,18 +206,40 @@ public final class MoonRender<T extends EntityMoonWolf> extends RenderLiving<T>{
     for(int j=0;j<2;j++)box(paws[i],3,-1.25+j*1.5,4,-3,1,1,1);
    }
   }
+  private float brace(float t){
+   if(k==1)return (float)(ease(0,16,t)-ease(23,32,t));
+   if(k==2)return (float)(ease(0,21,t)-ease(25,31,t));
+   return (float)(ease(0,12,t)-ease(14,18,t));
+  }
+  private float run(float t){
+   if(k==1)return 0;
+   if(k==2)return (float)(ease(27,31,t)-ease(53,60,t));
+   return (float)(ease(14,18,t)-ease(34,40,t));
+  }
+  private float rest(float t){
+   if(k==1)return (float)(ease(49,52,t)-ease(54,64,t));
+   if(k==2)return (float)(ease(55,61,t)-ease(69,79,t)+ease(79,84,t)-ease(110,120,t));
+   return (float)(ease(35,40,t)-ease(44,55,t));
+  }
   public void render(Entity e,float stride,float speed,float age,float yaw,float pitch,float scale){
    EntityMoonWolf m=(EntityMoonWolf)e;
-   float t=m.age()>0?m.age()+age-e.ticksExisted:0;
-   float u=t>=131?t-130:0;if(u>0)t=0;
-   float brace=(float)(ease(0,12,t)-ease(14,18,t)),run=(float)(ease(14,18,t)-ease(34,40,t)),rest=(float)(ease(35,40,t)-ease(44,55,t));
-   if(k==1){brace=(float)(ease(0,16,t)-ease(23,32,t));run=0;rest=(float)(ease(49,52,t)-ease(54,64,t));}
-   if(k==2){brace=(float)(ease(0,21,t)-ease(25,31,t));run=(float)(ease(27,31,t)-ease(53,60,t));rest=(float)(ease(55,61,t)-ease(69,79,t)+ease(79,84,t)-ease(110,120,t));}
+   float pt=Math.max(0,Math.min(1,age-e.ticksExisted));
+   float t=m.visualAge(pt);
+   float u=t>130?t-130:0;if(u>0)t=0;
+   float brace=brace(t),run=run(t),rest=rest(t);
+   float mix=m.transitionWeight(pt);
+   if(mix>0){
+    float from=m.transitionFrom();
+    mix=mix*mix*(3-2*mix);
+    brace+=mix*(brace(from)-brace);
+    run+=mix*(run(from)-run);
+    rest+=mix*(rest(from)-rest);
+   }
    float beat=stride*.68f,wind=(float)Math.sin(age*.15),pace=Math.min(1,speed+.45f*run);
    body.setRotationPoint(0,14+.21f*wind+1.6f*brace+1.08f*rest+.43f*pace*(float)Math.cos(beat*2),0);
    body.rotateAngleX=.08f*brace+.24f*rest-.075f*run;
    head.rotateAngleX=pitch*.012f+.08f*wind+.22f*rest;
-   head.rotateAngleY=t==0?.014f*yaw:0; jaw.rotateAngleX=.08f+.39f*run+.06f*wind;
+   head.rotateAngleY=.014f*m.visualLook(pt); jaw.rotateAngleX=.08f+.39f*run+.06f*wind;
    tail.rotateAngleX=-.45f+.21f*wind+.5f*run;tail.rotateAngleY=.38f*(float)Math.sin(age*.18);tip.rotateAngleY=.27f*(float)Math.sin(age*.18-.73);
    for(int i=0;i<2;i++)ears[i].rotateAngleZ=(i==0?-1:1)*(.25f+.08f*wind+.6f*brace);
    float pull=(float)(k==0?ease(1,4,u)-ease(4,6,u):k==1?ease(1,6,u)-ease(6,10,u):ease(1,11,u)-ease(11,16,u));

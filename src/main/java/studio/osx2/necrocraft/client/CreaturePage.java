@@ -294,7 +294,7 @@ final class CreaturePage {
                     config.cocoonHealPercentPerSecond, config.cocoonVeilSeconds));
             section(lines, reference("boss.tame"), reference("boss.tame.body"));
             section(lines, reference("boss.gear"), reference("boss.gear.body",
-                    SpiderQueenLoot.gearChance(config.bladeDropChance, luck), SpiderQueenLoot.gearChance(config.chestplateDropChance, luck)));
+                    SpiderQueenLoot.gearChance(config.bladeDropChance, luck)));
             section(lines, reference("boss.egg"), reference("boss.egg.body"));
         } else if (type != null && !type.isNamed()) {
             section(lines, leveling("hunt_title"), leveling(type == ServantType.COW ? "hunt_cow" : "hunt"));

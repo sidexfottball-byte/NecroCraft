@@ -19,9 +19,6 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
  protected void preRenderCallback(EntityRoyalHalberd m,float pt){
   scale(1.15f,1.15f,1.15f);
  }
- protected void applyRotations(EntityRoyalHalberd m,float a,float yaw,float pt){
-  super.applyRotations(m,a,m.age()>0?m.facing():yaw,pt);
- }
  private static void point(BufferBuilder b,double a,double r,double h,int alpha){
   b.pos(Math.sin(a)*r,h,Math.cos(a)*r).color(115,228,255,alpha).endVertex();
  }
@@ -34,7 +31,7 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
  public void doRender(EntityRoyalHalberd m,double x,double y,double z,float yaw,float pt){
   super.doRender(m,x,y,z,yaw,pt);
   if(((net.minecraft.entity.EntityLivingBase)m).deathTime>0||renderOutlines)return;
-  float t=m.age()+pt;boolean incoming=((Entity)m).ticksExisted<13;
+  float t=m.clipTime(pt);boolean incoming=((Entity)m).ticksExisted<13;
   if(!incoming&&(t<2||t>32))return;
   GL11.glPushAttrib(GL11.GL_ENABLE_BIT|GL11.GL_COLOR_BUFFER_BIT|GL11.GL_DEPTH_BUFFER_BIT|GL11.GL_CURRENT_BIT);
   pushMatrix();
@@ -252,11 +249,11 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
   }
   public void render(Entity e,float stride,float speed,float age,float yaw,float pitch,float scale){
    EntityRoyalHalberd m=(EntityRoyalHalberd)e;
-   float step=stride*.51f;
+   float step=stride*.565f;
    float pace=Math.min(1,Math.max(0,speed));
    float toe=(float)Math.sin(step)*pace, sway=(float)Math.cos(step)*pace;
    float bounce=(float)Math.cos(2*step)*pace;
-   float t=m.age()>0?m.age()+age-((Entity)m).ticksExisted:0;
+   float t=m.clipTime(age-((Entity)m).ticksExisted);
    float guard=ease(0,15,t)-ease(26,41,t);
    float swing=ease(16,24,t)-ease(26,41,t);
    float lean=ease(13,22,t)-ease(26,42,t);
@@ -272,7 +269,7 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
    torso.rotateAngleX=.04f+.16f*lean+.011f*idle;
    torso.rotateAngleY=.12f*walk+.26f*guard-1.6f*swing;
    head.rotateAngleX=-torso.rotateAngleX*.86f+.012f*pitch;
-   head.rotateAngleY=(1-ease(0,5,t))*.012f*yaw-torso.rotateAngleY*.76f;
+   head.rotateAngleY=(1-ease(0,5,t)+ease(42,53,t))*.012f*yaw-torso.rotateAngleY*.76f;
    plume.rotateAngleX=.12f*idle-.18f*walk+.34f*lean;
    cape.rotateAngleX=.16f+.28f*speed+.06f*idle+.35f*lean;
    cape.rotateAngleZ=-.18f*swing+.076f*toe*march-.18f*sink;

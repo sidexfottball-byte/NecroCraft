@@ -82,16 +82,40 @@
       ],
       "faces": {
         "north": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.37,
+            6.175,
+            8.63,
+            9.825
+          ]
         },
         "south": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.37,
+            6.175,
+            8.63,
+            9.825
+          ]
         },
         "west": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.45,
+            6.175,
+            8.55,
+            9.825
+          ]
         },
         "east": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.45,
+            6.175,
+            8.55,
+            9.825
+          ]
         },
         "up": {
           "texture": "#rim"
@@ -114,16 +138,40 @@
       ],
       "faces": {
         "north": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.37,
+            6.175,
+            8.63,
+            9.825
+          ]
         },
         "south": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.37,
+            6.175,
+            8.63,
+            9.825
+          ]
         },
         "west": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.45,
+            6.175,
+            8.55,
+            9.825
+          ]
         },
         "east": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.45,
+            6.175,
+            8.55,
+            9.825
+          ]
         },
         "up": {
           "texture": "#rim"
@@ -146,16 +194,40 @@
       ],
       "faces": {
         "north": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.37,
+            7.435,
+            8.63,
+            8.565
+          ]
         },
         "south": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            7.37,
+            7.435,
+            8.63,
+            8.565
+          ]
         },
         "west": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            5.55,
+            7.435,
+            10.45,
+            8.565
+          ]
         },
         "east": {
-          "texture": "#rim"
+          "texture": "#rim",
+          "uv": [
+            5.55,
+            7.435,
+            10.45,
+            8.565
+          ]
         },
         "up": {
           "texture": "#rim"
@@ -178,16 +250,40 @@
       ],
       "faces": {
         "north": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "south": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "west": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "east": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "up": {
           "texture": "#bolt"
@@ -207,16 +303,40 @@
       ],
       "faces": {
         "north": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "south": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "west": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "east": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "up": {
           "texture": "#bolt"
@@ -236,16 +356,40 @@
       ],
       "faces": {
         "north": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "south": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "west": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "east": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "up": {
           "texture": "#bolt"
@@ -265,16 +409,40 @@
       ],
       "faces": {
         "north": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "south": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "west": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "east": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.525,
+            7.825,
+            8.475,
+            8.175
+          ]
         },
         "up": {
           "texture": "#bolt"

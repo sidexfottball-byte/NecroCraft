@@ -25,7 +25,7 @@ public final class EntityRoyalHalberd extends EntityMob {
  }
  private static final DataParameter<Integer> TIME=EntityDataManager.createKey(EntityRoyalHalberd.class,DataSerializers.VARINT);
  private static final DataParameter<Float> YAW=EntityDataManager.createKey(EntityRoyalHalberd.class,DataSerializers.FLOAT);
- public static final int IMPACT=20, OPEN_END=42, END=53;
+ public static final int IMPACT=15, OPEN_END=IMPACT+22, END=OPEN_END+11;
  public static final double INNER=1.45,OUTER=3.65,HALF_ARC=Math.toRadians(75);
  private int waitTicks=-1,retreatTicks=0;
  public EntityRoyalHalberd(World w){super(w);setSize(.94f,2.52f);experienceValue=10;}
@@ -35,8 +35,8 @@ public final class EntityRoyalHalberd extends EntityMob {
  protected void applyEntityAttributes(){
   super.applyEntityAttributes();
   getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(66);
-  getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.253);
-  getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(6);
+  getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.30);
+  getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(10);
   getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(6);
   getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(48);
   getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.82);
@@ -46,6 +46,31 @@ public final class EntityRoyalHalberd extends EntityMob {
   targetTasks.addTask(1,new EntityAINearestAttackableTarget<EntityPlayer>(this,EntityPlayer.class,true));
  }
  public int age(){return dataManager.get(TIME);}
+ // Interpolate a single clock for both the rig and the trail. Packet gaps must
+ // not restart a frame, or rewind the swing on receipt of a late update.
+ private float lastPose, pose;
+ private int lastPacketAge;
+ private void advancePose(){
+  int target=age();
+  lastPose=pose;
+  if(target<=0){lastPose=pose=0;}
+  else if(lastPacketAge==0||target<lastPacketAge){
+   lastPose=Math.max(0,target-1);pose=target;
+  }else{
+   float predicted=pose+1;
+   float error=target-predicted;
+   pose=Math.min(Math.min(END,target+2),predicted+Math.max(-.25f,Math.min(.5f,error*.25f)));
+  }
+  lastPacketAge=target;
+ }
+ public float clipTime(float partial){
+  float t=lastPose+(pose-lastPose)*Math.max(0,Math.min(1,partial));
+  // Original clip strikes at 20, settles at 42. Keep recovery and the
+  // counter window full length, compress only the lead-in and sweep.
+  if(t<=IMPACT+3)return t*(20f/IMPACT);
+  if(t<OPEN_END)return 24+(t-IMPACT-3)*18f/(OPEN_END-IMPACT-3);
+  return t-OPEN_END+42;
+ }
  public float facing(){return dataManager.get(YAW);}
  public boolean open(){return age()>IMPACT&&age()<=OPEN_END;}
  private UUID owner(){
@@ -106,8 +131,17 @@ public final class EntityRoyalHalberd extends EntityMob {
   getNavigator().clearPath();
   dataManager.set(YAW,(float)Math.toDegrees(a));dataManager.set(TIME,1);
  }
+ public void readEntityFromNBT(net.minecraft.nbt.NBTTagCompound tag){
+  super.readEntityFromNBT(tag);
+  // 1.12 persists base attributes. Upgrade only previous defaults, not custom stats.
+  net.minecraft.entity.ai.attributes.IAttributeInstance speed=getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED);
+  net.minecraft.entity.ai.attributes.IAttributeInstance damage=getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE);
+  if(speed.getBaseValue()==.253)speed.setBaseValue(.30);
+  if(damage.getBaseValue()==6)damage.setBaseValue(10);
+ }
  public void onUpdate(){
   super.onUpdate();
+  if(world.isRemote)advancePose();
   if(age()>0)renderYawOffset=rotationYawHead=rotationYaw=facing();
  }
 }

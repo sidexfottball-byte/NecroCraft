@@ -1,0 +1,1 @@
+{"variants": {"facing=south": {"model": "necrocraft:face_closed", "y": 0}, "facing=west": {"model": "necrocraft:face_closed", "y": 90}, "facing=north": {"model": "necrocraft:face_closed", "y": 180}, "facing=east": {"model": "necrocraft:face_closed", "y": 270}}}

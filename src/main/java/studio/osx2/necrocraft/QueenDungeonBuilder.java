@@ -84,6 +84,7 @@ final class QueenDungeonBuilder {
         final AxisAlignedBB bounds, arena;
         final Room[] rooms;
         BlockPos echoEntry, echoCenter;
+        boolean voidFive;
         PlaguePumpRoom pump;
         PlagueGallery gallery;
         PlagueOssuary ossuary;
@@ -141,7 +142,7 @@ final class QueenDungeonBuilder {
             case CRIMSON: return new QueenDungeonBuilder(floor, forward, 17, 11, 49, START);
             case PLAGUE: return new QueenDungeonBuilder(floor, forward, 30, PLAGUE_HEIGHT, 66, PLAGUE_START);
             case ABYSS: return new QueenDungeonBuilder(floor, forward, ABYSS_HALF_WIDTH, ABYSS_HEIGHT, ABYSS_BACK, ABYSS_START);
-            case VOID: return new QueenDungeonBuilder(floor, forward, 18, 16, 55, START);
+            case VOID: return new QueenDungeonBuilder(floor, forward, 35, 26, 284, 0);
             default: throw new IllegalArgumentException(variant.name());
         }
     }
@@ -169,9 +170,9 @@ final class QueenDungeonBuilder {
             case CRIMSON: plan = layout.crimson(); break;
             case PLAGUE: plan = layout.plague(); break;
             case ABYSS: plan = layout.abyss(); break;
-            default: plan = layout.voidRuin(EchoVaultSequence.selected(player.world.getSeed(), floor.toLong()));
+            default: plan = layout.voidRuin(EchoVaultSequence.selected(world.getSeed(), floor.toLong()));
         }
-        layout.dress(variant, plan);
+        if (!plan.voidFive) layout.dress(variant, plan);
         layout.addLobby(variant, plan);
         return layout.work(world, player, () -> {
             if (layout.buried) clearCreatures(world, plan.bounds.union(plan.lobbyBounds));
@@ -907,75 +908,13 @@ final class QueenDungeonBuilder {
     }
 
     private Plan voidRuin(boolean doubleDungeon) {
-        IBlockState violet = clay(EnumDyeColor.PURPLE);
-        IBlockState glass = glass(EnumDyeColor.PURPLE);
-        hall(-7, 7, 0, 9, 8, NETHER);
-        doorway(-7, 7, 0, 8, -2, 2, 1, 5, OBSIDIAN);
-        doorway(-7, 7, 9, 8, -4, 4, 1, 6, PURPUR);
-        hall(-5, 5, 10, 20, 8, NETHER);
-        box(-2, 0, 1, 2, 0, 20, violet);
-        for (int z : new int[]{4, 8, 12, 17}) {
-            int side = z < 10 ? 6 : 4;
-            for (int x : new int[]{-side, side}) {
-                column(x, z, 1, 7, PURPUR);
-                put(x, 3, z, WHITE_LIGHT);
-                put(x - Integer.signum(x), 3, z, glass);
-            }
-            box(-side, 7, z, side, 7, z, PURPUR);
-        }
-
-        int front = 21;
-        IntBinaryOperator vault = (x, z) -> height - (Math.abs(x) + 1) / 2;
-        chamber(front, z -> halfWidth, vault, -4, 4, 1, 6, NETHER);
-        box(-2, 0, front, 2, 0, back - 1, violet);
-        for (int z : new int[]{25, 33, 41, 49}) {
-            for (int x = -17; x <= 17; x++) {
-                int spring = vault.applyAsInt(x, z) - 1;
-                put(x, spring, z, PURPUR);
-                if ((x & 1) != 0) put(x, spring + 1, z, PURPUR);
-            }
-            for (int side : new int[]{-1, 1}) {
-                int x = side * 17;
-                column(x, z, 1, 6, PURPUR);
-                column(side * 16, z, 1, 3, OBSIDIAN);
-                put(x, 4, z, WHITE_LIGHT);
-                put(side * 16, 4, z, glass);
-                put(side * 11, vault.applyAsInt(side * 11, z) - 2, z, Blocks.END_ROD.getDefaultState());
-            }
-        }
-        for (int z : new int[]{30, 45}) {
-            box(-13, 0, z, 13, 0, z, violet);
-            for (int side : new int[]{-1, 1}) {
-                int x = side * 9;
-                box(x - 3, 0, z - 3, x + 3, 0, z + 3, END_BRICK);
-                box(x - 2, 0, z - 2, x + 2, 0, z + 2, OBSIDIAN);
-                sigil(x, 0, z, violet, WHITE_LIGHT);
-            }
-        }
-        sigil(0, 0, 37, PURPUR, violet);
-        box(-5, 1, 53, 5, 1, 54, OBSIDIAN);
-        box(-3, 2, 54, 3, 8, 54, violet);
-        for (int x : new int[]{-4, 4}) {
-            column(x, 54, 2, 9, PURPUR);
-            put(x, 4, 53, WHITE_LIGHT);
-            put(x, 4, 52, glass);
-        }
-        column(0, 54, 3, 7, WHITE_LIGHT);
-        column(0, 53, 3, 7, glass);
-        Plan plan = plan(QueenVariant.VOID, 1, 37, front, NETHER, PURPUR, violet, WHITE_LIGHT);
+        VoidWing.build(this, doubleDungeon);
+        Plan plan = new Plan(QueenVariant.VOID, at(0,1,2), at(0,1,259), at(-4,0,6),
+                bounds, volume(-33,0,234,33,26,284), new Room[0]);
+        plan.voidFive = true;
         if (doubleDungeon) {
-            hall(9,18,-61,-47,7,NETHER);
-            box(10,1,-61,17,6,-61,OBSIDIAN);
-            box(10,1,-47,17,6,-47,OBSIDIAN);
-            box(12,0,-60,14,0,-48,PURPUR);
-            for (int x : new int[]{10,13,16}) put(x,0,-50,WHITE_LIGHT);
-            for (int z : new int[]{-59,-55,-51}) {
-                put(9,3,z,WHITE_LIGHT);
-                put(18,3,z,WHITE_LIGHT);
-            }
-            sigil(5,0,-51,OBSIDIAN,violet);
-            plan.echoEntry=at(5,1,-51);
-            plan.echoCenter=at(13,1,-54);
+            plan.echoEntry = at(5,1,5);
+            plan.echoCenter = at(27,1,7);
         }
         return plan;
     }
@@ -1183,20 +1122,20 @@ final class QueenDungeonBuilder {
         put(x, 3, z, light);
     }
 
-    private void sigil(int x, int y, int z, IBlockState arms, IBlockState center) {
+    void sigil(int x, int y, int z, IBlockState arms, IBlockState center) {
         box(x - 1, y, z, x + 1, y, z, arms);
         box(x, y, z - 1, x, y, z + 1, arms);
         put(x, y, z, center);
     }
 
-    private void hall(int left, int right, int front, int rear, int roof, IBlockState state) {
+    void hall(int left, int right, int front, int rear, int roof, IBlockState state) {
         box(left, 0, front, right, 0, rear, state);
         box(left, roof, front, right, roof, rear, state);
         box(left, 1, front, left, roof - 1, rear, state);
         box(right, 1, front, right, roof - 1, rear, state);
     }
 
-    private void doorway(int left, int right, int z, int roof, int gapLeft, int gapRight,
+    void doorway(int left, int right, int z, int roof, int gapLeft, int gapRight,
                          int gapBottom, int gapTop, IBlockState state) {
         box(left, 1, z, gapLeft - 1, roof - 1, z, state);
         box(gapRight + 1, 1, z, right, roof - 1, z, state);
@@ -1230,11 +1169,11 @@ final class QueenDungeonBuilder {
         }
     }
 
-    private void column(int x, int z, int bottom, int top, IBlockState state) {
+    void column(int x, int z, int bottom, int top, IBlockState state) {
         box(x, bottom, z, x, top, z, state);
     }
 
-    private void box(int x1, int y1, int z1, int x2, int y2, int z2, IBlockState state) {
+    void box(int x1, int y1, int z1, int x2, int y2, int z2, IBlockState state) {
         for (int z = z1; z <= z2; z++) {
             for (int y = y1; y <= y2; y++) {
                 int i = index(x1, y, z);
@@ -1243,7 +1182,7 @@ final class QueenDungeonBuilder {
         }
     }
 
-    private void put(int x, int y, int z, IBlockState state) {
+    void put(int x, int y, int z, IBlockState state) {
         cells[index(x, y, z)] = state;
     }
 
@@ -1254,7 +1193,9 @@ final class QueenDungeonBuilder {
         return ((z - start) * (height + 1) + y) * width + x + halfWidth;
     }
 
-    private BlockPos at(int x, int y, int z) {
+    EnumFacing voidFacing() { return forward; }
+
+    BlockPos at(int x, int y, int z) {
         return SpiderLairLayout.at(origin, forward, x, y, z - start);
     }
 

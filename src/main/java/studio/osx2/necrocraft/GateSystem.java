@@ -206,11 +206,36 @@ public final class GateSystem {
         tear(world, "in" + gate.id, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, 1), gate, true);
         int[][] rooms = gate.rooms();
         if (gate.cleared) {
+            reopenLastHall(world, gate, rooms);
+            // Old, still-active D instances may have the original reward trapped under copper.
+            if (EntityMoonWolf.hunt(gate.rank, gate)) {
+                int[] bossRoom = rooms[rooms.length - 1];
+                GateDungeon.uncoverMoonReward(world, GateDungeon.at(gate.id, 0,
+                        GateRules.FLOOR + 1, (bossRoom[0] + bossRoom[1]) / 2));
+            }
             // In the throne hall the far end is taken by the dais: the way out opens before it.
             tear(world, "end" + gate.id, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, rooms[rooms.length - 1][1] - (gate.royal() || gate.goblin() ? 14 : 2)), gate, true);
             return;
         }
         fight(world, data, gate, rooms, players);
+    }
+
+    // ABANDON can re-seal the last threshold. Always repair active cleared saves too.
+    // Only touch the 7x6 iron grille; a missing centre bar is not proof of an open door.
+    private static void reopenLastHall(WorldServer world, GateData.Gate gate, int[][] rooms) {
+        if (!gate.cleared || rooms.length < 2) return;
+        int z = rooms[rooms.length - 1][0] - 1;
+        boolean opened = false;
+        for (int x = -3; x <= 3; x++) {
+            BlockPos foot = GateDungeon.at(gate.id, x, GateRules.FLOOR + 1, z);
+            if (!world.isBlockLoaded(foot)) continue;
+            for (int y = 0; y < 6; y++) {
+                BlockPos pos = foot.up(y);
+                if (world.getBlockState(pos).getBlock() == net.minecraft.init.Blocks.IRON_BARS)
+                    opened |= world.setBlockToAir(pos);
+            }
+        }
+        if (opened) door(world, gate.id, z);
     }
 
     private static void tear(WorldServer world, String key, BlockPos pos, GateData.Gate gate, boolean exit) {
@@ -258,7 +283,8 @@ public final class GateSystem {
         }
         List<EntityLiving> alive = new ArrayList<>();
         for (Entity entity : world.loadedEntityList)
-            if (entity instanceof EntityLiving && entity.isEntityAlive() && entity.getEntityData().getInteger(GateDungeon.TAG) == gate.id)
+            if (entity instanceof EntityLiving && !(entity instanceof EntityMercenary)
+                    && entity.isEntityAlive() && entity.getEntityData().getInteger(GateDungeon.TAG) == gate.id)
                 alive.add((EntityLiving) entity);
         if (!alive.isEmpty()) {
             CALM.put(gate.id, 0);
@@ -302,6 +328,7 @@ public final class GateSystem {
             return;
         }
         gate.cleared = true;
+        reopenLastHall(world, gate, rooms);
         hideBar(gate.id);
         GateDungeon.reward(world, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, (room[0] + room[1]) / 2), gate.rank);
         for (EntityPlayerMP player : players) {

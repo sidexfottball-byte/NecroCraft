@@ -58,6 +58,58 @@ public final class RunePortals {
         player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune_portal." + key, args), true);
     }
 
+    private static final java.util.Map<EntityPlayerMP, Long> lastBuy = new java.util.WeakHashMap<>();
+
+    static final class Purchase {
+        final EntityPlayerMP player;
+        final Entity stone;
+        final int cost;
+
+        Purchase(EntityPlayerMP player, Entity stone, int cost) {
+            this.player = player;
+            this.stone = stone;
+            this.cost = cost;
+        }
+
+        boolean valid() {
+            return player.world == stone.world && !stone.isDead && player.isEntityAlive()
+                    && player.world.getEntityByID(stone.getEntityId()) == stone
+                    && player.getServerWorld().getMinecraftServer().getPlayerList().getPlayerByUUID(player.getUniqueID()) == player
+                    && RuneAmethyst.count(player) >= cost;
+        }
+
+        void failed() { say(player, "failed"); }
+
+        void pay() {
+            lastBuy.put(player, player.world.getTotalWorldTime());
+            RuneAmethyst.take(player, cost);
+            player.world.playSound(null, stone.getPosition(), SoundEvents.BLOCK_PORTAL_TRIGGER, SoundCategory.BLOCKS, .8F, 1.4F);
+            say(player, "opened");
+            channel.sendTo(new State(stone.getEntityId(), RuneAmethyst.count(player), false), player);
+        }
+    }
+
+    private static final int[] HEIGHTS = {0, 1, -1, 2, -2};
+
+    private static BlockPos nearbyGate(WorldServer world, BlockPos anchor, EnumFacing toward) {
+        // Never use the column's highest block: it can be a roof or the bottom of the ravine.
+        for (int dy : HEIGHTS) for (int distance = 6; distance >= 3; distance--) for (int turn = 0; turn < 4; turn++) {
+            EnumFacing side = EnumFacing.getHorizontal((toward.getHorizontalIndex() + turn) & 3);
+            BlockPos pos = anchor.offset(side, distance).up(dy);
+            if (pos.getY() < 2 || pos.getY() + 3 >= world.getHeight() || !world.isAreaLoaded(pos, 1)
+                    || !world.getWorldBorder().contains(pos) || !ServantAi.safeGround(world, pos)) continue;
+            net.minecraft.util.math.AxisAlignedBB area = new net.minecraft.util.math.AxisAlignedBB(pos).expand(0, 3, 0);
+            area = area.grow(.6, 0, .6); // Gate width 2.2, height 3.2 (four block cells).
+            if (!world.getWorldBorder().contains(pos.add(-1, 0, -1)) || !world.getWorldBorder().contains(pos.add(1, 0, 1))) continue;
+            if (!world.getCollisionBoxes(null, area).isEmpty() || world.containsAnyLiquid(area)) continue;
+            boolean occupied = false;
+            for (GateData.Gate gate : GateData.get(world).gates.values())
+                if (gate.pos.distanceSq(pos) < 9) { occupied = true; break; }
+            if (!occupied && world.getEntitiesWithinAABB(EntityLairPortal.class, area.grow(1)).isEmpty()) return pos;
+        }
+        return null;
+    }
+
     static void buy(EntityPlayerMP player, int entityId, int index) {
         Entity stone = player.world.getEntityByID(entityId);
         if (!(stone instanceof EntityGoblinProp) || ((EntityGoblinProp) stone).kind() != EntityGoblinProp.RUNE_STONE
@@ -67,44 +119,39 @@ public final class RunePortals {
         int cost = price(index);
         if (RuneAmethyst.count(player) < cost) { say(player, "poor", cost - RuneAmethyst.count(player)); return; }
         EnumFacing toward = player.getHorizontalFacing();
-        boolean done;
+        Long last = lastBuy.get(player);
+        if (last != null && world.getTotalWorldTime() - last < 10 && world.getTotalWorldTime() >= last) return;
+        Purchase purchase = new Purchase(player, stone, cost);
         if (isGate(index)) {
             // On the ground in front of the stone, on the side the buyer looks to.
-            BlockPos pos = null;
-            for (int turn = 0; turn < 4 && pos == null; turn++) {
-                EnumFacing side = EnumFacing.getHorizontal((toward.getHorizontalIndex() + turn) & 3);
-                BlockPos at = stone.getPosition().offset(side, 6);
-                pos = GateSystem.ground(world, at.getX(), at.getZ(), at.getY());
-            }
-            done = pos != null && GateSystem.open(world, pos, index) != null;
-            if (!done) { say(player, "no_room"); return; }
+            BlockPos pos = nearbyGate(world, stone.getPosition(), toward);
+            if (pos == null || GateSystem.open(world, pos, index) == null) { say(player, "no_room"); return; }
+            purchase.pay();
         } else {
             LairPortalKind kind = LAIRS[index - GATES];
 
             BlockPos base = null;
             EnumFacing facing = toward;
             EntityLairPortal sample = new EntityLairPortal(world);
-            for (int turn = 0; turn < 4 && base == null; turn++) {
+            for (int dy : HEIGHTS) for (int turn = 0; turn < 4 && base == null; turn++) {
                 EnumFacing side = EnumFacing.getHorizontal((toward.getHorizontalIndex() + turn) & 3);
                 for (int distance = 3; distance <= 6 && base == null; distance++) {
-                    BlockPos candidate = stone.getPosition().offset(side, distance);
+                    BlockPos candidate = stone.getPosition().offset(side, distance).up(dy);
                     sample.prepare(candidate, side, null, side);
-                    if (LairPortals.space(world, sample)) { base = candidate; facing = side; }
+                    if (LairPortals.space(world, sample)
+                            && EntityLairPortal.clearLanding(world, candidate.offset(side.getOpposite(), 2), player)) { base = candidate; facing = side; }
                 }
             }
             if (base == null) { say(player, "no_room"); return; }
             // A lair is built the first time somebody asks for it (a few seconds), and every portal after it leads to the same one.
             try {
-                if (!AutomaticLairPortals.open(world, player, base, facing, kind)) { say(player, "failed"); return; }
+                AutomaticLairPortals.requireIdle(world);
+                if (!AutomaticLairPortals.open(world, player, base, facing, kind, purchase)) { say(player, "failed"); return; }
             } catch (net.minecraft.command.CommandException busy) {
                 say(player, "busy");
                 return;
             }
         }
-        RuneAmethyst.take(player, cost);
-        world.playSound(null, stone.getPosition(), SoundEvents.BLOCK_PORTAL_TRIGGER, SoundCategory.BLOCKS, .8F, 1.4F);
-        say(player, "opened");
-        channel.sendTo(new State(entityId, RuneAmethyst.count(player), false), player);
     }
 
     // ------------------------------------------------------------------------------------------------ the wire

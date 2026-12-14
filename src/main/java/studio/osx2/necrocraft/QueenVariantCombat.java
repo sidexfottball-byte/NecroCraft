@@ -48,9 +48,9 @@ final class QueenVariantCombat {
             {Move.RAIN, Move.EPIDEMIC, Move.ACID_SPIT, Move.INFECTED_WEB, Move.BITE}
     };
     private static final Move[][] VOID = {
-            {Move.JUMP_BEHIND, Move.WEB_SHOT, Move.BITE},
-            {Move.ILLUSIONS, Move.RIFT, Move.WEB_SHOT, Move.BROOD, Move.JUMP_BEHIND},
-            {Move.COLLAPSE, Move.SWAP, Move.JUMP_BEHIND, Move.WEB_SHOT, Move.RIFT, Move.ILLUSIONS}
+            {Move.JUMP_BEHIND, Move.BITE},
+            {Move.JUMP_BEHIND, Move.BITE},
+            {Move.JUMP_BEHIND, Move.BITE}
     };
     private static final Move[][] ABYSS = {
             {Move.SHADOW, Move.BITE, Move.SHADOW},
@@ -113,9 +113,10 @@ final class QueenVariantCombat {
 
     QueenVariantCombat(EntitySpiderQueen queen) { this.queen = queen; }
 
-    boolean isCasting() { return cast != null || ambush != null; }
+    boolean isCasting() { return cast != null || ambush != null || queen.variant() == QueenVariant.VOID && VoidQueenArena.busy(queen); }
 
     static boolean isQaAttack(String action) {
+        if ("crown_fracture".equals(action) || "void_gaze".equals(action) || "ring_break".equals(action)) return true;
         return qaMove(action) != null;
     }
 
@@ -143,6 +144,7 @@ final class QueenVariantCombat {
     }
 
     boolean qaAttack(WorldServer world, String action, EntityPlayerMP target, List<EntityPlayerMP> players, int phase, long now) {
+        if (queen.variant() == QueenVariant.VOID && VoidQueenArena.force(queen, world, action, target, phase, now)) return true;
         QueenVariant variant = queen.variant();
         Move[][] style = deck(variant);
         if (style == null || action.equals("void_web") && variant != QueenVariant.VOID
@@ -176,6 +178,7 @@ final class QueenVariantCombat {
     }
 
     boolean choose(WorldServer world, EntityPlayerMP target, List<EntityPlayerMP> players, int phase, long now) {
+        if (queen.variant() == QueenVariant.VOID && VoidQueenArena.choose(queen, world, target, players, phase, now)) return true;
         if (target == null || !queen.combatant(target)) return false;
         Move[][] style = deck(queen.variant());
         if (style == null) return false;
@@ -297,6 +300,7 @@ final class QueenVariantCombat {
     }
 
     boolean tickWindup(WorldServer world, long now) {
+        if (queen.variant() == QueenVariant.VOID && VoidQueenArena.tick(queen, world, now)) return true;
         if (ambush != null) {
             if (!ambush.waiting(now) || !allUnstruckPresent() || baitTarget == null || !queen.combatant(baitTarget)) {
                 clearAmbush(true);
@@ -827,6 +831,7 @@ final class QueenVariantCombat {
     boolean personalWindow() { return cast != null; }
 
     void cancelWindup() {
+        if (queen.variant() == QueenVariant.VOID) VoidQueenArena.clear(queen);
         clearAmbush(false);
         cast = null;
         shadowsLeft = 0;
@@ -853,7 +858,7 @@ final class QueenVariantCombat {
         EnumParticleTypes type;
         switch (queen.variant()) {
             case PLAGUE: type = EnumParticleTypes.SLIME; break;
-            case VOID: type = EnumParticleTypes.PORTAL; break;
+            case VOID: VoidGuardianFx.emit(world,19,point.x,point.y,point.z,count,.64); return;
             default: type = EnumParticleTypes.SMOKE_LARGE; break;
         }
         world.spawnParticle(type, point.x, point.y, point.z, count, .64, .45, .64, .055);
@@ -863,6 +868,10 @@ final class QueenVariantCombat {
         int color = queen.variant().color;
         for (int i = 0; i < count; i++) {
             double a = i * Math.PI * 2 / count;
+            if (queen.variant() == QueenVariant.VOID && radius == 2.5 && count == 12) {
+                VoidGuardianFx.emit(world,19,mark.x + Math.cos(a)*radius,mark.y+.13,mark.z+Math.sin(a)*radius,1,.044);
+                continue;
+            }
             dust(world, mark.x + Math.cos(a) * radius, mark.y + .13, mark.z + Math.sin(a) * radius, color);
         }
     }
@@ -936,9 +945,12 @@ final class QueenVariantCombat {
     }
 
     private static void blink(WorldServer world, EntityLivingBase actor, Vec3d to) {
-        portal(world, actor.getPositionVector(), 17);
+        boolean isVoid = actor instanceof EntitySpiderQueen && ((EntitySpiderQueen) actor).variant() == QueenVariant.VOID;
+        if (isVoid) VoidGuardianFx.emit(world,19,actor.posX,actor.posY+.9,actor.posZ,17,.8);
+        else portal(world, actor.getPositionVector(), 17);
         relocate(actor, to);
-        portal(world, to, 23);
+        if (isVoid) VoidGuardianFx.emit(world,19,to.x,to.y+.9,to.z,23,.8);
+        else portal(world, to, 23);
         world.playSound(null, to.x, to.y, to.z, SoundEvents.ENTITY_ENDERMEN_TELEPORT, SoundCategory.HOSTILE, .95F, .74F);
     }
 

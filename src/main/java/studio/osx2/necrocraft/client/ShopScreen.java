@@ -24,7 +24,8 @@ import studio.osx2.necrocraft.SystemShop;
  * System window: unfolds, deals the cards out, scrolls softly, and a purchase answers on the card itself.
  */
 public final class ShopScreen extends GuiScreen {
-    private static final int W = 408, H = 250, COLS = 3, CARD_W = 130, CARD_H = 48, STEP = CARD_H + 3, TOP = 30, VIEW = 4 * STEP - 3;
+    private static final int CARD_W = 130, CARD_H = 48, STEP = CARD_H + 3, TOP = 30;
+    private int panelW, panelH, columns = 3, view;
     private static final int GOLD = 0xffffd86a;
 
     private static final class Spark {
@@ -54,19 +55,29 @@ public final class ShopScreen extends GuiScreen {
     }
 
     @Override public void initGui() {
-        scale = Math.max(.5F, Math.min(1.6F, Math.min((width - 16F) / W, (height - 40F) / H)));
-        left = (width - W * scale) / 2;
-        top = (height - H * scale) / 2;
+        // Preserve the first visible ware across a resize, even when the column count changes.
+        int first = Math.round(scroll / STEP) * columns;
+        columns = mc.displayWidth < 960 || width < height * 1.48F ? 2 : 3;
+        int rows = mc.displayHeight < 560 || width > height * 2.1F ? 2 : 3;
+        panelW = columns * (CARD_W + 3) + 10;
+        view = rows * STEP - 3;
+        panelH = TOP + view + 24;
+        float usable = columns == 2 ? .76F : .65F;
+        scale = Math.min(width * usable / panelW, height * .64F / panelH);
+        scroll = target = Math.min(furthest(), first / columns * STEP);
+        grabbed = false;
+        left = (width - panelW * scale) / 2;
+        top = (height - panelH * scale) / 2;
         SystemShop.ask(-1);
     }
 
     @Override public boolean doesGuiPauseGame() { return false; }
 
-    private static int cardX(int i) { return 6 + i % COLS * (CARD_W + 3); }
+    private int cardX(int i) { return 6 + i % columns * (CARD_W + 3); }
 
-    private float cardY(int i) { return TOP + i / COLS * STEP - scroll; }
+    private float cardY(int i) { return TOP + i / columns * STEP - scroll; }
 
-    private static float furthest() { return Math.max(0, (SystemShop.wares().size() + COLS - 1) / COLS * STEP - 3 - VIEW); }
+    private float furthest() { return Math.max(0, (SystemShop.wares().size() + columns - 1) / columns * STEP - 3 - view); }
 
     private float toward(float value, float to, float speed) { return value + (to - value) * Math.min(1F, delta * speed); }
 
@@ -77,6 +88,9 @@ public final class ShopScreen extends GuiScreen {
     @Override public void handleMouseInput() throws IOException {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
+        float x = Mouse.getEventX() * (float) width / mc.displayWidth;
+        float y = height - Mouse.getEventY() * (float) height / mc.displayHeight;
+        if (x < left || x >= left + panelW * scale || y < top || y >= top + panelH * scale) return;
         if (wheel != 0) target = Math.max(0, Math.min(furthest(), target + (wheel < 0 ? STEP : -STEP)));
     }
 
@@ -129,7 +143,7 @@ public final class ShopScreen extends GuiScreen {
         delta = Math.min(.05F, (now - frameAt) * 1e-9F);
         frameAt = now;
         answer();
-        drawDefaultBackground();
+        // Keep the live world visible outside the panel.
         float time = SystemScreen.since(openedAt);
         int mx = (int) ((mouseX - left) / scale), my = (int) ((mouseY - top) / scale);
         float open = SystemScreen.ease(time / .35F);
@@ -139,42 +153,44 @@ public final class ShopScreen extends GuiScreen {
         purse = purse < 0 ? 0 : toward(purse, SystemShop.shownCoins, 8);
 
         GlStateManager.pushMatrix();
-        GlStateManager.translate(left + W * scale / 2, top + H * scale / 2, 0);
+        GlStateManager.translate(left + panelW * scale / 2, top + panelH * scale / 2, 0);
         GlStateManager.scale(scale * (.7F + .3F * open), scale * Math.max(.04F, open), 1);
-        GlStateManager.translate(-W / 2F, -H / 2F, 0);
+        GlStateManager.translate(-panelW / 2F, -panelH / 2F, 0);
 
         // The same breathing frame, drifting motes and scan line as the System window.
         float breath = .5F + .5F * (float) Math.sin(time * 2);
         for (int ring = 4; ring >= 1; ring--)
-            frame(-ring, -ring, W + ring * 2, H + ring * 2, 0, (int) ((5 - ring) * (8 + 6 * breath)) << 24 | 0x4fc3ff);
-        frame(0, 0, W, H, 0xf0091426, 0xff4fc3ff);
+            frame(-ring, -ring, panelW + ring * 2, panelH + ring * 2, 0, (int) ((5 - ring) * (8 + 6 * breath)) << 24 | 0x4fc3ff);
+        frame(0, 0, panelW, panelH, 0xf0091426, 0xff4fc3ff);
         for (int i = 0; i < 22; i++) {
-            float x = i * 97 % W + (float) Math.sin(time + i) * 4;
-            float y = H - (time * (6 + i % 5 * 3) + i * 41) % H;
+            float x = i * 97 % panelW + (float) Math.sin(time + i) * 4;
+            float y = panelH - (time * (6 + i % 5 * 3) + i * 41) % panelH;
             drawRect((int) x, (int) y, (int) x + 1, (int) y + 1, 0x66509fe0);
         }
-        int scan = (int) (time * 45 % (H + 60)) - 40;
+        int scan = (int) (time * 45 % (panelH + 60)) - 40;
         for (int i = 0; i < 30; i++)
-            if (scan + i > 0 && scan + i < H - 1) drawRect(1, scan + i, W - 1, scan + i + 1, (int) (14 * Math.sin(Math.PI * i / 30)) << 24 | 0x70c8ff);
+            if (scan + i > 0 && scan + i < panelH - 1) drawRect(1, scan + i, panelW - 1, scan + i + 1, (int) (14 * Math.sin(Math.PI * i / 30)) << 24 | 0x70c8ff);
 
         fontRenderer.drawStringWithShadow(I18n.format("necrocraft.shop.title"), 10, 10, SystemScreen.CYAN);
         String coins = I18n.format("necrocraft.shop.coins", Math.round(purse));
-        fontRenderer.drawStringWithShadow(coins, W - 10 - fontRenderer.getStringWidth(coins), 10, GOLD);
-        drawRect(1, 25, W - 1, 26, SystemScreen.LINE);
+        fontRenderer.drawStringWithShadow(coins, panelW - 10 - fontRenderer.getStringWidth(coins), 10, GOLD);
+        drawRect(1, 25, panelW - 1, 26, SystemScreen.LINE);
 
         // The cards are cut off at the edges of the list, not popped in and out.
         ScaledResolution screen = new ScaledResolution(mc);
         float pixel = screen.getScaleFactor() * scale;
+        float sx = pixel * (.7F + .3F * open), sy = pixel * Math.max(.04F, open);
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor((int) (left * screen.getScaleFactor()), (int) (mc.displayHeight - (top + (TOP + VIEW + 2) * scale) * screen.getScaleFactor()),
-                (int) (W * pixel), (int) ((VIEW + 4) * pixel));
+        GL11.glScissor(Math.round(width * screen.getScaleFactor() / 2F - panelW * sx / 2),
+                Math.round(mc.displayHeight - height * screen.getScaleFactor() / 2F - (TOP + view + 2 - panelH / 2F) * sy),
+                Math.round(panelW * sx), Math.round((view + 4) * sy));
         ItemStack tip = ItemStack.EMPTY;
         for (int i = 0; i < wares.size(); i++) {
             float y = cardY(i);
-            if (y + CARD_H < TOP - 4 || y > TOP + VIEW + 4) continue;
+            if (y + CARD_H < TOP - 4 || y > TOP + view + 4) continue;
             SystemShop.Ware ware = wares.get(i);
             int x = cardX(i);
-            boolean over = mx >= x && mx < x + CARD_W && my >= y && my < y + CARD_H && my >= TOP && my < TOP + VIEW;
+            boolean over = mx >= x && mx < x + CARD_W && my >= y && my < y + CARD_H && my >= TOP && my < TOP + view;
             if (over && hover[i] == 0) sound(SoundEvents.BLOCK_NOTE_HAT, 1.9F);
             hover[i] = toward(hover[i], over ? 1 : 0, 12);
             if (!over && hover[i] < .01F) hover[i] = 0;
@@ -224,11 +240,22 @@ public final class ShopScreen extends GuiScreen {
         // The scroll bar at the right edge.
         float furthest = furthest();
         if (furthest > 0) {
-            float thumb = VIEW * VIEW / (VIEW + furthest), at = TOP + (VIEW - thumb) * scroll / furthest;
-            drawRect(W - 5, TOP, W - 2, TOP + VIEW, 0xff16304e);
-            drawRect(W - 5, (int) at, W - 2, (int) (at + thumb), 0xff8fe0ff);
+            float thumb = view * view / (view + furthest), at = TOP + (view - thumb) * scroll / furthest;
+            drawRect(panelW - 5, TOP, panelW - 2, TOP + view, 0xff16304e);
+            drawRect(panelW - 5, (int) at, panelW - 2, (int) (at + thumb), 0xff8fe0ff);
         }
-        fitted(I18n.format("necrocraft.shop.hint"), 8, H - 12, W - 16, SystemScreen.MUTED);
+        // At small scales the old one-line paragraph would be illegible. Keep it on hover.
+        int footer = TOP + view + 4;
+        boolean overBack = mx >= 5 && mx < 103 && my >= footer && my < panelH - 2;
+        boolean overHelp = mx >= panelW - 24 && mx < panelW - 3 && my >= footer && my < panelH - 2;
+        drawRect(5, footer, panelW - 5, footer + 1, SystemScreen.LINE);
+        fitted(I18n.format("necrocraft.window.back") + "  [Esc]", 8, footer + 6, 94,
+                overBack ? SystemScreen.WHITE : SystemScreen.CYAN);
+        int start = (int) (scroll / STEP + .001F) * columns;
+        String range = (start + 1) + " - " + Math.min(wares.size(), start + ((view + 3) / STEP) * columns) + " / " + wares.size();
+        fontRenderer.drawStringWithShadow(range, (panelW - fontRenderer.getStringWidth(range)) / 2F, footer + 6, SystemScreen.MUTED);
+        frame(panelW - 21, footer + 3, 15, 14, 0xff102744, overHelp ? SystemScreen.WHITE : SystemScreen.LINE);
+        fontRenderer.drawStringWithShadow("?", panelW - 16, footer + 6, overHelp ? SystemScreen.WHITE : SystemScreen.CYAN);
         GlStateManager.disableDepth();
         for (Iterator<Spark> i = sparks.iterator(); i.hasNext();) {
             Spark spark = i.next();
@@ -245,7 +272,9 @@ public final class ShopScreen extends GuiScreen {
         GlStateManager.enableDepth();
         GlStateManager.popMatrix();
         super.drawScreen(mouseX, mouseY, partialTicks);
-        if (!tip.isEmpty()) renderToolTip(tip, mouseX, mouseY);
+        if (overHelp) drawHoveringText(fontRenderer.listFormattedStringToWidth(
+                I18n.format("necrocraft.shop.hint"), Math.min(225, width / 2)), mouseX, mouseY);
+        else if (!tip.isEmpty()) renderToolTip(tip, mouseX, mouseY);
     }
 
     private static int blend(int from, int to, float k) {
@@ -259,12 +288,16 @@ public final class ShopScreen extends GuiScreen {
 
     @Override protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
         int mx = (int) ((mouseX - left) / scale), my = (int) ((mouseY - top) / scale);
-        grabbed = button == 0 && mx >= W - 8 && mx < W && my >= TOP && my < TOP + VIEW;
+        if (button == 0 && mx >= 5 && mx < 103 && my >= TOP + view + 4 && my < panelH - 2) {
+            mc.displayGuiScreen(back);
+            return;
+        }
+        grabbed = button == 0 && mx >= panelW - 7 && mx < panelW && my >= TOP && my < TOP + view;
         if (grabbed) {
             drag(my);
             return;
         }
-        for (int i = 0; i < SystemShop.wares().size() && button == 0 && my >= TOP && my < TOP + VIEW; i++) {
+        for (int i = 0; i < SystemShop.wares().size() && button == 0 && my >= TOP && my < TOP + view; i++) {
             if (mx < cardX(i) || mx >= cardX(i) + CARD_W || my < cardY(i) || my >= cardY(i) + CARD_H) continue;
             sound(SoundEvents.UI_BUTTON_CLICK, 1.2F);
             asked = i;
@@ -277,7 +310,7 @@ public final class ShopScreen extends GuiScreen {
         super.mouseClicked(mouseX, mouseY, button);
     }
 
-    private void drag(int my) { target = furthest() * Math.max(0, Math.min(1, (my - TOP) / (float) VIEW)); }
+    private void drag(int my) { target = furthest() * Math.max(0, Math.min(1, (my - TOP) / (float) view)); }
 
     @Override protected void mouseClickMove(int mouseX, int mouseY, int button, long held) {
         if (grabbed) drag((int) ((mouseY - top) / scale));

@@ -30,10 +30,13 @@ public final class HeraldRender extends RenderLiving<EntityRoyalHerald>{
  private static double RigSmooth(double a,double b,double x){
   double q=Math.max(0,Math.min(1,(x-a)/(b-a)));return q*q*(3-2*q);
  }
+ @Override protected void applyRotations(EntityRoyalHerald m,float age,float yaw,float pt){
+  super.applyRotations(m,age,m.bodyYaw(pt),pt);
+ }
  public void doRender(EntityRoyalHerald m,double x,double y,double z,float yaw,float pt){
   if(!m.hidden())super.doRender(m,x,y,z,yaw,pt);
   if(((net.minecraft.entity.EntityLivingBase)m).deathTime>0||renderOutlines)return;
-  float t=m.age()==0?0:m.age()+pt;double clock=((Entity)m).ticksExisted+pt;
+  float t=m.castTime(pt);double clock=((Entity)m).ticksExisted+pt;
   double cast=Math.sin(t*Math.PI/45),pulse=.5+.5*Math.sin(clock*.13);
   GL11.glPushAttrib(GL11.GL_ENABLE_BIT|GL11.GL_COLOR_BUFFER_BIT|GL11.GL_DEPTH_BUFFER_BIT|GL11.GL_CURRENT_BIT);
   pushMatrix();
@@ -44,11 +47,14 @@ public final class HeraldRender extends RenderLiving<EntityRoyalHerald>{
   Tessellator tes=Tessellator.getInstance(); BufferBuilder b=tes.getBuffer();
   b.begin(7,DefaultVertexFormats.POSITION_COLOR);
   if(m.hidden()){
-   seal(b,.04*clock,.42+.14*pulse,.025,7,160);
+   double phase=clock%40;
+   double trace=Math.max(Math.sin(Math.PI*Math.min(1,phase/15)),cast*.8);
+   seal(b,.04*clock,.42+.14*pulse,.025,7,(int)(24+80*trace));
    for(int i=0;i<3;i++){
     double a=clock*.042+i*2.0944,h=.48+.34*i+.09*Math.sin(clock*.1+i);
-    vertex(b,a,.34,h+.13,235);vertex(b,a-.19,.34,h,200);
-    vertex(b,a,.34,h-.13,170);vertex(b,a+.19,.34,h,230);
+    int alpha=(int)(155*trace);
+    vertex(b,a,.34,h+.13,alpha);vertex(b,a-.19,.34,h,alpha);
+    vertex(b,a,.34,h-.13,alpha);vertex(b,a+.19,.34,h,alpha);
    }
   }else{
    seal(b,.03*clock,.54+cast*.88,.04,24,148);
@@ -62,7 +68,7 @@ public final class HeraldRender extends RenderLiving<EntityRoyalHerald>{
    }
   }
   if(m.shot()>0){
-   double a=Math.atan2(m.dx(),m.dz()),r=Math.hypot(m.dx(),m.dz()),t0=m.shot()+pt;
+   double a=Math.atan2(m.dx(),m.dz()),r=Math.hypot(m.dx(),m.dz()),t0=m.boltTime(pt);
    for(int i=1;i<=16;i++){
     double d=r*i/16,da=(t0<18?.095:.32)/d,h=t0<18?.08:1.04;
     vertex(b,a-da,d,h,238);vertex(b,a+da,d,h,238);
@@ -76,7 +82,7 @@ public final class HeraldRender extends RenderLiving<EntityRoyalHerald>{
   }
 
   // Seven floating amber quills form a crown and open at the call.
-  if(t>0){
+  if(t>0&&!m.hidden()){
    double q=RigSmooth(1,13,t)*(1-RigSmooth(29,44,t)),out=RigSmooth(20,27,t);
    for(int i=0;i<7;i++){
     double a=clock*.042+i*2*Math.PI/7,r=.73+.38*out,top=1.67+.55*q+.16*Math.cos(clock*.15+i);
@@ -90,7 +96,7 @@ public final class HeraldRender extends RenderLiving<EntityRoyalHerald>{
    }
   }
   if(m.shot()>0){
-   double a=Math.atan2(m.dx(),m.dz()),r=Math.hypot(m.dx(),m.dz()),s=m.shot()+pt;
+   double a=Math.atan2(m.dx(),m.dz()),r=Math.hypot(m.dx(),m.dz()),s=m.boltTime(pt);
    double q=RigSmooth(1,9,s)*(1-RigSmooth(18,25,s));
    for(int i=0;i<3;i++){
     double d=.9+i*.42+(r-1.82)*RigSmooth(17,21,s);
@@ -219,11 +225,11 @@ public final class HeraldRender extends RenderLiving<EntityRoyalHerald>{
    float pace=Math.min(1,Math.max(0,speed));
    float toe=(float)Math.sin(step)*pace, sway=(float)Math.cos(step)*pace;
    float bounce=(float)Math.cos(2*step)*pace;
-   float t=m.age()>0?m.age()+age-e.ticksExisted:0;
+   float t=m.castTime(age-e.ticksExisted);
    float wind=ease(0,19,t)-ease(26,42,t);
    float thrust=ease(21,27,t)-ease(27,39,t);
    if(m.shot()>0){
-    float age2=m.shot()+age-e.ticksExisted;
+    float age2=m.boltTime(age-e.ticksExisted);
     wind=ease(0,13,age2)-ease(17,24,age2);
     thrust=ease(14,18,age2)-ease(18,24,age2);
    }
@@ -231,7 +237,7 @@ public final class HeraldRender extends RenderLiving<EntityRoyalHerald>{
    torso.rotationPointY=8+.72f*idle-1.6f*wind;
    torso.rotateAngleX=.04f-.13f*wind+.23f*thrust+.012f*idle;
    head.rotateAngleX=-torso.rotateAngleX*.86f+.012f*pitch+.1f*idle-.2f*wind;
-   head.rotateAngleY=.012f*yaw;
+   head.rotateAngleY=.012f*m.gaze(age-e.ticksExisted);
    halo.rotateAngleZ=.045f*idle+.6f*wind-.25f*thrust;
    heart.rotateAngleZ=.785f+.07f*idle+wind*1.57f;
    book.rotateAngleX=.42f+.04f*idle-.33f*wind;

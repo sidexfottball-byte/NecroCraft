@@ -679,7 +679,7 @@ public final class EntitySpiderQueen extends EntitySpider {
             if (elapsed == Math.max(2, poseDuration() - 5)) {
                 playSound(SoundEvents.BLOCK_FIRE_EXTINGUISH, .58F, .62F);
                 Vec3d mouth = acidMouth(acidAim);
-                server.spawnParticle(EnumParticleTypes.SLIME, mouth.x, mouth.y, mouth.z, 8, .19, .13, .19, .02);
+                queenParticle(server, EnumParticleTypes.SLIME, mouth.x, mouth.y, mouth.z, 8, .19, .13, .19, .02);
             }
         } else if (state == QueenPose.BITE || state == QueenPose.SWEEP || state == QueenPose.TOSS
                 || state == QueenPose.WEB_SHOT || state == QueenPose.VENOM || state == QueenPose.HARPOON) {
@@ -783,7 +783,7 @@ public final class EntitySpiderQueen extends EntitySpider {
                 acidShot = shot;
                 playSound(SoundEvents.ENTITY_LLAMA_SPIT, 1.10F, .64F);
                 playSound(SoundEvents.ENTITY_SLIME_JUMP, .67F, 1.16F);
-                server.spawnParticle(EnumParticleTypes.SLIME, mouth.x, mouth.y, mouth.z, 12, .17, .17, .17, .085);
+                queenParticle(server, EnumParticleTypes.SLIME, mouth.x, mouth.y, mouth.z, 12, .17, .17, .17, .085);
             }
         }
         acidAim = null;
@@ -1157,7 +1157,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private void blinkParticles(WorldServer server) {
-        server.spawnParticle(EnumParticleTypes.PORTAL, posX, posY + height * .5, posZ, 48, 1.9, .7, 1.9, .27);
+        queenParticle(server, EnumParticleTypes.PORTAL, posX, posY + height * .5, posZ, 48, 1.9, .7, 1.9, .27);
         playSound(SoundEvents.ENTITY_ENDERMEN_TELEPORT, 1.15F, .64F);
     }
 
@@ -1242,7 +1242,7 @@ public final class EntitySpiderQueen extends EntitySpider {
             Vec3d right = new Vec3d(-forward.z, 0, forward.x);
             for (int side : new int[]{-1, 1}) {
                 Vec3d foot = getPositionVector().add(forward.scale(width * .44)).add(right.scale(side * width * .37));
-                world.spawnParticle(EnumParticleTypes.CLOUD, foot.x, foot.y + .15, foot.z, 8, .32, .10, .32, .035);
+                queenParticle(world, EnumParticleTypes.CLOUD, foot.x, foot.y + .15, foot.z, 8, .32, .10, .32, .035);
             }
         }
         if (elapsed >= QueenPose.LEAP_LOCK_TICK && (elapsed - QueenPose.LEAP_LOCK_TICK) % 3 == 0) {
@@ -1250,9 +1250,9 @@ public final class EntitySpiderQueen extends EntitySpider {
                 double angle = 2 * Math.PI * i / 16;
                 double x = landing.x + Math.cos(angle) * LEAP_RADIUS;
                 double z = landing.z + Math.sin(angle) * LEAP_RADIUS;
-                world.spawnParticle(EnumParticleTypes.REDSTONE, x, landing.y + .13, z, 0, 1, .43, .07, 1);
+                queenParticle(world, EnumParticleTypes.REDSTONE, x, landing.y + .13, z, 0, 1, .43, .07, 1);
             }
-            world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, landing.x, landing.y + .09, landing.z, 3, .19, .04, .19, .012);
+            queenParticle(world, EnumParticleTypes.SMOKE_NORMAL, landing.x, landing.y + .09, landing.z, 3, .19, .04, .19, .012);
         }
     }
 
@@ -1317,7 +1317,7 @@ public final class EntitySpiderQueen extends EntitySpider {
                     boolean guarded = blocking(target);
                     if (target.attackEntityFrom(DamageSource.causeMobDamage(this), (float) CONFIG.biteDamage)) {
                         target.addPotionEffect(new PotionEffect(MobEffects.POISON, 20 * CONFIG.poisonSeconds));
-                        world.spawnParticle(EnumParticleTypes.SPELL_MOB, target.posX, target.posY + .8, target.posZ,
+                        queenParticle(world, EnumParticleTypes.SPELL_MOB, target.posX, target.posY + .8, target.posZ,
                                 0, .26, .74, .09, 1);
                     } else if (guarded) {
                         recoilFromShield(world, target);
@@ -1376,7 +1376,7 @@ public final class EntitySpiderQueen extends EntitySpider {
                     Vec3d path = to.subtract(from);
                     for (int i = 0; i <= 18; i++) {
                         Vec3d point = from.add(path.scale(i / 18D));
-                        world.spawnParticle(EnumParticleTypes.SLIME, point.x, point.y, point.z, 1, .09, .09, .09, .025);
+                        queenParticle(world, EnumParticleTypes.SLIME, point.x, point.y, point.z, 1, .09, .09, .09, .025);
                     }
                 }
                 setPose(QueenPose.SPIT_RECOIL);
@@ -1436,7 +1436,7 @@ public final class EntitySpiderQueen extends EntitySpider {
             motionY = Math.max(motionY, .24);
             velocityChanged = true;
         }
-        server.spawnParticle(EnumParticleTypes.CRIT, target.posX, target.posY + 1.05, target.posZ, 12, .35, .28, .35, .12);
+        queenParticle(server, EnumParticleTypes.CRIT, target.posX, target.posY + 1.05, target.posZ, 12, .35, .28, .35, .12);
         if (isInvisible()) hiddenFootstep(server);
         setPose(QueenPose.SHIELD_RECOIL);
     }
@@ -1455,7 +1455,7 @@ public final class EntitySpiderQueen extends EntitySpider {
                 WorldServer server = (WorldServer) world;
                 server.playSound(null, scrape.x, scrape.y, scrape.z, SoundEvents.BLOCK_GRAVEL_STEP,
                         SoundCategory.HOSTILE, .95F, .61F);
-                server.spawnParticle(EnumParticleTypes.CLOUD, scrape.x, scrape.y + .12, scrape.z, 11, .29, .09, .29, .04);
+                queenParticle(server, EnumParticleTypes.CLOUD, scrape.x, scrape.y + .12, scrape.z, 11, .29, .09, .29, .04);
                 setPose(QueenPose.SHIELD_STEP);
                 return;
             }
@@ -1465,7 +1465,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private void hiddenFootstep(WorldServer server) {
-        server.spawnParticle(EnumParticleTypes.CLOUD, posX, posY + .15, posZ, 8, width * .33, .12, width * .33, .023);
+        queenParticle(server, EnumParticleTypes.CLOUD, posX, posY + .15, posZ, 8, width * .33, .12, width * .33, .023);
         playSound(SoundEvents.BLOCK_STONE_STEP, 1.05F, .57F + rand.nextFloat() * .12F);
     }
 
@@ -1476,7 +1476,7 @@ public final class EntitySpiderQueen extends EntitySpider {
         Vec3d face = getPositionVector().add(forward.scale(width * .32)).addVector(0, height * .51, 0);
         for (int direction : new int[]{-1, 1}) {
             Vec3d eye = face.add(side.scale(width * .066 * direction));
-            server.spawnParticle(EnumParticleTypes.REDSTONE, eye.x, eye.y, eye.z, 0, 1, .04, .08, 1);
+            queenParticle(server, EnumParticleTypes.REDSTONE, eye.x, eye.y, eye.z, 0, 1, .04, .08, 1);
         }
     }
 
@@ -1488,13 +1488,13 @@ public final class EntitySpiderQueen extends EntitySpider {
             double radius = 2.9 + i % 3;
             double x = center.x + Math.cos(angle) * radius;
             double z = center.z + Math.sin(angle) * radius;
-            server.spawnParticle(EnumParticleTypes.REDSTONE, x, center.y + .13 + i % 3 * .38, z, 0,
+            queenParticle(server, EnumParticleTypes.REDSTONE, x, center.y + .13 + i % 3 * .38, z, 0,
                     (color >> 16 & 255) / 255D, (color >> 8 & 255) / 255D, (color & 255) / 255D, 1);
         }
-        server.spawnParticle(EnumParticleTypes.SMOKE_LARGE, center.x, center.y + .9, center.z,
+        queenParticle(server, EnumParticleTypes.SMOKE_LARGE, center.x, center.y + .9, center.z,
                 21, 2.1, .45, 2.1, .018);
         int floor = Block.getStateId(server.getBlockState(getPosition().down()));
-        server.spawnParticle(EnumParticleTypes.BLOCK_DUST, posX, posY + .12, posZ,
+        queenParticle(server, EnumParticleTypes.BLOCK_DUST, posX, posY + .12, posZ,
                 19, 2.25, .12, 2.25, .07, floor);
     }
 
@@ -1502,8 +1502,8 @@ public final class EntitySpiderQueen extends EntitySpider {
         setLeapMotion(0);
         circle(world, getPositionVector(), LEAP_RADIUS, EnumParticleTypes.CLOUD);
         int dust = Block.getStateId(world.getBlockState(getPosition().down()));
-        world.spawnParticle(EnumParticleTypes.BLOCK_DUST, posX, posY + .18, posZ, 28, 1.3, .25, 1.3, .09, dust);
-        world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, posX, posY + .24, posZ, 18, 1.65, .14, 1.65, .05);
+        queenParticle(world, EnumParticleTypes.BLOCK_DUST, posX, posY + .18, posZ, 28, 1.3, .25, 1.3, .09, dust);
+        queenParticle(world, EnumParticleTypes.SMOKE_NORMAL, posX, posY + .24, posZ, 18, 1.65, .14, 1.65, .05);
         world.setEntityState(this, (byte) 63);
         playSound(SoundEvents.ENTITY_GENERIC_EXPLODE, .85F, .66F);
         playSound(SoundEvents.BLOCK_ANVIL_LAND, .50F, .50F);
@@ -1546,14 +1546,14 @@ public final class EntitySpiderQueen extends EntitySpider {
             Vec3d impact = getPositionVector().add(forward.scale(Math.min(4.8, getDistance(target))));
             playSound(SoundEvents.BLOCK_ANVIL_LAND, hit ? .72F : .36F, 1.34F);
             for (int step = 0; step < 5; step++) {
-                server.spawnParticle(EnumParticleTypes.CLOUD, impact.x, impact.y + .20 + step * .41, impact.z,
+                queenParticle(server, EnumParticleTypes.CLOUD, impact.x, impact.y + .20 + step * .41, impact.z,
                         5, .26, .16, .26, .025);
             }
         } else {
             playSound(SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, 1.15F, .58F);
             for (int step = -3; step <= 3; step++) {
                 Vec3d point = getPositionVector().add(forward.scale(4 - Math.abs(step) * .36)).add(right.scale(step * .86));
-                server.spawnParticle(EnumParticleTypes.CLOUD, point.x, point.y + .4, point.z, 5, .32, .13, .32, .045);
+                queenParticle(server, EnumParticleTypes.CLOUD, point.x, point.y + .4, point.z, 5, .32, .13, .32, .045);
             }
         }
     }
@@ -1622,7 +1622,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     void circle(WorldServer world, Vec3d center, double radius, EnumParticleTypes particle) {
         for (int i = 0; i < 19; i++) {
             double angle = i * Math.PI * 2 / 19;
-            world.spawnParticle(particle, center.x + radius * Math.cos(angle), center.y + .12,
+            queenParticle(world, particle, center.x + radius * Math.cos(angle), center.y + .12,
                     center.z + radius * Math.sin(angle), 1, .04, .03, .04, .005);
         }
     }
@@ -2166,5 +2166,10 @@ public final class EntitySpiderQueen extends EntitySpider {
         final Vec3d center;
         final long until;
         WebPool(Vec3d center, long until) { this.center = center; this.until = until; }
+    }
+
+    private void queenParticle(WorldServer world, EnumParticleTypes kind, double x, double y, double z, int count,
+                               double dx, double dy, double dz, double speed, int... args) {
+        VoidQueenVisuals.impact(world, kind, x, y, z, count, dx, dy, dz, speed, args, this);
     }
 }

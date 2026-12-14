@@ -27,7 +27,7 @@ public final class EntityRoyalHerald extends EntityMob {
  }
  private boolean covered(EntityLivingBase p){
   double x=posX-p.posX,z=posZ-p.posZ,d=Math.hypot(x,z);
-  if(d<5)return false;
+  if(d<7)return false;
   for(EntityLiving e:tracked)if(mine(e)){
    double a=e.posX-p.posX,b=e.posZ-p.posZ,u=(a*x+b*z)/d;
    if(u>.3&&u<d-1&&Math.abs(a*z-b*x)<1.25*d)return true;
@@ -99,10 +99,10 @@ public final class EntityRoyalHerald extends EntityMob {
   dataManager.set(AX,(float)(p.posX-posX));dataManager.set(AZ,(float)(p.posZ-posZ));dataManager.set(BOLT,1);
  }
 
- private int cooldown=30,reveal=0;
+ private int cooldown=30;
  private final EntityLiving[] tracked=new EntityLiving[3];
  public static void register(Object mod){
-  EntityRegistry.registerModEntity(new ResourceLocation("necrocraft","royal_herald"),EntityRoyalHerald.class,"royal_herald",112,mod,80,2,true);
+  EntityRegistry.registerModEntity(new ResourceLocation("necrocraft","royal_herald"),EntityRoyalHerald.class,"royal_herald",112,mod,80,1,true);
  }
  public static EntityRoyalHerald create(World w){return new EntityRoyalHerald(w);}
  static EntityLiving slot(World w,int rank,GateData.Gate gate,boolean boss,int index,int count){
@@ -110,6 +110,7 @@ public final class EntityRoyalHerald extends EntityMob {
    if(index!=0)return EntityRoyalVanguard.create(w);
    EntityRoyalHerald h=create(w);
    h.getEntityData().setInteger(LIMIT,Math.min(3,Math.max(1,count-1)));
+   h.dataManager.set(VEIL,true);
    return h;
   }
   return EntityRoyalHalberd.slot(w,rank,gate,boss);
@@ -134,10 +135,36 @@ public final class EntityRoyalHerald extends EntityMob {
  public int age(){return dataManager.get(TIME);}
  public boolean hidden(){return dataManager.get(VEIL);}
  public boolean attackEntityAsMob(Entity e){return false;}
- public boolean attackEntityFrom(DamageSource src,float amount){
-  boolean hit=super.attackEntityFrom(src,amount);
-  if(hit&&!world.isRemote){reveal=64; dataManager.set(VEIL,false);}
-  return hit;
+ public void readEntityFromNBT(NBTTagCompound n){
+  super.readEntityFromNBT(n);
+  dataManager.set(VEIL,hostile());
+ }
+ // Per-entity client clocks bridge skipped metadata packets without replaying poses.
+ private static final class Clock {
+  float before,now;
+  void sample(int tick){
+   if(tick==0){before=now=0;return;}
+   before=now==0||tick+2<now?tick:now;
+   now=Math.max(before,Math.min(tick+2,before+Math.max(.5f,Math.min(1.5f,tick+1-before))));
+  }
+  float at(float partial){return before+(now-before)*partial;}
+ }
+ private final Clock castClock=new Clock(),boltClock=new Clock();
+ private float oldBody,body,oldLook,look;
+ public float castTime(float pt){return castClock.at(pt);}
+ public float boltTime(float pt){return boltClock.at(pt);}
+ public float bodyYaw(float pt){return oldBody+(body-oldBody)*pt;}
+ public float gaze(float pt){return oldLook+(look-oldLook)*pt;}
+ public void onUpdate(){
+  super.onUpdate();
+  if(!world.isRemote)return;
+  castClock.sample(age());boltClock.sample(shot());
+  if(ticksExisted<=1)body=renderYawOffset;
+  oldBody=body;oldLook=look;
+  float delta=net.minecraft.util.math.MathHelper.wrapDegrees(renderYawOffset-body);
+  body+=Math.max(-18f,Math.min(18f,delta*.38f));
+  float aim=net.minecraft.util.math.MathHelper.wrapDegrees(rotationYawHead-body);
+  look+=.35f*(Math.max(-52f,Math.min(52f,aim))-look);
  }
  private boolean hostile(){
   NBTTagCompound n=getEntityData();
@@ -190,6 +217,86 @@ public final class EntityRoyalHerald extends EntityMob {
    }
   }
  }
+ // These are temporary combat escorts, not independent entries in the player's army.
+ private static final String LINK="RoyalEscortSource";
+ private final EntityLiving[] escorts=new EntityLiving[2];
+ static boolean isEscort(Entity e){
+  return (e instanceof EntityRoyalVanguard||e instanceof EntityRoyalHalberd)&&e.getEntityData().hasUniqueId(LINK);
+ }
+ private EntityPlayer master(){
+  UUID id=Servants.ownerOf(this);
+  EntityPlayer p=id==null?null:world.getPlayerEntityByUUID(id);
+  return p!=null&&p.world==world&&p.isEntityAlive()&&!p.isSpectator()&&getDistanceSq(p)<=24*24?p:null;
+ }
+ private boolean combat(EntityPlayer p){
+  EntityLivingBase t=getAttackTarget();
+  return p!=null&&(PetOrders.takesCombatOrders(this)||PetOrders.order(this)==PetOrders.GUARD)
+   &&ServantAi.isAttackable(t)&&!(t instanceof EntityMercenary)&&!p.isOnSameTeam(t)&&!isOnSameTeam(t)
+   &&t.world==world&&getDistanceSq(t)<=24*24&&p.getDistanceSq(t)<=24*24
+   &&((WorldServer)world).getEntityFromUuid(t.getUniqueID())==t;
+ }
+ static boolean linked(EntityLiving knight){
+  Entity src=((WorldServer)knight.world).getEntityFromUuid(knight.getEntityData().getUniqueId(LINK));
+  if(!(src instanceof EntityRoyalHerald)||!src.isEntityAlive())return false;
+  EntityRoyalHerald h=(EntityRoyalHerald)src;
+  EntityPlayer p=h.master();
+  if(p==null||!p.getUniqueID().equals(Servants.ownerOf(knight))||knight.ticksExisted>=360||
+      knight.getDistanceSq(p)>24*24||knight.getDistanceSq(h)>24*24)return false;
+  // Never authorize an NBT copy after reload, even one with the same UUID.
+  for(EntityLiving e:h.escorts)if(e==knight)return true;
+  return false;
+ }
+ static void commandEscort(EntityLiving knight){
+  if(!linked(knight)){knight.setDead();return;}
+  EntityRoyalHerald h=(EntityRoyalHerald)((WorldServer)knight.world).getEntityFromUuid(knight.getEntityData().getUniqueId(LINK));
+  EntityLivingBase target=h.combat(h.master())?h.getAttackTarget():null;
+  if(knight.getAttackTarget()!=target){
+   knight.getNavigator().clearPath();
+   knight.setAttackTarget(target);
+  }
+ }
+ public void setDead(){
+  if(escorts!=null)for(EntityLiving e:escorts)if(e!=null&&!e.isDead)e.setDead();
+  super.setDead();
+ }
+ private int vacant(){
+  for(int i=0;i<escorts.length;i++){
+   EntityLiving e=escorts[i];
+   if(e==null||!e.isEntityAlive()||((WorldServer)world).getEntityFromUuid(e.getUniqueID())!=e)return i;
+  }
+  return -1;
+ }
+ private void reinforce(){
+  EntityPlayer p=master();
+  int i=vacant();
+  if(i<0||!combat(p))return;
+  EntityLivingBase target=getAttackTarget();
+  int turn=getEntityData().getInteger(TURN);
+  EntityLiving e=turn%3==2?EntityRoyalHalberd.create(world):EntityRoyalVanguard.create(world);
+  double a=Math.atan2(target.posZ-posZ,target.posX-posX);
+  WorldServer w=(WorldServer)world;
+  for(int j=0;j<12;j++){
+   double angle=a+2.4*j,r=2.2+j/6;
+   for(int dy:new int[]{0,1,-1}){
+    BlockPos q=new BlockPos(posX+r*Math.cos(angle),posY+dy,posZ+r*Math.sin(angle));
+    if(!w.isBlockLoaded(q)||!ServantAi.safeGround(w,q))continue;
+    e.setLocationAndAngles(q.getX()+.5,q.getY(),q.getZ()+.5,rotationYaw,0);
+    if(!Servants.hasRoom(e,w,e.getEntityBoundingBox())||!e.canEntityBeSeen(this)||e.getDistanceSq(p)>24*24)continue;
+    e.getEntityData().setUniqueId(OWNER,p.getUniqueID());
+    e.getEntityData().setUniqueId(LINK,getUniqueID());
+    escorts[i]=e;
+    if(w.spawnEntity(e)){
+     e.setAttackTarget(target);
+     getEntityData().setInteger(TURN,turn+1);
+    }else escorts[i]=null;
+    return;
+   }
+  }
+ }
+ private boolean needsCast(){
+  EntityPlayer p=master();
+  return p!=null&&((vacant()>=0&&combat(p))||(getDistanceSq(p)<=144&&p.getAbsorptionAmount()<3&&canEntityBeSeen(p)));
+ }
  private void aid(){
   UUID id=Servants.ownerOf(this);
   if(id==null)return;
@@ -201,7 +308,7 @@ public final class EntityRoyalHerald extends EntityMob {
  protected void updateAITasks(){
   if(!isEntityAlive()||world.isRemote)return;
   boolean enemy=hostile();
-  if(reveal>0)reveal--;
+  dataManager.set(VEIL,enemy);
   EntityLivingBase focus=getAttackTarget();
   if(enemy&&(!validPlayer(focus)||ticksExisted%8==0)){
    focus=null;
@@ -212,16 +319,15 @@ public final class EntityRoyalHerald extends EntityMob {
   else {if(shot()!=0)dataManager.set(BOLT,0);if(enemy)getNavigator().clearPath();}
   if(enemy&&focus!=null)getLookHelper().setLookPositionWithEntity(focus,30f,25f);
   if(!enemy&&Servants.ownerOf(this)==null){dataManager.set(VEIL,false);dataManager.set(TIME,0);return;}
-  if(enemy&&focus==null){dataManager.set(VEIL,false);dataManager.set(TIME,0);return;}
+  if(enemy&&focus==null){dataManager.set(TIME,0);return;}
   int t=age();
   if(t>0){
-   if(t==26){if(enemy)summon(focus);else aid();}
+   if(t==26){if(enemy)summon(focus);else {reinforce();aid();}}
    if(++t>44){t=0;cooldown=enemy?85+rand.nextInt(20):100;}
   }else if(--cooldown<=0){
-   if(!enemy||reserve()>=0)t=1;
-   else{cooldown=30;reveal=Math.max(reveal,12);}
+   if(enemy?reserve()>=0:needsCast())t=1;
+   else cooldown=enemy?30:5;
   }
   dataManager.set(TIME,t);
-  dataManager.set(VEIL,enemy&&shot()==0&&t==0&&reveal==0&&getDistanceSq(focus)>3.2*3.2);
  }
 }

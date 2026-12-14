@@ -182,8 +182,20 @@ final class GateDungeon {
 
     // ------------------------------------------------------------------------------------------------ reward
 
+    /** The D reward occupies the foot of the five-block central moon column.
+     * Remove only the contiguous cap, never re-create an existing chest or its loot. */
+    static void uncoverMoonReward(World world, BlockPos pos) {
+        if (!world.isBlockLoaded(pos) || world.getBlockState(pos).getBlock() != Blocks.CHEST) return;
+        for (int dy = 1; dy < 5; dy++) {
+            BlockPos above = pos.up(dy);
+            if (world.getBlockState(above).getBlock() != EntityHollowMoon.COPPER) break;
+            world.setBlockToAir(above);
+        }
+    }
+
     static void reward(World world, BlockPos pos, int rank) {
         world.setBlockState(pos, Blocks.CHEST.getDefaultState(), 3);
+        if (rank == 1) uncoverMoonReward(world, pos);
         TileEntity tile = world.getTileEntity(pos);
         if (!(tile instanceof TileEntityChest)) return;
         TileEntityChest chest = (TileEntityChest) tile;

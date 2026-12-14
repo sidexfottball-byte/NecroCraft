@@ -93,6 +93,8 @@ shoe={'ambientocclusion':True,
       'textures':{'wood':'minecraft:blocks/planks_big_oak','particle':'minecraft:blocks/planks_big_oak',
                   'iron':'necrocraft:blocks/goblin_chain_iron','rim':'necrocraft:blocks/goblin_chain_edge',
                   'bolt':'necrocraft:blocks/goblin_chain_bolt'},'elements':sole}
+from goblin_uv import constrain_uv
+constrain_uv(sole)
 (RES/'models/block/goblin_rig_hoist_shoe.json').write_text(json.dumps(shoe,indent=2)+'\n')
 p=RES/'blockstates/goblin_rig.json'
 rig=json.loads(p.read_text())

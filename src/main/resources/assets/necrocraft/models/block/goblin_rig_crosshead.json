@@ -61,16 +61,40 @@
           "texture": "#edge"
         },
         "east": {
-          "texture": "#iron"
+          "texture": "#iron",
+          "uv": [
+            0.5,
+            4.0,
+            15.5,
+            12.0
+          ]
         },
         "west": {
-          "texture": "#iron"
+          "texture": "#iron",
+          "uv": [
+            0.5,
+            4.0,
+            15.5,
+            12.0
+          ]
         },
         "up": {
-          "texture": "#edge"
+          "texture": "#edge",
+          "uv": [
+            3.0,
+            0.5,
+            13.0,
+            15.5
+          ]
         },
         "down": {
-          "texture": "#iron"
+          "texture": "#iron",
+          "uv": [
+            3.0,
+            0.5,
+            13.0,
+            15.5
+          ]
         }
       }
     },
@@ -151,10 +175,22 @@
       ],
       "faces": {
         "north": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.125,
+            6.5,
+            8.875,
+            9.5
+          ]
         },
         "south": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.125,
+            6.5,
+            8.875,
+            9.5
+          ]
         },
         "east": {
           "texture": "#bolt"
@@ -163,10 +199,22 @@
           "texture": "#bolt"
         },
         "up": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.125,
+            6.0,
+            8.875,
+            10.0
+          ]
         },
         "down": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.125,
+            6.0,
+            8.875,
+            10.0
+          ]
         }
       }
     },
@@ -183,10 +231,22 @@
       ],
       "faces": {
         "north": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.125,
+            6.5,
+            8.875,
+            9.5
+          ]
         },
         "south": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.125,
+            6.5,
+            8.875,
+            9.5
+          ]
         },
         "east": {
           "texture": "#bolt"
@@ -195,10 +255,22 @@
           "texture": "#bolt"
         },
         "up": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.125,
+            6.0,
+            8.875,
+            10.0
+          ]
         },
         "down": {
-          "texture": "#bolt"
+          "texture": "#bolt",
+          "uv": [
+            7.125,
+            6.0,
+            8.875,
+            10.0
+          ]
         }
       }
     }

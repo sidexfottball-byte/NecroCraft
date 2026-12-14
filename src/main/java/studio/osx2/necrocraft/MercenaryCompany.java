@@ -379,8 +379,21 @@ public final class MercenaryCompany {
                 if (!gate.cleared && gate.stage == rooms.length - 1 && gate.spawned && player.posZ > last[0] + 3) {
                     say(player, false_.get(0), "necrocraft.merc.abandon");
                     seal(player.world, gate.id, last[0] - 1);
-                    for (EntityMercenary hunter : false_) gone(squad, hunter);
-                    squad.setInteger("Traitors", 0);
+                    squad.setBoolean("Turned", true);
+                    for (EntityMercenary hunter : false_) {
+                        // A straggler on the far side cannot path through the newly sealed grille.
+                        if (hunter.posZ < last[0] + 1) {
+                            for (int x = -3; x <= 3; x++) {
+                                BlockPos at = GateDungeon.at(gate.id, x, GateRules.FLOOR + 1, last[0] + 1);
+                                if (!player.world.isAirBlock(at) || !player.world.isAirBlock(at.up())
+                                        || !player.world.getBlockState(at.down()).isTopSolid()
+                                        || !player.world.checkNoEntityCollision(new net.minecraft.util.math.AxisAlignedBB(at, at.add(1, 2, 1)))) continue;
+                                hunter.setPositionAndUpdate(at.getX() + .5, at.getY(), at.getZ() + .5);
+                                break;
+                            }
+                        }
+                        hunter.turnTraitor(player);
+                    }
                 }
                 break;
             case AMBUSH:
@@ -400,12 +413,14 @@ public final class MercenaryCompany {
                 if (gate.cleared) {
                     int[] room = rooms[rooms.length - 1];
                     NBTTagList loot = empty(player.world, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, (room[0] + room[1]) / 2), 5);
-                    BlockPos way = GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, 2);
                     squad.setBoolean("Turned", true);
                     say(player, false_.get(0), "necrocraft.merc.loot");
-                    false_.get(0).rob(loot, way);
-                    for (int i = 1; i < false_.size(); i++) false_.get(i).rob(new NBTTagList(), way);
-                    for (EntityMercenary hunter : false_) gone(squad, hunter);
+                    // The carrier owns the stolen stacks, never both the record and the body.
+                    false_.get(0).takeLoot(loot);
+                    for (EntityMercenary hunter : false_) {
+                        hunter.turnTraitor(player);
+                        gone(squad, hunter); // no duplicate body on contract refresh
+                    }
                 }
         }
     }

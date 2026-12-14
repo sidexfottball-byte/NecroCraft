@@ -38,7 +38,7 @@ public abstract class EntityMoonWolf extends EntityMob {
  private int samples,waitTicks,leg;
  private EntityLivingBase locked;
  private final Set<UUID> touched=new HashSet<>();
- public EntityMoonWolf(World w){super(w);experienceValue=4;waitTicks=8+rand.nextInt(14);}
+ public EntityMoonWolf(World w){super(w);experienceValue=4;waitTicks=7+rand.nextInt(12);}
  protected void entityInit(){
   super.entityInit();dataManager.register(TIME,0);dataManager.register(YAW,0f);
   dataManager.register(X1,0f);dataManager.register(Z1,0f);dataManager.register(X2,0f);dataManager.register(Z2,0f);dataManager.register(X3,0f);dataManager.register(Z3,0f);
@@ -92,7 +92,7 @@ public abstract class EntityMoonWolf extends EntityMob {
   dataManager.set(TIME,1);
  }
  private void orient(double x,double z){dataManager.set(YAW,(float)Math.toDegrees(Math.atan2(posX-x,z-posZ)));}
- private void finish(){waitTicks=12+rand.nextInt(12);samples=0;locked=null;dataManager.set(TIME,0);}
+ private void finish(){waitTicks=10+rand.nextInt(11);samples=0;locked=null;dataManager.set(TIME,0);}
  private int leap(int t){
   while(leg<3&&Math.hypot(trailX(leg)-posX,trailZ(leg)-posZ)<.16)leg++;
   if(leg>=3){if(eligible(locked)&&getDistanceSq(locked)<1.15)hit(locked);return 37;}
@@ -190,7 +190,7 @@ public abstract class EntityMoonWolf extends EntityMob {
   remember(p);
   getLookHelper().setLookPositionWithEntity(p,30,20);
   if(getDistanceSq(p)>(kind()==2?324:81)||!canEntityBeSeen(p)||Math.abs(p.posY-posY)>1.65){
-   if(ticksExisted%5==0)getNavigator().tryMoveToEntityLiving(p,1.05);return;
+   if(ticksExisted%5==0)getNavigator().tryMoveToEntityLiving(p,1.11);return;
   }
   getNavigator().clearPath();
   if(waitTicks==0&&samples>=5&&pawCooldown==0&&!needsSignature&&inPaw(p,false)){
@@ -201,5 +201,52 @@ public abstract class EntityMoonWolf extends EntityMob {
   }
   if(waitTicks==0&&samples>=13){needsSignature=false;begin(p);}
  }
- public void onUpdate(){super.onUpdate();if(age()>0)renderYawOffset=rotationYawHead=rotationYaw=facing();}
+ // Per-entity samples, never stored on a renderer (which is shared by the whole pack).
+ // Only the client uses these. Facing, collision and damage stay server-authoritative.
+ private float lastBody,bodyYaw,lastLook,lookYaw;
+ private int packetTime,previousTime,visualTime,cutFrom,blendTicks;
+ private boolean sampled;
+
+ public float visualYaw(float partial){
+  return sampled?lastBody+(bodyYaw-lastBody)*partial:renderYawOffset;
+ }
+ public float visualLook(float partial){return lastLook+(lookYaw-lastLook)*partial;}
+ public float visualAge(float partial){return previousTime+(visualTime-previousTime)*partial;}
+ public int transitionFrom(){return cutFrom;}
+ public float transitionWeight(float partial){return Math.max(0,(blendTicks-partial)/3f);}
+
+ private void sampleVisuals(){
+  int next=age();
+  float target=next>0?facing():renderYawOffset;
+  if(!sampled){bodyYaw=target;sampled=true;}
+  lastBody=MathHelper.wrapDegrees(bodyYaw);
+  // Follow the short arc across +/-180. Even a full reversal settles before the first paw impact.
+  float limit=next>0?40f:24f;
+  bodyYaw=lastBody+MathHelper.clamp(MathHelper.wrapDegrees(target-lastBody),-limit,limit);
+  lastLook=lookYaw;
+  float look=next>0?0:MathHelper.clamp(MathHelper.wrapDegrees(rotationYawHead-bodyYaw),-60f,60f);
+  lookYaw+=MathHelper.clamp(look-lastLook,-18f,18f);
+
+  // TIME is a state code as well as a clock. Never play through the unused ticks
+  // on a howl interrupt, an early landing, a pillar crash or entry into a paw attack.
+  previousTime=visualTime;
+  boolean newClip=next==0||packetTime==0||(next>130)!=(packetTime>130);
+  if(newClip||next<packetTime||next-packetTime>3){
+   if(!newClip&&next-packetTime>3&&next<=120){
+    cutFrom=visualTime;
+    blendTicks=3;
+   }else blendTicks=0;
+   previousTime=next;
+  }else if(blendTicks>0)blendTicks--;
+  // In lockstep this is precisely TIME + partialTicks. Bridge one late packet,
+  // then hold the last sample until the server catches up instead of replaying it.
+  visualTime=next==0?0:Math.min(next+2,Math.max(next+1,previousTime+1));
+  packetTime=next;
+ }
+
+ @Override public void onUpdate(){
+  super.onUpdate();
+  if(world.isRemote)sampleVisuals();
+  else if(age()>0)renderYawOffset=rotationYawHead=rotationYaw=facing();
+ }
 }

@@ -25,11 +25,11 @@ public final class EntityRoyalVanguard extends EntityMob {
  private static final DataParameter<Integer> TIME=EntityDataManager.createKey(EntityRoyalVanguard.class,DataSerializers.VARINT);
  private static final DataParameter<Float> YAW=EntityDataManager.createKey(EntityRoyalVanguard.class,DataSerializers.FLOAT);
  private static final DataParameter<Boolean> RIPOSTE=EntityDataManager.createKey(EntityRoyalVanguard.class,DataSerializers.BOOLEAN);
- public static final int IMPACT=21, END=40;
+ public static final int IMPACT=14, END=27;
  private int waitTicks;
  private EntityLivingBase locked;
  public EntityRoyalVanguard(World w){
-  super(w);setSize(.65f,1.66f);experienceValue=6;waitTicks=rand.nextInt(8);
+  super(w);setSize(.71f,1.99f);experienceValue=6;waitTicks=rand.nextInt(5);
  }
  protected void entityInit(){
   super.entityInit();dataManager.register(TIME,0);dataManager.register(YAW,0f);dataManager.register(RIPOSTE,false);
@@ -48,9 +48,39 @@ public final class EntityRoyalVanguard extends EntityMob {
   targetTasks.addTask(1,new EntityAINearestAttackableTarget<EntityPlayer>(this,EntityPlayer.class,true));
  }
  public int age(){return dataManager.get(TIME);}
+ // One render clock per knight, shared by body, shield, blade trail and sparks.
+ // Interpolate data tracker updates instead of restarting the swing each packet.
+ private float fromFrame,toFrame;
+ private int previousAge;
+ private void advanceClip(){
+  int now=age();
+  fromFrame=toFrame;
+  if(now==0){
+   // The last key already matches the idle / moving pose.
+   fromFrame=toFrame=0;
+  }else if(previousAge==0||now<previousAge){
+   fromFrame=Math.max(0,now-1);
+   toFrame=now;
+  }else if(riposte()&&previousAge<10&&now>=10){
+   // The server skips the rest of the guard on block. Blend directly into
+   // the counter, rather than trying to play the missed waiting frames.
+   toFrame=now;
+  }else{
+   float next=fromFrame+1;
+   float error=now-next;
+   toFrame=Math.min(Math.min(END,now+1.5f),next+Math.max(-.35f,Math.min(.6f,error*.4f)));
+   if(previousAge<IMPACT&&now>=IMPACT)toFrame=Math.max(IMPACT,toFrame);
+  }
+  previousAge=now;
+ }
+ public float clipTime(float partial){
+  float t=fromFrame+(toFrame-fromFrame)*Math.max(0,Math.min(1,partial));
+  // Original keys: guard 4.5..14, riposte 15, edge contact 21, rest 40.
+  return t<=IMPACT?t*(21f/IMPACT):21+(t-IMPACT)*19f/(END-IMPACT);
+ }
  public float facing(){return dataManager.get(YAW);}
  public boolean riposte(){return dataManager.get(RIPOSTE);}
- public boolean guarding(){return age()>=4&&age()<=14;}
+ public boolean guarding(){return age()>=3&&age()<=9;}
  private UUID owner(){
   UUID u=Servants.ownerOf(this);
   if(u==null&&getEntityData().hasUniqueId("necrocraft.owner"))u=getEntityData().getUniqueId("necrocraft.owner");
@@ -71,7 +101,7 @@ public final class EntityRoyalVanguard extends EntityMob {
   Entity attack=src.getTrueSource();
   if(!world.isRemote&&guarding()&&attack instanceof EntityLivingBase&&eligible((EntityLivingBase)attack)&&
     !src.isDamageAbsolute()&&!src.isUnblockable()&&inFront((EntityLivingBase)attack,.56)&&canEntityBeSeen(attack)&&amount>0){
-   locked=(EntityLivingBase)attack;dataManager.set(RIPOSTE,true);dataManager.set(TIME,15);
+   locked=(EntityLivingBase)attack;dataManager.set(RIPOSTE,true);dataManager.set(TIME,10);
    return false;
   }
   return super.attackEntityFrom(src,amount);
@@ -104,9 +134,16 @@ public final class EntityRoyalVanguard extends EntityMob {
    dataManager.set(RIPOSTE,false);dataManager.set(TIME,1);
   }
  }
- private void resetPose(){locked=null;waitTicks=8+rand.nextInt(6);dataManager.set(TIME,0);dataManager.set(RIPOSTE,false);}
+ private void resetPose(){locked=null;waitTicks=5+rand.nextInt(4);dataManager.set(TIME,0);dataManager.set(RIPOSTE,false);}
  public void onUpdate(){
   super.onUpdate();
-  if(age()>0)renderYawOffset=rotationYawHead=rotationYaw=facing();
+  if(world.isRemote)advanceClip();
+  if(age()>0){
+   rotationYaw=facing();
+   // Shortest arc across +/-180. Even a full about-face settles before contact.
+   float turn=net.minecraft.util.math.MathHelper.wrapDegrees(facing()-prevRenderYawOffset);
+   renderYawOffset=world.isRemote?prevRenderYawOffset+Math.max(-48f,Math.min(48f,turn)):facing();
+   rotationYawHead=renderYawOffset;
+  }
  }
 }

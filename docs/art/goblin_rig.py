@@ -37,13 +37,10 @@ def arbor():
  return arr
 
 def shoe():
- arr=[timber([0,0,0],[16,16,16]),plate([3.5,0,-.8],[12.5,2,16.8]),
-      plate([3.5,14,-.8],[12.5,16.5,16.8]),plate([3.5,1,-.8],[12.5,15,1.2]),
-      plate([3.5,1,14.8],[12.5,15,16.8])]
- # Strap arches up through the old rail to meet the hanger fork, keeping the underlying beam solid.
- arr.extend([plate([6.2,15,6],[9.8,29,10]),plate([4.7,27,6.5],[11.3,30,9.5]),
-     plate([4.7,29,6.5],[6.5,32,9.5]),plate([9.5,29,6.5],[11.3,32,9.5]),
-     pin([5.4,28.5,7],[10.6,30,9])])
+ # The fence above supplies the post; clear its centre, keeping both steel cuffs.
+ arr=[timber([0,0,0],[16,16,16]),plate([3.5,-.05,-.8],[12.5,2,16.8]),
+      plate([3.5,14,-.8],[12.5,16.25,5.98]),plate([3.5,14,10.02],[12.5,16.25,16.8]),
+      plate([3.5,2,-.8],[12.5,14,1.2]),plate([3.5,2,14.8],[12.5,14,16.8])]
  for y in (4,11):
      for x in (4.1,10.5):arr.extend([pin([x,y,-1.1],[x+1.4,y+1.4,.15]),pin([x,y,15.85],[x+1.4,y+1.4,17.1])])
  return arr

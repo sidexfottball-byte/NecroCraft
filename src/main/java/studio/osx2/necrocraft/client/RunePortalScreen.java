@@ -111,6 +111,7 @@ public final class RunePortalScreen extends GuiScreen {
             if (mx < cardX(i) || mx >= cardX(i) + CARD_W || my < cardY(i) || my >= cardY(i) + CARD_H) continue;
             mc.getSoundHandler().playSound(PositionedSoundRecord.getMasterRecord(SoundEvents.UI_BUTTON_CLICK, 1.2F));
             RunePortals.ask(stone, i);
+            mc.displayGuiScreen(null); // Show server feedback and prevent repeat clicks.
             return;
         }
         super.mouseClicked(mouseX, mouseY, button);

@@ -137,18 +137,19 @@ public abstract class EntityMercenary extends EntityCreature {
 
     void turnTraitor(@Nullable EntityLivingBase victim) {
         state = TRAITOR;
+        aim = null;
+        group = false;
+        dataManager.set(ACT, NONE);
+        getNavigator().clearPath();
+        setRevengeTarget(null);
         setAttackTarget(victim);
         // a moment to see the blades come out
         cooldown = second = 30;
         skill = 60;
     }
 
-    void rob(NBTTagList loot, BlockPos way) {
-        state = ROBBER;
+    void takeLoot(NBTTagList loot) {
         for (int i = 0; i < loot.tagCount(); i++) pack.appendTag(loot.get(i));
-        escape = way;
-        escapeTicks = 0;
-        setAttackTarget(null);
     }
 
     private boolean shadow() { return Servants.ownerOf(this) != null; }
@@ -158,7 +159,13 @@ public abstract class EntityMercenary extends EntityCreature {
 
     /** No one who has not turned raises a hand against its own leader, however it was struck. */
     @Override public void setAttackTarget(@Nullable EntityLivingBase target) {
-        if (target instanceof EntityPlayer && !shadow() && !traitor() && leader != null && leader.equals(target.getUniqueID())) target = null;
+        if (leader != null && !shadow()) {
+            if (state == TRAITOR) {
+                EntityPlayer owner = world.getPlayerEntityByUUID(leader);
+                target = owner != null && owner.isEntityAlive() && !owner.isCreative() && !owner.isSpectator()
+                        && getDistanceSq(owner) < 96 * 96 ? owner : null;
+            } else if (target instanceof EntityPlayer && !traitor()) target = null;
+        }
         super.setAttackTarget(target);
     }
 
@@ -187,6 +194,16 @@ public abstract class EntityMercenary extends EntityCreature {
         if (state == ROBBER) {
             flee();
             return;
+        }
+        if (state == TRAITOR && !shadow() && (getAttackTarget() != master || master == null
+                || !master.isEntityAlive() || master.isCreative() || master.isSpectator())) {
+            setAttackTarget(master);
+            if (getAttackTarget() == null) {
+                dataManager.set(ACT, NONE);
+                aim = null;
+                getNavigator().clearPath();
+                return;
+            }
         }
         if (act() != NONE) {
             perform((int) world.getTotalWorldTime() - dataManager.get(START));
@@ -242,8 +259,7 @@ public abstract class EntityMercenary extends EntityCreature {
     private void choose(@Nullable EntityPlayer master) {
         EntityLivingBase target = getAttackTarget();
         if (state == TRAITOR && !shadow()) {
-            if (master != null && master.isEntityAlive() && !master.isCreative() && getDistanceSq(master) < 40 * 40) setAttackTarget(master);
-            else if (target == null || !target.isEntityAlive()) setAttackTarget(null);
+            setAttackTarget(master);
             return;
         }
         if (shadow()) return; // the army's own orders choose for a shadow
@@ -668,6 +684,7 @@ public abstract class EntityMercenary extends EntityCreature {
         super.onDeath(source);
         if (world.isRemote) return;
         for (int i = 0; i < pack.tagCount(); i++) entityDropItem(new ItemStack(pack.getCompoundTagAt(i)), .5F);
+        while (pack.tagCount() > 0) pack.removeTag(pack.tagCount() - 1);
         MercenaryCompany.fell(this);
     }
 

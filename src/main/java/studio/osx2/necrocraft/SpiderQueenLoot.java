@@ -62,7 +62,7 @@ public final class SpiderQueenLoot {
         private static final ItemArmor.ArmorMaterial CHITIN = EnumHelper.addArmorMaterial("NECROCRAFT_QUEEN_CHITIN",
                 NecroCraft.ID + ":queen_chitin", 32, new int[]{0, 0, 5, 0}, 12, SoundEvents.ITEM_ARMOR_EQUIP_IRON, 0);
         public static final Item BLADE = identify(new Blade(QueenVariant.CRIMSON), "queen_blade", CreativeTabs.COMBAT);
-        public static final Item CHEST = identify(new Chestplate(QueenVariant.CRIMSON), "queen_chestplate", CreativeTabs.COMBAT);
+        public static final Item CHEST = identify(new Chestplate(QueenVariant.CRIMSON), "queen_chestplate", null);
         public static final Item HARPOON = identify(new PlagueHarpoon(), "plague_harpoon", CreativeTabs.TOOLS);
         private static final EnumMap<QueenVariant, Gear> VARIANT_GEAR = new EnumMap<>(QueenVariant.class);
         private static final Item[] ALL;
@@ -77,7 +77,7 @@ public final class SpiderQueenLoot {
                 if (variant == QueenVariant.CRIMSON) continue;
                 String prefix = "queen_" + variant.id + "_";
                 Item blade = identify(new Blade(variant), prefix + "blade", CreativeTabs.COMBAT);
-                Item chest = identify(new Chestplate(variant), prefix + "chestplate", CreativeTabs.COMBAT);
+                Item chest = identify(new Chestplate(variant), prefix + "chestplate", null);
                 VARIANT_GEAR.put(variant, new Gear(blade, chest));
                 items.add(blade);
                 items.add(chest);
@@ -102,12 +102,13 @@ public final class SpiderQueenLoot {
 
     private static Gear gear(QueenVariant variant) { return Items.VARIANT_GEAR.get(variant); }
 
-    private static Item identify(Item item, String name, CreativeTabs tab) {
+    private static Item identify(Item item, String name, @Nullable CreativeTabs tab) {
         return item.setRegistryName(NecroCraft.ID, name).setUnlocalizedName(NecroCraft.ID + "." + name).setCreativeTab(tab);
     }
 
     @SubscribeEvent
     public static void registerItems(RegistryEvent.Register<Item> event) {
+        QueenBladeArt.register();
         event.getRegistry().registerAll(Items.ALL);
     }
 
@@ -135,7 +136,6 @@ public final class SpiderQueenLoot {
         BestiaryProgress progress = BestiaryProgress.get(player);
         int bonus = progress == null ? 0 : 2 * progress.upgradeRank(PlayerUpgrade.LUCK);
         if (random.nextInt(100) < gearChance(CONFIG.bladeDropChance, bonus)) give(player, gear.blade, 1);
-        if (random.nextInt(100) < gearChance(CONFIG.chestplateDropChance, bonus)) give(player, gear.chest, 1);
     }
 
     public static int gearChance(int base, int bonus) { return Math.max(base, Math.min(25, base + bonus)); }
@@ -204,14 +204,7 @@ public final class SpiderQueenLoot {
             return;
         }
 
-        DamageSource source = event.getSource();
-        Entity attacker = source.getTrueSource();
-        if (attacker instanceof EntityLivingBase && source.getImmediateSource() == attacker
-                && ("player".equals(source.damageType) || "mob".equals(source.damageType))
-                && ((EntityLivingBase) attacker).getHeldItemMainhand().getItem() == gear(QueenVariant.ABYSS).blade
-                && QueenGearAbilities.dark((EntityLivingBase) attacker)) {
-            event.setAmount(event.getAmount() * (1 + QueenGearAbilities.ABYSS_DAMAGE_PERCENT / 100F));
-        }
+        QueenBladeArt.guard(event);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -246,53 +239,23 @@ public final class SpiderQueenLoot {
         @Override
         public void addInformation(ItemStack stack, @Nullable World world, List<String> tooltip, ITooltipFlag flag) {
             super.addInformation(stack, world, tooltip, flag);
-            if (variant != QueenVariant.CRIMSON) {
-                String key = getUnlocalizedName() + ".tooltip";
-                switch (variant) {
-                    case PLAGUE:
-                        tooltip.add(TextFormatting.GREEN + I18n.format(key));
-                        break;
-                    case VOID:
-                        tooltip.add(TextFormatting.LIGHT_PURPLE + I18n.format(key, QueenGearAbilities.BLINK_RANGE,
-                                QueenGearAbilities.BLINK_COOLDOWN));
-                        break;
-                    case ABYSS:
-                        tooltip.add(TextFormatting.GRAY + I18n.format(key, QueenGearAbilities.ABYSS_DAMAGE_PERCENT));
-                        break;
-                    default: break;
-                }
-                return;
-            }
-            tooltip.add(TextFormatting.LIGHT_PURPLE + I18n.format("item.necrocraft.queen_blade.tooltip.venom",
-                    CONFIG.bladeVenomSeconds));
-            tooltip.add(TextFormatting.GRAY + I18n.format("item.necrocraft.queen_blade.tooltip.damage"));
-            tooltip.add(TextFormatting.GRAY + I18n.format("item.necrocraft.queen_blade.tooltip.cooldown",
-                    CONFIG.bladeVenomCooldownSeconds));
-        }
-
-        @Override
-        public boolean hitEntity(ItemStack stack, EntityLivingBase target, EntityLivingBase attacker) {
-            if (!target.world.isRemote && target.isEntityAlive()) {
-                if (variant == QueenVariant.PLAGUE) {
-                    QueenGearAbilities.infect(target, attacker, CONTAGION, CONFIG.bladeVenomSeconds * 20);
-                } else if (variant == QueenVariant.CRIMSON) {
-                    long now = target.world.getTotalWorldTime();
-                    if (now >= target.getEntityData().getLong(VENOM_READY) && applyVenom(target, CONFIG.bladeVenomSeconds * 20)) {
-                        target.getEntityData().setLong(VENOM_READY, now + CONFIG.bladeVenomCooldownSeconds * 20L);
-                    }
-                }
-            }
-            return super.hitEntity(stack, target, attacker);
+            String key = getUnlocalizedName() + ".tooltip";
+            tooltip.add(TextFormatting.AQUA + I18n.format(key));
+            tooltip.add(TextFormatting.GRAY + I18n.format(key + ".detail", QueenBladeArt.cooldown(variant)));
         }
 
         @Override
         public ActionResult<ItemStack> onItemRightClick(World world, EntityPlayer player, EnumHand hand) {
-            if (variant == QueenVariant.VOID && player instanceof EntityPlayerMP && !player.getCooldownTracker().hasCooldown(this)
-                    && QueenGearAbilities.blink((EntityPlayerMP) player)) {
-                player.getCooldownTracker().setCooldown(this, QueenGearAbilities.BLINK_COOLDOWN * 20);
-                return new ActionResult<>(EnumActionResult.SUCCESS, player.getHeldItem(hand));
+            ItemStack stack = player.getHeldItem(hand);
+            if (player.getCooldownTracker().hasCooldown(this) || player.isSpectator())
+                return new ActionResult<>(EnumActionResult.FAIL, stack);
+            if (!world.isRemote) {
+                if (!QueenBladeArt.cast(player, variant)) return new ActionResult<>(EnumActionResult.FAIL, stack);
+                player.getCooldownTracker().setCooldown(this, QueenBladeArt.cooldown(variant) * 20);
+                stack.damageItem(1, player);
+                player.swingArm(hand);
             }
-            return super.onItemRightClick(world, player, hand);
+            return new ActionResult<>(EnumActionResult.SUCCESS, stack);
         }
 
         @Override
@@ -311,12 +274,19 @@ public final class SpiderQueenLoot {
         public boolean getIsRepairable(ItemStack blade, ItemStack ingredient) { return ingredient.getItem() == net.minecraft.init.Items.STRING; }
     }
 
+    // Legacy registry entries only: old stacks retain their model, attributes and abilities.
     private static final class Chestplate extends ItemArmor {
         private final QueenVariant variant;
 
         private Chestplate(QueenVariant variant) {
             super(Items.CHITIN, 0, EntityEquipmentSlot.CHEST);
+            setNoRepair(); // no output from the generic two-item repair recipe
             this.variant = variant;
+        }
+
+        @Override
+        public void getSubItems(CreativeTabs tab, net.minecraft.util.NonNullList<ItemStack> items) {
+            // Search and modded tabs may enumerate every registry entry.
         }
 
         @SideOnly(Side.CLIENT)

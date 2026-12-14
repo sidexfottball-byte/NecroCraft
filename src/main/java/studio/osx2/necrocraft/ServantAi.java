@@ -173,6 +173,10 @@ public final class ServantAi {
             return;
         }
         EntityLiving servant = (EntityLiving) entity;
+        if (EntityRoyalHerald.isEscort(servant)) {
+            EntityRoyalHerald.commandEscort(servant);
+            if (servant.isDead) { event.setCanceled(true); return; }
+        }
         shade(servant);
         ServantType type = ServantType.of(servant);
         if(ParrotSkills.scouting(servant)) return;

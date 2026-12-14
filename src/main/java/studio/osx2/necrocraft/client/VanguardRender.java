@@ -15,8 +15,10 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
  public static void register(){RenderingRegistry.registerEntityRenderingHandler(EntityRoyalVanguard.class,VanguardRender::new);}
  public VanguardRender(RenderManager rm){super(rm,new Rig(),.36f);}
  protected ResourceLocation getEntityTexture(EntityRoyalVanguard m){return SKIN;}
- protected void applyRotations(EntityRoyalVanguard m,float a,float yaw,float pt){
-  super.applyRotations(m,a,m.age()>0?m.facing():yaw,pt);
+ // Feet to the top of the intact plume: 29.3 model pixels at rest.
+ private static final float SCALE=32f/29.3f;
+ protected void preRenderCallback(EntityRoyalVanguard m,float pt){
+  scale(SCALE,SCALE,SCALE);
  }
  private static void point(BufferBuilder b,double a,double r,double h,int col,int alpha){
   b.pos(Math.sin(a)*r,h,Math.cos(a)*r).color(255,col,Math.max(32,col-36),alpha).endVertex();
@@ -30,12 +32,14 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
  public void doRender(EntityRoyalVanguard m,double x,double y,double z,float yaw,float pt){
   super.doRender(m,x,y,z,yaw,pt);
   if(((net.minecraft.entity.EntityLivingBase)m).deathTime>0||renderOutlines)return;
-  float t=m.age()+pt;boolean incoming=((Entity)m).ticksExisted<13;
+  float t=m.clipTime(pt);boolean incoming=((Entity)m).ticksExisted<13;
   if(!incoming&&(t<1||t>29))return;
   GL11.glPushAttrib(GL11.GL_ENABLE_BIT|GL11.GL_COLOR_BUFFER_BIT|GL11.GL_DEPTH_BUFFER_BIT|GL11.GL_CURRENT_BIT);
   pushMatrix();
   try{
-  translate(x,y+.01,z);rotate(-m.facing(),0,1,0);
+  translate(x,y+.01,z);
+  float heading=m.prevRenderYawOffset+pt*net.minecraft.util.math.MathHelper.wrapDegrees(m.renderYawOffset-m.prevRenderYawOffset);
+  rotate(-heading,0,1,0);scale(SCALE,SCALE,SCALE);
   GL11.glDisable(GL11.GL_LIGHTING);GL11.glDisable(GL11.GL_TEXTURE_2D);GL11.glDisable(GL11.GL_CULL_FACE);
   GL11.glEnable(GL11.GL_DEPTH_TEST);GL11.glEnable(GL11.GL_BLEND);GL11.glBlendFunc(770,771);GL11.glDepthMask(false);
   Tessellator tes=Tessellator.getInstance(); BufferBuilder b=tes.getBuffer();
@@ -213,14 +217,14 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
    float pace=Math.min(1,Math.max(0,speed));
    float toe=(float)Math.sin(step)*pace, sway=(float)Math.cos(step)*pace;
    float bounce=(float)Math.cos(2*step)*pace;
-   float t=m.age()>0?m.age()+age-((Entity)m).ticksExisted:0;
+   float t=m.clipTime(age-((Entity)m).ticksExisted);
    float guard=ease(0,4.5f,t)-ease(15,21,t);
-   float lift=ease(12,18,t)-ease(18,23,t);
+   float lift=ease(14,18,t)-ease(18,23,t);
    float slash=ease(18,23,t)-ease(24,38,t);
    float strain=ease(14,16,t)-ease(16,19,t);
-   float idle=(float)Math.sin(age*.126),walk=(float)Math.cos(stride*.59)*speed*(1-ease(0,5,t));
+   float idle=(float)Math.sin(age*.126);
    float weight=ease(14,18,t)-ease(18,25,t),kick=ease(20,23,t)-ease(23,31,t);
-   float march=1-ease(0,5,t)+ease(31,40,t);
+   float march=1-ease(0,5,t)+ease(31,40,t),walk=sway*march;
    torso.rotationPointX=.49f*toe*march-.42f*guard+.62f*kick;
    torso.rotateAngleZ=.045f*toe*march+.08f*weight-.13f*kick;
    torso.rotationPointY=14+.42f*bounce*march+.46f*weight+.105f*idle+.32f*guard+.42f*slash;
@@ -228,7 +232,7 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
    torso.rotateAngleX=.07f+.13f*guard+.21f*slash+.012f*idle;
    torso.rotateAngleY=.12f*walk-.27f*guard+.61f*lift-.67f*slash-.095f*kick;
    head.rotateAngleX=-torso.rotateAngleX*.86f+.012f*pitch;
-   head.rotateAngleY=(1-ease(0,5,t))*.012f*yaw-torso.rotateAngleY*.83f;
+   head.rotateAngleY=march*.012f*net.minecraft.util.math.MathHelper.wrapDegrees(yaw)-torso.rotateAngleY*.83f;
    plume.rotateAngleX=.15f*idle-.18f*walk+.26f*lift-.3f*slash;
    cape.rotateAngleX=.2f+.25f*speed+.08f*idle+.27f*slash;
    for(int i=0;i<2;i++){

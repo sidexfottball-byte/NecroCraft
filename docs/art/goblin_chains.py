@@ -5,7 +5,10 @@ from PIL import Image
 BASE=Path(__file__).resolve().parents[2]/'src/main/resources/assets/necrocraft'
 DIRECTIONS=('north','south','east','west','up','down')
 
+from goblin_uv import constrain_uv
+
 def output(name,data):
+ constrain_uv(data.get("elements", []))
  (BASE/name).write_text(json.dumps(data,indent=2)+'\n')
 
 def box(lo,hi,material='iron',rim=False):

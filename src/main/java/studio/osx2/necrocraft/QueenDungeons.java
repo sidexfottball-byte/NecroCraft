@@ -93,6 +93,7 @@ public final class QueenDungeons extends WorldSavedData {
         Site site = new Site(plan.variant, plan.entry, plan.home, plan.rematch,
                 plan.lobbyBounds == null ? plan.bounds : plan.bounds.union(plan.lobbyBounds), plan.arena, rooms);
         site.lobby = plan.lobby;
+        if (plan.voidFive) site.voidWing = new VoidWing(site.entry, site.facing(), null);
         site.echoEntry=plan.echoEntry;
         site.echoCenter=plan.echoCenter;
         site.pump = plan.pump;
@@ -142,7 +143,7 @@ public final class QueenDungeons extends WorldSavedData {
     }
 
     static boolean hasRoomsAt(WorldServer world, BlockPos entry) {
-        for (Site site : sites(world)) if (site.hasRooms() && site.arrival().equals(entry)) return true;
+        for (Site site : sites(world)) if (site.hasRoute() && site.arrival().equals(entry)) return true;
         return false;
     }
 
@@ -151,7 +152,7 @@ public final class QueenDungeons extends WorldSavedData {
         Site nearest = null;
         double distance = Double.POSITIVE_INFINITY;
         for (Site site : sites(world)) {
-            if (site.variant != variant || expandedOnly && !site.hasRooms()) continue;
+            if (site.variant != variant || expandedOnly && !site.hasRoute()) continue;
             // New portals no longer lead to the old lairs that hang in the sky.
             if (expandedOnly && QueenDungeonBuilder.buries(world) && site.lobby == null) continue;
             double candidate = player.getDistanceSqToCenter(site.entry);
@@ -635,6 +636,32 @@ public final class QueenDungeons extends WorldSavedData {
         get(world).markDirty();
     }
 
+    static void voidGuardianDead(WorldServer w,EntityVoidGuardian guardian){
+        QueenDungeons data=get(w);
+        for(Site site:data.byHome.values())
+            if(site.voidWing!=null && VoidGuardianEncounter.defeated(site.voidWing,guardian.getUniqueID())){
+                data.markDirty();
+                break;
+            }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void voidControl(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand()!=EnumHand.MAIN_HAND || !(event.getEntityPlayer() instanceof EntityPlayerMP)
+                || !(event.getWorld() instanceof WorldServer)) return;
+        EntityPlayerMP player=(EntityPlayerMP)event.getEntityPlayer();
+        if (!DungeonParty.online(player) || player.isSpectator() || player.getDistanceSqToCenter(event.getPos()) > 49) return;
+        WorldServer w=(WorldServer)event.getWorld();
+        QueenDungeons data=get(w);
+        for (Site site:data.byHome.values()) {
+            if (site.voidWing==null || !site.voidWing.use(w,player,event.getPos())) continue;
+            data.markDirty();
+            event.setCancellationResult(EnumActionResult.SUCCESS);
+            event.setCanceled(true);
+            return;
+        }
+    }
+
     @SubscribeEvent
     public static void restoreTrialExit(net.minecraftforge.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
         if(!(event.player instanceof EntityPlayerMP) || !(event.player.world instanceof WorldServer)) return;
@@ -667,6 +694,8 @@ public final class QueenDungeons extends WorldSavedData {
         }
         // Offset wave arrivals from the tick that updates puzzles and creates special guardians.
         long tick = world.getTotalWorldTime();
+        if (tick % 2 == 0) for (Site site : data.byHome.values())
+            if (site.voidWing != null && site.voidWing.tick(world,site.bounds)) data.markDirty();
         if (tick % 4 == 1) data.spawnNextWaveMember(world);
         if (tick % 20 != 0) return;
         data.showPuzzleHints(world);
@@ -719,7 +748,8 @@ public final class QueenDungeons extends WorldSavedData {
             ambienceAtRespite(world,site);
             if(site.selectionHall!=null) site.selectionHall.tick(world,site);
             if(site.mirrorHall!=null) site.mirrorHall.tick(world,site);
-            if (site.echoEntry != null && site.echoCenter != null && site.rooms.length>0 && site.rooms[0].cleared
+            if (site.echoEntry != null && site.echoCenter != null
+                    && (site.voidWing != null || site.voidInterim || site.rooms.length>0 && site.rooms[0].cleared)
                     && world.playerEntities.stream().anyMatch(p -> !p.isSpectator() && (p.getDistanceSqToCenter(site.echoEntry)<625
                             || p.getDistanceSqToCenter(site.echoCenter)<625))) {
                 EntityEchoVault.ensure(world,site);
@@ -729,7 +759,7 @@ public final class QueenDungeons extends WorldSavedData {
                     && world.playerEntities.stream().anyMatch(p -> canFight(p) && contains(site.arena,p))) {
                 site.mirror = EntityMirrorTrial.place(world, site);
             }
-            if (site.cocoons != 3 && world.playerEntities.stream().anyMatch(p -> !p.isSpectator() && contains(site.bounds,p))) {
+            if (site.voidWing == null && !site.voidInterim && site.cocoons != 3 && world.playerEntities.stream().anyMatch(p -> !p.isSpectator() && contains(site.bounds,p))) {
                 int placed = site.cocoons;
                 EnumFacing dir = site.facing();
                 BlockPos origin = site.hasRooms() ? site.entry : site.home;
@@ -823,6 +853,7 @@ public final class QueenDungeons extends WorldSavedData {
 
     private boolean spawn(WorldServer world, Site site) {
         BlockPos home = site.home;
+        if (site.voidWing != null && !site.voidWing.done()) return false;
         if (site.nextRoom() != null || !world.isAreaLoaded(home.add(-3, -1, -3), home.add(3, 4, 3))
                 || !ServantAi.safeGround(world, home)
                 || site.queen != null && world.getEntityFromUuid(site.queen) != null) return false;
@@ -1366,6 +1397,10 @@ public final class QueenDungeons extends WorldSavedData {
             if (bounds == null || arena == null) continue;
             Site site = new Site(variant, BlockPos.fromLong(row.getLong("Entry")), BlockPos.fromLong(row.getLong("Home")),
                     BlockPos.fromLong(row.getLong("Rematch")), bounds, arena, readRooms(row, variant));
+            site.voidInterim = variant == QueenVariant.VOID && !row.hasKey("Rooms") && row.getBoolean("VoidDirect");
+            if (variant == QueenVariant.VOID && !site.voidInterim && !row.hasKey("Rooms")
+                    && row.hasKey("VoidWing", Constants.NBT.TAG_COMPOUND))
+                site.voidWing = new VoidWing(site.entry,site.facing(),row.getCompoundTag("VoidWing"));
             site.defeated = row.getBoolean("Defeated");
             if (row.hasKey("Lobby")) site.lobby = BlockPos.fromLong(row.getLong("Lobby"));
             if (variant == QueenVariant.ABYSS && site.rooms.length == ROOM_COUNT
@@ -1459,6 +1494,8 @@ public final class QueenDungeons extends WorldSavedData {
             row.setLong("Rematch", site.rematch.toLong());
             row.setTag("Bounds", box(site.bounds));
             row.setTag("Arena", box(site.arena));
+            if (site.voidWing != null) row.setTag("VoidWing",site.voidWing.save());
+            if (site.voidInterim) row.setBoolean("VoidDirect", true);
             row.setBoolean("Defeated", site.defeated);
             if (site.lobby != null) row.setLong("Lobby", site.lobby.toLong());
             if (site.abyssLight != null) {
@@ -2013,6 +2050,10 @@ public final class QueenDungeons extends WorldSavedData {
             this.rooms = rooms;
         }
 
+        // An empty legacy room list must not be mistaken for an intentional direct route.
+        boolean voidInterim;
+        VoidWing voidWing;
+        boolean hasRoute() { return voidWing != null || voidInterim || hasRooms(); }
         boolean hasRooms() { return rooms.length != 0; }
 
         boolean wideAbyss() {

@@ -307,16 +307,40 @@
       ],
       "faces": {
         "north": {
-          "texture": "#iron"
+          "texture": "#iron",
+          "uv": [
+            6.8,
+            7.325,
+            9.2,
+            8.675
+          ]
         },
         "south": {
-          "texture": "#edge"
+          "texture": "#edge",
+          "uv": [
+            6.8,
+            7.325,
+            9.2,
+            8.675
+          ]
         },
         "east": {
-          "texture": "#iron"
+          "texture": "#iron",
+          "uv": [
+            7.15,
+            7.325,
+            8.85,
+            8.675
+          ]
         },
         "west": {
-          "texture": "#iron"
+          "texture": "#iron",
+          "uv": [
+            7.15,
+            7.325,
+            8.85,
+            8.675
+          ]
         },
         "up": {
           "texture": "#edge"

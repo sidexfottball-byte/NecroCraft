@@ -447,7 +447,7 @@ public final class BestiaryProgress {
                 if (!counts.hasKey(key, NBT.TAG_INT)) continue;
                 ServantType named = ServantType.byId(mob);
                 if (QueenVariant.fromSoul(mob) == null && (named == null || !named.isNamed())) {
-                    if (!"minecraft".equals(mob.getResourceDomain()) && SpiderFieldGuide.of(mob)==null && !EntityThief.ID.equals(mob) && !ServantType.isGoblin(mob) && !ServantType.isMercenary(mob) && named != ServantType.NECROMANCER) continue;
+                    if (!"minecraft".equals(mob.getResourceDomain()) && SpiderFieldGuide.of(mob)==null && !EntityThief.ID.equals(mob) && !ServantType.isGoblin(mob) && !ServantType.catalogMob(mob) && !ServantType.isMercenary(mob) && named != ServantType.NECROMANCER) continue;
                     Class<? extends Entity> entity = EntityList.getClass(mob);
                     if (entity == null || !EntityLiving.class.isAssignableFrom(entity)) continue;
                 }

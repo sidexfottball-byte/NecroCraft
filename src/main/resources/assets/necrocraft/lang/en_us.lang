@@ -2453,3 +2453,17 @@ necrocraft.merc.night=It is night. Stay close, things crawl out of the dark.
 necrocraft.merc.talk4=When this is over I will open a tavern. First mug on me.
 necrocraft.merc.talk5=The higher the gate, the richer the loot. And the fewer come back.
 necrocraft.merc.sly4=Fine gear you have. A pity if it went... missing.
+
+# S and D gate encounters
+entity.royal_vanguard.name=Royal Vanguard
+necrocraft.bestiary.mob.royal_vanguard=Royal Vanguard
+entity.royal_halberd.name=Vault Halberdier
+necrocraft.bestiary.mob.royal_halberd=Vault Halberdier
+entity.royal_herald.name=Vault Herald
+necrocraft.bestiary.mob.royal_herald=Vault Herald
+entity.trail_fang.name=Trailfang
+necrocraft.bestiary.mob.trail_fang=Trailfang
+entity.bell_mane.name=Belltoll
+necrocraft.bestiary.mob.bell_mane=Belltoll
+entity.hollow_moon.name=Hollow Moon
+tile.necrocraft.moon_column.name=Copper pillar

@@ -124,6 +124,10 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"merc_archer"),EntityMercenary.Archer.class,"merc_archer",62,this,64,2,true,0x2f5233,0xb98a4a);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"merc_berserk"),EntityMercenary.Berserk.class,"merc_berserk",63,this,64,2,true,0x6e2a22,0xd0c7b8);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"merc_alchemist"),EntityMercenary.Alchemist.class,"merc_alchemist",64,this,64,2,true,0x6b5a2a,0x7fe05a);
+        EntityRoyalVanguard.register(this);
+        EntityRoyalHalberd.register(this);
+        EntityRoyalHerald.register(this);
+        EntityMoonWolf.register(this);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
         // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
         // (NecromancerTower.Generator is kept for old worlds' sake but not registered.)
@@ -131,6 +135,10 @@ public final class NecroCraft {
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new RuneAmethyst.Generator(), 23);
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerEntityRenderers();
+            studio.osx2.necrocraft.client.VanguardRender.register();
+            studio.osx2.necrocraft.client.HalberdRender.register();
+            studio.osx2.necrocraft.client.HeraldRender.register();
+            studio.osx2.necrocraft.client.MoonRender.register();
         }
     }
 

@@ -3,6 +3,9 @@ package studio.osx2.necrocraft;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import java.util.Map;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
@@ -245,7 +248,7 @@ public final class GateSystem {
         if (!gate.spawned) {
             for (EntityPlayerMP player : players) {
                 if (player.posZ < room[0] + 1 || player.posZ > room[1] + 1) continue;
-                populate(world, gate, room, last, player, hunters(players));
+                populate(world, gate, room, last, player, encounterParty(players, gate, room));
                 gate.spawned = true;
                 CALM.put(gate.id, 0);
                 data.markDirty();
@@ -271,6 +274,7 @@ public final class GateSystem {
                         gate.marshal ? new TextComponentTranslation("necrocraft.bellion.name")
                                 : gate.trial ? new TextComponentTranslation("necrocraft.monarch.keeper")
                                 : gate.goblin() ? new TextComponentTranslation("entity.goblin_king.name")
+                                : EntityMoonWolf.hunt(gate.rank, gate) ? new TextComponentTranslation("entity.hollow_moon.name")
                                 : new TextComponentTranslation("necrocraft.gate.boss", GateRules.LETTERS[gate.rank]),
                         barColour(gate), BossInfo.Overlay.NOTCHED_10));
                 bar.setPercent(boss.getHealth() / boss.getMaxHealth());
@@ -284,7 +288,7 @@ public final class GateSystem {
         if (calm < 40) return;
         CALM.put(gate.id, 0);
         if (gate.waiting > 0) {
-            wave(world, gate, room, players.get(world.rand.nextInt(players.size())), hunters(players));
+            wave(world, gate, room, players.get(world.rand.nextInt(players.size())), encounterParty(players, gate, room));
             data.markDirty();
             return;
         }
@@ -387,6 +391,50 @@ public final class GateSystem {
         return count;
     }
 
+    private static boolean customEncounter(GateData.Gate gate) {
+        return !gate.private_() && (gate.rank == 1 || gate.rank == 5);
+    }
+
+    private static int encounterBonus(int party) {
+        return party < 2 ? 0 : party < 4 ? 1 : 2;
+    }
+
+    /** Count only participating hunters and living, contracted mercenaries in this hall. */
+    private static int encounterParty(List<EntityPlayerMP> inside, GateData.Gate gate, int[] room) {
+        if (!customEncounter(gate)) return hunters(inside);
+        int count = 0;
+        Set<UUID> members = new HashSet<>();
+        for (EntityPlayerMP player : inside) {
+            if (player.isSpectator() || player.isCreative() || !player.isEntityAlive()
+                    || player instanceof net.minecraftforge.common.util.FakePlayer
+                    || !GateRules.insideRoom(gate.id, room, player.posX, player.posY, player.posZ)
+                    || !members.add(player.getUniqueID())) continue;
+            count++;
+            BestiaryProgress progress = BestiaryProgress.get(player);
+            if (progress == null) continue;
+            net.minecraft.nbt.NBTTagCompound mercs = progress.system.getCompoundTag("Mercs");
+            if (mercs.getBoolean("Entered") && mercs.getInteger("Gate") != gate.id) continue;
+            net.minecraft.nbt.NBTTagList contracts = mercs.getTagList("Members", 10);
+            Set<Integer> counted = new HashSet<>();
+            for (Entity e : player.world.loadedEntityList) {
+                if (!(e instanceof EntityMercenary) || !e.isEntityAlive()
+                        || !GateRules.insideRoom(gate.id, room, e.posX, e.posY, e.posZ)
+                        || Servants.ownerOf(e) != null) continue;
+                EntityMercenary merc = (EntityMercenary) e;
+                int slot = merc.slot();
+                if (slot < 0 || slot >= Math.min(32, contracts.tagCount()) || merc.state() != 1
+                        || !player.getUniqueID().equals(merc.leader())) continue;
+                net.minecraft.nbt.NBTTagCompound contract = contracts.getCompoundTagAt(slot);
+                if (contract.getBoolean("Gone") || !contract.hasKey("Kind", 99)
+                        || contract.getInteger("Kind") != merc.kind().ordinal()
+                        || mercs.getBoolean("Turned") && (mercs.getInteger("Traitors") & (1 << slot)) != 0) continue;
+                if (counted.add(slot)) count++;
+            }
+        }
+        // The player can enter the room across a shared wall before the first count.
+        return Math.max(1, count);
+    }
+
     /** The boss room comes out whole; a fighting hall sends its monsters in waves. */
     /** The boss bar takes the colour of the gate's rank; the Grand Marshal and the keeper of the trial are white. */
     private static BossInfo.Color barColour(GateData.Gate gate) {
@@ -407,11 +455,11 @@ public final class GateSystem {
         // Fewer for one hunter alone, more for every other player inside this gate.
         int others = Math.max(0, hunters - 1);
         if (!boss) {
-            gate.waiting = Math.min(14, 3 + gate.rank / 2 + others * 2);
+            gate.waiting = customEncounter(gate) ? 3 + gate.rank / 2 : Math.min(14, 3 + gate.rank / 2 + others * 2);
             wave(world, gate, room, target, hunters);
             return;
         }
-        int count = gate.royal() ? 1 : gate.goblin() ? Math.min(7, 3 + others) : Math.min(6, 1 + gate.rank / 3 + others);
+        int count = gate.royal() ? 1 : gate.goblin() ? Math.min(7, 3 + others) : Math.min(6, 1 + gate.rank / 3 + (customEncounter(gate) ? encounterBonus(hunters) : others));
         spawn(world, gate, room, true, target, count);
         // The master of the hall: half as much health again for every other hunter inside, up to four hunters.
         for (EntityLiving mob : world.getEntities(EntityLiving.class, m -> m.getEntityData().getBoolean("NecroCraftGateBoss")
@@ -424,17 +472,18 @@ public final class GateSystem {
 
     /** Two monsters for a lone hunter, one more for every other; the next wave comes when this one has fallen. */
     private static void wave(WorldServer world, GateData.Gate gate, int[] room, EntityPlayerMP target, int hunters) {
-        int count = Math.min(gate.waiting, 1 + Math.max(1, hunters));
-        gate.waiting -= count;
-        spawn(world, gate, room, false, target, count);
+        if (gate.waiting <= 0) return;
+        int base = Math.min(gate.waiting, customEncounter(gate) ? 2 : 1 + Math.max(1, hunters));
+        gate.waiting -= base;
+        spawn(world, gate, room, false, target, base + (customEncounter(gate) ? encounterBonus(hunters) : 0));
     }
 
     private static void spawn(WorldServer world, GateData.Gate gate, int[] room, boolean boss, EntityPlayerMP target, int count) {
         for (int i = 0; i < count; i++) {
             boolean chief = boss && i == 0;
-            EntityLiving mob = !chief ? GateDungeon.minion(world, gate.rank) : gate.marshal ? GateDungeon.bellion(world)
+            EntityLiving mob = !chief ? EntityMoonWolf.slot(world, gate.rank, gate, boss, i, count) : gate.marshal ? GateDungeon.bellion(world)
                     : gate.trial ? GateDungeon.keeper(world)
-                    : GateDungeon.boss(world, gate.rank);
+                    : EntityMoonWolf.dungeonBoss(world, gate.rank, gate);
             BlockPos spot = chief ? GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, room[1] - 7) : freeSpot(world, gate.id, room);
             double x = spot.getX() + .5, z = spot.getZ() + .5;
             mob.setLocationAndAngles(x, GateRules.FLOOR + 1, z, 180, 0);
@@ -459,7 +508,7 @@ public final class GateSystem {
             if (chief) mob.getEntityData().setBoolean("NecroCraftGateBoss", true);
             mob.enablePersistence();
             if (world.spawnEntity(mob) && !waiting(mob)) mob.setAttackTarget(target);
-            world.spawnParticle(EnumParticleTypes.SMOKE_LARGE, x, GateRules.FLOOR + 1.5, z, 20, .4, .6, .4, .02D);
+            EntityMoonWolf.arrival(world, EnumParticleTypes.SMOKE_LARGE, x, GateRules.FLOOR + 1.5, z, 20, .4, .6, .4, .02D, new int[0], mob);
         }
         world.playSound(null, target.getPosition(), boss ? SoundEvents.ENTITY_ENDERDRAGON_GROWL : SoundEvents.ENTITY_ENDERMEN_STARE,
                 SoundCategory.HOSTILE, .7F, .6F);

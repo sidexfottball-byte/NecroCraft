@@ -64,14 +64,14 @@ public final class ServantAi {
             servant.targetTasks.removeTask(task.action);
         }
         clearAttack(servant);
-        if (SpiderFieldGuide.of(type.body())!=null) {
+        if (ServantType.usesOwnCombat(type.body())) {
             servant.tasks.addTask(0,new EntityAISwimming(servant));
         } else if (!type.legacyAi) {
             VanillaServantBehavior.install(servant);
         } else {
             installLegacyCombat(servant);
         }
-        servant.tasks.addTask(2, new FollowOwner(servant, type.legacyAi || SpiderFieldGuide.of(type.body())!=null));
+        servant.tasks.addTask(2, new FollowOwner(servant, type.legacyAi || ServantType.usesOwnCombat(type.body())));
         if (servant instanceof EntityThief) ((EntityThief) servant).servantTasks();
         if (servant instanceof EntityIgris) ((EntityIgris) servant).servantTasks();
         if (servant instanceof EntityBellion) ((EntityBellion) servant).servantTasks();
@@ -131,7 +131,7 @@ public final class ServantAi {
     }
 
     static void orderCombat(EntityLiving servant,ServantType type,EntityLivingBase target) {
-        if(!type.legacyAi && SpiderFieldGuide.of(type.body())==null) {
+        if(!type.legacyAi && !ServantType.usesOwnCombat(type.body())) {
             VanillaServantBehavior.order(servant,target);
         } else if(servant.getAttackTarget()!=target) {
             servant.getNavigator().clearPath();
@@ -144,7 +144,7 @@ public final class ServantAi {
                 || world.getEntityFromUuid(servant.getUniqueID()) != servant) {
             return false;
         }
-        if (SpiderFieldGuide.of(type.body())!=null) return true;
+        if (ServantType.usesOwnCombat(type.body())) return true;
         if (!type.legacyAi) return VanillaServantBehavior.canAttack(servant);
         return (servant instanceof EntityZombie || servant instanceof EntitySkeleton
                 || servant instanceof net.minecraft.entity.monster.EntitySpider)
@@ -195,7 +195,7 @@ public final class ServantAi {
                 || world.getEntityFromUuid(target.getUniqueID()) != target)) {
             clearAttack(servant);
         }
-        if (!legacyAi && SpiderFieldGuide.of(type.body())==null) VanillaServantBehavior.tick(servant, owner);
+        if (!legacyAi && !ServantType.usesOwnCombat(type.body())) VanillaServantBehavior.tick(servant, owner);
         if(owner!=null && !holdingAfterExchange(servant)) PetOrders.guard(servant);
         if (tooFar && (!legacyAi || !CaveSpiderSkills.fetching((EntityCreature) servant))
                 && canFollow(servant) && servant.ticksExisted % 10 == 0) {

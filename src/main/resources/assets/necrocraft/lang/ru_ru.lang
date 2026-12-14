@@ -2453,3 +2453,17 @@ necrocraft.merc.night=Ночь на дворе. Держись ближе, из 
 necrocraft.merc.talk4=Когда всё кончится, открою таверну. Заходи, первая кружка за мой счёт.
 necrocraft.merc.talk5=Говорят, чем выше ранг врат, тем жирнее добыча. И тем меньше возвращаются.
 necrocraft.merc.sly4=Красивое у тебя снаряжение. Жалко будет, если... пропадёт.
+
+# S and D gate encounters
+entity.royal_vanguard.name=Рыцарь дозора
+necrocraft.bestiary.mob.royal_vanguard=Рыцарь дозора
+entity.royal_halberd.name=Алебардист свода
+necrocraft.bestiary.mob.royal_halberd=Алебардист свода
+entity.royal_herald.name=Глашатай свода
+necrocraft.bestiary.mob.royal_herald=Глашатай свода
+entity.trail_fang.name=Следорез
+necrocraft.bestiary.mob.trail_fang=Следорез
+entity.bell_mane.name=Звонарь
+necrocraft.bestiary.mob.bell_mane=Звонарь
+entity.hollow_moon.name=Полая Луна
+tile.necrocraft.moon_column.name=Медная колонна

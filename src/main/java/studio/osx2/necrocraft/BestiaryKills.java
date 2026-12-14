@@ -166,7 +166,7 @@ public final class BestiaryKills {
         // an honest hunter gives no shadow: only one that turned on its leader
         if (victim instanceof EntityMercenary && !((EntityMercenary) victim).traitor()) return false;
         return mob != null && ("minecraft".equals(mob.getResourceDomain()) || SpiderFieldGuide.of(mob) != null || EntityThief.ID.equals(mob)
-                || ServantType.isGoblin(mob) || ServantType.isMercenary(mob) || type == ServantType.NECROMANCER)
+                || ServantType.isGoblin(mob) || ServantType.catalogMob(mob) || ServantType.isMercenary(mob) || type == ServantType.NECROMANCER)
                 && (type == null || type.isEnabled());
     }
 

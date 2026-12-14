@@ -143,7 +143,23 @@ public enum ServantType {
     MERC_ASSASSIN(new ResourceLocation(NecroCraft.ID,"merc_assassin"),Category.MONSTER,70,1,1,false,EntityMercenary.Assassin::new,null),
     MERC_ARCHER(new ResourceLocation(NecroCraft.ID,"merc_archer"),Category.MONSTER,70,1,1,false,EntityMercenary.Archer::new,null),
     MERC_BERSERK(new ResourceLocation(NecroCraft.ID,"merc_berserk"),Category.MONSTER,70,1,1,false,EntityMercenary.Berserk::new,null),
-    MERC_ALCHEMIST(new ResourceLocation(NecroCraft.ID,"merc_alchemist"),Category.MONSTER,70,1,1,false,EntityMercenary.Alchemist::new,null);
+    MERC_ALCHEMIST(new ResourceLocation(NecroCraft.ID,"merc_alchemist"),Category.MONSTER,70,1,1,false,EntityMercenary.Alchemist::new,null),
+    // Keep this order: existing shortcut and saved type ordinals must not move.
+    CATALOG_ROYAL_VANGUARD("necrocraft:royal_vanguard",30,1,1,EntityRoyalVanguard::new),
+    CATALOG_ROYAL_HALBERD("necrocraft:royal_halberd",45,1,1,EntityRoyalHalberd::new),
+    CATALOG_ROYAL_HERALD("necrocraft:royal_herald",50,1,1,EntityRoyalHerald::new),
+    CATALOG_TRAIL_FANG("necrocraft:trail_fang",30,1,1,EntityTrailFang::new),
+    CATALOG_BELL_MANE("necrocraft:bell_mane",40,1,1,EntityBellMane::new);
+
+    static boolean catalogMob(ResourceLocation id) {
+        ServantType type = id == null ? null : byId(id);
+        return type == CATALOG_ROYAL_VANGUARD || type == CATALOG_ROYAL_HALBERD
+            || type == CATALOG_ROYAL_HERALD || type == CATALOG_TRAIL_FANG || type == CATALOG_BELL_MANE;
+    }
+
+    static boolean usesOwnCombat(ResourceLocation id) {
+        return catalogMob(id) || SpiderFieldGuide.of(id) != null;
+    }
 
     /** A hunter that can be raised as a shadow, by its entity id. */
     static boolean isMercenary(ResourceLocation mob) {

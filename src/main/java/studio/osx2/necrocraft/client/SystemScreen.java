@@ -590,7 +590,6 @@ public final class SystemScreen extends GuiScreen {
         if (tree != null) {
             if (tree.key(typed, key)) return;
         } else if (section == CREATURES && creatures.key(typed, key)) return;
-        else if (key == Keyboard.KEY_ESCAPE && section == HERO && hero.back()) return;
         if (BestiaryClient.isBestiaryKey(key)) {
             mc.displayGuiScreen(null);
             mc.setIngameFocus();

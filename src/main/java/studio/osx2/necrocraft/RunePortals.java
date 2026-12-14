@@ -37,11 +37,11 @@ public final class RunePortals {
     public static int price(int index) { return isGate(index) ? GATE_PRICE[index] : LAIR_PRICE[index - GATES]; }
 
     /** Rank letter of a gate entry. */
-    public static String letter(int index) { return GateRules.LETTERS[index]; }
+    public static String letter(int index) { return GateRules.LETTERS[isGate(index) ? index : LAIRS[index - GATES].rank()]; }
 
-    public static int level(int index) { return GateRules.LEVELS[index]; }
+    public static int level(int index) { return GateRules.LEVELS[isGate(index) ? index : LAIRS[index - GATES].rank()]; }
 
-    public static String lairKey(int index) { return LAIRS[index - GATES].nameKey(); }
+    public static String lairKey(int index) { return LAIRS[index - GATES] == LairPortalKind.STANDARD ? "necrocraft.rune_portal.crimson_lair" : LAIRS[index - GATES].nameKey(); }
 
     public static int lairColor(int index) { return LAIRS[index - GATES].color; }
 
@@ -79,6 +79,10 @@ public final class RunePortals {
         }
 
         void failed() { say(player, "failed"); }
+
+        void ritual(WorldServer world, BlockPos portal, EnumFacing facing, int rank) {
+            sendRitual(world, stone.getPosition(), portal, facing, rank, player.getEntityId(), stone.getEntityId());
+        }
 
         void pay() {
             lastBuy.put(player, player.world.getTotalWorldTime());
@@ -127,6 +131,9 @@ public final class RunePortals {
             BlockPos pos = nearbyGate(world, stone.getPosition(), toward);
             if (pos == null || GateSystem.open(world, pos, index) == null) { say(player, "no_room"); return; }
             purchase.pay();
+            BlockPos rune = stone.getPosition();
+            EnumFacing side = EnumFacing.getFacingFromVector(pos.getX() - rune.getX(), 0, pos.getZ() - rune.getZ());
+            purchase.ritual(world, pos, side, index);
         } else {
             LairPortalKind kind = LAIRS[index - GATES];
 
@@ -154,12 +161,56 @@ public final class RunePortals {
         }
     }
 
+    private static void sendRitual(WorldServer world, BlockPos rune, BlockPos portal, EnumFacing facing, int rank,
+                                   int buyer, int stoneId) {
+        int dimension = world.provider.getDimension();
+        Ritual message = new Ritual(dimension, rune, portal, rank, facing.getHorizontalIndex(), buyer, stoneId);
+        channel.sendToAllAround(message, new NetworkRegistry.TargetPoint(dimension, portal.getX() + .5,
+                portal.getY() + 1.5, portal.getZ() + .5, 48));
+    }
+
     // ------------------------------------------------------------------------------------------------ the wire
 
     public static void register() {
         channel = NetworkRegistry.INSTANCE.newSimpleChannel(NecroCraft.ID + "_runes");
         channel.registerMessage(Ask.Handler.class, Ask.class, 0, Side.SERVER);
         channel.registerMessage(StateHandler.class, State.class, 1, Side.CLIENT);
+        channel.registerMessage(RitualHandler.class, Ritual.class, 2, Side.CLIENT);
+    }
+
+    private static final java.util.concurrent.ConcurrentLinkedQueue<Ritual> CLIENT_RITUALS =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    public static Ritual pollRitual() { return CLIENT_RITUALS.poll(); }
+
+    public static final class Ritual implements IMessage {
+        public int dimension, rank, facing, buyer, stone;
+        public BlockPos rune, portal;
+
+        public Ritual() {}
+
+        Ritual(int dimension, BlockPos rune, BlockPos portal, int rank, int facing, int buyer, int stone) {
+            this.dimension = dimension; this.rune = rune; this.portal = portal;
+            this.rank = rank; this.facing = facing; this.buyer = buyer; this.stone = stone;
+        }
+
+        @Override public void toBytes(ByteBuf b) {
+            b.writeInt(dimension); b.writeLong(rune.toLong()); b.writeLong(portal.toLong());
+            b.writeByte(rank); b.writeByte(facing); b.writeInt(buyer); b.writeInt(stone);
+        }
+
+        @Override public void fromBytes(ByteBuf b) {
+            dimension = b.readInt(); rune = BlockPos.fromLong(b.readLong()); portal = BlockPos.fromLong(b.readLong());
+            rank = b.readUnsignedByte(); facing = b.readUnsignedByte(); buyer = b.readInt(); stone = b.readInt();
+        }
+    }
+
+    public static final class RitualHandler implements IMessageHandler<Ritual, IMessage> {
+        @Override public IMessage onMessage(Ritual ritual, MessageContext context) {
+            if (ritual.rank < GateRules.COUNT && ritual.facing < 4)
+                CLIENT_RITUALS.offer(ritual);
+            return null;
+        }
     }
 
     /** Client: buy entry {@code index} at the stone with this entity id; a negative index only asks for the purse. */

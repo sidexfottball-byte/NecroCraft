@@ -25,11 +25,23 @@ public final class RunePortalScreen extends GuiScreen {
 
     private RunePortalScreen(int stone) { this.stone = stone; }
 
+    /** A successful purchase closes only the buyer's matching rune menu; nearby players just see the effect. */
+    private static void playRitual(RunePortals.Ritual ritual) {
+        Minecraft client = Minecraft.getMinecraft();
+        if (client.world == null || client.player == null || client.world.provider.getDimension() != ritual.dimension) return;
+        if (client.player.getEntityId() == ritual.buyer && client.currentScreen instanceof RunePortalScreen
+                && ((RunePortalScreen) client.currentScreen).stone == ritual.stone) client.displayGuiScreen(null);
+        RunePortalRitualFx.begin(ritual.dimension, ritual.rune, ritual.portal, ritual.rank, ritual.facing);
+    }
+
     /** Opens the window when the server says a stone was touched. */
     @Mod.EventBusSubscriber(modid = "necrocraft", value = Side.CLIENT)
     public static final class Opener {
         @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
-            if (event.phase != TickEvent.Phase.END || RunePortals.openFor < 0) return;
+            if (event.phase != TickEvent.Phase.END) return;
+            RunePortals.Ritual ritual;
+            while ((ritual = RunePortals.pollRitual()) != null) playRitual(ritual);
+            if (RunePortals.openFor < 0) return;
             int stone = RunePortals.openFor;
             RunePortals.openFor = -1;
             Minecraft.getMinecraft().displayGuiScreen(new RunePortalScreen(stone));
@@ -77,14 +89,28 @@ public final class RunePortalScreen extends GuiScreen {
             int x = cardX(i), y = cardY(i), price = RunePortals.price(i);
             boolean over = mx >= x && mx < x + CARD_W && my >= y && my < y + CARD_H, rich = RunePortals.shownAmethyst >= price;
             frame(x, y, CARD_W, CARD_H, over ? 0xff30184f : 0xff22123a, over ? 0xffe0b8ff : 0xff6a3a9a);
-            int color = RunePortals.isGate(i) ? RunePortals.gateColor(i) : RunePortals.lairColor(i);
+            boolean gate = RunePortals.isGate(i);
+            int color = gate ? RunePortals.gateColor(i) : RunePortals.lairColor(i);
             drawRect(x + 3, y + 3, x + 7, y + CARD_H - 3, 0xff000000 | color);
-            String name = RunePortals.isGate(i) ? I18n.format("necrocraft.rune_portal.gate", RunePortals.letter(i)) : I18n.format(RunePortals.lairKey(i));
-            fontRenderer.drawStringWithShadow(name, x + 12, y + 5, 0xffffffff);
-            String sub = RunePortals.isGate(i) ? I18n.format("necrocraft.rune_portal.level", RunePortals.level(i)) : I18n.format("necrocraft.rune_portal.lair");
-            fontRenderer.drawStringWithShadow(sub, x + 12, y + 18, 0xff9d8ab8);
-            String cost = RunePortals.price(i) + "";
+            String rank = RunePortals.letter(i);
+            String name = gate ? I18n.format("necrocraft.rune_portal.gate", rank) : I18n.format(RunePortals.lairKey(i));
+            String cost = Integer.toString(price);
             int tx = x + CARD_W - 26 - fontRenderer.getStringWidth(cost);
+            int titleX = x + 12;
+            int titleRoom = tx - titleX - 6;
+            if (gate) {
+                drawFitted(name, titleX, y + 5, titleRoom);
+            } else {
+                int badgeWidth = Math.max(12, fontRenderer.getStringWidth(rank) + 6);
+                int maxName = titleRoom - badgeWidth - 5;
+                int nameWidth = drawFitted(name, titleX, y + 5, maxName);
+                int badgeX = titleX + nameWidth + 5;
+                frame(badgeX, y + 3, badgeWidth, 12, 0xff362248, 0xff000000 | color);
+                fontRenderer.drawStringWithShadow(rank, badgeX + (badgeWidth - fontRenderer.getStringWidth(rank)) / 2,
+                        y + 5, 0xff000000 | color);
+            }
+            String sub = I18n.format("necrocraft.rune_portal.level", RunePortals.level(i));
+            fontRenderer.drawStringWithShadow(sub, titleX, y + 18, 0xff9d8ab8);
             fontRenderer.drawStringWithShadow(cost, tx, y + 11, rich ? 0xffe9c8ff : 0xffff7a7a);
             GlStateManager.pushMatrix();
             GlStateManager.translate(x + CARD_W - 21, y + 7, 0);
@@ -103,6 +129,22 @@ public final class RunePortalScreen extends GuiScreen {
         GlStateManager.popMatrix();
         GlStateManager.popMatrix();
         super.drawScreen(mouseX, mouseY, partialTicks);
+    }
+
+    /** Fits localized titles without hiding either the rank or the price. */
+    private int drawFitted(String text, int x, int y, int width) {
+        int natural = fontRenderer.getStringWidth(text);
+        if (natural <= width) {
+            fontRenderer.drawStringWithShadow(text, x, y, 0xffffffff);
+            return natural;
+        }
+        float fit = width / (float) Math.max(1, natural);
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y + (1 - fit) * 4, 0);
+        GlStateManager.scale(fit, fit, 1);
+        fontRenderer.drawStringWithShadow(text, 0, 0, 0xffffffff);
+        GlStateManager.popMatrix();
+        return width;
     }
 
     @Override protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {

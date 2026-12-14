@@ -151,6 +151,7 @@ public final class VanillaServantBehavior {
     }
 
     static boolean canAttack(EntityLiving servant) {
+        if (servant instanceof EntityMercenary.Healer) return false;
         if (servant instanceof EntitySlime) {
             return servant instanceof EntityMagmaCube || !((EntitySlime) servant).isSmallSlime();
         }

@@ -305,6 +305,8 @@ public final class EntitySpiderQueen extends EntitySpider {
     void qaAttack(String action, EntityPlayerMP target) throws CommandException {
         requireQaIdle();
         String attackId = action.toLowerCase(Locale.ROOT);
+        if (variant() == QueenVariant.PLAGUE && !java.util.Arrays.asList("special", "acid_spit", "roots", "molt", "sickle", "ram").contains(attackId))
+            throw new CommandException("Green Queen: acid_spit, roots, sickle, molt, ram.");
         if (attackId.equals("special") || QueenVariantCombat.isQaAttack(attackId)) {
             qaVariantAttack(attackId, target);
             return;
@@ -625,9 +627,11 @@ public final class EntitySpiderQueen extends EntitySpider {
         }
         if (state == QueenPose.IDLE) {
             if (!automatic) return;
-            if (servant != null && (target == null || servant == getRevengeTarget()
+            if (servant != null && (variant() != QueenVariant.PLAGUE || target == null)
+                    && (target == null || servant == getRevengeTarget()
                     || getDistanceSq(servant) < Math.min(49, getDistanceSq(target)))) {
                 party.add(Servants.ownerOf(servant));
+                if (variant() == QueenVariant.PLAGUE) { seek(servant, now); return; }
                 if (now >= readyAt && getDistanceSq(servant) <= 5.25 * 5.25 && canEntityBeSeen(servant)) {
                     turnToward(servant.posX, servant.posZ);
                     getNavigator().clearPath();
@@ -1018,6 +1022,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private boolean specialAttack(EntityPlayerMP target, long now) {
+        if (variant() == QueenVariant.PLAGUE) return false;
         if (target == null) return false;
         if (now >= nextGrab && onGround && !squeezed() && !isInvisible()) {
             EntityPlayerMP victim = nearbyPlayers().stream().filter(this::canGrab)
@@ -1395,13 +1400,6 @@ public final class EntitySpiderQueen extends EntitySpider {
                 readyAt = world.getTotalWorldTime() + 3;
                 return;
             case SCREAM:
-                PlagueArena ring=plagueRing();
-                if (ring!=null) {
-                    if (variantCombat!=null) variantCombat.clear();
-                    clearWallHelpers(world);
-                    wallFight=new PlagueWallFight(this,ring,phase);
-                    return;
-                }
                 if (phase == 3 && (variant() == QueenVariant.CRIMSON || qaScreamCocoon)) {
                     beginHealingCocoon(world, world.getTotalWorldTime());
                     return;
@@ -1481,6 +1479,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private void phaseBurst(WorldServer server) {
+        if (variant() == QueenVariant.PLAGUE) return;
         int color = variant() == QueenVariant.CRIMSON ? (phase == 3 ? 0xFF121C : 0xFF4F1C) : variant().color;
         Vec3d center = getPositionVector();
         for (int i = 0; i < 18; i++) {
@@ -1581,6 +1580,7 @@ public final class EntitySpiderQueen extends EntitySpider {
     boolean partyContains(EntityPlayerMP player) {return party.contains(player.getUniqueID());}
 
     private void pushWave(WorldServer world, double radius) {
+        if (variant() == QueenVariant.PLAGUE) return;
         circle(world, getPositionVector(), radius, EnumParticleTypes.SPELL_WITCH);
         for (EntityPlayerMP player : nearbyPlayers()) {
             if (player.getDistanceSq(this) > radius * radius) continue;
@@ -2058,6 +2058,7 @@ public final class EntitySpiderQueen extends EntitySpider {
                 EntityPlayerMP player = server.getMinecraftServer().getPlayerList().getPlayerByUUID(id);
                 if (player != null) {
                     BestiaryKills.recordQueenVictory(player, variant());
+                    if (variant() == QueenVariant.CRIMSON) RuneSites.award(player, 14);
                     if (player.world == world && player.isEntityAlive()) {
                         if (fighters.contains(id) && combatant(player)) {
                             if (variant() == QueenVariant.VOID && dungeonBoss) PersonalTrials.mark(player, PersonalTrials.VOID_WIN);

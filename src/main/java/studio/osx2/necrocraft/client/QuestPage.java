@@ -81,14 +81,6 @@ final class QuestPage {
             GlStateManager.popMatrix();
         }
 
-        for (int i = 0; i < 3; i++) {
-            boolean owned = rank > i;
-            int x = 104 + i * 104;
-            ui.box(x, 236, 100, 20, 0x99122846, owned ? 0xff6ccf6a : SystemScreen.LINE);
-            ui.centred(text("perk." + i), x + 50, 242, 92, owned ? SystemScreen.WHITE : SystemScreen.MUTED);
-            if (SystemScreen.inside(mx, my, x, 236, 100, 20))
-                ui.tip(owned ? text("perk." + i + ".desc", RankSkillKeys.name(i)) : text("perk.locked", rankName(i + 1)));
-        }
     }
 
     void click(int mx, int my) {

@@ -98,7 +98,7 @@ public final class RuneSlots {
             lines.add(TextFormatting.GRAY + I18n.format("necrocraft.rune.put"));
         } else {
             lines.add(I18n.format("item.necrocraft.rune_" + RuneItem.KINDS[kind] + ".name"));
-            lines.add(TextFormatting.LIGHT_PURPLE + I18n.format("necrocraft.rune." + RuneItem.KINDS[kind]));
+            lines.add(TextFormatting.LIGHT_PURPLE + I18n.format("necrocraft.rune." + (RuneItem.active(kind) ? RuneItem.KINDS[kind] : "retired")));
         }
         GuiUtils.drawHoveringText(lines, event.getMouseX(), event.getMouseY(), gui.width, gui.height, 220, mc.fontRenderer);
         RenderHelper.disableStandardItemLighting();

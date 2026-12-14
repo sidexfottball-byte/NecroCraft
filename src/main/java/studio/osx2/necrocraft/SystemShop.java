@@ -61,7 +61,6 @@ public final class SystemShop {
                 String id = item.getRegistryName().getResourcePath();
                 if (id.startsWith("queen") && id.endsWith("blade")) wares.add(new Ware(new ItemStack(item), 900, 2));
             }
-            for (int rune = 0; rune < RuneItem.KINDS.length; rune++) wares.add(new Ware(new ItemStack(RuneItem.ITEM, 1, rune), 600, 1));
             for (ItemSuit.Suit suit : ItemSuit.Suit.values())
                 for (int i = 0; i < 4; i++) wares.add(new Ware(new ItemStack(suit.piece(i)), suit.price, suit.rank));
             wares.add(new Ware(new ItemStack(Items.GOLDEN_APPLE), 80, 0));

@@ -14,7 +14,7 @@ import net.minecraft.world.World;
 /** The hunters' own effects, drawn by hand on the client: a flying bolt, a ring of healing, a blade arc, a shock. */
 public final class EntityMercFx extends Entity {
     public static final int BOLT = 0, HEAL = 1, SLASH = 2, BASH = 3, ARROW = 4, FLASK = 5, SPLASH = 6, WAVE = 7, WAVE_HEAL = 8,
-            BLINK = 9, RAGE = 10;
+            BLINK = 9, RAGE = 10, MEND = 11, GROVE = 12, VEIL = 13;
     private static final DataParameter<Integer> KIND = EntityDataManager.createKey(EntityMercFx.class, DataSerializers.VARINT);
 
     private EntityLivingBase thrower, target;
@@ -120,6 +120,10 @@ public final class EntityMercFx extends Entity {
     @Override public void onUpdate() {
         super.onUpdate();
         if (!flies()) {
+            if (kind() == MEND || kind() == GROVE || kind() == VEIL) {
+                if (ticksExisted > (kind() == GROVE ? 32 : 22)) setDead();
+                return;
+            }
             if (ticksExisted > (kind() == HEAL || kind() == WAVE_HEAL || kind() == RAGE ? 20 : kind() == SPLASH ? 30 : 9)) setDead();
             return;
         }

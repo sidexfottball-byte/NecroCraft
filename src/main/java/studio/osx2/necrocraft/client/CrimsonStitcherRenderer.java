@@ -89,8 +89,8 @@ final class CrimsonStitcherRenderer extends RenderLiving<EntityCrimsonStitcher> 
             root.render(scale);
         }
         private void relay(EntityCrimsonStitcher spider,float tick,float scale){
-            int age=spider.age();
-            StitchSweep frame=new StitchSweep(spider.role(),spider.axis(),age<0?0:age+tick-spider.ticksExisted);
+            double age=spider.renderAge(tick-spider.ticksExisted);
+            StitchSweep frame=new StitchSweep(spider.role(),spider.axis(),max(0,age));
             double t=frame.t,spin=frame.spin,f=frame.progress,angle=frame.angle;
             double breath=age<0?sin(tick*.14):sin(t*4*PI/8.6);
             double load=StitchSweep.pulse(t,.73,.36),shoot=StitchSweep.pulse(t,1.045,.16);

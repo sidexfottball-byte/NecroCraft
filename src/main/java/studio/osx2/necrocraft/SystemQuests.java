@@ -407,9 +407,6 @@ public final class SystemQuests {
                     Challenges.start(player, quest);
                     break;
                 }
-                case 10:
-                case 11:
-                case 12: RankSkills.cast(player, action - 10); return;
                 default: break;
             }
         } catch (CommandException e) {

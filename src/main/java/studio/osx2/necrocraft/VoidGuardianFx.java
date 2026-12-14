@@ -20,7 +20,7 @@ import net.minecraftforge.fml.relauncher.Side;
 /** Original guardian FX. The server sends points in batches; textures never travel over the network. */
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class VoidGuardianFx {
-    public static final int STYLES=20;
+    public static final int STYLES=30;
     private static final int MAX_BATCH=512;
     private static final Map<WorldServer,List<Burst>> PENDING=new IdentityHashMap<>();
     private static final SimpleNetworkWrapper CHANNEL=NetworkRegistry.INSTANCE.newSimpleChannel("necro_void_fx");

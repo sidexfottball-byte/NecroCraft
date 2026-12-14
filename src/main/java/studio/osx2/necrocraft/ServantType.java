@@ -289,7 +289,7 @@ public enum ServantType {
         switch (this) {
             case COW: case MOOSHROOM: case CHICKEN: case SHEEP: case PIG: case RABBIT: case SQUID:
             case HORSE: case DONKEY: case MULE: case SKELETON_HORSE: case ZOMBIE_HORSE: case LLAMA: case OCELOT:
-            case VILLAGER:
+            case VILLAGER: case THIEF:
                 return true;
             default:
                 return false;

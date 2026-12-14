@@ -22,6 +22,7 @@ import org.lwjgl.input.Keyboard;
 
 import studio.osx2.necrocraft.BestiaryProgressNetwork;
 import studio.osx2.necrocraft.HookSpiderShot;
+import studio.osx2.necrocraft.ExecutionerParry;
 import studio.osx2.necrocraft.NecroCraft;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
@@ -29,7 +30,7 @@ public final class QueenGripOverlay {
     private static long gripId;
     private static int progress, ticksLeft, duration, age;
     private static float previousFill, fill, tempo, previousTempo;
-    private static boolean steady, expired, taming, tethered, choked, piled;
+    private static boolean steady, expired, taming, tethered, choked, piled, parrying;
     private static long lastClick, successAt;
     private static WorldClient gripWorld;
     private static EntityPlayerSP gripPlayer;
@@ -46,7 +47,8 @@ public final class QueenGripOverlay {
                     else clear();
                 }
             } else if (client.world != null && client.player != null && client.player.isEntityAlive()) {
-                if (gripId != id || !held(client)) {
+                boolean newGrip=gripId!=id||!held(client);
+                if (newGrip) {
                     duration = Math.max(1, time);
                     age = 0;
                     lastClick = successAt = 0;
@@ -58,13 +60,14 @@ public final class QueenGripOverlay {
                 tethered = HookSpiderShot.isEscapeInput(id);
                 choked = studio.osx2.necrocraft.EntityIgris.isChokeInput(id);
                 piled = studio.osx2.necrocraft.GoblinTactics.isPileInput(id);
+                parrying = ExecutionerParry.isInput(id);
                 gripWorld = client.world;
                 gripPlayer = client.player;
                 progress = MathHelper.clamp(meter, 0, 100);
                 steady = rhythm;
                 expired = time == 0 && progress < 100;
                 if (progress == 100) previousFill = fill = 100;
-                ticksLeft = time;
+                ticksLeft = parrying&&!newGrip&&progress<100?Math.min(time,ticksLeft):time;
                 suppressActions(client);
             }
         });
@@ -108,7 +111,8 @@ public final class QueenGripOverlay {
         if (!held(client) || client.currentScreen != null || button < 0) return;
         // LWJGL emits button press/release events, not repeats while a button is held.
         boolean escapeButton = tethered && button - 100 == client.gameSettings.keyBindBack.getKeyCode();
-        if (event.isButtonstate() && (escapeButton || !tethered && button == 0)) sendInput();
+        boolean attack=button-100==client.gameSettings.keyBindAttack.getKeyCode();
+        if (event.isButtonstate() && (parrying ? attack : escapeButton || !tethered && button == 0)) sendInput();
         if (button == 0 || button - 100 == client.gameSettings.keyBindAttack.getKeyCode()
                 || button - 100 == client.gameSettings.keyBindUseItem.getKeyCode()) {
             event.setCanceled(true);
@@ -119,10 +123,10 @@ public final class QueenGripOverlay {
     public static void key(InputEvent.KeyInputEvent event) {
         Minecraft client = Minecraft.getMinecraft();
         if (!held(client)) return;
-        if (tethered && client.currentScreen == null && Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent()) {
+        if ((tethered||parrying) && client.currentScreen == null && Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent()) {
             int key = Keyboard.getEventKey();
             if (key == 0) key = Keyboard.getEventCharacter() + 256;
-            if (key == client.gameSettings.keyBindBack.getKeyCode()) sendInput();
+            if (key == (parrying?client.gameSettings.keyBindAttack:client.gameSettings.keyBindBack).getKeyCode()) sendInput();
         }
         suppressActions(client);
     }
@@ -166,6 +170,10 @@ public final class QueenGripOverlay {
         boolean freed=progress==100 && (held(client)||sameSession(client)&&release<.76);
         if (client.gameSettings.hideGUI || !held(client)&&!freed) return;
         ScaledResolution screen = event.getResolution();
+        if (parrying) {
+            drawParry(client,screen,event.getPartialTicks(),freed);
+            return;
+        }
         float partial = event.getPartialTicks();
         float elapsed = age + partial;
         float entry = (float)(1-WheelMotion.ease(elapsed/5));
@@ -233,6 +241,38 @@ public final class QueenGripOverlay {
                 if(remaining>0) Gui.drawRect(x,y+47,x+remaining,y+49,RitualGilding.mix(0xffc9996e,0xffff666c,urgency));
             }
         } finally {GlStateManager.popMatrix();}
+    }
+
+    private static void drawParry(Minecraft mc,ScaledResolution screen,float partial,boolean won) {
+        int w=Math.min(206,screen.getScaledWidth()-12);
+        if(w<90)return;
+        int x=(screen.getScaledWidth()-w)/2, y=screen.getScaledHeight()*2/3-18;
+        final int l=x+14, r=x+w-14, track=y+28;
+        double age=MathHelper.clamp(ExecutionerParry.TIMEOUT-ticksLeft+partial,0,ExecutionerParry.TIMEOUT);
+        int next=Math.min(ExecutionerParry.BEATS,progress*ExecutionerParry.BEATS/100);
+        boolean now=!won&&ExecutionerParry.inWindow(age,next);
+        int title=won||now?0xffdeffe0:0xffffdeb6;
+        RitualGilding.button(mc,x,y,w,42,won?.60F:now?.33F:.14F,true);
+        Gui.drawRect(x+7,y+6,x+w-7,y+36,0xe719161d);
+        String status=I18n.format("necrocraft.executioner.parry."+(won?"open":now?"press":"hold"),net.minecraft.client.settings.GameSettings.getKeyDisplayString(mc.gameSettings.keyBindAttack.getKeyCode()));
+        centered(mc,status,x+w/2,y+7,w-48,title);
+        String count=next+"/"+ExecutionerParry.BEATS;
+        SmoothFont.get().drawStringWithShadow(count,x+w-13-SmoothFont.get().getStringWidth(count),y+9,title);
+        Gui.drawRect(l-1,track-1,r+1,track+7,0xff715b54);
+        Gui.drawRect(l,track,r,track+6,0xff2a212d);
+        for(int beat=0;beat<ExecutionerParry.BEATS;beat++){
+            int first=l+Math.round((r-l)*ExecutionerParry.first(beat)/(float)ExecutionerParry.TIMEOUT);
+            int last=l+Math.round((r-l)*(ExecutionerParry.last(beat)+1)/(float)ExecutionerParry.TIMEOUT);
+            boolean cleared=beat<next;
+            int base=cleared?0xff65c687:beat==next?0xff509e69:0xff385846;
+            Gui.drawRect(first,track,last,track+6,base);
+            Gui.drawRect(first,track,last,track+1,cleared?0xffc7ffe4:beat==next?0xff9bf0a9:0xff60856b);
+            RitualGilding.gem((first+last)/2,track-5,cleared?2:1,cleared?0xffc7ffe4:0xff789380);
+        }
+        if(!won){
+            int cursor=l+(int)Math.round((r-l)*age/ExecutionerParry.TIMEOUT);
+            Gui.drawRect(cursor-1,track-2,cursor+1,track+8,0xfff5ffeb);
+        }
     }
 
     private static void centered(Minecraft mc,String text,int x,int y,int width,int color) {

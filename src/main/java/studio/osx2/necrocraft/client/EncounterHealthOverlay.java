@@ -51,6 +51,7 @@ public final class EncounterHealthOverlay extends Gui {
                     case "S": return Style.IGRIS;
                     default: return null;
                 }
+            case "entity.hollow_moon.name": return Style.D;
             case "entity.goblin_king.name": return Style.KING;
             case "entity.necrocraft.igris.name": return Style.IGRIS;
             case "necrocraft.monarch.keeper": return Style.KEEPER;

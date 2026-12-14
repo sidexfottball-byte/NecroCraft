@@ -67,9 +67,5 @@ public final class ManaOverlay {
         } finally {
             GlStateManager.popMatrix();
         }
-        PersonalSkill skill = RitualWheel.hudSelection();
-        if (skill != null && !ParrotScoutCamera.isViewing() && y >= 46) {
-            RitualStatus.draw(client, skill, right - 17, y - 28, 24, mana, event.getPartialTicks(), false);
-        }
     }
 }

@@ -1,4 +1,5 @@
 package studio.osx2.necrocraft;
+import net.minecraft.entity.EntityLiving;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
@@ -2054,6 +2055,102 @@ public final class QueenDungeons extends WorldSavedData {
         boolean voidInterim;
         VoidWing voidWing;
         boolean hasRoute() { return voidWing != null || voidInterim || hasRooms(); }
+        LairSoundscape.Scene greenMusic(WorldServer world, EntityPlayerMP listener) {
+            if (contains(arena, listener)) {
+                Entity boss = defeated || queen == null ? null : world.getEntityFromUuid(queen);
+                boolean battle = boss instanceof EntitySpiderQueen && boss.isEntityAlive()
+                        && ((EntitySpiderQueen) boss).variant() == QueenVariant.PLAGUE
+                        && !((EntitySpiderQueen) boss).isSummonedQueen()
+                        && ((EntitySpiderQueen) boss).soundScene(listener).fighting();
+                return LairSoundscape.greenScene(6, battle);
+            }
+            EnumFacing dir = facing();
+            if (rooms.length == 0 || beforeFirstRoom(dir, listener))
+                return LairSoundscape.greenScene(0, greenBattle(world, listener, 0));
+            for (int i = 0; i < Math.min(4, rooms.length); i++) {
+                if (respiteDepth(rooms[i].gate, dir, listener.posX, listener.posZ) >= -.5)
+                    return LairSoundscape.greenScene(i + 1, greenBattle(world, listener, i + 1));
+            }
+            return LairSoundscape.greenScene(5, false);
+        }
+
+        private boolean greenBattle(WorldServer world, EntityPlayerMP listener, int zone) {
+            if (!canFight(listener) || defeated) return false;
+            int room = zone - 1;
+            PlagueSpiderWave wave = waves == null || zone >= waves.length ? null : waves[zone];
+            if (wave != null && !world.getEntitiesWithinAABB(EntityLiving.class, wave.bounds,
+                    mob -> mob.isEntityAlive() && wave.tracks(mob.getUniqueID()) && Servants.ownerOf(mob) == null).isEmpty()) return true;
+            if (room < 0 || room >= rooms.length) return false;
+            if (room == 1 && gallery != null && !world.getEntitiesWithinAABB(EntityLiving.class, gallery.fightArea(),
+                    mob -> mob.isEntityAlive() && gallery.owns(mob.getUniqueID()) && Servants.ownerOf(mob) == null).isEmpty()) return true;
+            if (room == 2 && ossuary != null && !world.getEntitiesWithinAABB(EntityLiving.class, ossuary.fightArea(),
+                    mob -> mob.isEntityAlive() && ossuary.owns(mob.getUniqueID()) && Servants.ownerOf(mob) == null).isEmpty()) return true;
+            return defending(world, rooms[room]);
+        }
+
+        /** Read-only scoring. Project onto saved gates rather than hard-coding
+         * coordinates: the older compact halls and all four facings still work. */
+        LairSoundscape.Scene abyssMusic(WorldServer world, EntityPlayerMP listener) {
+            if (contains(arena, listener)) {
+                Entity boss = defeated || queen == null ? null : world.getEntityFromUuid(queen);
+                boolean battle = boss instanceof EntitySpiderQueen && ((EntitySpiderQueen) boss).variant() == QueenVariant.ABYSS
+                        && !((EntitySpiderQueen) boss).isSummonedQueen() && ((EntitySpiderQueen) boss).fighting();
+                return LairSoundscape.abyssScene(6, battle);
+            }
+            EnumFacing dir = facing();
+            if (abyssFoyer != null && respiteDepth(abyssFoyer.gate, dir, listener.posX, listener.posZ) >= -.5)
+                return LairSoundscape.abyssScene(0, defending(world, abyssFoyer));
+            if (abyssFoyer == null && (rooms.length == 0 || beforeFirstRoom(dir, listener)))
+                return LairSoundscape.abyssScene(0, false);
+            for (int i = 0; i < Math.min(ROOM_COUNT, rooms.length); i++) {
+                RoomEncounter room = rooms[i];
+                if (respiteDepth(room.gate, dir, listener.posX, listener.posZ) < -.5) continue;
+                boolean battle = defending(world, room);
+                if (i == ROOM_COUNT - 1 && abyssLight != null && abyssLight.defense != null)
+                    battle &= abyssLight.defense.running && !abyssLight.complete();
+                return LairSoundscape.abyssScene(i + 1, battle);
+            }
+            // No scripted encounter in the passage. Only a genuine engagement
+            // against this listener can change its score, not a prop or pet.
+            boolean pursuit = false;
+            if (canFight(listener)) {
+                for (net.minecraft.entity.EntityLiving enemy : world.getEntitiesWithinAABB(net.minecraft.entity.EntityLiving.class,
+                        listener.getEntityBoundingBox().grow(10, 5, 10))) {
+                    if (enemy.isEntityAlive() && enemy.getAttackTarget() == listener && Servants.ownerOf(enemy) == null
+                            && contains(bounds, enemy) && enemy.canEntityBeSeen(listener)) {
+                        pursuit = true;
+                        break;
+                    }
+                }
+            }
+            return LairSoundscape.abyssScene(5, pursuit);
+        }
+
+        private boolean beforeFirstRoom(EnumFacing dir, EntityPlayer player) {
+            AxisAlignedBB box = rooms[0].bounds;
+            switch (dir) {
+                case NORTH: return player.posZ >= box.maxZ;
+                case SOUTH: return player.posZ < box.minZ;
+                case EAST: return player.posX < box.minX;
+                default: return player.posX >= box.maxX;
+            }
+        }
+
+        private boolean defending(WorldServer world, RoomEncounter room) {
+            if (defeated || !room.started || room.cleared || room.enemies.isEmpty()) return false;
+            for (UUID id : room.enemies.keySet()) {
+                Entity mob = world.getEntityFromUuid(id);
+                if (mob instanceof EntitySpider && mob.isEntityAlive() && contains(room.nearby, mob)) {
+                    // Generator attackers can target the machine instead of a player.
+                    if (((EntitySpider) mob).getAttackTarget() != null || (abyssLight != null && room == finalRoom()
+                            && abyssLight.defense != null && abyssLight.defense.running)) return true;
+                    for (EntityPlayer player : world.playerEntities)
+                        if (canFight(player) && contains(room.bounds, player)) return true;
+                }
+            }
+            return false;
+        }
+
         boolean hasRooms() { return rooms.length != 0; }
 
         boolean wideAbyss() {

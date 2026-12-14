@@ -40,6 +40,7 @@ public final class GateMusic {
     private GateMusic() {}
 
     private static SoundEvent choose(Minecraft mc) {
+        if (LairMusic.inAdaptiveLair()) return null;
         if (NecroSounds.inIgrisRoom(mc.player)) return NecroSounds.IGRIS_ROOM;
         boolean throne = false;
         for (Entity entity : mc.world.loadedEntityList) {
@@ -68,8 +69,9 @@ public final class GateMusic {
             double distance = entity.getDistanceSq(mc.player);
             if (entity instanceof EntitySpiderQueen) {
                 EntitySpiderQueen one = (EntitySpiderQueen) entity;
-                // The first queen's lair is scored elsewhere; a summoned queen is a servant.
-                if (!one.isSummonedQueen() && one.variant() != QueenVariant.CRIMSON) queen = Math.min(queen, distance);
+                // Crimson and Green use authored dungeon scores. Summoned servants don't start a score.
+                if (!one.isSummonedQueen() && one.variant() != QueenVariant.CRIMSON && one.variant() != QueenVariant.PLAGUE)
+                    queen = Math.min(queen, distance);
             } else if (entity instanceof EntityNecromancer) {
                 if (!((EntityNecromancer) entity).isShadow()) necromancer = Math.min(necromancer, distance);
             }

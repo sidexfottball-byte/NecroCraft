@@ -42,11 +42,7 @@ final class QueenVariantCombat {
         Move(QueenPose pose, int ticks) { this.pose = pose; this.ticks = ticks; }
     }
 
-    private static final Move[][] PLAGUE = {
-            {Move.BITE, Move.ACID_SPIT},
-            {Move.FOG, Move.ACID_SPIT, Move.INFECTED_WEB, Move.BITE},
-            {Move.RAIN, Move.EPIDEMIC, Move.ACID_SPIT, Move.INFECTED_WEB, Move.BITE}
-    };
+    private static final Move[][] PLAGUE = {{Move.ACID_SPIT},{Move.ACID_SPIT},{Move.ACID_SPIT}};
     private static final Move[][] VOID = {
             {Move.JUMP_BEHIND, Move.BITE},
             {Move.JUMP_BEHIND, Move.BITE},
@@ -113,9 +109,10 @@ final class QueenVariantCombat {
 
     QueenVariantCombat(EntitySpiderQueen queen) { this.queen = queen; }
 
-    boolean isCasting() { return cast != null || ambush != null || queen.variant() == QueenVariant.VOID && VoidQueenArena.busy(queen); }
+    boolean isCasting() { return queen.variant() == QueenVariant.PLAGUE && GreenQueenNewAttacks.busy(queen) || cast != null || ambush != null || queen.variant() == QueenVariant.VOID && VoidQueenArena.busy(queen); }
 
     static boolean isQaAttack(String action) {
+        if ("roots".equals(action) || "molt".equals(action) || "sickle".equals(action) || "ram".equals(action)) return true;
         if ("crown_fracture".equals(action) || "void_gaze".equals(action) || "ring_break".equals(action)) return true;
         return qaMove(action) != null;
     }
@@ -144,6 +141,7 @@ final class QueenVariantCombat {
     }
 
     boolean qaAttack(WorldServer world, String action, EntityPlayerMP target, List<EntityPlayerMP> players, int phase, long now) {
+        if (queen.variant() == QueenVariant.PLAGUE && GreenQueenNewAttacks.force(queen, world, action, target, phase, now)) return true;
         if (queen.variant() == QueenVariant.VOID && VoidQueenArena.force(queen, world, action, target, phase, now)) return true;
         QueenVariant variant = queen.variant();
         Move[][] style = deck(variant);
@@ -178,6 +176,7 @@ final class QueenVariantCombat {
     }
 
     boolean choose(WorldServer world, EntityPlayerMP target, List<EntityPlayerMP> players, int phase, long now) {
+        if (queen.variant() == QueenVariant.PLAGUE && GreenQueenNewAttacks.choose(queen, world, target, players, phase, now)) return true;
         if (queen.variant() == QueenVariant.VOID && VoidQueenArena.choose(queen, world, target, players, phase, now)) return true;
         if (target == null || !queen.combatant(target)) return false;
         Move[][] style = deck(queen.variant());
@@ -191,6 +190,7 @@ final class QueenVariantCombat {
             int step = (pattern + i) % deck.length;
             if (prepare(world, deck[step], target, players, phase, now, distance, visible)) {
                 pattern = (step + 1) % deck.length;
+                if (queen.variant() == QueenVariant.PLAGUE) GreenQueenNewAttacks.spit(queen, phase, now);
                 return true;
             }
         }
@@ -300,6 +300,7 @@ final class QueenVariantCombat {
     }
 
     boolean tickWindup(WorldServer world, long now) {
+        if (queen.variant() == QueenVariant.PLAGUE && GreenQueenNewAttacks.tick(queen, world, now)) return true;
         if (queen.variant() == QueenVariant.VOID && VoidQueenArena.tick(queen, world, now)) return true;
         if (ambush != null) {
             if (!ambush.waiting(now) || !allUnstruckPresent() || baitTarget == null || !queen.combatant(baitTarget)) {
@@ -831,6 +832,7 @@ final class QueenVariantCombat {
     boolean personalWindow() { return cast != null; }
 
     void cancelWindup() {
+        if (queen.variant() == QueenVariant.PLAGUE) GreenQueenNewAttacks.clear(queen);
         if (queen.variant() == QueenVariant.VOID) VoidQueenArena.clear(queen);
         clearAmbush(false);
         cast = null;

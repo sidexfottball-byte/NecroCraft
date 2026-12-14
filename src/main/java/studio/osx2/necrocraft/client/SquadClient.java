@@ -137,7 +137,7 @@ public final class SquadClient extends Gui {
         while(KEY.isPressed()) { /* Drain repeat events. */ }
         Minecraft mc=Minecraft.getMinecraft();
         if(mc.currentScreen!=null || mc.player==null || !mc.player.isEntityAlive() || mc.player.isSpectator()
-                || RitualWheel.keyDown(RitualWheel.KEY) || RitualWheel.keyDown(SummonWheel.KEY)) return false;
+                || RitualWheel.keyDown(SummonWheel.KEY)) return false;
         mc.displayGuiScreen(new SquadScreen(mc.world,mc.player));
         return true;
     }

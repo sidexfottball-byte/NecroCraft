@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.entity.RenderLivingBase;
 import net.minecraft.client.renderer.entity.RenderPlayer;
 import net.minecraft.client.renderer.entity.layers.LayerArmorBase;
 import net.minecraft.client.renderer.entity.layers.LayerRenderer;
+import net.minecraft.client.renderer.entity.layers.LayerHeldItem;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.EnumHand;
@@ -162,6 +163,12 @@ public final class DaggerArms {
             copyModelAngles(bipedLeftArm, bipedLeftArmwear);
             copyModelAngles(bipedRightArm, bipedRightArmwear);
             copyModelAngles(bipedBody, bipedBodyWear);
+            if(ExecutionerSwordPose.active(entity)){
+                boolean right=((EntityPlayer)entity).getPrimaryHand()==EnumHandSide.RIGHT;
+                boolean free=((EntityPlayer)entity).getHeldItemOffhand().isEmpty();
+                if(right||free){bipedRightArm.showModel=false;bipedRightArmwear.showModel=false;}
+                if(!right||free){bipedLeftArm.showModel=false;bipedLeftArmwear.showModel=false;}
+            }
         }
     }
 
@@ -171,6 +178,12 @@ public final class DaggerArms {
         @Override public void setRotationAngles(float step, float speed, float age, float yaw, float pitch, float scale, Entity entity) {
             super.setRotationAngles(step, speed, age, yaw, pitch, scale, entity);
             pose(this, entity);
+            if(ExecutionerSwordPose.active(entity)){
+                boolean mainRight=((EntityPlayer)entity).getPrimaryHand()==EnumHandSide.RIGHT;
+                boolean emptyOffhand=((EntityPlayer)entity).getHeldItemOffhand().isEmpty();
+                if(mainRight||emptyOffhand)bipedRightArm.showModel=false;
+                if(!mainRight||emptyOffhand)bipedLeftArm.showModel=false;
+            }
         }
     }
 
@@ -195,7 +208,11 @@ public final class DaggerArms {
                 model.bipedHead = ((ModelPlayer) old).bipedHead;
                 model.bipedHeadwear = ((ModelPlayer) old).bipedHeadwear;
                 main.set(renderer, model);
-                for (Object layer : (List<?>) layers.get(renderer)) {
+                @SuppressWarnings("unchecked")
+                List<Object> layerList=(List<Object>)layers.get(renderer);
+                for(int i=0;i<layerList.size();i++)if(layerList.get(i).getClass()==LayerHeldItem.class)
+                    layerList.set(i,new ExecutionerSwordPose.HeldLayer(renderer));
+                for (Object layer : layerList) {
                     if (!(layer instanceof LayerArmorBase)) continue;
                     leggings.set(layer, new PosedArmor(.5F));
                     armour.set(layer, new PosedArmor(1F));

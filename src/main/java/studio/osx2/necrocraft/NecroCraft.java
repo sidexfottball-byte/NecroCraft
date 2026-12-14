@@ -87,7 +87,7 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"drill_spider"),EntityDrillSpider.class,
                 "drill_spider",29,this,64,2,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"necromancer"),EntityNecromancer.class,"necromancer",30,this,64,2,true);
-        EntityRegistry.registerModEntity(new ResourceLocation(ID,"thief"),EntityThief.class,"thief",31,this,64,2,true,0x2b2a33,0xb08a3a);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"thief"),EntityThief.class,"thief",31,this,64,2,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"pebble"),EntityPebble.class,"pebble",32,this,64,10,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"gate"),EntityGate.class,"gate",33,this,96,20,false);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"sand_worm"),EntitySandWorm.class,"sand_worm",34,this,160,1,false);
@@ -128,17 +128,19 @@ public final class NecroCraft {
         EntityRoyalHalberd.register(this);
         EntityRoyalHerald.register(this);
         EntityMoonWolf.register(this);
+        EntityThreshold.register(this);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
         // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
         // (NecromancerTower.Generator is kept for old worlds' sake but not registered.)
-        net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new NinjaLair.Generator(), 22);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new RuneAmethyst.Generator(), 23);
+        net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new RuneShrineGenerator(), 80);
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerEntityRenderers();
             studio.osx2.necrocraft.client.VanguardRender.register();
             studio.osx2.necrocraft.client.HalberdRender.register();
             studio.osx2.necrocraft.client.HeraldRender.register();
             studio.osx2.necrocraft.client.MoonRender.register();
+            studio.osx2.necrocraft.client.ThresholdRender.register();
         }
     }
 
@@ -170,7 +172,6 @@ public final class NecroCraft {
         event.registerServerCommand(new LairPortalCommand());
         event.registerServerCommand(new QueenDungeonCommand());
         event.registerServerCommand(new NestCommand());
-        event.registerServerCommand(new NinjaCommand());
         event.registerServerCommand(new TowerCommand());
         event.registerServerCommand(new NecromancerPreviewCommand());
         event.registerServerCommand(new SwampCommand());

@@ -59,6 +59,8 @@ public final class EntityGoblinKing extends EntityGoblin {
     private BlockPos coinSpot;
     private long cageBackAt, distractUntil, crownlessSince, feastAt;
     private java.util.UUID thrownCage;
+    private java.util.UUID cageAimId;
+    private int cageAimAge;
     private final List<java.util.UUID> caged = new java.util.ArrayList<>();
     /** The ticks of a meal between which a hard enough beating makes the king spit it out. */
     private static final int GRABBED = 14, SWALLOWED = 41;
@@ -680,7 +682,34 @@ public final class EntityGoblinKing extends EntityGoblin {
     }
     // ------------------------------------------------------------------------------------------------ the cage thrown
 
+    private boolean canAimCage(EntityPlayer player) {
+        return player.world == world && player.isEntityAlive() && !player.isSpectator()
+                && !player.isCreative() && getDistanceSq(player) < 256 && canEntityBeSeen(player);
+    }
+
+    boolean hasCageAim() {
+        for (EntityPlayer player : world.playerEntities) if (canAimCage(player)) return true;
+        return false;
+    }
+
+    private EntityPlayer aimCage(int tick) {
+        if (tick > CAGE_THROWN) return null;
+        if (tick < cageAimAge) cageAimId = null;
+        cageAimAge = tick;
+        if (cageAimId != null) {
+            for (EntityPlayer player : world.playerEntities)
+                if (cageAimId.equals(player.getUniqueID()) && canAimCage(player)) return player;
+        }
+        EntityPlayer candidate = null;
+        int seen = 0;
+        for (EntityPlayer player : world.playerEntities)
+            if (canAimCage(player) && rand.nextInt(++seen) == 0) candidate = player;
+        cageAimId = candidate == null ? null : candidate.getUniqueID();
+        return candidate;
+    }
+
     private void caging(int tick, EntityLivingBase target) {
+        target = aimCage(tick);
         if (tick < CAGE_THROWN && target != null) faceEntity(target, 40, 40);
         if (tick != CAGE_THROWN || target == null || cageless()) return;
         dataManager.set(CAGELESS, true);
@@ -994,7 +1023,7 @@ public final class EntityGoblinKing extends EntityGoblin {
             if (distance < 5 && ticksExisted >= nextSlam) return SLAM;
             if (seen && distance < 7 && ticksExisted >= nextBelch) return BELCH;
             if (seen && !forkless() && distance > 5 && distance < 20 && ticksExisted >= nextFork) return FORK_THROW;
-            if (seen && !cageless() && distance > 5 && distance < 16 && ticksExisted >= nextCage) return CAGE_DROP;
+            if (!cageless() && distance > 5 && hasCageAim() && ticksExisted >= nextCage) return CAGE_DROP;
             if (ticksExisted >= nextCoins && distance < 20 && coinsWorthIt()) return COINS;
             if (seen && (cage > 2 && !cageless() || nearest() != null && !crownless()) && distance > 4 && distance < 16 && ticksExisted >= nextThrow) return HURL;
             // Without his crown the tribe will not hear his orders.

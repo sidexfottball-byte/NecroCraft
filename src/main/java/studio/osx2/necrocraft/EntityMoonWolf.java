@@ -26,6 +26,7 @@ public abstract class EntityMoonWolf extends EntityMob {
  }
  static EntityLiving dungeonBoss(World w,int rank,GateData.Gate g){
   if(hunt(rank,g)&&g.stage==2){EntityHollowMoon.columns(w,g.id);return new EntityHollowMoon(w);}
+  if(rank==0 && g.rank==0 && !g.private_()) return new EntityThreshold(w);
   return GateDungeon.boss(w,rank);
  }
  static void arrival(WorldServer w,EnumParticleTypes type,double x,double y,double z,int count,double a,double b,double c,double d,int[] args,EntityLiving m){

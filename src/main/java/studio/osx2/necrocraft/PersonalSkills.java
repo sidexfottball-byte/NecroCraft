@@ -30,19 +30,9 @@ public final class PersonalSkills {
                 | (p.hasUnlocked(SKELETON) ? PersonalSkill.BLOOD.bit() : 0);
     }
     static void unlock(EntityPlayerMP player, PersonalSkill skill) {
-        BestiaryProgress p = BestiaryProgress.get(player);
-        if (p != null && (unlocked(p) & skill.bit()) == 0) {
-            p.personalUnlocked |= skill.bit();
-            player.sendStatusMessage(new TextComponentTranslation("necrocraft.ritual.learned", new TextComponentTranslation(skill.nameKey())), skill!=PersonalSkill.VOID_SENSE);
-            BestiaryProgressNetwork.sendProgress(player);
-        }
+        // Kept for legacy callers. Existing progress is preserved, new active unlocks are retired.
     }
-    static void tick(EntityPlayerMP player, BestiaryProgress p) {
-        if (Servants.servantsOf(player).stream().filter(e -> e.isEntityAlive() && e.world == player.world).limit(2).count() == 2)
-            unlock(player, PersonalSkill.EXCHANGE);
-        if (p.domainUntil > clock(player) && p.domainWorld == player.world && player.ticksExisted % 10 == 0)
-            ring(player.getServerWorld(), player.getPositionVector().addVector(0,.12,0), 6, 16, 1,.58,.16);
-    }
+
     static void cast(EntityPlayerMP player, PersonalSkill skill, int movement) {
         if (skill == null || !player.isEntityAlive() || player.isSpectator()) return;
         BestiaryProgress p = BestiaryProgress.get(player);

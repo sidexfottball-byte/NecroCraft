@@ -46,7 +46,7 @@ public final class BestiaryKeyConflicts {
         for (KeyBinding other : settings.keyBindings) {
             int otherCode = other.getKeyCode();
             if (other == binding || otherCode == Keyboard.KEY_NONE || !necroCraft || !isNecroCraft(other)
-                    || repair && binding == RitualWheel.KEY && isNecroCraft(other)) continue;
+                   ) continue;
             KeyModifier otherModifier = other.getKeyModifier();
             // NecroCraft uses Forge's universal context. In-game an unmodified binding reserves its base key.
             if (modifier.matches(otherCode) || otherModifier.matches(code) || code == otherCode
@@ -76,13 +76,7 @@ public final class BestiaryKeyConflicts {
 
     private static void repairConflicts(GameSettings settings) {
         boolean changed = false;
-        // Resolve the wheel first: older options could contain a pet binding on its base key.
-        KeyBinding[] ordered = new KeyBinding[settings.keyBindings.length+1];
-        ordered[0]=RitualWheel.KEY;
-        System.arraycopy(settings.keyBindings,0,ordered,1,settings.keyBindings.length);
-        for (int i=0;i<ordered.length;i++) {
-            KeyBinding binding=ordered[i];
-            if(i!=0 && binding==RitualWheel.KEY) continue;
+        for (KeyBinding binding : settings.keyBindings) {
             int code = binding.getKeyCode();
             if (code == Keyboard.KEY_NONE || !isNecroCraft(binding)) continue;
             KeyModifier modifier = binding.getKeyModifier();

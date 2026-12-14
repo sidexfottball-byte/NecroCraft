@@ -8,7 +8,7 @@ import studio.osx2.necrocraft.EntityKingCage;
 import studio.osx2.necrocraft.NecroCraft;
 import studio.osx2.necrocraft.SandWormRig;
 
-/** The tribe's cage in the air: the same model as the one in the camps, turning over as it flies. */
+/** The king's larger empty cage, tumbling in flight. */
 final class KingCageRenderer extends Render<EntityKingCage> {
     private static final ResourceLocation TEXTURE = new ResourceLocation(NecroCraft.ID, "textures/entity/goblin_prop_cage.png");
     private RigMesh mesh;
@@ -18,7 +18,7 @@ final class KingCageRenderer extends Render<EntityKingCage> {
     @Override protected ResourceLocation getEntityTexture(EntityKingCage cage) { return TEXTURE; }
 
     @Override public void doRender(EntityKingCage cage, double x, double y, double z, float yaw, float partial) {
-        SandWormRig rig = SandWormRig.of("goblin_prop_cage");
+        SandWormRig rig = SandWormRig.of("goblin_king_thrown_cage");
         if (mesh == null) mesh = new RigMesh(rig);
         GlStateManager.pushMatrix();
         GlStateManager.translate(x, y + .5, z);

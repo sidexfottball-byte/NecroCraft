@@ -47,6 +47,7 @@ final class MercenaryRenderers {
             String name, from;
             double time, fromTime;
             float changedAt;
+            boolean running;
         }
 
         private static final class Pose extends ModelBase {
@@ -57,16 +58,40 @@ final class MercenaryRenderers {
                 BlockbenchModel data = model(hunter.kind());
                 if (data == null) return;
                 float partial = Math.max(0, Math.min(1, age - hunter.ticksExisted));
+                Playing now = playing.computeIfAbsent(entity, key -> new Playing());
                 String name = "idle";
                 double time = (age + hunter.getEntityId() * 7) / 20.0;
                 if (hunter.act() != EntityMercenary.NONE) {
                     name = hunter.act() == EntityMercenary.ATTACK2 && data.animation("attack2") != null ? "attack2" : "attack";
                     time = hunter.actTicks(partial) / 20.0;
-                } else if (speed > .05F) {
-                    name = "walk";
-                    time = step * .075;
+                    if (hunter.kind() == EntityMercenary.Kind.HEALER) {
+                        // Point the staff for a single mend, open both arms for the grove,
+                        // fold over the book for cover. Use the approved hunter rig as-is.
+                        double tick = time * 20;
+                        if (hunter.act() == EntityMercenary.ATTACK) {
+                            name = "attack2";
+                            time = (tick <= 9 ? tick * 16 / 9 : 16 + (tick - 9) * 10 / 7) / 20;
+                        } else {
+                            name = "attack";
+                            if (hunter.act() == EntityMercenary.VEIL) time *= 1.4;
+                        }
+                    }
+                } else if (!hunter.onGround && hunter.kind() == EntityMercenary.Kind.BERSERK
+                        && !hunter.isInWater() && data.animation("jump") != null) {
+                    name = "jump";
+                    // Sample the jump from vertical speed, not from time spent on screen.
+                    time = Math.max(0, Math.min(.60, (.5 - hunter.motionY) * .65));
+                } else if (hunter.hurtTime > 3 && data.animation("hurt") != null) {
+                    name = "hurt";
+                    time = Math.max(0, hunter.maxHurtTime - hunter.hurtTime + partial) / 20.0;
+                } else if (speed > ("walk".equals(now.name) || "run".equals(now.name) ? .035F : .065F)) {
+                    // Hysteresis keeps a hunter at the gait boundary from flickering.
+                    now.running = speed > (now.running ? .58F : .74F);
+                    name = now.running && data.animation("run") != null ? "run" : "walk";
+                    time = step * ("run".equals(name) ? .0625 : .103);
+                } else {
+                    now.running = false;
                 }
-                Playing now = playing.computeIfAbsent(entity, key -> new Playing());
                 if (!name.equals(now.name)) {
                     now.from = now.name;
                     now.fromTime = now.time;
@@ -74,7 +99,10 @@ final class MercenaryRenderers {
                     now.name = name;
                 }
                 now.time = time;
-                double mix = now.from == null ? 1 : Math.max(0, Math.min(1, (age - now.changedAt) / 4));
+                // A four-tick transition would swallow the berserker's five-tick slam.
+                double fadeTicks = name.startsWith("attack") ? 1.65 : "hurt".equals(name) ? 1.15
+                        : "jump".equals(name) ? 2 : 3.2;
+                double mix = now.from == null ? 1 : Math.max(0, Math.min(1, (age - now.changedAt) / fadeTicks));
                 mix = mix * mix * (3 - 2 * mix);
                 BlockbenchModel.Animation from = now.from == null || mix >= 1 ? null : data.animation(now.from);
                 GlStateManager.translate(0, 1.501F, 0);
@@ -188,6 +216,11 @@ final class MercenaryRenderers {
                         GlStateManager.popMatrix();
                     }
                     break;
+                case EntityMercFx.MEND:
+                case EntityMercFx.GROVE:
+                case EntityMercFx.VEIL:
+                    healingCircle(b, fx.kind(), age);
+                    break;
                 case EntityMercFx.HEAL: {
                     float t = Math.min(1, age / 20F);
                     for (int i = 0; i < 3; i++) {
@@ -228,6 +261,59 @@ final class MercenaryRenderers {
             GlStateManager.enableTexture2D();
             GlStateManager.color(1, 1, 1, 1);
             GlStateManager.popMatrix();
+        }
+
+        /** A golden seal at the patient, a leafy green field, or a violet closing veil. */
+        private static void healingCircle(BufferBuilder b, int kind, float age) {
+            boolean grove = kind == EntityMercFx.GROVE, veil = kind == EntityMercFx.VEIL;
+            float t = Math.min(1, age / (grove ? 32F : 22F));
+            float alpha = Math.min(1, 4 * (1 - t));
+            float bloom = Math.min(1, age / (grove ? 12F : 5F));
+            bloom = 1 - (1 - bloom) * (1 - bloom);
+            float radius = grove ? .8F + 7.2F * bloom : veil ? 1.45F - .9F * t : .42F + .62F * bloom;
+            float r = grove ? .21F : veil ? .7F : 1F, g = grove ? 1F : veil ? .52F : .84F;
+            float blue = grove ? .62F : veil ? 1F : .34F;
+            GlStateManager.translate(0, .18, 0);
+            GlStateManager.rotate(age * (veil ? -7 : grove ? 1.7F : 4), 0, 1, 0);
+            sealBand(b, radius, grove ? .17F : .092F, 0, 360, r, g, blue, alpha);
+            sealBand(b, .78F * radius, grove ? .102F : .054F, 0, 360, r, g, blue, .78F * alpha);
+            if (grove) sealBand(b, 1.7F * bloom + .2F, .108F, 0, 360, .72F, 1F, .32F, alpha);
+            int count = grove ? 12 : veil ? 6 : 4;
+            for (int i = 0; i < count; ++i) {
+                GlStateManager.pushMatrix();
+                GlStateManager.rotate(360F * i / count, 0, 1, 0);
+                if (veil) {
+                    GlStateManager.translate(0, t * 1.9, 0);
+                    sealBand(b, radius, .103F, -42, 4, r, g, blue, .9F * alpha);
+                } else {
+                    sealBand(b, radius * .91F, grove ? .19F : .07F, -14, 4, r, g, blue, .90F * alpha);
+                    sealBand(b, radius * .97F, radius * .16F, -1.5F, 1.5F, r, g, blue, alpha);
+                }
+                GlStateManager.translate(0, veil ? .08 : .13 + .63 * t + .1 * Math.sin(i + .3 * age), radius * .87);
+                GlStateManager.scale(1, veil ? 2.8 : 1.4, 1);
+                crystal(b, (grove ? .18F : .108F) * alpha, r, g, blue, alpha);
+                GlStateManager.popMatrix();
+            }
+        }
+
+        // Flat shading can use just the last vertex of each primitive. A transparent
+        // inside edge would then erase the entire band. Give all four corners colour.
+        private static void sealBand(BufferBuilder b, float radius, float width, float from, float to,
+                                     float r, float g, float blue, float alpha) {
+            if (alpha <= 0) return;
+            int n = Math.max(1, (int) Math.ceil((to - from) / 4));
+            double inner = Math.max(.01, radius - width);
+            b.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+            for (int i = 0; i < n; i++) {
+                double a = Math.toRadians(from + (to - from) * i / n);
+                double z = Math.toRadians(from + (to - from) * (i + 1) / n);
+                double x0 = Math.sin(a), z0 = Math.cos(a), x1 = Math.sin(z), z1 = Math.cos(z);
+                b.pos(x0 * radius, 0, z0 * radius).color(r, g, blue, alpha).endVertex();
+                b.pos(x1 * radius, 0, z1 * radius).color(r, g, blue, alpha).endVertex();
+                b.pos(x1 * inner, 0, z1 * inner).color(r, g, blue, alpha).endVertex();
+                b.pos(x0 * inner, 0, z0 * inner).color(r, g, blue, alpha).endVertex();
+            }
+            Tessellator.getInstance().draw();
         }
 
         /** A flat band of an arc lying in the ground plane; 0 degrees is ahead (+Z). */

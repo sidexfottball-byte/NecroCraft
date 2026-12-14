@@ -56,6 +56,7 @@ public final class CrimsonCocoonRoom {
     }
     private BitSet opened = new BitSet(COUNT), restore = new BitSet(COUNT), installed = new BitSet(COUNT);
     private int alarm, expedition;
+    private transient long nextRuptureCue;
     private boolean cleared;
 
     static int x(int i) {
@@ -312,6 +313,13 @@ public final class CrimsonCocoonRoom {
         BlockPos origin = cocoon(d, index);
         if (SwampCocoons.burstPassage(world, origin, expedition) == null) return false;
         opened.set(index);
+        // Only a successful hatch gets an accent; cascades share the cooldown.
+        long now = world.getTotalWorldTime();
+        if (now >= nextRuptureCue) {
+            nextRuptureCue = now + 60;
+            world.playSound(null, origin, LairSoundscape.Scene.CRIMSON_COCOONS.cue(),
+                    net.minecraft.util.SoundCategory.AMBIENT, .58F, 1F);
+        }
         chain.remove(index);
         // Every rupture shakes its two nearest connected neighbours. A short
         // local cascade is dangerous but never spawns all 190 mobs at once.

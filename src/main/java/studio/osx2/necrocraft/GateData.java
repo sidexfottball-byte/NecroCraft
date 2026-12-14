@@ -19,7 +19,7 @@ public final class GateData extends WorldSavedData {
         long deadline;
         /** The room being fought, counted from 1. */
         int stage = 1;
-        boolean built, spawned, cleared, broken;
+        boolean built, spawned, cleared, broken, runeWing;
         /** Monsters of the hall being fought that have not come out yet. */
         int waiting;
         /** The trial of the class change: one room, one keeper, for the player who asked for it. */
@@ -103,6 +103,7 @@ public final class GateData extends WorldSavedData {
             gate.deadline = tag.getLong("Deadline");
             gate.stage = Math.max(1, tag.getInteger("Stage"));
             gate.built = tag.getBoolean("Built");
+            gate.runeWing = tag.getBoolean("RuneWing");
             gate.spawned = tag.getBoolean("Spawned");
             gate.waiting = Math.max(0, tag.getInteger("Waiting"));
             gate.cleared = tag.getBoolean("Cleared");
@@ -127,6 +128,7 @@ public final class GateData extends WorldSavedData {
             tag.setLong("Deadline", gate.deadline);
             tag.setInteger("Stage", gate.stage);
             tag.setBoolean("Built", gate.built);
+            tag.setBoolean("RuneWing", gate.runeWing);
             tag.setInteger("Plan", PLAN);
             tag.setBoolean("Spawned", gate.spawned);
             tag.setInteger("Waiting", gate.waiting);

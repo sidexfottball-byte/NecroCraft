@@ -150,10 +150,8 @@ public final class BestiaryClient {
     }
 
     public static void registerKey() {
-        RankSkillKeys.register();
         ClientRegistry.registerKeyBinding(SquadClient.KEY);
         ClientRegistry.registerKeyBinding(MiniMap.KEY);
-        ClientRegistry.registerKeyBinding(RitualWheel.KEY);
         ClientRegistry.registerKeyBinding(OPEN);
         ClientRegistry.registerKeyBinding(BOOST);
         ClientRegistry.registerKeyBinding(MODE);
@@ -189,7 +187,6 @@ public final class BestiaryClient {
             return;
         }
         if (SquadClient.open()) return;
-        RitualWheel.input();
         SummonWheel.input();
         // While a shadow waits, the key must be held (see ShadowGhosts.tick) instead of tapped.
         if (BOOST.isPressed() && !ShadowGhosts.waiting()) BestiaryProgressNetwork.requestBoost();
@@ -232,7 +229,6 @@ public final class BestiaryClient {
             for (RitualUnlockToast toast : WAITING_TOASTS) client.getToastGui().add(toast);
             WAITING_TOASTS.clear();
         }
-        RitualWheel.tick(client);
         SummonWheel.tick(client);
     }
 
@@ -264,12 +260,6 @@ public final class BestiaryClient {
             if (ritualUnlockConnection != connection) {
                 ritualUnlockConnection = connection;
                 RITUAL_UNLOCKS.reset();
-            }
-            int newRituals = RITUAL_UNLOCKS.update(ritualMask);
-            if (newRituals != 0) {
-                for (studio.osx2.necrocraft.PersonalSkill skill : studio.osx2.necrocraft.PersonalSkill.values()) {
-                    if ((newRituals & skill.bit()) != 0) WAITING_TOASTS.add(new RitualUnlockToast(skill,connection));
-                }
             }
             RitualWheel.mask = ritualMask;
             RitualWheel.layout = ritualLayout;

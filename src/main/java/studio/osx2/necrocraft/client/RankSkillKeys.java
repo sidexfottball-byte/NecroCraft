@@ -14,7 +14,6 @@ import studio.osx2.necrocraft.BestiaryProgressNetwork;
 import studio.osx2.necrocraft.NecroCraft;
 
 /** The keys of the rank skills: lunge, shell and grapple. Each sends its number to the server, which checks the rank. */
-@Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 final class RankSkillKeys {
     static final KeyBinding[] KEYS = {
             new KeyBinding("key.necrocraft.rank_dash", Keyboard.KEY_H, "key.categories.necrocraft"),

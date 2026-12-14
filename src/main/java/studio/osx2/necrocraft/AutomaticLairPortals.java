@@ -172,7 +172,10 @@ public final class AutomaticLairPortals {
                                     @Nullable RunePortals.Purchase purchase) {
         if (route == null || (purchase != null && !purchase.valid())) return false;
         if (!spawn(world, lairs, player, base, facing, kind, route)) return false;
-        if (purchase != null) purchase.pay();
+        if (purchase != null) {
+            purchase.pay();
+            purchase.ritual(world, base, facing, kind.rank());
+        }
         return true;
     }
 

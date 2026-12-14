@@ -20,7 +20,8 @@ final class LairPortalRenderer extends Render<EntityLairPortal> {
         int rank = portal.kind().rank();
         double age = portal.ticksExisted + partialTicks;
         if (portal.back()) GateRenderer.paint(renderManager, x, y, z, age, 0xd8f4ff, .8F, null);
-        else GateRenderer.paint(renderManager, x, y, z, age, GateRules.COLORS[rank], 1 + rank * .09F, GateRules.LETTERS[rank]);
+        else GateRenderer.paint(renderManager, x, y, z, age, GateRules.COLORS[rank], 1 + rank * .09F,
+                GateRules.LETTERS[rank], RunePortalRitualFx.openingScale(portal, partialTicks));
     }
 
     @Override

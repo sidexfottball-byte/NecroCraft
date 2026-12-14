@@ -39,7 +39,7 @@ import net.minecraft.world.World;
  */
 public abstract class EntityMercenary extends EntityCreature {
     public enum Kind {
-        GUARD(52, 6, .29), MAGE(26, 7, .29), HEALER(32, 3, .3), ASSASSIN(30, 6, .4), ARCHER(28, 5, .31), BERSERK(46, 8, .31),
+        GUARD(52, 6, .29), MAGE(26, 7, .29), HEALER(32, 0, .3), ASSASSIN(30, 6, .4), ARCHER(28, 5, .31), BERSERK(46, 8, .31),
         ALCHEMIST(30, 5, .29);
 
         final double health, damage, speed;
@@ -51,7 +51,7 @@ public abstract class EntityMercenary extends EntityCreature {
 
     /** WAITING offers itself, HIRED follows, TRAITOR attacks its leader, ROBBER runs off with the loot. */
     public static final int WAITING = 0, HIRED = 1, TRAITOR = 2, ROBBER = 3;
-    public static final int NONE = 0, ATTACK = 1, ATTACK2 = 2;
+    public static final int NONE = 0, ATTACK = 1, ATTACK2 = 2, VEIL = 3;
     /** A living hunter is this many times tougher than the shadow raised from one. */
     private static final double TOUGH = 3;
 
@@ -71,6 +71,7 @@ public abstract class EntityMercenary extends EntityCreature {
         super(world);
         setSize(.6F, 1.95F);
         experienceValue = 12;
+        if (kind() == Kind.HEALER) skill = 0;
     }
 
     public abstract Kind kind();
@@ -94,7 +95,7 @@ public abstract class EntityMercenary extends EntityCreature {
     @Override protected void initEntityAI() {
         tasks.addTask(0, new EntityAISwimming(this));
         tasks.addTask(8, new EntityAIWatchClosest(this, EntityPlayer.class, 8));
-        targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
+        if (kind() != Kind.HEALER) targetTasks.addTask(1, new EntityAIHurtByTarget(this, false));
     }
 
     // ------------------------------------------------------------------------------------------------ who it is
@@ -166,7 +167,7 @@ public abstract class EntityMercenary extends EntityCreature {
                         && getDistanceSq(owner) < 96 * 96 ? owner : null;
             } else if (target instanceof EntityPlayer && !traitor()) target = null;
         }
-        super.setAttackTarget(target);
+        super.setAttackTarget(kind() == Kind.HEALER ? null : target);
     }
 
     // ------------------------------------------------------------------------------------------------ living
@@ -188,14 +189,17 @@ public abstract class EntityMercenary extends EntityCreature {
         }
         if (state == WAITING && !shadow()) {
             if (ticksExisted > (wild() ? 12000 : 6000)) setDead();
-            else if (wild()) roam(master);
+            else if (wild()) {
+                if (kind() == Kind.HEALER) healerTick(master, true);
+                else roam(master);
+            }
             return;
         }
         if (state == ROBBER) {
             flee();
             return;
         }
-        if (state == TRAITOR && !shadow() && (getAttackTarget() != master || master == null
+        if (kind() != Kind.HEALER && state == TRAITOR && !shadow() && (getAttackTarget() != master || master == null
                 || !master.isEntityAlive() || master.isCreative() || master.isSpectator())) {
             setAttackTarget(master);
             if (getAttackTarget() == null) {
@@ -207,6 +211,10 @@ public abstract class EntityMercenary extends EntityCreature {
         }
         if (act() != NONE) {
             perform((int) world.getTotalWorldTime() - dataManager.get(START));
+            return;
+        }
+        if (kind() == Kind.HEALER) {
+            healerTick(master, false);
             return;
         }
         if (ticksExisted % 10 == 0) choose(master);
@@ -235,6 +243,10 @@ public abstract class EntityMercenary extends EntityCreature {
             fight(target);
             return;
         }
+        stroll(guest);
+    }
+
+    private void stroll(@Nullable EntityPlayer guest) {
         double far = guest == null ? 1000 : getDistanceSq(guest);
         if (slot == 0 && far < 7 * 7 && guest instanceof EntityPlayerMP && !getEntityData().getBoolean("MercGreeted")) {
             getEntityData().setBoolean("MercGreeted", true);
@@ -299,25 +311,6 @@ public abstract class EntityMercenary extends EntityCreature {
 
     /** What a supporter does before any blow: true when it has started on it. */
     private boolean support() {
-        if (kind() == Kind.HEALER) {
-            if (skill == 0 && wounds(.7F) >= 2) {
-                group = true;
-                start(ATTACK);
-                skill = 400;
-                cooldown = 70;
-                return true;
-            }
-            if (cooldown == 0) {
-                EntityLivingBase hurt = wounded(.75F);
-                if (hurt != null) {
-                    aim = hurt;
-                    group = false;
-                    start(ATTACK);
-                    cooldown = 100;
-                    return true;
-                }
-            }
-        }
         if (kind() == Kind.ALCHEMIST && skill == 0 && getAttackTarget() != null) {
             group = true;
             start(ATTACK);
@@ -367,12 +360,7 @@ public abstract class EntityMercenary extends EntityCreature {
                 keepAway(target, range, sees, 5, 11);
                 if (cooldown == 0 && sees && range < 14 * 14) { aim = target; group = false; start(ATTACK); cooldown = 50; }
                 return;
-            case HEALER:
-                // keeps out of the thick of it and strikes from behind the others
-                if (range < 4 * 4 && ticksExisted % 8 == 0) retreat(target, 6);
-                else if (range > 10 * 10) getNavigator().tryMoveToEntityLiving(target, 1.1);
-                if (second == 0 && sees && range < 14 * 14) { aim = target; start(ATTACK2); second = 40; }
-                return;
+            case HEALER: return; // never convert an order into an attack
             case ASSASSIN:
                 if (second == 0 && onGround && sees && range > 2.5 * 2.5 && range < 11 * 11) {
                     // a low leap to the far side of the target, out of sight on the way
@@ -477,25 +465,114 @@ public abstract class EntityMercenary extends EntityCreature {
         return !(traitor() && one instanceof EntityPlayer);
     }
 
-    @Nullable
-    private EntityLivingBase wounded(float below) {
-        EntityLivingBase worst = null;
-        float lowest = below;
-        for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(14, 4, 14))) {
-            float left = one.getHealth() / one.getMaxHealth();
-            if (tends(one) && left < lowest) {
-                lowest = left;
-                worst = one;
-            }
+    // A medic tracks danger independently of attack orders. No combat target is ever set.
+    private EntityLivingBase danger;
+    private static final int CIRCLE_RANGE = 8, VEIL_TICKS = 60, VEIL_COOLDOWN = 360;
+
+    private boolean patient(EntityLivingBase one) {
+        if (!one.isEntityAlive() || one instanceof EntityPlayer && ((EntityPlayer) one).isSpectator() || one.world != world || one.getHealth() >= one.getMaxHealth()) return false;
+        if (one == this) return true;
+        UUID owner = Servants.ownerOf(this);
+        if (owner != null) {
+            if (owner.equals(one.getUniqueID()) || owner.equals(Servants.ownerOf(one))) return true;
+            if (!(one instanceof EntityMercenary)) return false;
+            EntityMercenary other = (EntityMercenary) one;
+            return !other.traitor() && other.state == HIRED && owner.equals(other.leader);
         }
-        return worst;
+        if (one instanceof EntityMercenary && squad != null && squad.equals(((EntityMercenary) one).squad))
+            return traitor() == ((EntityMercenary) one).traitor();
+        if (Servants.ownerOf(one) != null) return !traitor() && state == HIRED && Servants.ownerOf(one).equals(leader);
+        return tends(one);
     }
 
-    private int wounds(float below) {
-        int count = 0;
-        for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(10, 4, 10)))
-            if (tends(one) && one.getHealth() < one.getMaxHealth() * below) count++;
-        return count;
+    @Nullable private EntityLivingBase nearestDanger(@Nullable EntityPlayer master) {
+        EntityLivingBase threat = traitor() && !shadow() && master != null && !master.isCreative() && !master.isSpectator()
+                && master.isEntityAlive() && getDistanceSq(master) <= 49 ? master : null;
+        EntityLivingBase recent = getRevengeTarget();
+        if (recent != null && recent.isEntityAlive() && ticksExisted - getRevengeTimer() < 80
+                && getDistanceSq(recent) <= 49 && !friend(recent) && !recent.getUniqueID().equals(Servants.ownerOf(this))) threat = recent;
+        for (EntityLiving mob : world.getEntitiesWithinAABB(EntityLiving.class, getEntityBoundingBox().grow(7, 4, 7))) {
+            if (!mob.isEntityAlive() || friend(mob) || getDistanceSq(mob) > 49 || Servants.ownerOf(mob) != null) continue;
+            if ((mob instanceof IMob || mob.getAttackTarget() == this || mob instanceof EntityMercenary && ((EntityMercenary) mob).traitor() != traitor())
+                    && (threat == null || getDistanceSq(mob) < getDistanceSq(threat)) && canEntityBeSeen(mob)) threat = mob;
+        }
+        return threat;
+    }
+
+    private void losePursuit() {
+        for (EntityLiving mob : world.getEntitiesWithinAABB(EntityLiving.class, getEntityBoundingBox().grow(24, 10, 24))) {
+            if (mob.getRevengeTarget() == this) mob.setRevengeTarget(null);
+            if (mob.getAttackTarget() == this) {
+                mob.setAttackTarget(null);
+                mob.getNavigator().clearPath();
+            }
+        }
+    }
+
+    private void healerTick(@Nullable EntityPlayer master, boolean travelling) {
+        if (act() != NONE) { // travelling healers run before the common action dispatch
+            perform((int) world.getTotalWorldTime() - dataManager.get(START));
+            return;
+        }
+        if (ticksExisted % 5 == 0 || ticksExisted == 1 || hurtTime == maxHurtTime - 1) danger = nearestDanger(master);
+        if (danger != null && (!danger.isEntityAlive() || danger.world != world || getDistanceSq(danger) > 64)) danger = null;
+        if (hidden > 0) {
+            if (hidden % 4 == 0) losePursuit();
+            if (danger != null && ticksExisted % 6 == 0) retreat(danger, 7);
+            return;
+        }
+        if (danger != null && second == 0 && getDistanceSq(danger) < 25 && (hurtTime > 0 || getHealth() < getMaxHealth() * .65F)) {
+            aim = this;
+            start(VEIL);
+            second = VEIL_COOLDOWN;
+            return;
+        }
+        if ((cooldown == 0 || skill == 0) && (ticksExisted % 5 == 0 || ticksExisted == 1)) {
+            EntityLivingBase worst = null;
+            int nearby = 0;
+            for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(14, 4, 14))) {
+                if (!patient(one) || getDistanceSq(one) > 196 || (one != this && !canEntityBeSeen(one))) continue;
+                if (getDistanceSq(one) <= CIRCLE_RANGE * CIRCLE_RANGE) nearby++;
+                if (worst == null || one.getHealth() / one.getMaxHealth() < worst.getHealth() / worst.getMaxHealth()) worst = one;
+            }
+            if (nearby >= 2 && skill == 0) {
+                aim = this;
+                start(ATTACK2);
+                skill = 240;
+                cooldown = Math.max(cooldown, 60);
+                return;
+            }
+            if (worst != null && cooldown == 0) {
+                aim = worst;
+                start(ATTACK);
+                cooldown = 80;
+                return;
+            }
+        }
+        if (danger != null && getDistanceSq(danger) < 25) {
+            if (ticksExisted % 6 == 0 || getNavigator().noPath()) retreat(danger, 7);
+        } else if (travelling) stroll(master);
+        else if (state == HIRED && !shadow() && master != null) follow(master);
+    }
+
+    private void healingCast(int act, int age, boolean there) {
+        if (act == VEIL && age == 7) {
+            heal(3);
+            EntityMercFx.show(world, EntityMercFx.VEIL, this);
+            hidden = VEIL_TICKS;
+            setInvisible(true);
+            losePursuit();
+        } else if (act == ATTACK && age == 9) {
+            if (!there || !patient(aim) || getDistanceSq(aim) > 196 || (aim != this && !canEntityBeSeen(aim))) return;
+            aim.heal(5 + aim.getMaxHealth() * .12F);
+            EntityMercFx.show(world, EntityMercFx.MEND, aim);
+        } else if (act == ATTACK2 && age == 18) {
+            for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(CIRCLE_RANGE, 4, CIRCLE_RANGE)))
+                if (patient(one) && getDistanceSq(one) <= CIRCLE_RANGE * CIRCLE_RANGE && (one == this || canEntityBeSeen(one)))
+                    mend(one, 4 + one.getMaxHealth() * .10F);
+            EntityMercFx.show(world, EntityMercFx.GROVE, this);
+        } else return;
+        playSound(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, .9F, act == VEIL ? .75F : act == ATTACK ? 1.65F : 1.15F);
     }
 
     private void start(int act) {
@@ -508,7 +585,7 @@ public abstract class EntityMercenary extends EntityCreature {
     private int length(int act) {
         switch (kind()) {
             case MAGE: return 26;
-            case HEALER: return act == ATTACK ? 30 : 26;
+            case HEALER: return act == VEIL ? 8 : act == ATTACK ? 16 : 30;
             case ASSASSIN: return 16;
             case ARCHER: return act == ATTACK ? 22 : 28;
             case BERSERK: return act == ATTACK ? 20 : 18;
@@ -541,14 +618,7 @@ public abstract class EntityMercenary extends EntityCreature {
                 }
                 break;
             case HEALER:
-                if (act == ATTACK && age == 18) {
-                    if (group) {
-                        for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(10, 4, 10)))
-                            if (tends(one)) mend(one, 4 + one.getMaxHealth() * .1F);
-                        EntityMercFx.show(world, EntityMercFx.WAVE_HEAL, this);
-                    } else if (there) mend(aim, 5 + aim.getMaxHealth() * .12F);
-                    playSound(SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE, .9F, 1.5F);
-                } else if (act == ATTACK2 && age == 16 && there) EntityMercFx.bolt(this, aim, damage, 0);
+                healingCast(act, age, there);
                 break;
             case ARCHER:
                 if (there && (act == ATTACK ? age == 13 : age == 13 || age == 18 || age == 23)) EntityMercFx.arrow(this, aim, damage);
@@ -702,6 +772,12 @@ public abstract class EntityMercenary extends EntityCreature {
 
     @Override public void writeEntityToNBT(NBTTagCompound tag) {
         super.writeEntityToNBT(tag);
+        if (kind() == Kind.HEALER) {
+            tag.setInteger("MercVeilCD", second);
+            tag.setInteger("MercMendCD", cooldown);
+            tag.setInteger("MercCircleCD", skill);
+            if (hidden > 0) tag.setBoolean("MercVeiled", true);
+        }
         tag.setInteger("MercState", state);
         tag.setInteger("MercSlot", slot);
         if (leader != null) tag.setUniqueId("MercLeader", leader);
@@ -710,6 +786,13 @@ public abstract class EntityMercenary extends EntityCreature {
 
     @Override public void readEntityFromNBT(NBTTagCompound tag) {
         super.readEntityFromNBT(tag);
+        if (kind() == Kind.HEALER) {
+            getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(0);
+            second = MathHelper.clamp(tag.getInteger("MercVeilCD"), 0, VEIL_COOLDOWN);
+            cooldown = MathHelper.clamp(tag.getInteger("MercMendCD"), 0, 80);
+            skill = MathHelper.clamp(tag.getInteger("MercCircleCD"), 0, 240);
+            if (tag.getBoolean("MercVeiled")) { hidden = 0; setInvisible(false); }
+        }
         state = tag.getInteger("MercState");
         slot = tag.getInteger("MercSlot");
         if (tag.hasUniqueId("MercLeader")) leader = tag.getUniqueId("MercLeader");
@@ -748,6 +831,7 @@ public abstract class EntityMercenary extends EntityCreature {
 
     public static final class Healer extends EntityMercenary {
         public Healer(World world) { super(world); }
+        @Override public boolean attackEntityAsMob(net.minecraft.entity.Entity target) { return false; }
         @Override public Kind kind() { return Kind.HEALER; }
     }
 

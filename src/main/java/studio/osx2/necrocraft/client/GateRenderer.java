@@ -23,14 +23,20 @@ final class GateRenderer extends Render<EntityGate> {
     @Override public void doRender(EntityGate gate, double x, double y, double z, float yaw, float partialTicks) {
         if (gate.penalty()) paint(renderManager, x, y, z, gate.ticksExisted + partialTicks, GateRules.COLORS[GateRules.COUNT - 1], 1.35F, null);
         else paint(renderManager, x, y, z, gate.ticksExisted + partialTicks, gate.exit() ? 0xd8f4ff : GateRules.COLORS[gate.rank()],
-                gate.exit() ? .8F : 1 + gate.rank() * .09F, gate.exit() ? null : GateRules.LETTERS[gate.rank()]);
+                gate.exit() ? .8F : 1 + gate.rank() * .09F, gate.exit() ? null : GateRules.LETTERS[gate.rank()],
+                gate.exit() ? 1F : RunePortalRitualFx.openingScale(gate, partialTicks));
     }
 
     /** One look for every gate of the mod: the gates of the System, the portals of the Queens and the way out of the penalty zone. */
     static void paint(RenderManager renderManager, double x, double y, double z, double age, int color, float size, @Nullable String letter) {
+        paint(renderManager, x, y, z, age, color, size, letter, 1F);
+    }
+
+    static void paint(RenderManager renderManager, double x, double y, double z, double age, int color, float size,
+                      @Nullable String letter, float ritualOpening) {
+        if (ritualOpening <= .001F) return;
         double time = age / 20.0;
-        // It tears open over the first second.
-        float open = (float) Math.min(1, age / 20F);
+        float open = (float) Math.min(1, age / 20F) * ritualOpening;
         float lightX = OpenGlHelper.lastBrightnessX, lightY = OpenGlHelper.lastBrightnessY;
         OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
         GlStateManager.pushMatrix();
@@ -61,7 +67,7 @@ final class GateRenderer extends Render<EntityGate> {
         GlStateManager.shadeModel(GL11.GL_FLAT);
         GlStateManager.enableAlpha();
         GlStateManager.enableTexture2D();
-        if (letter != null) {
+        if (letter != null && ritualOpening >= .75F) {
             FontRenderer font = SmoothFont.get();
             GlStateManager.translate(0, 1.95 * size + .08 * Math.sin(time * 2), 0);
             GlStateManager.scale(-.08, -.08, .08);

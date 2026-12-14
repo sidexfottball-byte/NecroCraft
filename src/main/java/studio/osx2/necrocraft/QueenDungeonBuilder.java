@@ -35,7 +35,7 @@ final class QueenDungeonBuilder {
     static final int LOBBY = 10;
     private static final int LOBBY_HALF = 7, LOBBY_ROOF = 7;
     // Keep the original arena coordinates and prepend the encounter wing at negative local depths.
-    private static final int START = -72;
+    private static final int START = -76;
     private static final int PLAGUE_START = -152;
     static final int PLAGUE_HEIGHT = 22;
     static final int ABYSS_HALF_WIDTH = 35;
@@ -48,8 +48,8 @@ final class QueenDungeonBuilder {
     private static final int ABYSS_HOME = 62;
     private static final int[] ABYSS_GATES = {-116, -79, -42, -5};
     private static final int[] LEGACY_ABYSS_GATES = {-85, -58, -31, -5};
-    private static final int FOYER_END = START + 11;
-    private static final int[] GATE_DEPTHS = {START + 25, START + 38, START + 52, START + 67};
+    private static final int FOYER_END = START + 15;
+    private static final int[] GATE_DEPTHS = {-47, -34, -20, -5};
     private static final IBlockState BRICK = Blocks.STONEBRICK.getDefaultState();
     private static final IBlockState MOSS = BRICK.withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.MOSSY);
     private static final IBlockState CRACKED = BRICK.withProperty(BlockStoneBrick.VARIANT, BlockStoneBrick.EnumType.CRACKED);
@@ -196,6 +196,8 @@ final class QueenDungeonBuilder {
                     tile.markDirty();
                 }
             }
+            if (variant == QueenVariant.CRIMSON)
+                RuneSites.build(world, layout.at(10,0,START+7),14);
             finish.accept(plan);
         });
     }
@@ -943,6 +945,16 @@ final class QueenDungeonBuilder {
             put(7, 3, z, light);
         }
 
+        // An optional side chapel entirely inside the preflight footprint. Keep gates and boss coordinates unchanged.
+        if (variant == QueenVariant.CRIMSON) {
+            hall(3,17,START,FOYER_END,7,shell);
+            box(3,1,START,17,6,START,trim);
+            box(3,1,FOYER_END,17,6,FOYER_END,trim);
+            box(4,1,START+1,16,6,FOYER_END-1,null);
+            box(3,1,START+6,3,4,START+8,null);
+            for (int x : new int[]{5,15}) for (int z : new int[]{START+2,FOYER_END-2})
+                put(x,6,z,LairDecor.PLAGUE_LAMP.getDefaultState());
+        }
         Room[] rooms = new Room[GATE_DEPTHS.length];
         int front = FOYER_END + 1;
         for (int i = 0; i < rooms.length; i++) {

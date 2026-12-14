@@ -40,6 +40,21 @@ final class StitchRoom {
         data.markDirty();
     }
 
+    // Distinct lanes make a jump and a crouch mutually exclusive, not
+    // simultaneous demands. Both the renderer and server use this saved box.
+    private AxisAlignedBB lane(LairEntranceData data, int role, boolean legacyPositions) {
+        SpiderLairLayout.Section s = data.layout.rooms[1];
+        int mid = (s.start + s.end) / 2;
+        int left = role == 1 ? 2 : s.left;
+        int right = role == 0 ? -2 : s.right;
+        int front = role == 2 ? mid + (legacyPositions ? 3 : 2) : s.start;
+        int back = role == 2 ? s.end : mid + (legacyPositions ? 1 : -2);
+        BlockPos a=SpiderLairLayout.at(data,left,-1,front);
+        BlockPos b=SpiderLairLayout.at(data,right,s.roof,back);
+        return new AxisAlignedBB(Math.min(a.getX(),b.getX()),a.getY(),Math.min(a.getZ(),b.getZ()),
+                Math.max(a.getX(),b.getX())+1,b.getY()+1,Math.max(a.getZ(),b.getZ())+1);
+    }
+
     private boolean spawn(WorldServer world,LairEntranceData data,AxisAlignedBB area) {
         SpiderLairLayout.Section s = data.layout.rooms[1];
         int mid = (s.start+s.end)/2;
@@ -47,8 +62,12 @@ final class StitchRoom {
         float axis = (float)Math.atan2(data.forward.rotateY().getFrontOffsetX(),-data.forward.rotateY().getFrontOffsetZ());
         List<EntityCrimsonStitcher> wave = new ArrayList<>();
         for(int i=0;i<data.stitchWave;i++){
-            int x = data.stitchWave==1 || i==2 ? 0 : i==0 ? -offset : offset;
-            BlockPos foot=SpiderLairLayout.at(data,x,0,i==2?mid+offset+1:mid);
+            boolean trio = data.stitchWave == 3;
+            int side = trio ? (data.layout.expanded() ? 6 : 4) : offset;
+            int x = data.stitchWave==1 || i==2 ? 0 : i==0 ? -side : side;
+            // Keep the existing raised plinth in worlds that already have it.
+            int depth = i==2 ? mid+offset+1 : trio ? mid-(data.layout.expanded()?5:3) : mid;
+            BlockPos foot=SpiderLairLayout.at(data,x,0,depth);
             if(i==2){
                 for(int u=-1;u<=1;u++)for(int v=-1;v<=1;v++){
                     BlockPos p=foot.add(u,0,v);
@@ -58,7 +77,7 @@ final class StitchRoom {
             }
             EntityCrimsonStitcher mob=new EntityCrimsonStitcher(world);
             mob.setPositionAndRotation(foot.getX()+.5,foot.getY(),foot.getZ()+.5,0,0);
-            mob.stage(i,axis,area);
+            mob.stage(i,axis,trio ? lane(data,i,false) : area);
             mob.getEntityData().setInteger(LairRoomEncounters.ROOM,2);
             wave.add(mob);
         }
@@ -108,6 +127,10 @@ final class StitchRoom {
             Entity e=world.getEntityFromUuid(id);
             if(e instanceof EntityCrimsonStitcher && e.isEntityAlive() && ((EntityCrimsonStitcher)e).role()>=0 && ((EntityCrimsonStitcher)e).role()<3){
                 EntityCrimsonStitcher st=(EntityCrimsonStitcher)e;
+                // An in-progress third wave from a pre-lanes save still has
+                // the entire hall as its sweep. Keep its UUID, HP and position.
+                if (d.stitchWave == 3 && clock <= 0 && st.room().equals(box))
+                    st.stage(st.role(),st.axis(),lane(d,st.role(),true));
                 actors[st.role()]=st;
                 count++;
             }

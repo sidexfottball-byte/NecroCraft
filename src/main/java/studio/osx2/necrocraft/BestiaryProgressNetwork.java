@@ -35,6 +35,7 @@ public final class BestiaryProgressNetwork {
 
     static void register() {
         CHANNEL.registerMessage(RequestHandler.class, Request.class, 0, Side.SERVER);
+        CHANNEL.registerMessage(ExecutionerPlateStrikeHandler.class,ExecutionerPlateStrike.class,57,Side.SERVER);
         CHANNEL.registerMessage(ProgressHandler.class, Progress.class, 1, Side.CLIENT);
         CHANNEL.registerMessage(ArmyActionHandler.class, ArmyAction.class, 2, Side.SERVER);
         CHANNEL.registerMessage(RankUpgradeHandler.class, RankUpgrade.class, 3, Side.SERVER);
@@ -756,24 +757,7 @@ public final class BestiaryProgressNetwork {
 
     public static final class CastRitualHandler implements IMessageHandler<CastRitual, IMessage> {
         @Override public IMessage onMessage(CastRitual message, MessageContext context) {
-            PersonalSkill skill = PersonalSkill.byId(message.id);
-            if (skill == null && (message.id != 255 || message.slot < 0 || message.slot >= PersonalSkill.SLOTS)) return null;
-            onServer(context, player -> {
-                if (skill == PersonalSkill.KNIFE && (message.slot == 100 || message.slot == 101)) {
-                    PersonalTrials.action(player, message.slot == 101);
-                } else if (message.slot <= -1 && message.slot >= -16 && skill != null) {
-                    BestiaryProgress p = BestiaryProgress.get(player);
-                    if (p != null) for (int i = 0; i < PersonalSkill.SLOTS; i++) {
-                        if (PersonalSkill.at(p.personalLayout, i) == skill) { PersonalSkills.cast(player, skill, -1 - message.slot); break; }
-                    }
-                } else if (message.slot >= 0 && message.slot < PersonalSkill.SLOTS) {
-                    BestiaryProgress p = BestiaryProgress.get(player);
-                    if (p != null && (skill == null || (PersonalSkills.unlocked(p) & skill.bit()) != 0)) {
-                        p.personalLayout = PersonalSkill.assign(p.personalLayout, message.slot, skill);
-                        sendProgress(player);
-                    }
-                }
-            });
+            // Legacy packet ID is reserved for old clients. Active personal skills are retired.
             return null;
         }
     }
@@ -1042,7 +1026,8 @@ public final class BestiaryProgressNetwork {
     public static final class QueenGripClickHandler implements IMessageHandler<QueenGripClick, IMessage> {
         @Override public IMessage onMessage(QueenGripClick message, MessageContext context) {
             onServer(context, player -> {
-                if (EntityIgris.isChokeInput(message.gripId)) EntityIgris.click(player, message.gripId);
+                if (ExecutionerParry.isInput(message.gripId)) EntityCrimsonExecutioner.clickParry(player, message.gripId);
+                else if (EntityIgris.isChokeInput(message.gripId)) EntityIgris.click(player, message.gripId);
                 else if (HookSpiderShot.isEscapeInput(message.gripId)) HookSpiderShot.clickEscape(player, message.gripId);
                 else if (GoblinTactics.isPileInput(message.gripId)) GoblinTactics.click(player, message.gripId);
                 else QueenGrapple.click(player, message.gripId);
@@ -1612,4 +1597,27 @@ public final class BestiaryProgressNetwork {
             onServer(context, player -> SystemQuests.act(player, m.action, m.quest));
             return null;
         }
-    }}
+    }
+
+    public static void strikeExecutionerPlate(int entityId) {
+        ExecutionerPlateStrike packet=new ExecutionerPlateStrike();
+        packet.entityId=entityId;
+        CHANNEL.sendToServer(packet);
+    }
+    public static final class ExecutionerPlateStrike implements IMessage {
+        private int entityId;
+        @Override public void fromBytes(ByteBuf b){entityId=b.readInt();}
+        @Override public void toBytes(ByteBuf b){b.writeInt(entityId);}
+    }
+    public static final class ExecutionerPlateStrikeHandler implements IMessageHandler<ExecutionerPlateStrike,IMessage> {
+        @Override public IMessage onMessage(ExecutionerPlateStrike message,MessageContext context){
+            onServer(context,player->{
+                net.minecraft.entity.Entity entity=player.world.getEntityByID(message.entityId);
+                if(entity instanceof EntityCrimsonExecutioner&&player.getDistanceSq(entity)<=36)
+                    ((EntityCrimsonExecutioner)entity).breakPlate(player);
+            });
+            return null;
+        }
+    }
+
+}

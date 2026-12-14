@@ -423,7 +423,6 @@ public final class Servants {
         }
         if (progress != null) RestorationCircle.tick(player, progress);
         if (progress != null && player.ticksExisted % 5 == 0) AutoSkills.tick(player, progress);
-        if (progress != null && player.ticksExisted % 10 == 0) PersonalSkills.tick(player, progress);
         if (progress != null && player.ticksExisted % 10 == 0)
             for(EntityLiving pet:servantsOf(player)) PetTraining.tick(player,pet,progress);
         if (regenerate || armyChanged) {

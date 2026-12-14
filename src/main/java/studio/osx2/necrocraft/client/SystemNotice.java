@@ -26,6 +26,7 @@ import net.minecraft.network.INetHandler;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -48,7 +49,7 @@ public final class SystemNotice {
     private static final class Notice {
         int kind;
         /** Rules and inscriptions leave a copy in the chat afterwards, so they can be read again. */
-        boolean keep;
+        boolean keep, portal;
         String title, body;
     }
 
@@ -78,6 +79,10 @@ public final class SystemNotice {
             scene = mc.world;
             Notice notice = new Notice();
             notice.kind = MathHelper.clamp(kind, 0, ACCENT.length - 1);
+            if (heading instanceof TextComponentTranslation) {
+                String key = ((TextComponentTranslation) heading).getKey();
+                notice.portal = "necrocraft.gate.opened.title".equals(key) || "necrocraft.gate.lair_opened.title".equals(key);
+            }
             notice.title = heading.getUnformattedText();
             notice.body = words.getUnformattedText().replaceFirst("^\\[[^\\]]{1,12}\\]\\s*", "");
             // The heading is not repeated at the start of the words.
@@ -124,6 +129,10 @@ public final class SystemNotice {
         if (mc.world == null || mc.world != scene || mc.gameSettings.hideGUI) return;
         // An open screen holds the notice back, so nothing is missed behind a menu.
         if (mc.currentScreen != null) return;
+        // The portal notification already reached chat. Wait until the stone's
+        // short ceremony finishes before the large banner covers the world.
+        Notice next = current == null ? QUEUE.peek() : current;
+        if (next != null && next.portal && RunePortalRitualFx.isShowing()) return;
         ScaledResolution screen = event.getResolution();
         if (current == null) {
             if (QUEUE.isEmpty()) return;

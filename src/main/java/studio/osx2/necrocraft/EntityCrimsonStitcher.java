@@ -44,6 +44,40 @@ public final class EntityCrimsonStitcher extends EntityMob {
     public int role(){return dataManager.get(ROLE);}
     public int age(){return dataManager.get(AGE);}
     public float axis(){return dataManager.get(AXIS);}
+    // A packet and the reset of render partialTicks need not arrive together.
+    // Sample metadata once per client tick; integrate between adjacent local
+    // endpoints even if the tracker batched two or more server ticks.
+    private double fromAge = -1, toAge = -1;
+    private int sampledAge = -1;
+    @Override public void onUpdate() {
+        super.onUpdate();
+        if (world.isRemote && role() >= 0) advanceClock(age());
+    }
+
+    private void advanceClock(int sample) {
+        if (sample < 0) {
+            fromAge = toAge = sampledAge = -1;
+            return;
+        }
+        if (sampledAge < 0 || sample < sampledAge || sample - toAge > 8) {
+            // New entity, restarted encounter or a long network outage.
+            fromAge = sample;
+        } else {
+            fromAge = toAge;
+        }
+        sampledAge = sample;
+        // A one-tick-old sample is normal and needs no correction. Stop
+        // extrapolating if the room stops ticking, never spin backwards.
+        double error = sample - fromAge;
+        double correction = error < -1 ? error + 1 : Math.max(0, error);
+        double speed = 1 + Math.max(-.12, Math.min(.12, correction * .20));
+        toAge = Math.max(fromAge, Math.min(sample + 3., fromAge + speed));
+    }
+
+    public double renderAge(float partial) {
+        return fromAge + (toAge - fromAge) * Math.max(0, Math.min(1, partial));
+    }
+
     private boolean exposed;
     void phase(int tick,boolean exposed){
         dataManager.set(AGE,tick);

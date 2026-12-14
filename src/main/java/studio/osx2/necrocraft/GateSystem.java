@@ -205,6 +205,7 @@ public final class GateSystem {
         WorldServer world = server.getWorld(ID);
         tear(world, "in" + gate.id, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, 1), gate, true);
         int[][] rooms = gate.rooms();
+        GateRuneRooms.reveal(world, data, gate, rooms[0]);
         if (gate.cleared) {
             reopenLastHall(world, gate, rooms);
             // Old, still-active D instances may have the original reward trapped under copper.
@@ -337,6 +338,7 @@ public final class GateSystem {
                 if (player.getUniqueID().equals(gate.owner)) ShadowMonarch.beaten(player);
             } else if (!gate.trial) {
                 reward(player, gate.rank);
+                if (gate.rank == GateRules.COUNT - 1) RuneSites.award(player, 13);
                 NamedShadows.offer(player, gate.rank, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, room[1] - 5));
             } else if (player.getUniqueID().equals(gate.owner)) ShadowMonarch.crown(player);
         }
@@ -568,7 +570,6 @@ public final class GateSystem {
         book.setInteger("GatesCleared" + rank, book.getInteger("GatesCleared" + rank) + 1);
         progress.gainPlayerExperience(GateRules.EXPERIENCE[rank]);
         SystemShop.earn(player, SystemShop.GATE * (rank + 1));
-        RuneItem.drop(player, rank);
         RuneAmethyst.drop(player, rank);
         // The race: four minutes for the lowest gate, half a minute more for each rank above it.
         long entered = book.getLong("GateEnteredAt") - 1;

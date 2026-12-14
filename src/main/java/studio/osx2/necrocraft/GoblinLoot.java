@@ -8,7 +8,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.inventory.IInventory;
 
-/** What the goblins keep: a chest of the wilds holds the common things, one of a mine the hoard, runes among it. */
+/** What the goblins keep: a chest of the wilds holds the common things, one of a mine the hoard. */
 final class GoblinLoot {
     private GoblinLoot() {}
 
@@ -24,11 +24,8 @@ final class GoblinLoot {
             if (random.nextInt(2) == 0) list.add(new ItemStack(Items.DIAMOND, 1 + random.nextInt(2)));
             if (random.nextInt(4) == 0) list.add(new ItemStack(Items.GOLDEN_APPLE));
             if (random.nextInt(3) == 0) list.add(new ItemStack(Items.IRON_PICKAXE));
-            // a rune of the dungeons: one of three chests holds one
-            if (random.nextInt(3) == 0) list.add(new ItemStack(RuneItem.ITEM, 1, random.nextInt(RuneItem.KINDS.length)));
         } else {
             if (random.nextInt(6) == 0) list.add(new ItemStack(Items.GOLD_INGOT, 1 + random.nextInt(2)));
-            if (random.nextInt(12) == 0) list.add(new ItemStack(RuneItem.ITEM, 1, random.nextInt(RuneItem.KINDS.length)));
         }
         return list;
     }

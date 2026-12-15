@@ -101,9 +101,6 @@ public final class AutoSkills {
     private static final int ROPE = 100;
 
     private static final Rule[] RULES = {
-            new Rule(ServantType.THIEF, 0, When.CALM, 1F, 600000),
-            new Rule(ServantType.THIEF, 1, When.CALM, 1F, 600000),
-            new Rule(ServantType.THIEF, 2, When.CALM, 1F, 600000),
             new Rule(ServantType.ZOMBIE, 2, When.ENEMY, 1F, 900),
             new Rule(ServantType.ZOMBIE, 4, When.HURT, .5F, 1800),
             new Rule(ServantType.SPIDER, 1, When.ENEMY, 1F, 900),
@@ -136,7 +133,7 @@ public final class AutoSkills {
     public static List<int[]> describe(ServantType type) {
         List<int[]> lines = new ArrayList<>();
         for (Rule rule : RULES) {
-            if (rule.type == type && !rule.manual && type != ServantType.THIEF) lines.add(new int[] {rule.slot, rule.when.ordinal(), Math.round(rule.share * 100)});
+            if (rule.type == type && !rule.manual) lines.add(new int[] {rule.slot, rule.when.ordinal(), Math.round(rule.share * 100)});
         }
         return lines;
     }
@@ -169,10 +166,9 @@ public final class AutoSkills {
         }
         boolean enemy = enemyNear(player);
         detonateMines(player);
-        ThiefServantSkills.tick(player, now, enemy);
         Map<Rule, Long> next = NEXT.computeIfAbsent(id, key -> new HashMap<>());
         for (Rule rule : RULES) {
-            if (rule.manual || rule.type == ServantType.THIEF || next.getOrDefault(rule, 0L) > now || !present(player, rule.type) || !learned(progress, rule)) continue;
+            if (rule.manual || next.getOrDefault(rule, 0L) > now || !present(player, rule.type) || !learned(progress, rule)) continue;
             if (rule.type == ServantType.PARROT && rule.slot == 4 && !ParrotSkills.hasLast(player)) continue;
             if (rule.item && lootNear(player) == null) continue;
             // Playing dead needs somebody to fool.
@@ -190,8 +186,6 @@ public final class AutoSkills {
     /** A servant never tries a skill that has not been bought: no cast sign and no "buy it first" message out of nowhere. */
     private static boolean learned(BestiaryProgress progress, Rule rule) {
         int slot = rule.slot == ROPE ? 0 : rule.slot;
-        // The thief checks bare ranks, without a soul level.
-        if (rule.type == ServantType.THIEF) return progress.soul(rule.type.id).thiefRank(slot) > 0;
         return progress.hasUnlocked(rule.type.id) && progress.soul(rule.type.id).level() >= SoulProgress.requiredLevel(slot)
                 && progress.soul(rule.type.id).rank(slot) > 0;
     }
@@ -415,7 +409,6 @@ public final class AutoSkills {
             case CAVE_SPIDER: CaveSpiderSkills.command(player, rule.slot); break;
             case CREEPER: CreeperSkills.command(player, rule.slot, false); break;
             case PARROT: ParrotSkills.command(player, rule.slot); break;
-            case THIEF: ThiefServantSkills.command(player, rule.slot); break;
             default: break;
         }
     }

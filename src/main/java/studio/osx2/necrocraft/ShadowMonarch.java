@@ -52,7 +52,7 @@ public final class ShadowMonarch {
     }
 
     private static boolean ready(BestiaryProgress progress) {
-        return SoulProgress.levelAt(progress.playerExperience()) >= LEVEL && gatesClosed(progress.system) >= GATES
+        return PlayerExperience.levelAt(progress.playerExperience()) >= LEVEL && gatesClosed(progress.system) >= GATES
                 && eliteShadows(progress) >= SHADOWS;
     }
 

@@ -11,36 +11,35 @@ import net.minecraft.entity.ai.EntityAISwimming;
 import net.minecraft.entity.ai.EntityAITasks;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
-import net.minecraft.init.MobEffects;
-import net.minecraft.init.SoundEvents;
-import net.minecraft.potion.PotionEffect;
-import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 /**
- * "The robbery of the System": a goblin snatches the player's System token and runs home to its tribe, glowing, dropping
- * traps and calling friends, and waiting up if it gets too far ahead, so that the player follows it in. It cannot be
- * stopped on the way; among its own it can. No block of the world is touched and nothing is taken from the inventory.
+ * The System token is the objective of the existing MANHUNT mandate, not a transferable item.
+ * The server tracks one theft and one recovery for that run.
  */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 final class Robbery {
     /** On a thief who is still on the way: blows do not stop it. */
-    private static final String RUNNING = "NecroCraftRobber", STRUCK = "NecroCraftRobberStruck";
+    private static final String RUNNING = "NecroCraftRobber", OWNER = "NecroCraftRobberyOwner",
+            RECOVERED = "NecroCraftRobberyRecovered";
+    static final int TIME = 5 * 60 * 20;
 
     private final WorldServer world;
     private final List<Entity> cast;
     private final String mark;
-    private final ArrayDeque<double[]> trail = new ArrayDeque<>();
+    private final ArrayDeque<BlockPos> trail = new ArrayDeque<>();
     private EntityGoblinGatherer thief;
     private BlockPos den;
-    private int age, traps, taunt, struck;
+    private int age, robbedAt, traps, taunt, lostSight;
     private boolean robbed, home, ambushed;
     private double way, lastX, lastZ;
 
@@ -68,10 +67,10 @@ final class Robbery {
         thief.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.3);
         thief.getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(40);
         thief.getEntityData().setBoolean(RUNNING, true);
-        // A gold name that is always shown, besides the glow: it has to be seen from afar.
+        thief.getEntityData().setUniqueId(OWNER, player.getUniqueID());
+        // Identify the target at close range. Lost visibility is handled by the route below.
         thief.setCustomNameTag("\u00a7e\u00a7l\u25bc " + new TextComponentTranslation("necrocraft.challenge.runner").getUnformattedText() + " \u25bc");
-        thief.setAlwaysRenderNameTag(true);
-        thief.setGlowing(true);
+
         thief.stepHeight = 1.1F;
         if (!robbery.add(thief, near)) return null;
         robbery.thief = thief;
@@ -176,81 +175,95 @@ final class Robbery {
     }
 
     /** Which way to turn, as an arrow. */
-    private static String arrow(EntityPlayerMP player, Entity to) {
-        float wanted = (float) Math.toDegrees(Math.atan2(to.posZ - player.posZ, to.posX - player.posX)) - 90;
+    private static String arrow(EntityPlayerMP player, double x, double z) {
+        float wanted = (float) Math.toDegrees(Math.atan2(z - player.posZ, x - player.posX)) - 90;
         int index = Math.floorMod(Math.round(MathHelper.wrapDegrees(wanted - player.rotationYaw) / 45), 8);
         return "↑↗→↘↓↙←↖".substring(index, index + 1);
     }
 
-    /** 0 while it goes on, 1 when the token is won back, -1 when the thief is lost. */
-    int step(EntityPlayerMP player) {
-        if (thief.getHealth() <= 0 || thief.isDead && thief.deathTime > 0) {
-            // The thief's own sack goes to the winner.
-            thief.entityDropItem(new net.minecraft.item.ItemStack(Items.EMERALD, 3 + world.rand.nextInt(4)), .5F);
-            thief.entityDropItem(new net.minecraft.item.ItemStack(Items.GOLD_INGOT, 2 + world.rand.nextInt(3)), .5F);
+    int remaining() { return robbed ? Math.max(0, TIME - (age - robbedAt)) : TIME; }
+
+    /** 0 in progress, 1 recovered, -1 lost, -2 timed out. */
+    int step(EntityPlayerMP player, boolean reward) {
+        if (!thief.isEntityAlive()) {
+            if (!thief.getEntityData().getBoolean(RECOVERED)) return -1;
+            // Consume the run's completion flag before granting the unchanged loot.
+            thief.getEntityData().removeTag(RECOVERED);
+            if (reward) {
+                thief.entityDropItem(new ItemStack(Items.EMERALD, 3 + world.rand.nextInt(4)), .5F);
+                thief.entityDropItem(new ItemStack(Items.GOLD_INGOT, 2 + world.rand.nextInt(3)), .5F);
+            }
             return 1;
         }
-        if (!thief.isAddedToWorld() || player.getDistanceSq(thief) > 150 * 150) return -1;
         age++;
+        if (robbed && remaining() == 0) return -2;
         double distance = player.getDistance(thief);
         if (!robbed) {
-            if (distance > 1.9 && age < 100) {
+            if (distance > 1.9 || !thief.canEntityBeSeen(player)) {
+                if (age >= 200) return -1;
                 if (age % 5 == 1) thief.getNavigator().tryMoveToEntityLiving(player, 1.4);
                 return 0;
             }
             robbed = true;
+            robbedAt = age;
+            thief.getEntityData().removeTag(RUNNING);
             thief.perform(EntityGoblin.CHEER);
-            sound(SoundEvents.ENTITY_ITEM_PICKUP, 1.5F, .6F);
-            sound(NecroSounds.GOBLIN_LAUGH, 1.8F, 1.1F);
+            sound(NecroSounds.RUNE, .8F, .78F);
+            sound(NecroSounds.GOBLIN_MINE_CHAIN, 1.8F, 1.1F);
             tell(player, "snatched");
             taunt = age + 24;
             lastX = thief.posX;
             lastZ = thief.posZ;
+            trail.add(new BlockPos(thief));
             return 0;
         }
-        if (age % 10 == 0)
-            player.sendStatusMessage(new TextComponentTranslation("necrocraft.challenge.robbery." + (home ? "den" : "chase"),
-                    arrow(player, thief), (int) distance), true);
-        mark(player);
-        if (home) hide(player);
-        else flee(player, distance);
+        mark(player, distance);
+        if (thief.isAddedToWorld()) {
+            if (home) hide(player);
+            else flee(player, distance);
+        }
         return 0;
     }
 
-    /** Gold sparks along the way it went, and a pillar of light over its head. */
-    private void mark(EntityPlayerMP player) {
-        if (age % 8 == 0 && !home) {
-            trail.addLast(new double[]{thief.posX, thief.posY, thief.posZ});
+    private void mark(EntityPlayerMP player, double distance) {
+        if (age % 8 == 0 && thief.isAddedToWorld()) {
+            BlockPos point = new BlockPos(thief);
+            if (!point.equals(trail.peekLast())) trail.addLast(point);
             if (trail.size() > 40) trail.removeFirst();
         }
-        if (age % 5 != 0) return;
-        if (age % 10 == 0) for (double[] at : trail)
-            world.spawnParticle(player, EnumParticleTypes.FIREWORKS_SPARK, true, at[0], at[1] + .25, at[2], 4, .15, .12, .15, .01);
-        for (int up = 3; up < 22; up++)
-            world.spawnParticle(player, EnumParticleTypes.FLAME, true, thief.posX, thief.posY + up, thief.posZ, 3, .08, .35, .08, 0);
+        boolean seen = thief.isAddedToWorld() && distance <= 32 && player.canEntityBeSeen(thief);
+        if (seen) {
+            lostSight = 0;
+            if (age % 10 == 0)
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.challenge.robbery." + (home ? "den" : "chase"),
+                        arrow(player, thief.posX, thief.posZ), (int) distance), true);
+            return;
+        }
+        if (++lostSight < 20 || age % 10 != 0) return;
+        BlockPos first = trail.peekLast();
+        // Advance along the actual path once a point has been reached. Keep the final point
+        // if the thief's chunk is unloaded; no chunk is force-loaded by the hint.
+        while (trail.size() > 1 && player.getDistanceSqToCenter(trail.peekFirst()) <= 16) trail.removeFirst();
+        if (!trail.isEmpty()) first = trail.peekFirst();
+        if (first == null) return;
+        player.sendStatusMessage(new TextComponentTranslation("necrocraft.challenge.robbery.trail",
+                arrow(player, first.getX() + .5, first.getZ() + .5), (int) Math.sqrt(player.getDistanceSqToCenter(first))), true);
+        List<VoidGuardianFx.Burst> sparks = new ArrayList<>();
+        int i = 0;
+        for (BlockPos at : trail) if (i++ % 2 == 0 && world.isBlockLoaded(at) && player.getDistanceSqToCenter(at) < 52 * 52)
+            sparks.add(new VoidGuardianFx.Burst(5, 2, at.getX() + .5, at.getY() + .16, at.getZ() + .5, .08F));
+        VoidGuardianFx.sendPlayer(player, sparks);
     }
 
     private void flee(EntityPlayerMP player, double distance) {
         if (flat(thief, den) < 5) {
             home = true;
-            thief.getEntityData().removeTag(RUNNING);
             thief.getNavigator().clearPath();
             thief.perform(EntityGoblin.CHEER);
-            trail.clear();
             tell(player, "home");
             for (Entity one : cast)
                 if (one instanceof EntityGoblin && one != thief) ((EntityGoblin) one).setAttackTarget(player);
             return;
-        }
-        if (thief.getEntityData().getBoolean(STRUCK)) {
-            thief.getEntityData().removeTag(STRUCK);
-            if (age >= struck) {
-                struck = age + 60;
-                thief.addPotionEffect(new PotionEffect(MobEffects.SPEED, 30, 1));
-                sound(NecroSounds.GOBLIN_HURT, 1.4F, 1.1F);
-                world.spawnParticle(EnumParticleTypes.VILLAGER_HAPPY, thief.posX, thief.posY + 1, thief.posZ, 20, .4, .5, .4, 0);
-                player.sendStatusMessage(new TextComponentTranslation("necrocraft.challenge.robbery.slippery"), true);
-            }
         }
         if (age < taunt) return;
         // Too far ahead: it stops to jeer until the player is nearer.
@@ -260,7 +273,7 @@ final class Robbery {
             thief.getLookHelper().setLookPositionWithEntity(player, 40, 40);
             if (age % 50 == 0) {
                 thief.perform(EntityGoblin.CHEER);
-                sound(NecroSounds.GOBLIN_LAUGH, 3F, 1F);
+                sound(NecroSounds.GOBLIN_MINE_CHAIN, 3F, 1F);
             }
             lastX = thief.posX;
             lastZ = thief.posZ;
@@ -280,12 +293,12 @@ final class Robbery {
         if (traps < 4 && distance < 14 && age % 60 == 30 && thief.onGround) {
             traps++;
             add(new EntityGoblinTrap(world), new BlockPos(thief));
-            sound(SoundEvents.BLOCK_ANVIL_PLACE, .4F, 1.9F);
+            sound(NecroSounds.BLOW, .55F, 1.55F);
         }
         // Half way home it whistles for friends.
         if (!ambushed && far < way / 2) {
             ambushed = true;
-            sound(SoundEvents.BLOCK_NOTE_FLUTE, 3F, 1.8F);
+            sound(NecroSounds.WAKE, 1.8F, 1.23F);
             for (EntityGoblin friend : new EntityGoblin[]{new EntityGoblinWarrior(world), new EntityGoblinTrapper(world)}) {
                 BlockPos at = ring(player.posX, player.posY, player.posZ, 7, 11);
                 if (at != null && add(friend, at)) friend.setAttackTarget(player);
@@ -309,17 +322,13 @@ final class Robbery {
             for (double reach = 7; over == null && reach <= 19; reach += 3) {
                 int x = MathHelper.floor(thief.posX + Math.cos(heading + turn) * Math.min(reach, far));
                 int z = MathHelper.floor(thief.posZ + Math.sin(heading + turn) * Math.min(reach, far));
-                over = footing(x, ground(x, z), z);
+                if (world.isBlockLoaded(new BlockPos(x, 64, z))) over = footing(x, ground(x, z), z);
             }
             if (over != null) break;
         }
-        // Nowhere to land that looks right: it scrambles through all the same.
-        if (over == null) {
-            int x = MathHelper.floor(thief.posX + Math.cos(heading) * Math.min(10, far)), z = MathHelper.floor(thief.posZ + Math.sin(heading) * Math.min(10, far));
-            over = new BlockPos(x, ground(x, z), z);
-        }
-        world.spawnParticle(EnumParticleTypes.SMOKE_LARGE, thief.posX, thief.posY + .6, thief.posZ, 20, .3, .5, .3, .02);
-        sound(SoundEvents.ENTITY_SLIME_JUMP, 1.5F, 1.4F);
+        if (over == null) return;
+        VoidGuardianFx.emit(world, 6, thief.posX, thief.posY + .5, thief.posZ, 8, .28);
+        sound(NecroSounds.STEP, .75F, 1.5F);
         thief.getNavigator().clearPath();
         thief.setPositionAndUpdate(over.getX() + .5, over.getY(), over.getZ() + .5);
     }
@@ -331,14 +340,22 @@ final class Robbery {
             if (spot != null && player.getDistanceSqToCenter(spot) > 20)
                 thief.getNavigator().tryMoveToXYZ(spot.getX() + .5, spot.getY(), spot.getZ() + .5, 1.05);
         }
-        if (age % 100 == 0) thief.addPotionEffect(new PotionEffect(MobEffects.GLOWING, 120, 0, true, false));
+    }
+
+    @SubscribeEvent
+    public static void recovered(LivingDeathEvent event) {
+        Entity victim = event.getEntityLiving(), killer = event.getSource().getTrueSource();
+        if (victim.world.isRemote || !victim.getEntityData().hasUniqueId(OWNER)
+                || victim.getEntityData().getBoolean(RUNNING) || killer == null) return;
+        java.util.UUID owner = victim.getEntityData().getUniqueId(OWNER);
+        if (owner.equals(killer.getUniqueID()) || owner.equals(Servants.ownerOf(killer)))
+            victim.getEntityData().setBoolean(RECOVERED, true);
     }
 
     @SubscribeEvent
     public static void slippery(LivingAttackEvent event) {
         if (event.getEntityLiving().world.isRemote || !event.getEntityLiving().getEntityData().getBoolean(RUNNING)
                 || event.getSource().canHarmInCreative()) return;
-        event.getEntityLiving().getEntityData().setBoolean(STRUCK, true);
         event.setCanceled(true);
     }
 }

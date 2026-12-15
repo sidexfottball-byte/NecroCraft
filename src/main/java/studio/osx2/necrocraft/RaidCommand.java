@@ -11,7 +11,7 @@ import net.minecraft.util.text.TextComponentTranslation;
 import java.util.ArrayList;
 import java.util.List;
 
-/** /necro_raid start|stop: operator tool to test the Undead Raid without waiting for night. */
+/** /necro_raid start|stop: operator tool to test the manual goblin invasion. */
 final class RaidCommand extends CommandBase {
     @Override public String getName() { return "necro_raid"; }
 
@@ -30,11 +30,11 @@ final class RaidCommand extends CommandBase {
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
         net.minecraft.world.WorldServer world = server.getWorld(0);
         if ("start".equals(args[0])) {
-            if (!UndeadRaid.start(world, player)) throw new CommandException("necrocraft.raid.cannot");
+            if (!GoblinInvasion.start(world, player)) throw new CommandException("necrocraft.raid.cannot");
         } else if ("star".equals(args[0])) {
             if (!SoulMeteor.fall(world, player)) throw new CommandException("necrocraft.raid.cannot");
         } else if ("stop".equals(args[0])) {
-            UndeadRaid.stop(world, false);
+            GoblinInvasion.stop(world, true);
             sender.sendMessage(new TextComponentTranslation("necrocraft.raid.stopped"));
         } else throw new CommandException("necrocraft.raid.usage");
     }

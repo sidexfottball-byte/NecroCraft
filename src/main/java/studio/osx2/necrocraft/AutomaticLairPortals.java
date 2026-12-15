@@ -60,7 +60,7 @@ public final class AutomaticLairPortals {
         if (lairWorld == null) return;
         NaturalLairRoutes routes = NaturalLairRoutes.get(lairWorld);
         BestiaryProgress progress = BestiaryProgress.get(near);
-        int level = progress == null ? 1 : SoulProgress.levelAt(progress.playerExperience());
+        int level = progress == null ? 1 : PlayerExperience.levelAt(progress.playerExperience());
         // Only a portal the player is strong enough to enter opens; the others wait for the level.
         LairPortalKind[] order = LairPortalKind.NATURAL;
         int from = 0;

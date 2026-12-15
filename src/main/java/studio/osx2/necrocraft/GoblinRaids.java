@@ -32,8 +32,7 @@ public final class GoblinRaids {
     static final int REST = 300;
 
     private enum Raider {
-        GOBLIN(ServantType.GOBLIN, "Goblin", "goblin", 1, 180, 300),
-        THIEF(ServantType.THIEF, "Thief", "thief", 3, 600, 900);
+        GOBLIN(ServantType.GOBLIN, "Goblin", "goblin", 1, 180, 300);
 
         final ServantType type;
         final String raid, rest, lang;
@@ -50,7 +49,7 @@ public final class GoblinRaids {
             this.away = new int[]{village, dungeon};
         }
 
-        static Raider of(ServantType type) { return type == ServantType.GOBLIN ? GOBLIN : type == ServantType.THIEF ? THIEF : null; }
+        static Raider of(ServantType type) { return type == ServantType.GOBLIN ? GOBLIN : null; }
     }
 
     private static final String KIND = "Kind", LEFT = "Left";
@@ -116,7 +115,7 @@ public final class GoblinRaids {
         puff(owner.getServerWorld(), pet.posX, pet.posY, pet.posZ);
         // What it already carries goes to the owner before it sets off.
         List<ItemStack> carried = pet instanceof EntityGoblinGatherer ? ((EntityGoblinGatherer) pet).bag
-                : pet instanceof EntityThief ? ((EntityThief) pet).loot : new ArrayList<>();
+                : new ArrayList<>();
         for (ItemStack stack : carried) give(owner, stack);
         carried.clear();
         Servants.recallOne(owner, pet.getUniqueID());
@@ -169,9 +168,8 @@ public final class GoblinRaids {
 
     static List<ItemStack> loot(WorldServer world, ServantType type, int what) {
         Raider raider = Raider.of(type);
+        if (raider == null) return new ArrayList<>();
         ResourceLocation[] tables = what == VILLAGE ? new ResourceLocation[]{LootTableList.CHESTS_VILLAGE_BLACKSMITH}
-                : raider == Raider.THIEF ? new ResourceLocation[]{LootTableList.CHESTS_SIMPLE_DUNGEON, LootTableList.CHESTS_ABANDONED_MINESHAFT,
-                        LootTableList.CHESTS_DESERT_PYRAMID, LootTableList.CHESTS_JUNGLE_TEMPLE, LootTableList.CHESTS_STRONGHOLD_CORRIDOR}
                 : new ResourceLocation[]{LootTableList.CHESTS_SIMPLE_DUNGEON};
         LootContext context = new LootContext.Builder(world).build();
         List<ItemStack> out = new ArrayList<>();
@@ -184,7 +182,7 @@ public final class GoblinRaids {
             } else {
                 out.add(new ItemStack(Items.IRON_INGOT, 2 + world.rand.nextInt(5)));
                 out.add(new ItemStack(Items.GOLD_INGOT, 1 + world.rand.nextInt(3)));
-                if (world.rand.nextInt(raider == Raider.THIEF ? 2 : 4) == 0) out.add(new ItemStack(Items.DIAMOND));
+                if (world.rand.nextInt(4) == 0) out.add(new ItemStack(Items.DIAMOND));
             }
         }
         out.removeIf(ItemStack::isEmpty);

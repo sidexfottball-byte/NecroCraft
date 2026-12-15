@@ -501,6 +501,11 @@ public final class QueenDungeons extends WorldSavedData {
         return false;
     }
 
+    static boolean isGreyOrGreen(WorldServer world, BlockPos home) {
+        Site site=get(world).byHome.get(home);
+        return site!=null && (site.variant==QueenVariant.ABYSS || site.variant==QueenVariant.PLAGUE);
+    }
+
     static boolean hasCocoonSite(WorldServer world, BlockPos home) { return get(world).byHome.containsKey(home); }
 
     private boolean contains(BlockPos pos) {

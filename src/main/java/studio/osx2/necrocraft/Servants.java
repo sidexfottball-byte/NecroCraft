@@ -155,7 +155,7 @@ public final class Servants {
         if (!carrying && !progress.canSummon(type, worldTime(player))) {
             return "cooldown";
         }
-        if (SoulProgress.levelAt(progress.playerExperience()) < type.requiredPlayerLevel) {
+        if (PlayerExperience.levelAt(progress.playerExperience()) < type.requiredPlayerLevel) {
             return "low_level";
         }
         if (activeCount(player) >= SquadRules.limit(ShadowMonarch.is(progress.system))) {

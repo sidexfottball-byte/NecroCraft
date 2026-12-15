@@ -246,8 +246,8 @@ public final class SpiderQueenEvents {
         } else if (queen.isSummonedQueen()) {
             EntityLivingBase target = queen.getAttackTarget();
             ((EntityLiving) spider).setAttackTarget(target != null && ServantAi.isAttackable(target) ? target : null);
-        } else if (spider instanceof EntityCaveSpider && spider.getEntityData().getBoolean(THEMED_BROOD)) {
-            QueenVariantCombat.tickBrood((EntityCaveSpider) spider, queen);
+        } else if ((spider instanceof EntityCaveSpider || spider instanceof EntityIncubatorSpider && queen.variant()==QueenVariant.ABYSS) && spider.getEntityData().getBoolean(THEMED_BROOD)) {
+            QueenVariantCombat.tickBrood((EntityLiving) spider, queen);
         }
     }
 

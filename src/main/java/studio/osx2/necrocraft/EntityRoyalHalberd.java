@@ -25,12 +25,12 @@ public final class EntityRoyalHalberd extends EntityMob {
  }
  private static final DataParameter<Integer> TIME=EntityDataManager.createKey(EntityRoyalHalberd.class,DataSerializers.VARINT);
  private static final DataParameter<Float> YAW=EntityDataManager.createKey(EntityRoyalHalberd.class,DataSerializers.FLOAT);
- public static final int IMPACT=15, OPEN_END=IMPACT+22, END=OPEN_END+11;
+ public static final int IMPACT=11, OPEN_END=IMPACT+22, END=OPEN_END+11;
  public static final double INNER=1.45,OUTER=3.65,HALF_ARC=Math.toRadians(75);
  private int waitTicks=-1,retreatTicks=0;
  public EntityRoyalHalberd(World w){super(w);setSize(.94f,2.52f);experienceValue=10;}
  protected void entityInit(){
-  super.entityInit();dataManager.register(TIME,0);dataManager.register(YAW,0f);
+  super.entityInit();dataManager.register(TIME,0);dataManager.register(STYLE,0);dataManager.register(YAW,0f);
  }
  protected void applyEntityAttributes(){
   super.applyEntityAttributes();
@@ -45,6 +45,9 @@ public final class EntityRoyalHalberd extends EntityMob {
   tasks.addTask(0,new EntityAISwimming(this));
   targetTasks.addTask(1,new EntityAINearestAttackableTarget<EntityPlayer>(this,EntityPlayer.class,true));
  }
+ private static final DataParameter<Integer> STYLE=EntityDataManager.createKey(EntityRoyalHalberd.class,DataSerializers.VARINT);
+ private int turn;
+ public int style(){return age()>0?dataManager.get(STYLE):0;}
  public int age(){return dataManager.get(TIME);}
  // Interpolate a single clock for both the rig and the trail. Packet gaps must
  // not restart a frame, or rewind the swing on receipt of a late update.
@@ -67,7 +70,8 @@ public final class EntityRoyalHalberd extends EntityMob {
   float t=lastPose+(pose-lastPose)*Math.max(0,Math.min(1,partial));
   // Original clip strikes at 20, settles at 42. Keep recovery and the
   // counter window full length, compress only the lead-in and sweep.
-  if(t<=IMPACT+3)return t*(20f/IMPACT);
+  if(t<=IMPACT)return t*(20f/IMPACT);
+  if(t<=IMPACT+3)return 20+(t-IMPACT)*(4f/3);
   if(t<OPEN_END)return 24+(t-IMPACT-3)*18f/(OPEN_END-IMPACT-3);
   return t-OPEN_END+42;
  }
@@ -91,6 +95,18 @@ public final class EntityRoyalHalberd extends EntityMob {
  }
  private void reap(){
   double r=Math.toRadians(facing());
+  if(style()!=0){
+   for(EntityLivingBase p:world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(4.5,1.5,4.5))){
+    if(!eligible(p)||Math.abs(p.posY-posY)>1.5||!canEntityBeSeen(p))continue;
+    double x=p.posX-posX,z=p.posZ-posZ;
+    double front=z*Math.cos(r)-x*Math.sin(r),side=x*Math.cos(r)+z*Math.sin(r);
+    if(style()==1){
+     if(front<1.15||front>4.42||Math.abs(side)>.62)continue;
+    }else if(Math.hypot(side,front-2.05)>1.18)continue;
+    p.attackEntityFrom(DamageSource.causeMobDamage(this),(float)getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue());
+   }
+   return;
+  }
   for(EntityLivingBase p:world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(OUTER,1.5,OUTER))){
    if(!eligible(p)||Math.abs(p.posY-posY)>1.5)continue;
    double x=p.posX-posX,z=p.posZ-posZ,len=Math.hypot(x,z);
@@ -121,15 +137,16 @@ public final class EntityRoyalHalberd extends EntityMob {
   if(retreatTicks>0){retreatTicks--;return;}
   getLookHelper().setLookPositionWithEntity(p,30f,25f);
   double distance=getDistanceSq(p);
-  if(distance>3.32*3.32||!canEntityBeSeen(p)||Math.abs(p.posY-posY)>1.5){
+  double reach=turn%3==1?4.1:turn%3==2?2.95:3.32;
+  if(distance>reach*reach||!canEntityBeSeen(p)||Math.abs(p.posY-posY)>1.5){
    if(ticksExisted%5==0)getNavigator().tryMoveToEntityLiving(p,1.15);return;
   }
   double a=Math.atan2(posX-p.posX,p.posZ-posZ);
   if(waitTicks==-1)waitTicks=rand.nextInt(12);
   if(waitTicks>0){waitTicks--;getNavigator().clearPath();return;}
-  if(distance<INNER*INNER&&waitTicks==0&&stepBack(a)){waitTicks=-2;retreatTicks=8;return;}
+  if(turn%3==0&&distance<INNER*INNER&&waitTicks==0&&stepBack(a)){waitTicks=-2;retreatTicks=8;return;}
   getNavigator().clearPath();
-  dataManager.set(YAW,(float)Math.toDegrees(a));dataManager.set(TIME,1);
+  dataManager.set(STYLE,turn++%3);dataManager.set(YAW,(float)Math.toDegrees(a));dataManager.set(TIME,1);
  }
  public void readEntityFromNBT(net.minecraft.nbt.NBTTagCompound tag){
   super.readEntityFromNBT(tag);

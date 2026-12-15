@@ -64,7 +64,7 @@ public final class EntityGoblinGatherer extends EntityGoblin {
     }
 
     @Override void during(int move, int tick) {
-        if (move == ATTACK && tick == hitTick()) snatch(getAttackTarget());
+        if (move == ATTACK && tick == hitTick() && !getEntityData().hasKey(GoblinInvasion.TAG)) snatch(getAttackTarget());
         if (move == SET_TRAP) {
             if (tick == 10 || tick == 16 || tick == 22) playSound(SoundEvents.BLOCK_ANVIL_PLACE, .25F, 1.9F);
             if (tick == 22 && Servants.ownerOf(this) != null) {

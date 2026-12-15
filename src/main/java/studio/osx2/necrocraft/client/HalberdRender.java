@@ -50,6 +50,29 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
     point(b,a+.23,.68,k*2.35,0);point(b,a,.68,k*2.35,0);
    }
   }
+  if(m.style()!=0){
+   boolean first=m.style()==1;
+   double hit=20,k=RigSmooth(1,hit-4,t)*(1-RigSmooth(hit,hit+6,t));
+   double out=RigSmooth(hit-5,hit,t),r=first?4.42:2.05;
+   int color=0x6edfff;
+   for(int i=0;i<24;i++){
+    double a=i*Math.PI/12,c=a+.23;
+    for(int j=0;j<4;j++){
+     double an=j==0||j==3?a:c,q=j<2?1:.91;
+     double xx,yy,zz;
+     if(first){
+      xx=Math.sin(an)*q*.25;
+      yy=1.26+Math.cos(an)*q*.25;
+      zz=.86+(r-.86)*out;
+     }else{
+      xx=Math.sin(an)*q*1.18;
+      yy=.05+.35*out*(i%3);
+      zz=2.05+Math.cos(an)*q*1.18;
+     }
+     fx(b,xx,yy,zz,color,(j<2?225:38)*k);
+    }
+   }
+  }else{
   if(t>2&&t<22){
    double arc=EntityRoyalHalberd.HALF_ARC;
    int n=(int)Math.min(255,60+10*t);
@@ -61,17 +84,6 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
     point(b,a,1.45,0,n/9);point(b,z1,1.45,0,n/9);point(b,z1,3.65,0,n/6);point(b,a,3.65,0,n/6);
    }
   }
-  if(t>=16&&t<27){
-   double head=Rig.ease(16,24,t),tail=Rig.ease(19,27,t);
-   for(int i=0;i<28;i++){
-    double u=tail+(head-tail)*i/28,v=tail+(head-tail)*(i+1)/28;
-    double a=1.309-u*2.618,c=1.309-v*2.618;
-    int alpha=(int)(195*(i+1)/28f*Math.min(1,(27-t)*.33));
-    point(b,a,3.65,1.42-.43*u,alpha);point(b,c,3.65,1.42-.43*v,alpha);
-    point(b,c,2.4,1.36-.43*v,0);point(b,a,2.4,1.36-.43*u,0);
-   }
-  }
-
   // Paired facets of a crest, confined to the outer edge of the sweep.
   if(t>5&&t<32){
    for(int i=0;i<19;i++){
@@ -90,11 +102,12 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
    }
   }
 
+  }
   tes.draw();
   }finally{popMatrix();GL11.glPopAttrib();}
  }
  static final class Rig extends ModelBase {
-  ModelRenderer torso,head,plume,pole,cape;
+  ModelRenderer torso,head,plume,pole,cape,hinge;
   ModelRenderer[] leg=new ModelRenderer[2],upper=new ModelRenderer[2],fore=new ModelRenderer[2],pad=new ModelRenderer[2];
   ModelRenderer bone(ModelRenderer p,float x,float y,float z){
    ModelRenderer b=new ModelRenderer(this); b.setRotationPoint(x,y,z); if(p!=null)p.addChild(b);return b;
@@ -113,7 +126,7 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
    head=bone(torso,0,-13,0);
    plume=bone(head,0,-9,0);
    cape=bone(torso,0,-13,4.2f);
-   pole=bone(torso,0,-6,-10);
+   hinge=bone(torso,0,0,0);pole=bone(hinge,0,-6,-10);
    // generated
    box(torso,0,0,-5f,-13f,-3.5f,10,14,7);
    box(torso,35,0,-6f,-13f,-4f,12,8,8);
@@ -234,18 +247,172 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
    b.rotateAngleX=(float)Math.atan2(z,Math.hypot(x,y));
    b.rotateAngleZ=(float)-Math.atan2(x,y);
   }
-  void arms(int i,int s){
-   double grip=5.8*s,cp=Math.cos(pole.rotateAngleZ),sp=Math.sin(pole.rotateAngleZ);
-   double dx=pole.rotationPointX+grip*cp,pY=pole.rotationPointY+grip*sp;
-   double px=dx*Math.cos(pole.rotateAngleY)-9*s,pz=pole.rotationPointZ-dx*Math.sin(pole.rotateAngleY);
+  // Keyframe channels: grip centre xyz, shaft yaw/roll, swing pitch in the
+  // hinge, edge roll, and torso pitch/y/z. The strike is authored around
+  // the server clock. Lead the first damage frame across packet interpolation.
+  private static final float[][] CHOP={
+   {0, 0,-6,-10, -.15f,.88f,0,0, .04f,8,0},
+   {4, 1,-19,-9, -.06f,.18f,-.08f,.30f, .01f,7,1},
+   {8, 0,-27,1, -.02f,0,-1.30f,1.8f, -.18f,7,3},
+   {12, 0,-12,10, -1.02f,0,-2.36f,3.14159f, -.29f,7,4},
+   // Both grips come above the crown while the shaft is still across the
+   // shoulders. Only then turns into the strike plane, the left grip
+   // approaching around the shoulder on the outside of its armor.
+   {14, 0,-13,10, -.99f,0,-2.18f,3.14159f, -.27f,7,4},
+   {15.25f, 0,-23,8, -.23f,0,-1.50f,3.14159f, -.165f,7,3},
+   {16.05f, 0,-27,1, -.03f,0,-1.10f,3.14159f, -.05f,7,2},
+   {16.7f, 2.45f,-23,-7, -.39f,0,-.64f,3.14159f, .14f,8,-2},
+   {17.25f, 4,-18,-7, -.84f,0,-.23f,3.14159f, .20f,9,-3},
+   {18, 5.85f,-14.3f,-4.55f, -1.43f,0,.065f,3.14159f, .25f,10,-4},
+   {21.5f, 5.7f,-14.3f,-4.8f, -1.43f,0,.085f,3.14159f, .29f,11,-4},
+   {24.5f, 5.0f,-15.5f,-5.7f, -1.34f,.09f,.055f,3.03f, .21f,9.7f,-3.0f},
+   {28.5f, 2.8f,-14.5f,-8.25f, -1.11f,.38f,.06f,2.38f, .14f,8.7f,-1.7f},
+   {34, 1,-9,-12, -.48f,.78f,.15f,.75f, .08f,8,-1},
+   {42, 0,-6,-10, -.15f,.88f,0,0, .04f,8,0}
+  };
+  private static float tangent(int i,int c){
+   if(i==0||i==CHOP.length-1)return 0;
+   float[] a=CHOP[i-1],b=CHOP[i],d=CHOP[i+1];
+   float m=(b[c]-a[c])/(b[0]-a[0]),n=(d[c]-b[c])/(d[0]-b[0]);
+   return m*n>0?2*m*n/(m+n):0;
+  }
+  private static float key(int i,int c,float t){
+   float[] a=CHOP[i],b=CHOP[i+1];
+   float dt=b[0]-a[0],x=Math.max(0,Math.min(1,(t-a[0])/dt)),y=x*x,z=y*x;
+   return (2*z-3*y+1)*a[c]+(z-2*y+x)*dt*tangent(i,c)
+       +(-2*z+3*y)*b[c]+(z-y)*dt*tangent(i+1,c);
+  }
+  private void overhead(float t){
+   int i=0;
+   while(i<CHOP.length-2&&t>CHOP[i+1][0])i++;
+   pole.setRotationPoint(key(i,1,t),key(i,2,t),key(i,3,t));
+   pole.rotateAngleY=key(i,4,t);
+   pole.rotateAngleZ=key(i,5,t);
+   hinge.rotateAngleX=key(i,6,t);
+   pole.rotateAngleX=key(i,7,t);
+   torso.rotateAngleX=key(i,8,t);
+   torso.rotationPointY=key(i,9,t);
+   torso.rotationPointZ=key(i,10,t);
+   torso.rotateAngleY=0;
+   torso.rotateAngleZ=0;
+   head.rotateAngleX=-torso.rotateAngleX*.85f;
+   head.rotateAngleY=0;
+  }
+  // Rigid boot/greave mesh: rotate about the sole, then solve the bone
+  // origin back from the planted foot. In the loaded stance only the hips
+  // move; the soles hold their world-relative positions through contact.
+  private void overheadFoot(int i,int s,float t){
+   boolean lead=s<0;
+   float step=lead?ease(.4f,5.6f,t):ease(1.4f,6.6f,t);
+   float leave=lead?ease(31,39,t):ease(28,36,t);
+   float extension=step*(1-leave);
+   float dx=(lead?-.5f:.43f)*extension;
+   float dz=(lead?-2.8f:2.08f)*extension;
+   float lift=.42f*(float)Math.sin(Math.PI*step)*(1-leave);
+   lift+=.54f*(float)Math.sin(Math.PI*leave);
+   // Lower the heel during load; keep the foot pinned instead of sliding
+   // the whole thigh model along its rotation axis.
+   float bend=(dz-torso.rotationPointZ)*(.60f/16f);
+   float side=(torso.rotationPointX-dx)*(.40f/16f);
+   leg[i].rotateAngleX=bend;
+   leg[i].rotateAngleZ=side;
+   leg[i].rotationPointX=s*3.2f+dx+16*(float)(Math.sin(side)*Math.cos(bend));
+   leg[i].rotationPointY=24-lift-16*(float)(Math.cos(side)*Math.cos(bend))-3*(float)Math.abs(Math.sin(side))-4.25f*(float)Math.abs(Math.sin(bend)*Math.cos(side));
+   leg[i].rotationPointZ=dz-16*(float)Math.sin(bend);
+  }
+  void arms(int i,int s,boolean split,float chopClock){
+   double grip=(split?7.3:5.8)*s,cp=Math.cos(pole.rotateAngleZ),sp=Math.sin(pole.rotateAngleZ);
+   double dx=grip*cp,pY=pole.rotationPointY+grip*sp;
+   double px=pole.rotationPointX+dx*Math.cos(pole.rotateAngleY)-9*s,pz=pole.rotationPointZ-dx*Math.sin(pole.rotateAngleY);
+   // Transform both hand anchors through the same X hinge as the shaft.
+   double cs=Math.cos(hinge.rotateAngleX),sn=Math.sin(hinge.rotateAngleX);
+   if(split){
+    // ModelRenderer transforms shaft points as Rx(hinge)*Rz*Ry*Rx(edge).
+    // Physical grips are centered at +/-5.8 in the pole mesh.
+    grip=5.8*s;
+    double cy=Math.cos(pole.rotateAngleY),sy=Math.sin(pole.rotateAngleY);
+    double vy=grip*cy*sp,vz=-grip*sy;
+    px=pole.rotationPointX+grip*cy*cp-9*s;
+    pY=pole.rotationPointY+cs*vy-sn*vz;
+    pz=pole.rotationPointZ+sn*vy+cs*vz;
+   }else{
+    double rel=pz-pole.rotationPointZ;
+    pY+=grip*sp*(cs-1)-rel*sn;
+    pz+=rel*(cs-1)+grip*sp*sn;
+   }
    double py=pY+10.5, len=Math.sqrt(px*px+py*py+pz*pz);
-   double k=(px*s*.75+py*.65+pz*.35)/(len*len);
-   double nx=s*.75-px*k,ny=.65-py*k,nz=.35-pz*k;
-   double f=Math.sqrt(Math.max(0,9*9-len*len/4)/(nx*nx+ny*ny+nz*nz));
-   double ex=.5*px+nx*f,ey=.5*py+ny*f,ez=.5*pz+nz*f;
+   double bx=split?s*3.1:s*.75,by=split?.25:.65,bz=split?.82:.35;
+   if(s>0&&chopClock>0){
+    // Positive model X is anatomically left. Bias only this elbow out
+    // and around the pauldron; the glove stays on its exact shaft anchor.
+    float feed=motion(13,15.2f,20.5f,26,chopClock);
+    bx+=1.85*feed;bz-=1.4*feed;
+   }
+   double k=(px*bx+py*by+pz*bz)/(len*len);
+   double nx=bx-px*k,ny=by-py*k,nz=bz-pz*k;
+   double a=split?10:9,b=split?8:9;
+   double d=Math.max(1e-4,len),along=Math.min(a,(a*a-b*b+d*d)/(2*d));
+   double mid=along/d;
+   double f=Math.sqrt(Math.max(0,a*a-along*along)/Math.max(1e-9,nx*nx+ny*ny+nz*nz));
+   double ex=mid*px+nx*f,ey=mid*py+ny*f,ez=mid*pz+nz*f;
    reach(upper[i],ex,ey,ez);
    fore[i].setRotationPoint((float)ex+9*s,(float)ey-10.5f,(float)ez);
    reach(fore[i],px-ex,py-ey,pz-ez);
+  }
+  private float motion(float a,float b,float c,float d,float t){
+   return ease(a,b,t)-ease(c,d,t);
+  }
+  private void grounded(int style,int i,int side,float t){
+   boolean lead=i==(style==1?0:1);
+   float lift=ease(lead?1:2.4f,lead?8:9.2f,t),leave=ease(lead?29:27,lead?40:37,t);
+   float still=lift*(1-leave);
+   float z=(lead?(style==1?-4.1f:-2.8f):1.55f)*still;
+   float x=side*(3.2f+(style==0?.63f:.32f)*still);
+   float hop=.46f*(float)Math.sin(Math.PI*lift)*(1-leave)+.42f*(float)Math.sin(Math.PI*leave);
+   float bend=(z-torso.rotationPointZ)*.0405f;
+   leg[i].rotateAngleX=bend;leg[i].rotateAngleZ=0;
+   leg[i].rotationPointX=x;leg[i].rotationPointZ=z-16*(float)Math.sin(bend);
+   leg[i].rotationPointY=24-hop-16*(float)Math.cos(bend)-4.25f*Math.abs((float)Math.sin(bend));
+  }
+  // Alternate clips intentionally share only the impact clock. The thrust
+  // slips along the shaft axis; the sweep is a horizontal shoulder turn.
+  private void weaponPass(int style,float t,float pitch){
+   float load=motion(0,10.8f,12,17.4f,t);
+   float plant=motion(1,11,26,41,t);
+   float strike=motion(style==0?12:13,18.55f,21.6f,33,t);
+   float carry=motion(20,25,26,39,t);
+   if(style==0){
+    torso.rotationPointX=1.02f*load-.65f*strike-.55f*carry;
+    torso.rotationPointY=8+1.15f*load+1.65f*strike+.54f*carry;
+    torso.rotationPointZ=1.9f*load-3.1f*strike-1.6f*carry;
+    torso.rotateAngleX=.04f-.06f*load+.18f*strike-.08f*carry;
+    torso.rotateAngleY=.48f*load-.17f*strike-.68f*carry;
+    torso.rotateAngleZ=.055f*load-.052f*strike;
+    pole.setRotationPoint(1.6f*load-.74f*strike,-6+.6f*load+.92f*strike,-10+2.7f*load+1.6f*strike+.75f*carry);
+    float arc=motion(9.3f,18.4f,24,40,t);
+    pole.rotateAngleY=-.15f-1.42f*arc;
+    pole.rotateAngleZ=.88f*(1-plant)+.11f*load-.025f*strike;
+    pole.rotateAngleX=1.05f*plant+.55f*strike;
+    hinge.rotateAngleX=-.10f*strike-.04f*carry;
+    cape.rotateAngleZ-=.31f*carry;
+   }else{
+    torso.rotationPointX=-.65f*load+.66f*strike-.13f*carry;
+    torso.rotationPointY=8+.56f*load+2.4f*strike+.61f*carry;
+    torso.rotationPointZ=2.15f*load-5.0f*strike-1.0f*carry;
+    torso.rotateAngleX=.04f-.12f*load+.28f*strike-.09f*carry;
+    torso.rotateAngleY=-.12f*load+.105f*strike-.025f*carry;
+    torso.rotateAngleZ=-.05f*load+.046f*strike;
+    pole.setRotationPoint(-1.0f*load+.48f*strike,-6+.2f*load+2.3f*strike,-10+8.35f*load+1.8f*strike+2.04f*carry);
+    float aim=motion(1.7f,10.5f,24.5f,40,t);
+    pole.rotateAngleY=-.15f-1.42f*aim;
+    pole.rotateAngleZ=.88f*(1-aim)+.055f*load;
+    pole.rotateAngleX=.42f*aim-.22f*strike;
+    hinge.rotateAngleX=.05f*load-.245f*strike+.045f*carry;
+    cape.rotateAngleZ+=.13f*strike-.08f*carry;
+   }
+   head.rotateAngleX=-.87f*torso.rotateAngleX+.012f*pitch;
+   head.rotateAngleY=-.78f*torso.rotateAngleY;
+   cape.rotateAngleX+=.23f*strike-.12f*carry;
   }
   public void render(Entity e,float stride,float speed,float age,float yaw,float pitch,float scale){
    EntityRoyalHalberd m=(EntityRoyalHalberd)e;
@@ -254,6 +421,8 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
    float toe=(float)Math.sin(step)*pace, sway=(float)Math.cos(step)*pace;
    float bounce=(float)Math.cos(2*step)*pace;
    float t=m.clipTime(age-((Entity)m).ticksExisted);
+   float alt=t;
+   if(m.style()!=0)t=0;
    float guard=ease(0,15,t)-ease(26,41,t);
    float swing=ease(16,24,t)-ease(26,41,t);
    float lean=ease(13,22,t)-ease(26,42,t);
@@ -279,15 +448,90 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
    pole.rotateAngleZ+=.04f*walk-.061f*sink;
    pole.rotationPointY+=.22f*walk+.26f*breath+.4f*sink;
    plume.rotateAngleZ=.085f*toe*march-.22f*guard+.32f*sink;
+   torso.rotationPointX=0;
+   pole.rotationPointZ=-10;
+   pole.rotationPointX=0;
+   hinge.rotateAngleX=0;
+   pole.rotateAngleX=0;
+   if(alt>0&&m.style()==2){
+    boolean jab=m.style()==1;
+    float wind=ease(0,12,alt)-ease(25,42,alt);
+    float snap=ease(jab?14:12,20,alt)-ease(24,40,alt);
+    float impact=ease(16,20,alt)-ease(21,27,alt);
+    float weight=snap+.23f*impact;
+    lean=weight;
+    torso.rotationPointZ=back+1.35f*wind-(jab?6:3)*weight;
+    torso.rotationPointY=8+.145f*idle-1.6f*wind+3.45f*weight;
+    torso.rotateAngleX=.04f-.13f*wind+.39f*weight;
+    torso.rotateAngleY=.12f*walk*(1-wind)+.18f*(wind-snap);
+    torso.rotateAngleZ=.047f*toe*march-.055f*impact;
+    head.rotateAngleX=-torso.rotateAngleX*.86f+.012f*pitch;
+    head.rotateAngleY=.012f*yaw*(1-wind)-torso.rotateAngleY*.76f;
+    pole.rotateAngleZ=(.88f+.035f*idle+.04f*walk)*(1-wind);
+    pole.rotateAngleY=-.15f-1.42f*wind;
+    pole.rotationPointY=-6+.17f*idle+.22f*walk+.26f*breath-(jab?2:8)*wind+(jab?1:8)*snap;
+    pole.rotationPointZ=-10+(jab?4:1)*wind-(jab?6:0)*snap;
+    hinge.rotateAngleX=jab?.08f*wind-.25f*snap:-1.22f*wind+(m.style()==0?1.27f:1.41f)*snap;
+    if(!jab){
+     // The cutting head is at LOCAL -X. With yaw -PI/2 it points
+     // toward local -Z (forward), never rotating through the butt end.
+     float load=ease(0,11,alt)-ease(12,20,alt);
+     float chop=ease(12,20,alt)-ease(23,39,alt);
+     torso.rotationPointZ=back+4.4f*load-3.1f*chop;
+     torso.rotationPointY=8-.9f*load+3.1f*chop;
+     torso.rotateAngleX=.04f-.25f*load+.22f*chop;
+     torso.rotateAngleY=.11f*load;
+     head.rotateAngleX=-torso.rotateAngleX*.86f+.012f*pitch;
+     head.rotateAngleY=-torso.rotateAngleY*.76f;
+     pole.rotationPointY=-6-10*load+3*chop;
+     pole.rotationPointZ=-10+14*load-2*chop;
+     pole.rotateAngleZ=(.88f+.035f*idle)*(1-wind);
+     pole.rotateAngleY=-.15f-(float)(Math.PI/2-.15)*wind;
+     hinge.rotateAngleX=-1.87f*load+.18f*chop;
+    }
+    if(m.style()==2){
+     overhead(alt);
+     // Keep the RC21 striking path frozen through the damage window. Add
+     // asymmetric weight transfer in the wind-up and an easing recoil
+     // after contact, returning gradually to the guard.
+     float load=ease(4.5f,11.5f,alt)-ease(12.4f,15.55f,alt);
+     float follow=ease(21.5f,24.5f,alt)-ease(26.5f,38f,alt);
+     float settle=ease(26,31,alt)-ease(34,41.5f,alt);
+     torso.rotationPointX=.58f*load-.79f*follow+.12f*settle;
+     torso.rotationPointY-=.36f*load;
+     torso.rotationPointY+=.28f*follow;
+     torso.rotateAngleX-=.05f*load;
+     torso.rotateAngleX+=.064f*follow-.038f*settle;
+     torso.rotateAngleZ=.047f*load-.041f*follow;
+     head.rotateAngleX=-torso.rotateAngleX*.85f+.034f*settle;
+     cape.rotateAngleX+=.21f*follow-.17f*settle;
+     cape.rotateAngleZ+=.17f*follow-.08f*settle;
+    }
+    cape.rotateAngleX+=.28f*snap;
+    cape.rotateAngleZ=-.18f*weight;
+    // Keep the approved swing and contact; settle the cloth and plume after
+    // the cutting head has passed the target.
+    float settle=motion(24,28,30,39,alt);
+    cape.rotateAngleZ+=.12f*settle;
+    plume.rotateAngleX-=.16f*settle;
+   }else if(alt>0)weaponPass(m.style(),alt,pitch);
    for(int i=0;i<2;i++){
     int s=i==0?-1:1;
-    leg[i].rotationPointY=8-1.55f*Math.max(0,toe*s)*march;
-    leg[i].rotationPointZ=-s*.78f*lean;
-    leg[i].rotateAngleX=.69f*walk*s+.12f*s*guard-.26f*s*lean;
+    if(m.style()==2 && alt>0)overheadFoot(i,s,alt);
+    else if(alt>0)grounded(m.style(),i,s,alt);
+    else{
+     leg[i].rotationPointX=s*3.2f;
+     leg[i].rotationPointY=8-1.55f*Math.max(0,toe*s)*march;
+     leg[i].rotationPointZ=-s*.78f*lean;
+     leg[i].rotateAngleX=.69f*walk*s+.12f*s*guard-.26f*s*lean;
+     leg[i].rotateAngleZ=0;
+    }
     pad[i].rotateAngleZ=-s*(.12f+.27f*guard+.14f*swing);
     leg[i].render(scale);
-    arms(i,s);
+    arms(i,s,m.style()==2||alt>0,m.style()==2?alt:0);
    }
+   hinge.setRotationPoint(pole.rotationPointX,pole.rotationPointY,pole.rotationPointZ);
+   pole.setRotationPoint(0,0,0);
    torso.render(scale);
   }
  }

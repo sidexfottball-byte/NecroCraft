@@ -71,6 +71,11 @@ public final class SystemNotice {
 
     private SystemNotice() {}
 
+    /** The wide System announcement owns the centre during its entrance and exit. */
+    static boolean occupiesQuestLane(Minecraft mc) {
+        return scene==mc.world&&(current!=null||!QUEUE.isEmpty());
+    }
+
     public static void receive(INetHandler connection, int kind, ITextComponent heading, ITextComponent words, boolean keep) {
         Minecraft mc = Minecraft.getMinecraft();
         mc.addScheduledTask(() -> {

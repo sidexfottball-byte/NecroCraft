@@ -120,7 +120,8 @@ public enum ServantType {
     DRILL_SPIDER(SpiderFieldGuide.DRILL.id,Category.MONSTER,60,1,1,false,EntityDrillSpider::new,null),
     HAMMER_SPIDER(SpiderFieldGuide.HAMMER.id,Category.MONSTER,70,1,1,false,EntityHammerSpider::new,null),
     BOULDER_SPIDER(SpiderFieldGuide.BOULDER.id,Category.MONSTER,75,1,1,false,EntityBoulderSpider::new,null),
-    THIEF(EntityThief.ID,Category.MONSTER,40,1,1,false,EntityThief::new,null),
+    // Retired save/network slot. Keep its ID and ordinal for existing player data.
+    THIEF(new ResourceLocation(NecroCraft.ID, "thief"),Category.MONSTER,40,1,1,false,null,null),
     // Named shadows stay at the end: saved summon slots count from the start of this list.
     FANG("shadow_fang","hammer_spider",80,EntityHammerSpider::new),
     IGRIS("shadow_igris","minecraft:wither_skeleton",120,EntityIgris::new),
@@ -149,12 +150,13 @@ public enum ServantType {
     CATALOG_ROYAL_HALBERD("necrocraft:royal_halberd",45,1,1,EntityRoyalHalberd::new),
     CATALOG_ROYAL_HERALD("necrocraft:royal_herald",50,1,1,EntityRoyalHerald::new),
     CATALOG_TRAIL_FANG("necrocraft:trail_fang",30,1,1,EntityTrailFang::new),
-    CATALOG_BELL_MANE("necrocraft:bell_mane",40,1,1,EntityBellMane::new);
+    CATALOG_BELL_MANE("necrocraft:bell_mane",40,1,1,EntityBellMane::new),
+    CATALOG_STONE_IDOL("necrocraft:stone_idol",30,1,1,EntityStoneIdol::new);
 
     static boolean catalogMob(ResourceLocation id) {
         ServantType type = id == null ? null : byId(id);
         return type == CATALOG_ROYAL_VANGUARD || type == CATALOG_ROYAL_HALBERD
-            || type == CATALOG_ROYAL_HERALD || type == CATALOG_TRAIL_FANG || type == CATALOG_BELL_MANE;
+            || type == CATALOG_ROYAL_HERALD || type == CATALOG_TRAIL_FANG || type == CATALOG_BELL_MANE || type == CATALOG_STONE_IDOL;
     }
 
     static boolean usesOwnCombat(ResourceLocation id) {
@@ -263,6 +265,7 @@ public enum ServantType {
     }
 
     public EntityLiving create(World world) {
+        if (factory == null) throw new IllegalStateException("Retired servant " + id);
         EntityLiving entity = factory.apply(world);
         if (queenVariant != null) ((EntitySpiderQueen) entity).setVariant(queenVariant);
         if (isNamed()) NamedShadows.dress(this, entity);
@@ -278,7 +281,7 @@ public enum ServantType {
     }
 
     public boolean hasSkills() {
-        return legacyAi || this == THIEF;
+        return legacyAi;
     }
 
     /**

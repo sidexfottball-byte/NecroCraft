@@ -72,7 +72,6 @@ public final class ServantAi {
             installLegacyCombat(servant);
         }
         servant.tasks.addTask(2, new FollowOwner(servant, type.legacyAi || ServantType.usesOwnCombat(type.body())));
-        if (servant instanceof EntityThief) ((EntityThief) servant).servantTasks();
         if (servant instanceof EntityIgris) ((EntityIgris) servant).servantTasks();
         if (servant instanceof EntityBellion) ((EntityBellion) servant).servantTasks();
         if (servant instanceof EntityGoblinGatherer) ((EntityGoblinGatherer) servant).servantTasks();

@@ -23,7 +23,7 @@ import java.util.UUID;
  * all of them below. It opens by its key and by a click on a servant in the world.
  */
 public final class SquadScreen extends PetPanel {
-    private static final int TREE=0,MODE=5,BREATH=6,SCOUT=7,RECALL=8,CALL=9,GEAR=10,CALL_ALL=15,RECALL_ALL=16,THIEF=17,
+    private static final int TREE=0,MODE=5,BREATH=6,SCOUT=7,RECALL=8,CALL=9,GEAR=10,CALL_ALL=15,RECALL_ALL=16,
             GOBLIN=20,PROTECT=27,FOREIGN=28,ROW=32;
     private static final EntityEquipmentSlot[] SLOTS={EntityEquipmentSlot.MAINHAND,EntityEquipmentSlot.HEAD,
             EntityEquipmentSlot.CHEST,EntityEquipmentSlot.LEGS,EntityEquipmentSlot.FEET};
@@ -176,15 +176,10 @@ public final class SquadScreen extends PetPanel {
         button(TREE,text("tree"),435,215,100,20,enabled && row.type()!=null,false);
     }
 
-    /** What only this kind of servant has: gear, the errands of the thief and the goblin, the parrot's flight. */
+    /** What only this kind of servant has: gear, the errands of the goblin, the parrot's flight. */
     private void drawSpecial(EntityLiving pet,ServantType type) {
         if(type==ServantType.PARROT) button(SCOUT,text("scout"),227,150,308,24,(mask&128)!=0,false);
-        else if(type==ServantType.THIEF) {
-            studio.osx2.necrocraft.SoulProgress soul=BestiaryClient.petSoul(type.id);
-            for(int i=0;i<3;i++) button(THIEF+i,I18n.format("necrocraft.thief.menu."+i),227+i*104,146,100,20,soul.thiefRank(i)>0,false);
-            // 24 and 25 are the vagrant's two raids.
-            for(int i=0;i<2;i++) button(GOBLIN+4+i,I18n.format("necrocraft.thief.menu.raid"+i),227,168+i*22,308,20,true,false);
-        } else if(type==ServantType.GOBLIN) {
+        else if(type==ServantType.GOBLIN) {
             for(int i=0;i<2;i++) button(GOBLIN+i,I18n.format("necrocraft.goblin.menu."+i),227+i*156,146,152,20,true,false);
             button(GOBLIN+6,I18n.format("necrocraft.goblin.menu.4"),227,168,308,20,true,false);
             for(int i=0;i<2;i++) button(GOBLIN+2+i,I18n.format("necrocraft.goblin.menu."+(2+i)),227+i*156,190,152,20,true,false);
@@ -279,13 +274,9 @@ public final class SquadScreen extends PetPanel {
         EntityLiving pet=pet();
         if(!ready || !near(pet)) return;
         if(index==TREE) {mc.displayGuiScreen(SystemScreen.petTree(this,ServantType.of(pet),null,pet));return;}
-        if(index>=THIEF && index<THIEF+3) {
-            BestiaryProgressNetwork.requestUseSkill(ServantType.THIEF.id,index-THIEF);mc.displayGuiScreen(null);
-            return;
-        }
-        if(index>=GOBLIN && index<=GOBLIN+6) {
-            // 20-23 are the gatherer's four orders, 26 its fifth, 24 and 25 the vagrant's two raids.
-            BestiaryProgressNetwork.petAction(petId,selected,PetOrders.GOBLIN,index==GOBLIN+6?4:index<GOBLIN+4?index-GOBLIN:index-GOBLIN-4);
+        if((index>=GOBLIN && index<GOBLIN+4)||index==GOBLIN+6) {
+            // 20-23 are the gatherer's four orders, 26 its fifth.
+            BestiaryProgressNetwork.petAction(petId,selected,PetOrders.GOBLIN,index==GOBLIN+6?4:index-GOBLIN);
             mc.displayGuiScreen(null);
             return;
         }

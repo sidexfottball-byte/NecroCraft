@@ -470,22 +470,10 @@ public final class BestiaryProgressNetwork {
         BestiaryProgress data = BestiaryProgress.get(player);
         if (data == null) return;
         long day = SystemQuests.day(player);
-        SystemQuests.refresh(data.system, day);
-        SystemQuests.penalize(player, data.system);
-        data.system.setBoolean("CanThief", data.hasUnlocked(ServantType.THIEF.id));
-        data.system.setBoolean("CanParrot", data.hasUnlocked(ServantType.PARROT.id));
-        int tamed = 0;
-        for (QueenVariant variant : QueenVariant.values()) if (data.hasTamedQueen(variant)) tamed++;
-        SystemQuests.chain(player, SystemQuests.Quest.CROWNS, tamed);
-        if (tamed > 0 && SystemQuests.wants(player, SystemQuests.Quest.TRIAL_MASTER)) {
-            SystemQuests.progress(data.system, SystemQuests.Kind.TAME, 1);
-            sendNotice(player, 2, new net.minecraft.util.text.TextComponentTranslation("necrocraft.system.complete"),
-                    new net.minecraft.util.text.TextComponentTranslation("necrocraft.system.quest.trial_master.name"));
-        }
+        SystemQuests.updateRank(data);
+        SystemQuests.pulse(player,data,player.world.getTotalWorldTime());
+        SystemQuests.penalize(player,data.system);
         java.util.List<SystemQuests.Quest> offers = new java.util.ArrayList<>(SystemQuests.offers(data.system, day, SystemQuests.salt(player)));
-        // A contract taken today stays on the page even if the rotation would no longer offer it.
-        offers.addAll(SystemQuests.lasting(SystemQuests.Type.CHAIN));
-        offers.addAll(SystemQuests.lasting(SystemQuests.Type.HIDDEN));
         SystemState message = new SystemState();
         message.rank = SystemQuests.rank(data.system);
         message.health = SystemQuests.RANK_HEALTH[message.rank];
@@ -493,12 +481,17 @@ public final class BestiaryProgressNetwork {
         message.slots = SquadRules.limit(ShadowMonarch.is(data.system));
         message.debt = data.system.getInteger("Debt");
         message.stats = PlayerStats.read(data.system);
+        message.statLegacyBonus = PlayerStats.legacyBonus(data.system);
         message.experience = data.playerExperience();
         message.monarch = ShadowMonarch.is(data.system);
         message.gatesClosed = Math.min(999, ShadowMonarch.gatesClosed(data.system));
         message.elites = ShadowMonarch.eliteShadows(data);
         message.clean = ShadowMonarch.clean(data.system);
-        message.refresh = (int) (SystemQuests.DAY - player.world.getTotalWorldTime() % SystemQuests.DAY);
+        message.refresh = offers.isEmpty()?0:(int)Math.max(0,data.system.getLong("QuestEnd")-player.world.getTotalWorldTime());
+        message.failures=data.system.getInteger("Failures");
+        message.notice=data.system.getInteger("QuestNotice");
+        message.race=SystemQuests.raceTicks(player,data.system);
+        message.serial=data.system.getInteger("QuestSerial");
         int n = offers.size();
         message.ids = new String[n];
         message.target = new int[n]; message.progress = new int[n]; message.status = new int[n];
@@ -509,9 +502,7 @@ public final class BestiaryProgressNetwork {
             message.ids[i] = q.id;
             message.target[i] = q.target;
             message.progress[i] = SystemQuests.progressOf(data.system, q);
-            boolean done = q.repeating() ? SystemQuests.doneToday(data.system, q) : SystemQuests.doneForever(data.system, q);
-            message.status[i] = done ? 3 : SystemQuests.ready(data.system, q) ? 2 : q.lasting() ? 1
-                    : !SystemQuests.isActive(data.system, q) ? 0 : q.staged() && !Challenges.running(player, q) ? 4 : 1;
+            message.status[i]=SystemQuests.ready(data.system,q)?2:1;
             message.exp[i] = q.reward.experience;
             message.levels[i] = q.reward.levels;
             message.rankGain[i] = q.reward.rank;
@@ -1014,19 +1005,32 @@ public final class BestiaryProgressNetwork {
         CHANNEL.sendToServer(new QueenGripClick(gripId));
     }
 
+    public static void sendParryClick(long gripId,int shown) {
+        QueenGripClick click=new QueenGripClick(gripId);
+        click.shown=shown;
+        CHANNEL.sendToServer(click);
+    }
+
     public static final class QueenGripClick implements IMessage {
+        private int shown=-1;
         private long gripId;
 
         public QueenGripClick() {}
         private QueenGripClick(long gripId) { this.gripId = gripId; }
-        @Override public void fromBytes(ByteBuf buffer) { gripId = buffer.readLong(); }
-        @Override public void toBytes(ByteBuf buffer) { buffer.writeLong(gripId); }
+        @Override public void fromBytes(ByteBuf buffer) {
+            gripId=buffer.readLong();
+            if(ExecutionerParry.isInput(gripId)&&buffer.isReadable())shown=buffer.readUnsignedByte();
+        }
+        @Override public void toBytes(ByteBuf buffer) {
+            buffer.writeLong(gripId);
+            if(ExecutionerParry.isInput(gripId)&&shown>=0)buffer.writeByte(shown);
+        }
     }
 
     public static final class QueenGripClickHandler implements IMessageHandler<QueenGripClick, IMessage> {
         @Override public IMessage onMessage(QueenGripClick message, MessageContext context) {
             onServer(context, player -> {
-                if (ExecutionerParry.isInput(message.gripId)) EntityCrimsonExecutioner.clickParry(player, message.gripId);
+                if (ExecutionerParry.isInput(message.gripId)) EntityCrimsonExecutioner.clickParry(player, message.gripId,message.shown);
                 else if (EntityIgris.isChokeInput(message.gripId)) EntityIgris.click(player, message.gripId);
                 else if (HookSpiderShot.isEscapeInput(message.gripId)) HookSpiderShot.clickEscape(player, message.gripId);
                 else if (GoblinTactics.isPileInput(message.gripId)) GoblinTactics.click(player, message.gripId);
@@ -1347,7 +1351,7 @@ public final class BestiaryProgressNetwork {
                 int kills = buffer.readUnsignedByte();
                 counts.put(mob, kills);
             }
-            playerExperience = SoulProgress.cappedExperience(buffer.readUnsignedShort());
+            playerExperience = PlayerExperience.cappedExperience(buffer.readUnsignedShort());
             int soulCount = buffer.readUnsignedByte();
             souls = new HashMap<>(soulCount);
             for (int i = 0; i < soulCount; i++) {
@@ -1500,8 +1504,10 @@ public final class BestiaryProgressNetwork {
     }
 
     public static final class SystemState implements IMessage {
+        int failures, notice, serial, race;
         int rank, health, refresh, slots = 1, debt, experience;
         int[] stats = new int[PlayerStats.COUNT];
+        int statLegacyBonus;
         boolean monarch, clean;
         int gatesClosed, elites;
         String[] ids = new String[0];
@@ -1514,12 +1520,13 @@ public final class BestiaryProgressNetwork {
             slots = buffer.readUnsignedByte();
             debt = buffer.readUnsignedByte();
             experience = buffer.readInt();
+            statLegacyBonus = buffer.readUnsignedByte();
             monarch = buffer.readBoolean();
             clean = buffer.readBoolean();
             gatesClosed = buffer.readUnsignedShort();
             elites = buffer.readUnsignedByte();
             for (int i = 0; i < PlayerStats.COUNT; i++) stats[i] = buffer.readUnsignedByte();
-            refresh = buffer.readInt();
+            refresh = buffer.readInt(); failures=buffer.readInt(); notice=buffer.readInt(); serial=buffer.readInt(); race=buffer.readInt();
             int n = buffer.readUnsignedByte();
             ids = new String[n]; target = new int[n]; progress = new int[n]; status = new int[n];
             exp = new int[n]; levels = new int[n]; rankGain = new int[n]; kind = new int[n];
@@ -1541,12 +1548,13 @@ public final class BestiaryProgressNetwork {
             buffer.writeByte(slots);
             buffer.writeByte(debt);
             buffer.writeInt(experience);
+            buffer.writeByte(statLegacyBonus);
             buffer.writeBoolean(monarch);
             buffer.writeBoolean(clean);
             buffer.writeShort(gatesClosed);
             buffer.writeByte(elites);
             for (int i = 0; i < PlayerStats.COUNT; i++) buffer.writeByte(stats[i]);
-            buffer.writeInt(refresh);
+            buffer.writeInt(refresh); buffer.writeInt(failures); buffer.writeInt(notice); buffer.writeInt(serial); buffer.writeInt(race);
             buffer.writeByte(ids.length);
             for (int i = 0; i < ids.length; i++) {
                 ByteBufUtils.writeUTF8String(buffer, ids[i]);
@@ -1564,8 +1572,8 @@ public final class BestiaryProgressNetwork {
     public static final class SystemStateHandler implements IMessageHandler<SystemState, IMessage> {
         @Override public IMessage onMessage(SystemState m, MessageContext context) {
             studio.osx2.necrocraft.client.SystemClient.receiveClass(context.netHandler, m.monarch, m.clean, m.gatesClosed, m.elites);
-            studio.osx2.necrocraft.client.SystemClient.receive(context.netHandler, m.stats, m.experience, m.debt, m.rank, m.health, m.slots, m.refresh, m.ids, m.target, m.progress,
-                    m.status, m.exp, m.levels, m.rankGain, m.kind);
+            studio.osx2.necrocraft.client.SystemClient.receive(context.netHandler, m.stats, m.statLegacyBonus, m.experience, m.debt, m.rank, m.health, m.slots, m.refresh, m.ids, m.target, m.progress,
+                    m.status, m.exp, m.levels, m.rankGain, m.kind, m.failures, m.notice, m.serial, m.race);
             return null;
         }
     }

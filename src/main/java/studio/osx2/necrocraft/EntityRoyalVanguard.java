@@ -32,7 +32,7 @@ public final class EntityRoyalVanguard extends EntityMob {
   super(w);setSize(.71f,1.99f);experienceValue=6;waitTicks=rand.nextInt(5);
  }
  protected void entityInit(){
-  super.entityInit();dataManager.register(TIME,0);dataManager.register(YAW,0f);dataManager.register(RIPOSTE,false);
+  super.entityInit();dataManager.register(TIME,0);dataManager.register(STYLE,0);dataManager.register(YAW,0f);dataManager.register(RIPOSTE,false);
  }
  protected void applyEntityAttributes(){
   super.applyEntityAttributes();
@@ -47,6 +47,9 @@ public final class EntityRoyalVanguard extends EntityMob {
   tasks.addTask(0,new EntityAISwimming(this));
   targetTasks.addTask(1,new EntityAINearestAttackableTarget<EntityPlayer>(this,EntityPlayer.class,true));
  }
+ private static final DataParameter<Integer> STYLE=EntityDataManager.createKey(EntityRoyalVanguard.class,DataSerializers.VARINT);
+ private int turn;
+ public int style(){return age()>0?dataManager.get(STYLE):0;}
  public int age(){return dataManager.get(TIME);}
  // One render clock per knight, shared by body, shield, blade trail and sparks.
  // Interpolate data tracker updates instead of restarting the swing each packet.
@@ -80,7 +83,7 @@ public final class EntityRoyalVanguard extends EntityMob {
  }
  public float facing(){return dataManager.get(YAW);}
  public boolean riposte(){return dataManager.get(RIPOSTE);}
- public boolean guarding(){return age()>=3&&age()<=9;}
+ public boolean guarding(){return style()==0&&age()>=3&&age()<=9;}
  private UUID owner(){
   UUID u=Servants.ownerOf(this);
   if(u==null&&getEntityData().hasUniqueId("necrocraft.owner"))u=getEntityData().getUniqueId("necrocraft.owner");
@@ -108,6 +111,16 @@ public final class EntityRoyalVanguard extends EntityMob {
  }
  private void cut(){
   EntityLivingBase p=locked;
+  if(style()!=0){
+   if(!eligible(p)||!canEntityBeSeen(p)||Math.abs(p.posY-posY)>1.3)return;
+   double r=Math.toRadians(facing()),x=p.posX-posX,z=p.posZ-posZ;
+   double front=z*Math.cos(r)-x*Math.sin(r),side=x*Math.cos(r)+z*Math.sin(r);
+   if(style()==1){
+    if(front<=0||front>2.42||Math.abs(side)>.84)return;
+   }else if(front<0||Math.hypot(x,z)>2.65||p.posY-posY>.36)return;
+   p.attackEntityFrom(DamageSource.causeMobDamage(this),(float)getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue());
+   return;
+  }
   if(!eligible(p)||getDistanceSq(p)>2.7*2.7||Math.abs(p.posY-posY)>1.55||!canEntityBeSeen(p)||!inFront(p,.69))return;
   p.attackEntityFrom(DamageSource.causeMobDamage(this),(float)getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue());
  }
@@ -129,6 +142,7 @@ public final class EntityRoyalVanguard extends EntityMob {
   }
   getNavigator().clearPath();
   if(waitTicks==0){
+   dataManager.set(STYLE,turn++%3);
    locked=p;
    dataManager.set(YAW,(float)Math.toDegrees(Math.atan2(posX-p.posX,p.posZ-posZ)));
    dataManager.set(RIPOSTE,false);dataManager.set(TIME,1);

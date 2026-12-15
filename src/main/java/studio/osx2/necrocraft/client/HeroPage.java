@@ -5,7 +5,7 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.init.SoundEvents;
 import studio.osx2.necrocraft.BestiaryProgressNetwork;
 import studio.osx2.necrocraft.PlayerStats;
-import studio.osx2.necrocraft.SoulProgress;
+import studio.osx2.necrocraft.PlayerExperience;
 
 /** Passive character statistics and point allocation. */
 final class HeroPage {
@@ -27,7 +27,7 @@ final class HeroPage {
     }
 
     private void drawStats(int mx, int my) {
-        int level = SystemClient.level(), points = PlayerStats.free(level, SystemClient.stats);
+        int level = SystemClient.level(), points = PlayerStats.free(level, SystemClient.stats, SystemClient.statLegacyBonus);
         ui.box(104, 30, 128, 228, 0x99122846, SystemScreen.LINE);
         ui.label(text("points"), 109, 35, SystemScreen.MUTED);
         String free = String.valueOf(points);
@@ -56,11 +56,11 @@ final class HeroPage {
         String life = text("hp") + " " + Math.round(ui.mc.player.getHealth()) + "  " + text("mana") + " "
                 + Math.max(0, BestiaryClient.hudMana(ui.mc.player)) + "/" + BestiaryClient.hudMaxMana();
         ui.centred(life, 168, 233, 120, SystemClient.debt > 0 ? 0xffff7788 : SystemScreen.WHITE);
-        int next = SoulProgress.experienceForNextLevel(level);
-        shownXp = ui.toward(shownXp, next == 0 ? 1 : SoulProgress.experienceInLevel(SystemClient.experience) / (float) next, 5);
+        int next = PlayerExperience.experienceForNextLevel(level);
+        shownXp = ui.toward(shownXp, next == 0 ? 1 : PlayerExperience.experienceInLevel(SystemClient.experience) / (float) next, 5);
         ui.bar(110, 246, 116, shownXp);
         if (SystemScreen.inside(mx, my, 110, 244, 116, 10))
-            ui.tip(next == 0 ? text("xp_full") : text("xp", SoulProgress.experienceInLevel(SystemClient.experience), next));
+            ui.tip(next == 0 ? text("xp_full") : text("xp", PlayerExperience.experienceInLevel(SystemClient.experience), next));
     }
 
     private static boolean spent() {
@@ -83,7 +83,7 @@ final class HeroPage {
         int level = SystemClient.level();
         for (int i = 0; i < PlayerStats.COUNT; i++) {
             if (!SystemScreen.inside(mx, my, 210, statY(i) + 2, 18, 15)) continue;
-            if (PlayerStats.free(level, SystemClient.stats) > 0 && SystemClient.stats[i] < PlayerStats.CAP) {
+            if (PlayerStats.free(level, SystemClient.stats, SystemClient.statLegacyBonus) > 0 && SystemClient.stats[i] < PlayerStats.CAP) {
                 BestiaryProgressNetwork.requestStat(i);
                 popped[i] = System.nanoTime();
                 ui.burst(219, statY(i) + 9, 0x8fe0ff, 18);

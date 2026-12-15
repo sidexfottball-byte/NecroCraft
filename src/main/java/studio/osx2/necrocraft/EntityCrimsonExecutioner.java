@@ -521,11 +521,11 @@ public final class EntityCrimsonExecutioner extends EntityMob {
         comboLeft=0;
     }
 
-    static void clickParry(EntityPlayerMP player,long id){
+    static void clickParry(EntityPlayerMP player,long id,int shown){
         EntityCrimsonExecutioner mob=LOCKS.get(player);
         if(mob==null||mob.parryId!=id||mob.phase()!=ExecutionerParry.HOLD||!mob.validParry())return;
         int age=mob.phaseAge();
-        int next=ExecutionerParry.advance(age,mob.parryBeats,player.ping);
+        int next=ExecutionerParry.advance(age,mob.parryBeats,player.ping,shown<0?age:shown);
         if(next<0){
             mob.finishParry(false,true);
         }else if(next==ExecutionerParry.BEATS){

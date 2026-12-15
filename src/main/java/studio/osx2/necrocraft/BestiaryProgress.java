@@ -124,11 +124,12 @@ public final class BestiaryProgress {
     }
 
     boolean gainPlayerExperience(int amount) {
-        int next = SoulProgress.cappedExperience((long) playerExperience + Math.max(0, amount));
+        int next = PlayerExperience.cappedExperience((long) playerExperience + Math.max(0, amount));
         if (next == playerExperience) {
             return false;
         }
         playerExperience = next;
+        SystemQuests.updateRank(this);
         return true;
     }
 
@@ -214,12 +215,12 @@ public final class BestiaryProgress {
     }
 
     int maxMana() {
-        int full = maxManaAtLevel(SoulProgress.levelAt(playerExperience))
+        int full = maxManaAtLevel(PlayerExperience.levelAt(playerExperience))
                 + PlayerStats.read(system)[PlayerStats.INTELLECT] * PlayerStats.MANA_PER_INTELLECT
                 + PlayerUpgrade.RESERVE.manaBonus(upgradeRank(PlayerUpgrade.RESERVE));
         if (ShadowMonarch.is(system)) full += full * ShadowMonarch.MANA_PERCENT / 100;
         // A debt to the System takes half of the reserve until it is worked off.
-        return system.getInteger("Debt") > 0 ? full / 2 : full;
+        return full;
     }
 
     void changeMana(int amount) {
@@ -307,6 +308,7 @@ public final class BestiaryProgress {
             NBTTagCompound taken = new NBTTagCompound();
             progress.taken.forEach((mob, number) -> taken.setInteger(mob.toString(), number));
             data.setTag("Taken", taken);
+            PlayerStats.migrate(progress.system, 0, false);
             data.setInteger("PlayerExperience", progress.playerExperience);
             NBTTagCompound souls = new NBTTagCompound();
             progress.souls.forEach((mob, soul) -> {
@@ -411,7 +413,10 @@ public final class BestiaryProgress {
                 progress.playerUpgrades[i] = Math.max(0, Math.min(PlayerUpgrade.values()[i].maxRank(), ranks[i]));
             }
             progress.system = data.getCompoundTag("System");
-            progress.playerExperience = SoulProgress.cappedExperience(data.getInteger("PlayerExperience"));
+            progress.playerExperience = PlayerExperience.cappedExperience(data.getInteger("PlayerExperience"));
+            PlayerStats.migrate(progress.system, data.getInteger("PlayerExperience"), data.hasKey("PlayerExperience", NBT.TAG_INT));
+            SystemQuests.refresh(progress.system,0);
+            SystemQuests.updateRank(progress);
             if (data.hasKey("Mana", NBT.TAG_INT)) {
                 progress.mana = Math.max(0, Math.min(progress.maxMana(), data.getInteger("Mana")));
             }
@@ -447,7 +452,7 @@ public final class BestiaryProgress {
                 if (!counts.hasKey(key, NBT.TAG_INT)) continue;
                 ServantType named = ServantType.byId(mob);
                 if (QueenVariant.fromSoul(mob) == null && (named == null || !named.isNamed())) {
-                    if (!"minecraft".equals(mob.getResourceDomain()) && SpiderFieldGuide.of(mob)==null && !EntityThief.ID.equals(mob) && !ServantType.isGoblin(mob) && !ServantType.catalogMob(mob) && !ServantType.isMercenary(mob) && named != ServantType.NECROMANCER) continue;
+                    if (!"minecraft".equals(mob.getResourceDomain()) && SpiderFieldGuide.of(mob)==null && !new ResourceLocation(NecroCraft.ID, "thief").equals(mob) && !ServantType.isGoblin(mob) && !ServantType.catalogMob(mob) && !ServantType.isMercenary(mob) && named != ServantType.NECROMANCER) continue;
                     Class<? extends Entity> entity = EntityList.getClass(mob);
                     if (entity == null || !EntityLiving.class.isAssignableFrom(entity)) continue;
                 }

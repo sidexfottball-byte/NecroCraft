@@ -15,7 +15,7 @@ import net.minecraft.util.text.TextComponentTranslation;
  */
 public final class PlayerStats {
     public static final int STRENGTH = 0, AGILITY = 1, VITALITY = 2, INTELLECT = 3, LUCK = 4, COUNT = 5;
-    public static final int PER_LEVEL = 3, CAP = 40, MANA_PER_INTELLECT = 3;
+    public static final int PER_LEVEL = 1, CAP = 40, MANA_PER_INTELLECT = 3;
     /** Experience levels paid to take every point back. */
     public static final int RESET_LEVELS = 5;
     /** Points a branch needs for its first, second and third skill. */
@@ -26,7 +26,17 @@ public final class PlayerStats {
             {PersonalSkill.CIRCLE, PersonalSkill.CLEANSE, PersonalSkill.DOMAIN},
             {PersonalSkill.STEP, PersonalSkill.EXCHANGE, PersonalSkill.DECOY}};
 
-    private static final String KEY = "Stats";
+    private static final String KEY = "Stats", LEGACY = "StatLegacyBonus";
+    private static final int MAX_LEGACY = 2 * (SoulProgress.MAX_LEVEL - 1);
+
+    static int legacyBonus(NBTTagCompound book) {
+        return Math.max(0, Math.min(MAX_LEGACY, book.getInteger(LEGACY)));
+    }
+
+    static void migrate(NBTTagCompound book, int oldXP, boolean existing) {
+        if (!book.hasKey(LEGACY))
+            book.setInteger(LEGACY, existing ? 2 * (SoulProgress.levelAt(oldXP) - 1) : 0);
+    }
     private static final UUID[] IDS = {
             UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a01"), UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a02"),
             UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a03"), UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a04")};
@@ -39,16 +49,16 @@ public final class PlayerStats {
         return stats;
     }
 
-    public static int free(int level, int[] stats) {
+    public static int free(int level, int[] stats, int legacy) {
         int spent = 0;
         for (int value : stats) spent += value;
-        return Math.max(0, PER_LEVEL * (level - 1) - spent);
+        return Math.max(0, PER_LEVEL * (level - 1) + Math.max(0, Math.min(MAX_LEGACY, legacy)) - spent);
     }
 
     /** Puts one point into a characteristic; false when there is none to spend or it is full. */
     static boolean raise(NBTTagCompound book, int level, int stat) {
         int[] stats = read(book);
-        if (stat < 0 || stat >= COUNT || stats[stat] >= CAP || free(level, stats) <= 0) return false;
+        if (stat < 0 || stat >= COUNT || stats[stat] >= CAP || free(level, stats, legacyBonus(book)) <= 0) return false;
         stats[stat]++;
         book.setIntArray(KEY, stats);
         return true;
@@ -91,13 +101,8 @@ public final class PlayerStats {
     static void spend(EntityPlayerMP player, int stat) {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null || !player.isEntityAlive() || player.isSpectator()) return;
-        int before = PersonalSkills.unlocked(progress);
-        if (!raise(progress.system, SoulProgress.levelAt(progress.playerExperience()), stat)) return;
+        if (!raise(progress.system, PlayerExperience.levelAt(progress.playerExperience()), stat)) return;
         apply(player);
-        int fresh = PersonalSkills.unlocked(progress) & ~before;
-        for (PersonalSkill skill : PersonalSkill.values())
-            if ((fresh & skill.bit()) != 0)
-                player.sendStatusMessage(new TextComponentTranslation("necrocraft.ritual.learned", new TextComponentTranslation(skill.nameKey())), true);
         BestiaryProgressNetwork.sendProgress(player);
     }
 

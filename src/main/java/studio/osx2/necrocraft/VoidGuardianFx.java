@@ -46,6 +46,13 @@ public final class VoidGuardianFx {
             events.add(new Burst(style,Math.min(64,count),x,y,z,(float)Math.max(0,Math.min(2,spread))));
     }
 
+    /** Send a small owner-only batch without broadcasting one player's clue. */
+    static void sendPlayer(EntityPlayerMP p, List<Burst> points) {
+        if (!initialized || points.isEmpty() || points.size() > MAX_BATCH || p.connection == null
+                || p.connection.netManager.channel() == null || !p.connection.netManager.isChannelOpen()) return;
+        CHANNEL.sendTo(new Packet(p.dimension, points), p);
+    }
+
     @SubscribeEvent public static void tick(TickEvent.WorldTickEvent event){
         if(event.phase!=TickEvent.Phase.END || !(event.world instanceof WorldServer))return;
         WorldServer w=(WorldServer)event.world;

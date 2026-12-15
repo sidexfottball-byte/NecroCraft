@@ -28,6 +28,7 @@ import studio.osx2.necrocraft.NecroCraft;
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class QueenGripOverlay {
     private static long gripId;
+    private static int parryFrame;
     private static int progress, ticksLeft, duration, age;
     private static float previousFill, fill, tempo, previousTempo;
     private static boolean steady, expired, taming, tethered, choked, piled, parrying;
@@ -50,6 +51,7 @@ public final class QueenGripOverlay {
                 boolean newGrip=gripId!=id||!held(client);
                 if (newGrip) {
                     duration = Math.max(1, time);
+                    parryFrame=0;
                     age = 0;
                     lastClick = successAt = 0;
                     tempo = previousTempo = 0;
@@ -67,7 +69,7 @@ public final class QueenGripOverlay {
                 steady = rhythm;
                 expired = time == 0 && progress < 100;
                 if (progress == 100) previousFill = fill = 100;
-                ticksLeft = parrying&&!newGrip&&progress<100?Math.min(time,ticksLeft):time;
+                ticksLeft = parrying&&!newGrip&&progress<100?ticksLeft:time;
                 suppressActions(client);
             }
         });
@@ -134,7 +136,8 @@ public final class QueenGripOverlay {
     private static void sendInput() {
         if (progress >= 100 || expired) return;
         lastClick = System.nanoTime();
-        BestiaryProgressNetwork.sendQueenGripClick(gripId);
+        if(parrying) BestiaryProgressNetwork.sendParryClick(gripId,parryFrame);
+        else BestiaryProgressNetwork.sendQueenGripClick(gripId);
     }
 
     private static void suppressActions(Minecraft client) {
@@ -249,12 +252,15 @@ public final class QueenGripOverlay {
         int x=(screen.getScaledWidth()-w)/2, y=screen.getScaledHeight()*2/3-18;
         final int l=x+14, r=x+w-14, track=y+28;
         double age=MathHelper.clamp(ExecutionerParry.TIMEOUT-ticksLeft+partial,0,ExecutionerParry.TIMEOUT);
+        parryFrame=(int)age;
         int next=Math.min(ExecutionerParry.BEATS,progress*ExecutionerParry.BEATS/100);
         boolean now=!won&&ExecutionerParry.inWindow(age,next);
         int title=won||now?0xffdeffe0:0xffffdeb6;
         RitualGilding.button(mc,x,y,w,42,won?.60F:now?.33F:.14F,true);
         Gui.drawRect(x+7,y+6,x+w-7,y+36,0xe719161d);
-        String status=I18n.format("necrocraft.executioner.parry."+(won?"open":now?"press":"hold"),net.minecraft.client.settings.GameSettings.getKeyDisplayString(mc.gameSettings.keyBindAttack.getKeyCode()));
+        int key=mc.gameSettings.keyBindAttack.getKeyCode();
+        String binding=key==-100?I18n.format("necrocraft.executioner.parry.left"):net.minecraft.client.settings.GameSettings.getKeyDisplayString(key);
+        String status=I18n.format("necrocraft.executioner.parry."+(won?"open":now?"press":age<ExecutionerParry.FIRST?"ready":"hold"),binding);
         centered(mc,status,x+w/2,y+7,w-48,title);
         String count=next+"/"+ExecutionerParry.BEATS;
         SmoothFont.get().drawStringWithShadow(count,x+w-13-SmoothFont.get().getStringWidth(count),y+9,title);

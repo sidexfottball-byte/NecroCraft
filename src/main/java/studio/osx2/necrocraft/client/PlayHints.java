@@ -58,7 +58,7 @@ public final class PlayHints {
         if (fresh("shadow") && ShadowGhosts.any()) show(mc, "shadow");
         else if (fresh("squad") && !SquadClient.rows().isEmpty()) show(mc, "squad");
         else if (fresh("soul") && SummonWheel.hasSoul()) show(mc, "soul");
-        else if (fresh("points") && PlayerStats.free(SystemClient.level(), SystemClient.stats) > 0) show(mc, "points");
+        else if (fresh("points") && PlayerStats.free(SystemClient.level(), SystemClient.stats, SystemClient.statLegacyBonus) > 0) show(mc, "points");
     }
 
     private static boolean fresh(String hint) { return !seen.contains(hint); }

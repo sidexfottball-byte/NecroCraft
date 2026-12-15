@@ -74,13 +74,15 @@ final class GateDungeon {
 
     // ------------------------------------------------------------------------------------------------ inhabitants
 
-    static EntityLiving minion(World world, int rank) {
+    static EntityLiving minion(World world, int rank) { return minion(world,rank,false); }
+
+    static EntityLiving minion(World world, int rank, boolean idol) {
         EntityLiving mob;
         int pick = world.rand.nextInt(3);
         // Goblins have moved in behind the gates: all of those of their own rank, half in the other lower ones, a quarter higher up.
         if (rank == GateRules.GOBLIN || world.rand.nextInt(rank < 3 ? 2 : 4) == 0) mob = goblin(world);
         else switch (rank) {
-            case 0: mob = pick == 0 ? new EntitySpider(world) : new EntityZombie(world); break;
+            case 0: mob = pick == 0 ? new EntitySpider(world) : idol ? new EntityStoneIdol(world) : new EntityZombie(world); break;
             case 1: mob = pick == 0 ? new EntitySkeleton(world) : pick == 1 ? new EntitySpider(world) : new EntityHusk(world); break;
             case 3: mob = pick == 0 ? new EntityWitherSkeleton(world) : pick == 1 ? new EntityVindicator(world) : new EntityAcidSpider(world); break;
             case 4: mob = pick == 0 ? new EntityWitherSkeleton(world) : pick == 1 ? new EntityShieldbearerSpider(world) : new EntityScorpionSpider(world); break;

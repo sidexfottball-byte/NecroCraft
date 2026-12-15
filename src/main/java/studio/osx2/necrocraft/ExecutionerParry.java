@@ -4,8 +4,8 @@ package studio.osx2.necrocraft;
 public final class ExecutionerParry {
     private static final long INPUT = 1L << 58;
     public static final int HOLD = 8, RECOIL = 9, BREAK = 10;
-    public static final int BEATS=4, INTERVAL=12, FIRST=4, LAST=10;
-    public static final int TIMEOUT=LAST+(BEATS-1)*INTERVAL+3;
+    public static final int BEATS=4, INTERVAL=18, FIRST=15, LAST=22, MAX_GRACE=6;
+    public static final int TIMEOUT=LAST+(BEATS-1)*INTERVAL+MAX_GRACE+1;
     public static final int OPEN = 5, CLOSED = 25, END = 29;
     public static final int SWORD_RETURN = 9;
     private static final double[] BACK = {-.17,-.66,.94,-.22,.34,.08,.23,.09};
@@ -17,13 +17,15 @@ public final class ExecutionerParry {
     public static boolean isInput(long id) { return id > 0 && (id >>> 58) == 1; }
     public static int first(int beat) {return FIRST+beat*INTERVAL;}
     public static int last(int beat) {return LAST+beat*INTERVAL;}
-    public static int grace(int pingMillis){return Math.max(0,Math.min(2,pingMillis/50));}
+    public static int grace(int pingMillis){return 2+Math.min(MAX_GRACE-2,(Math.max(0,Math.min(200,pingMillis))+49)/50);}
     public static boolean inWindow(double age,int beat){
         return beat>=0&&beat<BEATS&&age>=first(beat)&&age<last(beat)+1;
     }
     /** Returns the next beat or -1 for a click outside the current window. */
-    public static int advance(int tick,int beat,int pingMillis){
-        if(beat<0||beat>=BEATS||tick<first(beat)||past(tick,beat,pingMillis))return -1;
+    public static int advance(int tick,int beat,int pingMillis,int shown){
+        // The last rendered frame determines green vs miss. Bound it by the server
+        // clock: one client tick ahead; up to RTT plus input/frame scheduling behind.
+        if(!inWindow(shown,beat)||shown>tick+1||tick-shown>grace(pingMillis))return -1;
         return beat+1;
     }
     public static boolean past(int tick,int beat,int pingMillis){
@@ -33,12 +35,12 @@ public final class ExecutionerParry {
     public static boolean showsSword(int phase,int age) {
         return phase==HOLD || (phase==RECOIL || phase==BREAK) && age<SWORD_RETURN;
     }
-    /** Two distinct pushes during the original window; visual only. */
+    /** Pressure pulses follow all four green zones; visual only. */
     public static double pressure(double age){
         double force=.38*ExecutionerMotion.smooth((age-.5)/5)+.22*ExecutionerMotion.smooth((age-10)/26);
         for(int i=0;i<BEATS;i++){
             int t=first(i);
-            force+=.24*pulse(age,t-3,t+2,t+8);
+            force+=.24*pulse(age,t-3,t+4,t+10);
         }
         return force;
     }

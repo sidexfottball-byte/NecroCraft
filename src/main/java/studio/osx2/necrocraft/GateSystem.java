@@ -128,7 +128,7 @@ public final class GateSystem {
         // A bad spot is simply tried again at the next check.
         if (pos == null) return;
         book.setLong("GateNext", now + interval);
-        open(world, pos, GateRules.roll(SoulProgress.levelAt(progress.playerExperience()), world.rand.nextInt(100)));
+        open(world, pos, GateRules.roll(PlayerExperience.levelAt(progress.playerExperience()), world.rand.nextInt(100)));
         restAfterPortal(world.getMinecraftServer());
     }
 
@@ -267,7 +267,14 @@ public final class GateSystem {
 
     private static void fight(WorldServer world, GateData data, GateData.Gate gate, int[][] rooms, List<EntityPlayerMP> players) {
         for (EntityPlayerMP player : players)
-            if (player.posZ > rooms[0][1] - 2 && GateDungeon.openDoor(world, gate.id, rooms[0][1] + 1)) door(world, gate.id, rooms[0][1] + 1);
+            if (player.posZ > rooms[0][1] - 2 && GateDungeon.openDoor(world, gate.id, rooms[0][1] + 1)) {
+                door(world, gate.id, rooms[0][1] + 1);
+                if(!gate.private_() && gate.rank==1 && gate.stage==1 && !gate.spawned && gate.raceStart==0) {
+                    gate.raceStart=player.getServer().getWorld(0).getTotalWorldTime()+1;
+                    data.markDirty();
+                    for(EntityPlayerMP member:players)SystemQuests.startRace(member,gate);
+                }
+            }
         int stage = Math.min(gate.stage, rooms.length - 1);
         int[] room = rooms[stage];
         boolean last = stage == rooms.length - 1;
@@ -430,7 +437,7 @@ public final class GateSystem {
 
     /** Count only participating hunters and living, contracted mercenaries in this hall. */
     private static int encounterParty(List<EntityPlayerMP> inside, GateData.Gate gate, int[] room) {
-        if (!customEncounter(gate)) return hunters(inside);
+        if (!customEncounter(gate) && !(gate.rank == 0 && !gate.private_() && gate.stage == 1)) return hunters(inside);
         int count = 0;
         Set<UUID> members = new HashSet<>();
         for (EntityPlayerMP player : inside) {
@@ -510,7 +517,8 @@ public final class GateSystem {
     private static void spawn(WorldServer world, GateData.Gate gate, int[] room, boolean boss, EntityPlayerMP target, int count) {
         for (int i = 0; i < count; i++) {
             boolean chief = boss && i == 0;
-            EntityLiving mob = !chief ? EntityMoonWolf.slot(world, gate.rank, gate, boss, i, count) : gate.marshal ? GateDungeon.bellion(world)
+            boolean starter = !boss && gate.rank==0 && gate.stage==1 && !gate.private_() && !gate.trial && !gate.marshal;
+            EntityLiving mob = starter ? GateDungeon.minion(world,0,true) : !chief ? EntityMoonWolf.slot(world, gate.rank, gate, boss, i, count) : gate.marshal ? GateDungeon.bellion(world)
                     : gate.trial ? GateDungeon.keeper(world)
                     : EntityMoonWolf.dungeonBoss(world, gate.rank, gate);
             BlockPos spot = chief ? GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, room[1] - 7) : freeSpot(world, gate.id, room);
@@ -537,7 +545,7 @@ public final class GateSystem {
             if (chief) mob.getEntityData().setBoolean("NecroCraftGateBoss", true);
             mob.enablePersistence();
             if (world.spawnEntity(mob) && !waiting(mob)) mob.setAttackTarget(target);
-            EntityMoonWolf.arrival(world, EnumParticleTypes.SMOKE_LARGE, x, GateRules.FLOOR + 1.5, z, 20, .4, .6, .4, .02D, new int[0], mob);
+            if (!(mob instanceof EntityStoneIdol)) EntityMoonWolf.arrival(world, EnumParticleTypes.SMOKE_LARGE, x, GateRules.FLOOR + 1.5, z, 20, .4, .6, .4, .02D, new int[0], mob);
         }
         world.playSound(null, target.getPosition(), boss ? SoundEvents.ENTITY_ENDERDRAGON_GROWL : SoundEvents.ENTITY_ENDERMEN_STARE,
                 SoundCategory.HOSTILE, .7F, .6F);
@@ -571,10 +579,6 @@ public final class GateSystem {
         progress.gainPlayerExperience(GateRules.EXPERIENCE[rank]);
         SystemShop.earn(player, SystemShop.GATE * (rank + 1));
         RuneAmethyst.drop(player, rank);
-        // The race: four minutes for the lowest gate, half a minute more for each rank above it.
-        long entered = book.getLong("GateEnteredAt") - 1;
-        if (entered >= 0 && player.getServer().getWorld(0).getTotalWorldTime() - entered <= 4800 + 600L * rank)
-            SystemQuests.event(player, SystemQuests.Kind.GATE_RACE, 1);
         book.removeTag("GateEnteredAt");
         PenaltySystem.announce(player, "necrocraft.gate.cleared", GateRules.LETTERS[rank], GateRules.EXPERIENCE[rank]);
         player.world.playSound(null, player.getPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 1F, 1F);
@@ -604,7 +608,7 @@ public final class GateSystem {
     private static boolean anyoneCanEnter(MinecraftServer server, int rank) {
         for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
             BestiaryProgress progress = BestiaryProgress.get(player);
-            if (progress != null && SoulProgress.levelAt(progress.playerExperience()) >= GateRules.LEVELS[rank]) return true;
+            if (progress != null && PlayerExperience.levelAt(progress.playerExperience()) >= GateRules.LEVELS[rank]) return true;
         }
         return false;
     }
@@ -737,7 +741,7 @@ public final class GateSystem {
         GateData.Gate gate = data.gates.get(tear.gateId);
         if (progress == null || gate == null || gate.broken) return;
         if (!player.isCreative() && !(gate.private_() && (player.getUniqueID().equals(gate.owner) || teamOf(player, gate.owner)))
-                && SoulProgress.levelAt(progress.playerExperience()) < GateRules.LEVELS[gate.rank]) {
+                && PlayerExperience.levelAt(progress.playerExperience()) < GateRules.LEVELS[gate.rank]) {
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.gate.low_level", GateRules.LETTERS[gate.rank],
                     GateRules.LEVELS[gate.rank]), true);
             return;
@@ -767,7 +771,7 @@ public final class GateSystem {
     /** Whether the player is strong enough for a gate of this rank; says so if not. Creative walks anywhere. */
     static boolean mayEnter(EntityPlayerMP player, int rank) {
         BestiaryProgress progress = BestiaryProgress.get(player);
-        if (player.isCreative() || progress != null && SoulProgress.levelAt(progress.playerExperience()) >= GateRules.LEVELS[rank])
+        if (player.isCreative() || progress != null && PlayerExperience.levelAt(progress.playerExperience()) >= GateRules.LEVELS[rank])
             return true;
         player.sendStatusMessage(new TextComponentTranslation("necrocraft.gate.low_level", GateRules.LETTERS[rank], GateRules.LEVELS[rank]), true);
         return false;

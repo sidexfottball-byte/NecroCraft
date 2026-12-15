@@ -5,20 +5,22 @@ import net.minecraft.network.INetHandler;
 
 /** What the client knows about the System: the rank and today's contracts, as the bestiary page shows them. */
 public final class SystemClient {
+    static long raceAt;
     static final class Row {
         String id;
         int target, progress, status, exp, levels, rankGain;
         int kind;
     }
 
-    static int rank, health, slots = 1, debt, experience, gatesClosed, elites;
+    static int rank, health, failures, slots = 1, debt, experience, gatesClosed, elites;
     static boolean monarch, clean;
+    static int statLegacyBonus;
     static int[] stats = new int[studio.osx2.necrocraft.PlayerStats.COUNT];
 
     /** How many servants the player may keep. */
     public static int slotLimit() { return Math.max(1, slots); }
     /** The reserve of mana as the server counts it: halved while a debt is owed. */
-    static int level() { return studio.osx2.necrocraft.SoulProgress.levelAt(experience); }
+    static int level() { return studio.osx2.necrocraft.PlayerExperience.levelAt(experience); }
 
     static int mana(int full) {
         full += stats[studio.osx2.necrocraft.PlayerStats.INTELLECT] * studio.osx2.necrocraft.PlayerStats.MANA_PER_INTELLECT;
@@ -46,8 +48,8 @@ public final class SystemClient {
         });
     }
 
-    public static void receive(INetHandler connection, int[] newStats, int newExperience, int newDebt, int newRank, int newHealth, int newSlots, int refresh, String[] ids, int[] target,
-                               int[] progress, int[] status, int[] exp, int[] levels, int[] rankGain, int[] kind) {
+    public static void receive(INetHandler connection, int[] newStats, int newLegacyBonus, int newExperience, int newDebt, int newRank, int newHealth, int newSlots, int refresh, String[] ids, int[] target,
+                               int[] progress, int[] status, int[] exp, int[] levels, int[] rankGain, int[] kind, int newFailures, int notice, int serial, int race) {
         Minecraft client = Minecraft.getMinecraft();
         client.addScheduledTask(() -> {
             if (client.world == null || client.getConnection() != connection) return;
@@ -58,8 +60,10 @@ public final class SystemClient {
             slots = newSlots;
             debt = newDebt;
             stats = newStats;
+            statLegacyBonus = newLegacyBonus;
             experience = newExperience;
             receivedAt = System.nanoTime();
+            raceAt = race<0?0:receivedAt+race*50_000_000L;
             refreshAt = receivedAt + refresh * 50_000_000L;
             Row[] fresh = new Row[ids.length];
             for (int i = 0; i < ids.length; i++) {
@@ -75,10 +79,12 @@ public final class SystemClient {
                 fresh[i] = row;
             }
             rows = fresh;
+            failures = Math.max(0, Math.min(3, newFailures));
+            QuestNoticeOverlay.receive(connection, notice, serial, failures, fresh.length == 0 ? null : fresh[0], refresh);
         });
     }
 
-    /** Seconds until the daily contracts change. */
+    /** Estimated real time until the synced deadline (at 20 TPS). */
     static int secondsToRefresh() {
         return (int) Math.max(0, (refreshAt - System.nanoTime()) / 1_000_000_000L);
     }

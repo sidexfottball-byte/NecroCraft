@@ -87,7 +87,6 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"drill_spider"),EntityDrillSpider.class,
                 "drill_spider",29,this,64,2,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"necromancer"),EntityNecromancer.class,"necromancer",30,this,64,2,true);
-        EntityRegistry.registerModEntity(new ResourceLocation(ID,"thief"),EntityThief.class,"thief",31,this,64,2,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"pebble"),EntityPebble.class,"pebble",32,this,64,10,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"gate"),EntityGate.class,"gate",33,this,96,20,false);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"sand_worm"),EntitySandWorm.class,"sand_worm",34,this,160,1,false);
@@ -128,6 +127,7 @@ public final class NecroCraft {
         EntityRoyalHalberd.register(this);
         EntityRoyalHerald.register(this);
         EntityMoonWolf.register(this);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"stone_idol"),EntityStoneIdol.class,"stone_idol",127,this,96,1,true);
         EntityThreshold.register(this);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
         // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
@@ -140,6 +140,7 @@ public final class NecroCraft {
             studio.osx2.necrocraft.client.HalberdRender.register();
             studio.osx2.necrocraft.client.HeraldRender.register();
             studio.osx2.necrocraft.client.MoonRender.register();
+            studio.osx2.necrocraft.client.StoneIdolRender.register();
             studio.osx2.necrocraft.client.ThresholdRender.register();
         }
     }

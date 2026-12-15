@@ -113,7 +113,7 @@ public final class MercenaryCompany {
     /** A party of travellers at {@code at}; {@code bad} ones are robbers in all but looks. */
     static void meet(EntityPlayerMP player, BlockPos at, boolean bad) {
         BestiaryProgress progress = BestiaryProgress.get(player);
-        int level = progress == null ? 1 : SoulProgress.levelAt(progress.playerExperience());
+        int level = progress == null ? 1 : PlayerExperience.levelAt(progress.playerExperience());
         muster(player, at, GateRules.highest(level), 2 + player.getRNG().nextInt(3), true, bad);
         player.sendStatusMessage(new TextComponentTranslation("necrocraft.merc.seen"), true);
     }
@@ -143,7 +143,21 @@ public final class MercenaryCompany {
         muster(player, at, rank, 3 + player.getRNG().nextInt(3), false, false);
     }
 
+    static void tavernOffer(EntityPlayerMP player, BlockPos at) {
+        if (record(player) != null) {
+            player.sendMessage(new TextComponentString("У вас уже есть отряд / You already have a company."));
+            return;
+        }
+        List<EntityMercenary> outstanding=waiting(player);
+        if (!outstanding.isEmpty()) { talk(player,outstanding.get(0)); return; }
+        muster(player,at,0,4,false,player.getRNG().nextBoolean(),true);
+    }
+
     private static void muster(EntityPlayerMP player, BlockPos at, int rank, int count, boolean wild, boolean bad) {
+        muster(player,at,rank,count,wild,bad,false);
+    }
+
+    private static void muster(EntityPlayerMP player, BlockPos at, int rank, int count, boolean wild, boolean bad, boolean tavern) {
         List<Integer> kinds = new ArrayList<>();
         for (int i = 0; i < EntityMercenary.Kind.values().length; i++) kinds.add(i);
         Collections.shuffle(kinds, player.getRNG());
@@ -163,6 +177,7 @@ public final class MercenaryCompany {
             hunter.getEntityData().setInteger("MercRank", rank);
             hunter.getEntityData().setBoolean("MercWild", wild);
             hunter.getEntityData().setBoolean("MercBad", bad);
+            if (tavern) hunter.getEntityData().setBoolean("MercTavernOffer", true);
             if (player.world.spawnEntity(hunter) && first == null) first = hunter;
         }
         // travellers speak when the player comes up to them; those at a gate call out at once
@@ -236,6 +251,7 @@ public final class MercenaryCompany {
         if (all.isEmpty() || progress == null || record(player) != null) return;
         int rank = all.get(0).getEntityData().getInteger("MercRank");
         boolean wild = all.get(0).wild(), bad = all.get(0).getEntityData().getBoolean("MercBad");
+        boolean tavern = all.get(0).getEntityData().getBoolean("MercTavernOffer");
         NBTTagCompound squad = new NBTTagCompound();
         NBTTagList members = new NBTTagList();
         for (int slot = 0; slot < all.size(); slot++) {
@@ -253,7 +269,7 @@ public final class MercenaryCompany {
         int chance = 30 + rank * 6 + (player.getHealth() < player.getMaxHealth() * .6F ? 20 : 0) - shadows(player) * 6;
         int traitors = 0;
         // travellers are what they are: the good never turn, the bad always mean to
-        if (wild ? bad : player.getRNG().nextInt(100) < Math.max(5, chance)) {
+        if ((wild || tavern) ? bad : player.getRNG().nextInt(100) < Math.max(5, chance)) {
             int count = 1 + player.getRNG().nextInt(Math.max(1, all.size() - 2));
             List<Integer> slots = new ArrayList<>();
             for (int i = 0; i < all.size(); i++) slots.add(i);
@@ -262,7 +278,7 @@ public final class MercenaryCompany {
         }
         squad.setInteger("Traitors", traitors);
         squad.setInteger("Way", wild ? AMBUSH : player.getRNG().nextInt(3));
-        squad.setInteger("Gate", wild ? -1 : progress.system.getInteger(ASKED) - 1);
+        squad.setInteger("Gate", wild || tavern ? -1 : progress.system.getInteger(ASKED) - 1);
         squad.setBoolean("Wild", wild);
         // how long robbers on the road can hold themselves back
         squad.setInteger("Patience", 1200 + player.getRNG().nextInt(3600));

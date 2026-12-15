@@ -1694,7 +1694,8 @@ public final class EntitySpiderQueen extends EntitySpider {
     boolean spawnHelper(BlockPos pos, double height, boolean themed) {
         if ((!isSummonedQueen() && !fighting()) || !hasHelperSlot() || !world.isAirBlock(pos)) return false;
         if (!isSummonedQueen() && !validAttackPoint(new Vec3d(pos).addVector(.5, .5, .5))) return false;
-        EntityCaveSpider spider = new EntityCaveSpider(world);
+        EntitySpider spider = !isSummonedQueen() && variant()==QueenVariant.ABYSS
+                ? new EntityIncubatorSpider(world) : new EntityCaveSpider(world);
         spider.setPosition(pos.getX() + .5, pos.getY() + height, pos.getZ() + .5);
         if ((!isSummonedQueen() && !validAttackBody(spider.getEntityBoundingBox(), spider.getPositionVector()))
                 || !world.getCollisionBoxes(spider, spider.getEntityBoundingBox()).isEmpty()

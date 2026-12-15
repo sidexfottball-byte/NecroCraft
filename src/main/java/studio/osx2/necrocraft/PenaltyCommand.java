@@ -19,7 +19,7 @@ final class PenaltyCommand extends CommandBase {
     @Override public int getRequiredPermissionLevel() { return 2; }
 
     @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, BlockPos pos) {
-        return args.length == 1 ? getListOfStringsMatchingLastWord(args, "debt", "hunter", "zone", "clear", "stalk", "grab", "inhale", "slam", "spit", "swallow") : new ArrayList<>();
+        return args.length == 1 ? getListOfStringsMatchingLastWord(args, "zone", "clear", "stalk", "grab", "inhale", "slam", "spit", "swallow") : new ArrayList<>();
     }
 
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
@@ -27,8 +27,6 @@ final class PenaltyCommand extends CommandBase {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null || args.length != 1) throw new WrongUsageException(getUsage(sender));
         switch (args[0]) {
-            case "debt": PenaltySystem.apply(player, progress.system, 1); break;
-            case "hunter": PenaltySystem.apply(player, progress.system, 2); break;
             case "zone": PenaltySystem.apply(player, progress.system, 3); break;
             case "clear": PenaltySystem.clear(player, progress.system); break;
             // For trying the worm's movements one at a time, while already in the zone.

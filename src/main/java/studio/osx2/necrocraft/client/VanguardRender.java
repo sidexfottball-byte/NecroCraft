@@ -53,6 +53,29 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
     point(b,a+.27,.46,k*1.95,61,0);point(b,a,.46,k*1.95,61,0);
    }
   }
+  if(m.style()==1){
+   float pulse=(float)(RigSmooth(18,20,t)*(1-RigSmooth(21,27,t)));
+   double out=RigSmooth(19,25,t),fz=1.47+.65*out;
+   for(int side:new int[]{-1,1}){
+    fx(b,side*.11,.91,fz,0xffd073,175*pulse);fx(b,side*.24,.80,fz,0xffad4d,165*pulse);
+    fx(b,side*(.43+.32*out),.85,fz-.19,0xf48233,0);fx(b,side*(.33+.32*out),1.11,fz-.19,0xf48233,0);
+   }
+  }else if(m.style()==2){
+   double tell=RigSmooth(4,9,t)*(1-RigSmooth(15,18,t));
+   // Low rising chevrons cue a jump before the sword starts moving.
+   for(int i=-1;i<=1;i++){
+    double x0=i*.46,fz=1.57-Math.abs(i)*.12,y0=.065+.16*RigSmooth(6,15,t);
+    fx(b,x0-.18,y0,fz,0xe39c42,100*tell);fx(b,x0,y0+.17,fz,0xffda73,205*tell);
+    fx(b,x0+.18,y0,fz,0xe39c42,100*tell);fx(b,x0,y0+.079,fz,0xe39c42,55*tell);
+   }
+   double pulse=RigSmooth(15,19,t)*(1-RigSmooth(21,26,t));
+   double end=-1.24+2.55*RigSmooth(14.6,22,t),start=end-.82;
+   for(int i=0;i<18;i++){
+    double f=i/18.0,a=start+(end-start)*f,c=a+.046,alpha=pulse*(45+135*f);
+    point(b,a,1.92,.31,208,(int)alpha);point(b,c,1.92,.31,208,(int)alpha);
+    point(b,c,1.38,.36,141,0);point(b,a,1.38,.36,141,0);
+   }
+  }else{
   if(m.riposte()&&t>=15&&t<20){
    float f=(t-15)/5;
    for(int i=0;i<9;i++){
@@ -105,6 +128,7 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
    }
   }
 
+  }
   tes.draw();
   }finally{popMatrix();GL11.glPopAttrib();}
  }
@@ -211,6 +235,103 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
    box(shield,31,55,2.0f,-3f,-3.5f,1,1,1);
   }
   float ease(float a,float b,float x){float u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u);}
+  private float shape(float begin,float hit,float exit,float end,float t){
+   return ease(begin,hit,t)-ease(exit,end,t);
+  }
+  private void stance(int style,int i,float t){
+   int sign=i==0?-1:1;
+   boolean lead=i==(style==1?1:0);
+   float plant=ease(lead?1:2.5f,lead?8:9.5f,t),leave=ease(lead?28:25,lead?38:34,t);
+   float planted=plant*(1-leave),z=(lead?(style==1?-4.1f:-2.7f):1.55f)*planted;
+   float x=sign*(1.98f+(style==2?.96f:.44f)*planted);
+   float y=.43f*(float)Math.sin(Math.PI*plant)*(1-leave)+.51f*(float)Math.sin(Math.PI*leave);
+   float lean=Math.max(-.35f,Math.min(.36f,(z-torso.rotationPointZ)*.064f));
+   leg[i].rotateAngleX=lean;leg[i].rotationPointX=x;
+   leg[i].rotationPointY=24-10*(float)Math.cos(lean)-3.2f*Math.abs((float)Math.sin(lean))-y;
+   leg[i].rotationPointZ=z-10*(float)Math.sin(lean);
+  }
+  // Invert the genuine parent bones, keeping the sword pivot in the glove.
+  private static void unrotate(float[] d,ModelRenderer b){
+   float c=(float)Math.cos(b.rotateAngleZ),q=(float)Math.sin(b.rotateAngleZ);
+   float x=c*d[0]+q*d[1],y=-q*d[0]+c*d[1],z=d[2];
+   c=(float)Math.cos(b.rotateAngleY);q=(float)Math.sin(b.rotateAngleY);
+   d[0]=c*x-q*z;z=q*x+c*z;
+   c=(float)Math.cos(b.rotateAngleX);q=(float)Math.sin(b.rotateAngleX);
+   d[1]=c*y+q*z;d[2]=-q*y+c*z;
+  }
+  private void sweepEdge(float t,float coil,float cut,float drag){
+   float yaw=-1.38f+2.25f*ease(13.4f,20.8f,t);
+   float[] d={(float)Math.sin(yaw),.13f-.08f*cut,-(float)Math.cos(yaw)};
+   unrotate(d,torso);unrotate(d,arm[0]);unrotate(d,elbow[0]);
+   float w=ease(.5f,7,t)-ease(26,39,t),roll=(.11f*coil+.40f*cut+.31f*drag)*w;
+   float c=(float)Math.cos(roll),q=(float)Math.sin(roll),x=d[0]*c+d[1]*q,y=-d[0]*q+d[1]*c;
+   blade.rotateAngleX=.8f*(1-w)+(float)Math.atan2(y,Math.hypot(x,d[2]))*w;
+   blade.rotateAngleY=(float)Math.atan2(-x,-d[2])*w;blade.rotateAngleZ=roll;
+  }
+  private void special(int style,float t,float pitch){
+   if(style==1){
+    float coil=shape(1,12,14,19,t),drive=shape(13,19,21.5f,31,t),recoil=shape(20,25,26,38,t);
+    torso.rotationPointX=1.25f*drive-.56f*coil;
+    torso.rotationPointY=14+.40f*coil+1.15f*drive+.38f*recoil;
+    torso.rotationPointZ=2.3f*coil-8.0f*drive-1.6f*recoil;
+    torso.rotateAngleX=.07f-.23f*coil+.42f*drive-.09f*recoil;
+    torso.rotateAngleY=.02f-.36f*coil+.38f*drive;torso.rotateAngleZ=.038f*coil+.078f*drive-.05f*recoil;
+    arm[1].rotateAngleX=-.17f+.63f*coil-1.47f*drive+.26f*recoil;
+    arm[1].rotateAngleZ=-.10f-.34f*coil+.10f*drive;
+    elbow[1].rotateAngleX=-.75f-.50f*coil+.79f*drive-.16f*recoil;
+    shield.rotateAngleX=-arm[1].rotateAngleX-elbow[1].rotateAngleX-torso.rotateAngleX+.38f*coil-.12f*drive;
+    shield.rotateAngleY=-.16f+.64f*coil-.50f*drive;shield.rotateAngleZ=.23f*coil-.26f*drive;
+    arm[0].rotateAngleX=-.1f+.49f*drive-.14f*recoil;arm[0].rotateAngleZ=.12f+.21f*drive;
+    cape.rotateAngleX+=.44f*drive-.15f*recoil;
+   }else{
+    float coil=shape(2,12.5f,14,19,t),cut=shape(14,19.5f,22.2f,33,t),drag=shape(20,24,27,39,t);
+    torso.rotationPointX=-.65f*coil+.55f*cut;
+    torso.rotationPointY=14+2.2f*coil+2.88f*cut+.84f*drag;
+    torso.rotationPointZ=1.2f*coil-3.85f*cut-1.2f*drag;
+    torso.rotateAngleX=.07f+.21f*coil+.22f*cut-.10f*drag;
+    torso.rotateAngleY=.52f*coil-.26f*cut-.22f*drag;torso.rotateAngleZ=.16f*coil-.075f*cut-.06f*drag;
+    arm[0].rotateAngleX=-.10f+.28f*coil-.47f*cut;arm[0].rotateAngleZ=.10f+.34f*coil+.07f*cut;
+    arm[0].rotateAngleY=.22f+.63f*coil-.18f*cut-.50f*drag;elbow[0].rotateAngleX=-.38f+.25f*coil;
+    sweepEdge(t,coil,cut,drag);
+    arm[1].rotateAngleX=-.18f+.36f*coil+.37f*cut;arm[1].rotateAngleZ=-.10f-.52f*coil-.34f*cut;
+    elbow[1].rotateAngleX=-.67f+.31f*cut;
+    shield.rotateAngleX=-arm[1].rotateAngleX-elbow[1].rotateAngleX-torso.rotateAngleX;shield.rotateAngleY=-.16f+.34f*cut;
+    cape.rotateAngleZ+=.37f*coil-.43f*cut;
+   }
+   head.rotateAngleX=-torso.rotateAngleX*.85f+.012f*pitch;
+   head.rotateAngleY=-torso.rotateAngleY*.85f;head.rotateAngleZ=-.55f*torso.rotateAngleZ;
+  }
+  // Style zero has two distinct paths: the deliberate overhead stroke
+  // and a triggered riposte. Only the former uses this authored pose.
+  private void overhead(float t,float pitch){
+   float blend=ease(8.7f,11.6f,t)*(1-ease(28,38,t));
+   if(blend<=0)return;
+   float body=blend*ease(13.5f,15.2f,t);
+   float rise=ease(9.4f,15.75f,t),drop=ease(15.8f,19.45f,t);
+   float lift=rise*(1-drop),strike=drop*(1-ease(21.3f,30.5f,t));
+   float settle=ease(23,28,t)*(1-ease(30,38,t));
+   torso.rotationPointZ=lerp(torso.rotationPointZ,1.3f*lift-3.5f*strike-.8f*settle,body);
+   torso.rotateAngleX=lerp(torso.rotateAngleX,.06f-.17f*lift+.37f*strike-.055f*settle,body);
+   torso.rotateAngleY=lerp(torso.rotateAngleY,.04f+.21f*lift-.13f*strike,body);
+   torso.rotateAngleZ=lerp(torso.rotateAngleZ,.085f*lift-.05f*strike,body);
+   arm[0].rotateAngleX=lerp(arm[0].rotateAngleX,-.21f-2.48f*lift-1.11f*strike,blend);
+   arm[0].rotateAngleY=lerp(arm[0].rotateAngleY,.09f-.20f*lift-.09f*strike,blend);
+   arm[0].rotateAngleZ=lerp(arm[0].rotateAngleZ,.10f-.50f*lift+.13f*strike,blend);
+   elbow[0].rotateAngleX=lerp(elbow[0].rotateAngleX,-.39f+.17f*lift+.15f*strike,blend);
+   float tilt=-.10f-1.96f*lift+.32f*strike;
+   float[] d={.20f*lift+.41f*strike,(float)Math.sin(tilt),-(float)Math.cos(tilt)};
+   unrotate(d,torso);unrotate(d,arm[0]);unrotate(d,elbow[0]);
+   // Set twist independently of the blade direction, preserving the glove pivot.
+   float roll=(.11f*lift+.20f*strike)*blend,c=(float)Math.cos(roll),q=(float)Math.sin(roll);
+   float x=d[0]*c+d[1]*q,y=-d[0]*q+d[1]*c;
+   blade.rotateAngleX=lerp(blade.rotateAngleX,(float)Math.atan2(y,Math.hypot(x,d[2])),blend);
+   blade.rotateAngleY=(float)Math.atan2(-x,-d[2])*blend;blade.rotateAngleZ=roll;
+   cape.rotateAngleX+=(.12f*strike-.07f*settle)*body;
+   shield.rotateAngleX=-arm[1].rotateAngleX-elbow[1].rotateAngleX-torso.rotateAngleX;
+   head.rotateAngleX=lerp(head.rotateAngleX,-.86f*torso.rotateAngleX+.012f*pitch,body);
+   head.rotateAngleY=lerp(head.rotateAngleY,-.83f*torso.rotateAngleY,body);
+  }
+  private static float lerp(float a,float b,float w){return a+(b-a)*w;}
   public void render(Entity e,float stride,float speed,float age,float yaw,float pitch,float scale){
    EntityRoyalVanguard m=(EntityRoyalVanguard)e;
    float step=stride*.59f;
@@ -218,6 +339,8 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
    float toe=(float)Math.sin(step)*pace, sway=(float)Math.cos(step)*pace;
    float bounce=(float)Math.cos(2*step)*pace;
    float t=m.clipTime(age-((Entity)m).ticksExisted);
+   float alt=t;
+   if(m.style()!=0)t=0;
    float guard=ease(0,4.5f,t)-ease(15,21,t);
    float lift=ease(14,18,t)-ease(18,23,t);
    float slash=ease(18,23,t)-ease(24,38,t);
@@ -235,13 +358,6 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
    head.rotateAngleY=march*.012f*net.minecraft.util.math.MathHelper.wrapDegrees(yaw)-torso.rotateAngleY*.83f;
    plume.rotateAngleX=.15f*idle-.18f*walk+.26f*lift-.3f*slash;
    cape.rotateAngleX=.2f+.25f*speed+.08f*idle+.27f*slash;
-   for(int i=0;i<2;i++){
-    int s=i==0?-1:1;
-    leg[i].rotateAngleX=.77f*walk*s+.12f*s*guard+.2f*s*slash;
-    leg[i].rotationPointY=14-1.25f*Math.max(0,toe*s)*march;
-    leg[i].rotationPointZ=-s*.69f*kick;
-    leg[i].render(scale);
-   }
    arm[0].rotateAngleX=-.10f+.28f*walk-1.42f*lift-.84f*slash-.34f*guard;
    arm[0].rotateAngleZ=.10f+.62f*lift-.47f*slash;
    arm[0].rotateAngleY=.22f+.4f*lift-.96f*slash;
@@ -259,6 +375,21 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
    shield.rotationPointX-=.48f*weight;
    cape.rotateAngleZ=.08f*toe+.18f*lift-.14f*slash;
    plume.rotateAngleZ=.12f*toe-.24f*weight+.2f*kick;
+   head.rotateAngleZ=0;
+   blade.rotateAngleY=blade.rotateAngleZ=0;
+   if(m.style()!=0&&alt>0)special(m.style(),alt,pitch);
+   else if(m.style()==0&&!m.riposte())overhead(t,pitch);
+   for(int i=0;i<2;i++){
+    int s=i==0?-1:1;
+    if(m.style()!=0&&alt>0)stance(m.style(),i,alt);
+    else{
+    leg[i].rotationPointX=s*1.98f;
+    leg[i].rotateAngleX=.77f*walk*s+.12f*s*guard+.2f*s*slash;
+    leg[i].rotationPointY=14-1.25f*Math.max(0,toe*s)*march;
+    leg[i].rotationPointZ=-s*.69f*kick;
+    }
+    leg[i].render(scale);
+   }
    torso.render(scale);
   }
  }

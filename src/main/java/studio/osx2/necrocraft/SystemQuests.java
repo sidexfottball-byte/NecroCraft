@@ -28,14 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * The System: a class rank (Apprentice, Adept, Master, Lord) and the quests that lead up it. Each day of the System brings one order
- * that must be carried out and a choice of contracts; one trial opens for each rank, two long chains run alongside, and a
- * few deeds are not told until they are done. Quests that need a stage of their own are played out by {@link Challenges}.
- *
- * <p>The state lives in {@link BestiaryProgress#system}. The rules here only read and write that tag, so they can be
- * tested without a world.
- */
+/** Serialized quest ordinals are retained for existing save data. */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class SystemQuests {
     enum Kind {
@@ -112,7 +105,7 @@ public final class SystemQuests {
             return null;
         }
     }
-    static final int MAX_RANK = 3, MAX_ACTIVE = 5, DAILY_OFFERS = 2;
+    static final int MAX_RANK = 3, MAX_ACTIVE = 1, DAILY_OFFERS = 0;
     /** Extra health for each rank, in half hearts. */
     static final int[] RANK_HEALTH = {0, 4, 8, 16};
     private static final UUID HEALTH_ID = UUID.fromString("5c1f6b9e-2a4d-4e07-9c55-6a0e7a1f4d21");
@@ -134,46 +127,114 @@ public final class SystemQuests {
 
     static int rank(NBTTagCompound book) { return Math.max(0, Math.min(MAX_RANK, book.getInteger("Rank"))); }
 
-    /** The quests worth offering today: the order, two contracts and the trial for the current rank. */
-    static List<Quest> offers(NBTTagCompound book, long day, int salt) {
-        List<Quest> dailies = new ArrayList<>();
-        for (Quest quest : Quest.values()) if (quest.daily() && possible(book, quest)) dailies.add(quest);
-        List<Quest> offers = new ArrayList<>();
-        offers.add(mandateFor(day));
-        int start = Math.floorMod((int) day * 3 + salt, dailies.size());
-        for (int i = 0; i < DAILY_OFFERS; i++) offers.add(dailies.get((start + i * 2) % dailies.size()));
-        if (rank(book) < MAX_RANK)
-            for (Quest quest : Quest.values()) if (quest.type == Type.TRIAL && quest.trialRank == rank(book)) offers.add(quest);
-        return offers;
+    static List<Quest> offers(NBTTagCompound book,long day,int salt) {
+        Quest q = current(book);
+        return q == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(q);
     }
 
-    /** A contract that needs a servant is only offered to someone who has one. */
-    private static boolean possible(NBTTagCompound book, Quest quest) {
-        if (quest == Quest.BURGLAR) return book.getBoolean("CanThief");
-        if (quest == Quest.SKY_EYES) return book.getBoolean("CanParrot");
-        return true;
+    private static Quest current(NBTTagCompound b) {
+        if (b.getInteger("QuestBook") != 3 || activeCount(b)==0) return null;
+        return Quest.byId(active(b).getCompoundTagAt(0).getString("Id"));
     }
 
-    /** The chains and the hidden deeds, in the order the pages show them. */
-    static List<Quest> lasting(Type type) {
-        List<Quest> list = new ArrayList<>();
-        for (Quest quest : Quest.values()) if (quest.type == type) list.add(quest);
-        return list;
+    static void updateRank(BestiaryProgress data) {
+        int level = PlayerExperience.levelAt(data.playerExperience());
+        data.system.setInteger("Rank", level>=100?3:level>=80?2:level>=40?1:0);
     }
 
-    /** Notes how far a chain has come; true when this step finished it. */
-    static boolean advance(NBTTagCompound book, Quest quest, int value) {
-        int before = book.getInteger("Chain_" + quest.id);
-        if (value <= before) return false;
-        book.setInteger("Chain_" + quest.id, Math.min(quest.target, value));
-        return before < quest.target && value >= quest.target && !doneForever(book, quest);
+    private static void notice(NBTTagCompound b,int id) {
+        b.setInteger("QuestNotice",id);
+        b.setInteger("QuestSerial",b.getInteger("QuestSerial")+1);
     }
 
-    /** Records a hidden deed; true the first time. */
-    static boolean discover(NBTTagCompound book, Quest quest) {
-        if (quest.type != Type.HIDDEN || doneForever(book, quest)) return false;
-        book.setInteger("Done2", book.getInteger("Done2") | 1 << quest.ordinal());
-        return true;
+    private static int interval(EntityPlayerMP p) {
+        return (3+p.getRNG().nextInt(2))*24000;
+    }
+
+    static void refresh(NBTTagCompound b,long ignored) {
+        if(b.getInteger("QuestBook")==3)return;
+        if(b.hasKey("Active"))b.setTag("ArchivedOrders",active(b).copy());
+        b.removeTag("Active");
+        b.removeTag("Penalty");
+        b.removeTag("Debt");
+        b.removeTag("Hunter");
+        b.removeTag("Offence");
+        b.setInteger("QuestBook",3);
+        b.setBoolean("QuestEarly",dailiesDone(b)>0 || b.getInteger("Done2")!=0 || b.getInteger("Claimed")!=0);
+    }
+
+    private static Quest pick(BestiaryProgress data) {
+        NBTTagCompound b=data.system;
+        int level=PlayerExperience.levelAt(data.playerExperience());
+        boolean early=b.getBoolean("QuestEarly");
+        boolean access=!NecroCraftConfig.GATES.lairsNeedRank || level>=GateRules.LEVELS[LairPortalKind.ABYSS.rank()];
+        if(early && access) {
+            Quest first=b.getBoolean("PreferCurrent")?Quest.CLEAN_CURRENT:Quest.CROWNS;
+            if(!doneForever(b,first))return first;
+            Quest other=first==Quest.CROWNS?Quest.CLEAN_CURRENT:Quest.CROWNS;
+            if(!doneForever(b,other))return other;
+        }
+        return level>=GateRules.LEVELS[1]?Quest.GATE_RACE:null;
+    }
+
+    static void pulse(EntityPlayerMP p,BestiaryProgress data,long now) {
+        NBTTagCompound b=data.system;
+        refresh(b,0);
+        Quest q=current(b);
+        if(q==null) {
+            if(b.getInteger("Penalty")>0 || b.getInteger("ZoneTicks")>0)return;
+            if(!b.hasKey("QuestNext"))b.setLong("QuestNext",now+interval(p));
+            if(now<b.getLong("QuestNext") || (q=pick(data))==null)return;
+            NBTTagCompound entry=new NBTTagCompound();
+            entry.setString("Id",q.id);
+            NBTTagList list=new NBTTagList();list.appendTag(entry);
+            b.setTag("Active",list);
+            b.removeTag("QuestNext");
+            b.removeTag("RaceGate"); b.removeTag("RaceStamp");
+            int duration=interval(p);
+            b.setInteger("QuestSpan",duration);
+            b.setLong("QuestEnd",now+duration);
+            b.setBoolean("PreferCurrent",q==Quest.CROWNS);
+            if(b.getInteger("Failures")>=3)b.setInteger("Failures",0);
+            notice(b,1);
+        }
+        if(ready(b,q))return;
+        long left=b.getLong("QuestEnd")-now;
+        if(left<=0) {
+            drop(b,q);
+            int misses=b.getInteger("Failures")+1;
+            b.setInteger("Failures",misses);
+            if(misses>=3)b.setInteger("Penalty",3);
+            b.setLong("QuestNext",now+interval(p));
+            notice(b,5);
+            return;
+        }
+        if(q==Quest.CROWNS){
+            int count=0;
+            for(QueenVariant variant:QueenVariant.values())if(data.hasTamedQueen(variant))count++;
+            b.setInteger("Chain_crowns",Math.max(b.getInteger("Chain_crowns"),count));
+            if(ready(b,q)){notice(b,4);return;}
+        }
+        int stage=b.getInteger("QuestNotice");
+        if(left<=6000 && stage<3)notice(b,3);
+        else if(left<=b.getInteger("QuestSpan")/2 && stage==1)notice(b,2);
+    }
+
+    @SubscribeEvent
+    public static void questTick(net.minecraftforge.fml.common.gameevent.TickEvent.PlayerTickEvent e) {
+        if(e.phase!=net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END || !(e.player instanceof EntityPlayerMP)
+                || e.player.ticksExisted%20!=0 || !e.player.isEntityAlive() || e.player.isSpectator())return;
+        EntityPlayerMP p=(EntityPlayerMP)e.player;
+        BestiaryProgress data=BestiaryProgress.get(p);
+        if(data==null)return;
+        NBTTagCompound b=data.system;
+        int old=b.getInteger("QuestSerial"),last=b.getInteger("AppliedQuestRank"),count=b.getInteger("Chain_crowns");
+        updateRank(data);
+        if(last!=rank(b))applyHealth(p);
+        pulse(p,data,p.world.getTotalWorldTime());
+        penalize(p,b);
+        if(old!=b.getInteger("QuestSerial") || last!=rank(b) || count!=b.getInteger("Chain_crowns")
+                || (current(b)!=null && p.ticksExisted%400==0)) BestiaryProgressNetwork.sendSystem(p);
     }
 
     /** Takes back a trial that was spoiled, or clears the count of a deed that must be done in one go. */
@@ -195,13 +256,6 @@ public final class SystemQuests {
         book.setTag("Active", list);
         return true;
     }
-    /** The order of the day, rotating with the days of the world. */
-    static Quest mandateFor(long day) {
-        List<Quest> mandates = new ArrayList<>();
-        for (Quest quest : Quest.values()) if (quest.mandate()) mandates.add(quest);
-        return mandates.get((int) Math.floorMod(day, (long) mandates.size()));
-    }
-
     private static NBTTagList active(NBTTagCompound book) { return book.getTagList("Active", Constants.NBT.TAG_COMPOUND); }
 
     private static int index(NBTTagCompound book, Quest quest) {
@@ -213,7 +267,7 @@ public final class SystemQuests {
     static boolean isActive(NBTTagCompound book, Quest quest) { return index(book, quest) >= 0; }
 
     static int progressOf(NBTTagCompound book, Quest quest) {
-        if (quest.type == Type.HIDDEN) return doneForever(book, quest) ? quest.target : 0;
+        if(!isActive(book,quest))return 0;
         if (quest.type == Type.CHAIN) return book.getInteger("Chain_" + quest.id);
         int i = index(book, quest);
         return i < 0 ? 0 : active(book).getCompoundTagAt(i).getInteger("Progress");
@@ -225,58 +279,12 @@ public final class SystemQuests {
     }
     static int activeCount(NBTTagCompound book) { return active(book).tagCount(); }
 
-    /**
-     * A new day of the world: the optional contracts that were not handed in are dropped without a word, a trial is kept,
-     * and the mandatory order of the day is given. An order that was left unfinished when the day ended costs a penalty.
-     */
-    static void refresh(NBTTagCompound book, long day) {
-        // A book from before the quests were remade keeps its rank; the old quests in it are set aside.
-        if (book.getInteger("QuestBook") != 2) {
-            book.setInteger("QuestBook", 2);
-            book.removeTag("Active");
-            book.removeTag("Day");
-            book.setInteger("Claimed", 0);
-        }
-        if (book.getLong("Day") == day && book.hasKey("Day")) return;
-        boolean known = book.hasKey("Day");
-        NBTTagList kept = new NBTTagList();
-        NBTTagList list = active(book);
-        int missed = 0;
-        for (int i = 0; i < list.tagCount(); i++) {
-            NBTTagCompound entry = list.getCompoundTagAt(i);
-            Quest quest = Quest.byId(entry.getString("Id"));
-            if (quest == null) continue;
-            if (quest.mandate()) {
-                if (entry.getInteger("Progress") < quest.target) missed++;
-                else book.setInteger("Offence", 0);
-            } else if (!quest.repeating()) kept.appendTag(entry);
-        }
-        if (missed > 0 && known) book.setInteger("Penalty", Math.min(3, book.getInteger("Penalty") + missed));
-        NBTTagCompound order = new NBTTagCompound();
-        order.setString("Id", mandateFor(day).id);
-        order.setInteger("Progress", 0);
-        kept.appendTag(order);
-        book.setTag("Active", kept);
-        book.setLong("Day", day);
-        book.setInteger("Claimed", 0);
-    }
     static boolean doneToday(NBTTagCompound book, Quest quest) { return (book.getInteger("Claimed") >> quest.ordinal() & 1) != 0; }
 
     static boolean doneForever(NBTTagCompound book, Quest quest) { return !quest.repeating() && (book.getInteger("Done2") >> quest.ordinal() & 1) != 0; }
 
     /** Takes a quest. Returns false when it is not on offer, already taken or finished, or the book is full. */
-    static boolean accept(NBTTagCompound book, Quest quest, long day, int salt) {
-        refresh(book, day);
-        if (isActive(book, quest) || activeCount(book) >= MAX_ACTIVE || !offers(book, day, salt).contains(quest)) return false;
-        if (quest.repeating() ? doneToday(book, quest) : doneForever(book, quest)) return false;
-        NBTTagCompound entry = new NBTTagCompound();
-        entry.setString("Id", quest.id);
-        entry.setInteger("Progress", 0);
-        NBTTagList list = active(book);
-        list.appendTag(entry);
-        book.setTag("Active", list);
-        return true;
-    }
+    static boolean accept(NBTTagCompound book, Quest quest, long day, int salt) {return false;}
 
     /** Counts {@code amount} events of {@code kind}; returns the quests that just became ready. */
     static List<Quest> progress(NBTTagCompound book, Kind kind, int amount) {
@@ -299,7 +307,7 @@ public final class SystemQuests {
     /** Hands in a finished quest. Returns its reward, or null when it is not ready. */
     @Nullable
     static Reward claim(NBTTagCompound book, Quest quest) {
-        if (!ready(book, quest)) return null;
+        if (current(book)!=quest || !ready(book, quest)) return null;
         NBTTagList kept = new NBTTagList();
         NBTTagList list = active(book);
         for (int i = 0; i < list.tagCount(); i++)
@@ -309,7 +317,9 @@ public final class SystemQuests {
         if (quest.daily()) book.setInteger("DailiesDone", dailiesDone(book) + 1);
         if (quest.repeating()) book.setInteger("Claimed", book.getInteger("Claimed") | 1 << quest.ordinal());
         else book.setInteger("Done2", book.getInteger("Done2") | 1 << quest.ordinal());
-        if (quest.reward.rank > rank(book)) book.setInteger("Rank", Math.min(MAX_RANK, quest.reward.rank));
+        book.setBoolean("QuestEarly",true);
+        book.setInteger("QuestNotice",0);
+        book.removeTag("QuestNext");
         return quest.reward;
     }
     // ----------------------------------------------------------------------------------------- in the game
@@ -328,52 +338,59 @@ public final class SystemQuests {
 
     /** Records an event for a player and announces progress. */
     static void event(@Nullable EntityPlayerMP player, Kind kind, int amount) {
-        if (player == null) return;
+        if (player == null || kind!=Kind.GATE_RACE) return;
         record(player, kind, amount);
         // A deed done in company counts for the teammates standing by. A duel and a run without a scratch stay one's own.
         if (kind != Kind.FLAWLESS && kind != Kind.DUEL)
             for (EntityPlayerMP mate : HunterTeam.nearMates(player)) record(mate, kind, amount);
     }
 
-    private static void record(EntityPlayerMP player, Kind kind, int amount) {
-        BestiaryProgress progress = BestiaryProgress.get(player);
-        if (progress == null) return;
-        refresh(progress.system, day(player));
-        boolean any = false;
-        NBTTagList list = active(progress.system);
-        for (int i = 0; i < list.tagCount(); i++) {
-            Quest quest = Quest.byId(list.getCompoundTagAt(i).getString("Id"));
-            if (quest != null && quest.kind == kind) any = true;
-        }
-        if (!any) return;
-        List<Quest> finished = progress(progress.system, kind, amount);
-        BestiaryProgressNetwork.sendSystem(player);
-        for (Quest quest : finished) {
-            // The first trial needs no trip to the menu: the rank comes the moment it is done.
-            if (quest == Quest.TRIAL_ADEPT) {
-                Reward reward = claim(progress.system, quest);
-                if (reward != null) grant(player, quest, reward);
-                continue;
-            }
-            BestiaryProgressNetwork.sendNotice(player, 2, new TextComponentTranslation("necrocraft.system.complete"),
-                    new TextComponentTranslation("necrocraft.system.quest." + quest.id + ".name"));
-            player.world.playSound(null, player.getPosition(), SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, .7F, 1.4F);
-        }
-        if (finished.isEmpty()) {
-            for (Quest quest : Quest.values()) {
-                if (quest.kind == kind && isActive(progress.system, quest))
-                    player.sendStatusMessage(new TextComponentTranslation("necrocraft.system.progress",
-                            new TextComponentTranslation("necrocraft.system.quest." + quest.id + ".name"),
-                            progressOf(progress.system, quest), quest.target), true);
-            }
+    static void startRace(EntityPlayerMP p,GateData.Gate gate) {
+        if(p.isSpectator() || !wants(p,Quest.GATE_RACE))return;
+        NBTTagCompound b=BestiaryProgress.get(p).system;
+        b.setInteger("RaceGate",gate.id);
+        b.setLong("RaceStamp",gate.raceStart);
+        BestiaryProgressNetwork.sendSystem(p);
+    }
+
+    static int raceTicks(EntityPlayerMP p,NBTTagCompound b) {
+        if(p.dimension!=GateSystem.ID || current(b)!=Quest.GATE_RACE || !b.hasKey("RaceStamp")
+                || ready(b,Quest.GATE_RACE) || GateRules.instanceAt(p.posX)!=b.getInteger("RaceGate"))return -1;
+        long elapsed=p.getServer().getWorld(0).getTotalWorldTime()+1-b.getLong("RaceStamp");
+        return (int)Math.max(0,6600L-elapsed);
+    }
+
+    private static void moonDefeated(EntityHollowMoon boss) {
+        if(boss.dimension!=GateSystem.ID || !boss.getEntityData().getBoolean("NecroCraftGateBoss"))return;
+        net.minecraft.world.WorldServer w=boss.getServer().getWorld(0);
+        GateData.Gate gate=GateData.get(w).gates.get(boss.getEntityData().getInteger(GateDungeon.TAG));
+        if(gate==null || gate.rank!=1 || gate.private_() || gate.raceStart<=0 || gate.broken || gate.cleared
+                || w.getTotalWorldTime()+1-gate.raceStart>6600L)return;
+        for(EntityPlayerMP p:boss.getServer().getPlayerList().getPlayers()) {
+            if(p.dimension!=GateSystem.ID || !p.isEntityAlive() || p.isSpectator()
+                    || GateRules.instanceAt(p.posX)!=gate.id || !wants(p,Quest.GATE_RACE))continue;
+            NBTTagCompound b=BestiaryProgress.get(p).system;
+            if(b.getInteger("RaceGate")==gate.id && b.getLong("RaceStamp")==gate.raceStart)
+                record(p,Kind.GATE_RACE,1);
         }
     }
 
-    /** Hands the failures over to the penalty ladder. */
+    private static void record(EntityPlayerMP player, Kind kind, int amount) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress == null) return;
+        NBTTagCompound b=progress.system;
+        if(kind!=Kind.GATE_RACE && kind!=Kind.SECRET)return;
+        Quest q=current(b);
+        if(q==null || q.kind!=kind || ready(b,q))return;
+        pulse(player,progress,player.world.getTotalWorldTime());
+        if(current(b)==q && !progress(b,kind,amount).isEmpty())notice(b,4);
+        BestiaryProgressNetwork.sendSystem(player);
+    }
+
     static void penalize(EntityPlayerMP player, NBTTagCompound book) {
         int missed = book.getInteger("Penalty");
         // A penalty waits until the player is out of the dungeon.
-        if (missed <= 0 || inDungeon(player)) return;
+        if (missed <= 0 || inDungeon(player) || !player.isEntityAlive() || player.isSpectator()) return;
         book.setInteger("Penalty", 0);
         PenaltySystem.punish(player, book, missed);
     }
@@ -383,7 +400,7 @@ public final class SystemQuests {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null || !player.isEntityAlive() || player.isSpectator()) return;
         NBTTagCompound book = progress.system;
-        refresh(book, day(player));
+        pulse(player,progress,player.world.getTotalWorldTime());
         try {
             switch (action) {
                 case 0:
@@ -422,12 +439,6 @@ public final class SystemQuests {
         SystemShop.earn(player, SystemShop.QUEST);
         if (reward.experience > 0) progress.gainPlayerExperience(reward.experience);
         if (reward.levels > 0) player.addExperienceLevel(reward.levels);
-        if (reward.rank > 0) {
-            applyHealth(player);
-            BestiaryProgressNetwork.sendNotice(player, 3, new TextComponentTranslation("necrocraft.system.rank_up"),
-                    new TextComponentTranslation("necrocraft.system.rank." + rank(progress.system)));
-            player.world.playSound(null, player.getPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 1F, 1F);
-        }
         BestiaryProgressNetwork.sendProgress(player);
     }
 
@@ -438,7 +449,9 @@ public final class SystemQuests {
         if (progress == null || health == null) return;
         AttributeModifier old = health.getModifier(HEALTH_ID);
         if (old != null) health.removeModifier(HEALTH_ID);
+        updateRank(progress);
         int rank = rank(progress.system);
+        progress.system.setInteger("AppliedQuestRank",rank);
         int bonus = RANK_HEALTH[rank];
         if (bonus > 0) health.applyModifier(new AttributeModifier(HEALTH_ID, "necrocraft.class_rank", bonus, 0));
         perk(player, SharedMonsterAttributes.ARMOR, ARMOR_ID, RANK_ARMOR[rank], 0);
@@ -461,7 +474,7 @@ public final class SystemQuests {
         applyHealth(player);
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress != null) {
-            refresh(progress.system, day(player));
+            pulse(player,progress,player.world.getTotalWorldTime());
             penalize(player, progress.system);
         }
     }
@@ -482,24 +495,10 @@ public final class SystemQuests {
         return progress != null && isActive(progress.system, quest) && !ready(progress.system, quest);
     }
 
-    /** Brings a chain up to date and says when it is complete. */
-    static void chain(@Nullable EntityPlayerMP player, Quest quest, int value) {
-        if (player == null) return;
-        BestiaryProgress progress = BestiaryProgress.get(player);
-        if (progress == null) return;
-        if (advance(progress.system, quest, value))
-            BestiaryProgressNetwork.sendNotice(player, 2, new TextComponentTranslation("necrocraft.system.chain_done"),
-                    new TextComponentTranslation("necrocraft.system.quest." + quest.id + ".name"));
-    }
+    static void chain(@Nullable EntityPlayerMP player,Quest quest,int value) { /* computed from owned souls in pulse */ }
 
-    /** A hidden deed is rewarded on the spot. */
-    static void hidden(@Nullable EntityPlayerMP player, Quest quest) {
-        if (player == null) return;
-        BestiaryProgress progress = BestiaryProgress.get(player);
-        if (progress == null || !discover(progress.system, quest)) return;
-        BestiaryProgressNetwork.sendNotice(player, 3, new TextComponentTranslation("necrocraft.system.hidden_done"),
-                new TextComponentTranslation("necrocraft.system.quest." + quest.id + ".name"));
-        grant(player, quest, quest.reward);
+    static void hidden(@Nullable EntityPlayerMP player,Quest quest) {
+        if(player!=null && quest==Quest.CLEAN_CURRENT)record(player,Kind.SECRET,1);
     }
 
     private static void spoil(EntityPlayerMP player, Quest quest, String why) {
@@ -510,16 +509,10 @@ public final class SystemQuests {
         BestiaryProgressNetwork.sendSystem(player);
     }
 
-    /** The trial of the Adept starts by itself with the first kill and counts every one after it. */
-    private static void slain(EntityPlayerMP player) {
-        BestiaryProgress progress = BestiaryProgress.get(player);
-        if (progress == null || rank(progress.system) != 0) return;
-        accept(progress.system, Quest.TRIAL_ADEPT, day(player), salt(player));
-        record(player, Kind.SLAY, 1);
-    }
-
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onKill(LivingDeathEvent event) {
+        if(!event.isCanceled() && !event.getEntity().world.isRemote && event.getEntityLiving() instanceof EntityHollowMoon)
+            moonDefeated((EntityHollowMoon)event.getEntityLiving());
         if (event.getEntity().world.isRemote) return;
         if (event.getEntityLiving() instanceof EntityPlayerMP) {
             if (event.isCanceled()) return;
@@ -541,11 +534,9 @@ public final class SystemQuests {
             }
         }
         if (killer == null) return;
-        if (!PenaltyZone.isZoneMob(event.getEntityLiving())) PenaltySystem.kill(killer);
         // Only blows of the player's own hand count towards the run without a scratch.
         if (!servant) event(killer, Kind.FLAWLESS, 1);
-        slain(killer);
-        for (EntityPlayerMP mate : HunterTeam.nearMates(killer)) slain(mate);
+
         if (event.getEntityLiving() instanceof EntityHammerSpider
                 && !event.getEntityLiving().getEntityData().getBoolean("Hit" + killer.getUniqueID()))
             hidden(killer, Quest.UNTOUCHED);

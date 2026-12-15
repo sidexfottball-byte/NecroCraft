@@ -32,10 +32,12 @@ final class SystemCommand extends CommandBase {
 
     @Override
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, BlockPos pos) {
-        if (args.length == 1) return getListOfStringsMatchingLastWord(args, "accept", "claim");
-        if (args.length == 2 && ("accept".equals(args[0]) || "claim".equals(args[0]))) {
+        if (args.length == 1) return sender.canUseCommand(2, getName())
+                ? getListOfStringsMatchingLastWord(args, "claim", "robbery")
+                : getListOfStringsMatchingLastWord(args, "claim");
+        if (args.length == 2 && "claim".equals(args[0])) {
             List<String> ids = new ArrayList<>();
-            for (SystemQuests.Quest quest : SystemQuests.Quest.values()) ids.add(quest.id);
+            for (SystemQuests.Quest quest : new SystemQuests.Quest[]{SystemQuests.Quest.GATE_RACE,SystemQuests.Quest.CROWNS,SystemQuests.Quest.CLEAN_CURRENT}) ids.add(quest.id);
             return getListOfStringsMatchingLastWord(args, ids);
         }
         return new ArrayList<>();
@@ -50,20 +52,19 @@ final class SystemCommand extends CommandBase {
     @Override
     public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
         EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+        if (args.length == 1 && "robbery".equals(args[0])) {
+            if (!sender.canUseCommand(2, getName())) throw new CommandException("commands.generic.permission");
+            Challenges.startRobbery(player);
+            return;
+        }
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null) throw new CommandException("necrocraft.system.unavailable");
         NBTTagCompound book = progress.system;
         long day = SystemQuests.day(player);
         int salt = SystemQuests.salt(player);
-        SystemQuests.refresh(book, day);
+        SystemQuests.pulse(player,progress,player.world.getTotalWorldTime());
         if (args.length >= 1) {
             switch (args[0]) {
-                case "accept": {
-                    SystemQuests.Quest quest = quest(args);
-                    if (!SystemQuests.accept(book, quest, day, salt)) throw new CommandException("necrocraft.system.cannot_accept");
-                    player.sendMessage(new TextComponentTranslation("necrocraft.system.accepted", name(quest)));
-                    break;
-                }
                 case "claim": {
                     SystemQuests.Quest quest = quest(args);
                     SystemQuests.Reward reward = SystemQuests.claim(book, quest);
@@ -106,16 +107,5 @@ final class SystemCommand extends CommandBase {
             player.sendMessage(new TextComponentTranslation("necrocraft.system.quest." + quest.id + ".desc"));
         }
         if (!any) player.sendMessage(new TextComponentTranslation("necrocraft.system.none_active"));
-        player.sendMessage(new TextComponentTranslation("necrocraft.system.offers"));
-        for (SystemQuests.Quest quest : SystemQuests.offers(book, day, salt)) {
-            boolean taken = SystemQuests.isActive(book, quest);
-            boolean done = quest.repeating() ? SystemQuests.doneToday(book, quest) : SystemQuests.doneForever(book, quest);
-            ITextComponent line = new TextComponentTranslation(quest.mandate() ? "necrocraft.system.offer_mandate" : quest.daily() ? "necrocraft.system.offer_daily" : "necrocraft.system.offer_trial", name(quest), quest.target);
-            line.appendText(" ");
-            if (done) line.appendSibling(new TextComponentTranslation("necrocraft.system.done"));
-            else if (!taken) line.appendSibling(button("necrocraft.system.button.accept", "/necro_system accept " + quest.id, TextFormatting.AQUA));
-            else line.appendSibling(new TextComponentTranslation("necrocraft.system.taken"));
-            player.sendMessage(line);
-        }
     }
 }

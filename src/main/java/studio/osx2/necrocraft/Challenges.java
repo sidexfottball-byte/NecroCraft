@@ -55,6 +55,7 @@ public final class Challenges {
         BlockPos point;
         EntityArmorStand crystal;
         Robbery robbery;
+        boolean standalone;
         int age, limit, wave, health = 100;
     }
 
@@ -78,6 +79,49 @@ public final class Challenges {
 
     /** Begins the stage of a quest the player holds. */
     static boolean start(EntityPlayerMP player, SystemQuests.Quest quest) {
+        return start(player, quest, false);
+    }
+
+    static boolean robberyRunning() {
+        for(Run run : RUNS.values())if(run.quest==SystemQuests.Quest.MANHUNT)return true;
+        return false;
+    }
+
+    private static void setNext(EntityPlayerMP player, BestiaryProgress progress) {
+        progress.system.setLong("RobberyNext",player.getServerWorld().getTotalWorldTime()
+                + 24000L*(6+player.getRNG().nextInt(3)));
+    }
+
+    static boolean startRobbery(EntityPlayerMP player) {
+        BestiaryProgress progress=BestiaryProgress.get(player);
+        if(progress==null || !player.isEntityAlive() || GoblinInvasion.running() ||
+                RUNS.containsKey(player.getUniqueID()))return false;
+        if(!start(player,SystemQuests.Quest.MANHUNT,true))return false;
+        setNext(player,progress);
+        return true;
+    }
+
+
+    // One world day here and in the raid scheduler is 24,000 simulation ticks.
+    private static void robberyClock(EntityPlayerMP p) {
+        if(p.dimension!=0 || p.ticksExisted<100 || p.ticksExisted%100!=0 || p.isCreative()
+                || p.isSpectator() || !p.isEntityAlive())return;
+        BestiaryProgress progress=BestiaryProgress.get(p);
+        if(progress==null)return; // Virtual token belongs to this profile; a loss forfeits only the chase loot.
+        long due=progress.system.getLong("RobberyNext");
+        if(due<=0){setNext(p,progress);return;}
+        WorldServer w=p.getServerWorld();
+        if(w.getTotalWorldTime()<due || w.getDifficulty()==EnumDifficulty.PEACEFUL ||
+                progress.system.getInteger("ZoneTicks")>0 || RUNS.containsKey(p.getUniqueID()) ||
+                GoblinInvasion.running() || GateSystem.lair(w,p.getPosition()) ||
+                GateSystem.lair(w,p.getPosition().down()) || !w.canSeeSky(p.getPosition()))return;
+        // A missing hideout should neither burn the date nor keep trying every tick.
+        if(w.getTotalWorldTime()<progress.system.getLong("RobberyRetry"))return;
+        if(!startRobbery(p))progress.system.setLong("RobberyRetry",w.getTotalWorldTime()+1200);
+        else progress.system.removeTag("RobberyRetry");
+    }
+
+    private static boolean start(EntityPlayerMP player, SystemQuests.Quest quest, boolean standalone) {
         WorldServer world = player.getServerWorld();
         if (RUNS.containsKey(player.getUniqueID())) {
             say(player, "busy");
@@ -94,6 +138,7 @@ public final class Challenges {
         }
         Run run = new Run();
         run.quest = quest;
+        run.standalone = standalone;
         run.world = world;
         run.point = player.getPosition();
         casting = true;
@@ -118,7 +163,7 @@ public final class Challenges {
         RUNS.put(player.getUniqueID(), run);
         BestiaryProgressNetwork.sendNotice(player, 1, name(quest),
                 new TextComponentTranslation("necrocraft.challenge." + quest.id + ".begin"));
-        world.playSound(null, player.getPosition(), SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.HOSTILE, .35F, 1.5F);
+        world.playSound(null, player.getPosition(), quest == SystemQuests.Quest.MANHUNT ? NecroSounds.GOBLIN_MINE_CHAIN : SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.HOSTILE, .35F, 1.5F);
         return true;
     }
 
@@ -163,7 +208,7 @@ public final class Challenges {
                 return true;
             }
             case MANHUNT:
-                run.limit = 6000;
+                run.limit = Robbery.TIME;
                 run.robbery = Robbery.begin(world, player, run.cast, TAG);
                 return run.robbery != null;
             default:
@@ -225,6 +270,7 @@ public final class Challenges {
     public static void tick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof EntityPlayerMP)) return;
         EntityPlayerMP player = (EntityPlayerMP) event.player;
+        robberyClock(player);
         if (player.ticksExisted % 20 == 0) arrive(player);
         Run run = RUNS.get(player.getUniqueID());
         if (run == null) return;
@@ -297,17 +343,17 @@ public final class Challenges {
                 break;
             }
             case MANHUNT: {
-                run.bar.setPercent(1 - run.age / (float) run.limit);
-                int outcome = run.robbery.step(player);
+                int outcome = run.robbery.step(player, true);
+                run.bar.setPercent(run.robbery.remaining() / (float) run.limit);
                 if (outcome > 0) {
                     win(player);
                     return;
                 }
                 if (outcome < 0) {
-                    fail(player, "escaped");
+                    fail(player, outcome == -2 ? "time" : "escaped");
                     return;
                 }
-                break;
+                return;
             }
             default:
                 break;
@@ -367,7 +413,9 @@ public final class Challenges {
         if (run == null) return;
         SystemQuests.Kind kind = run.quest.kind;
         clear(run);
-        SystemQuests.event(player, kind, 1);
+        if (run.standalone)
+            BestiaryProgressNetwork.sendNotice(player, 0, name(run.quest), new TextComponentTranslation("necrocraft.challenge.robbery.recovered"));
+        else SystemQuests.event(player, kind, 1);
         BestiaryProgressNetwork.sendSystem(player);
     }
 
@@ -383,7 +431,9 @@ public final class Challenges {
     private static void clear(Run run) {
         // A fallen star's guards belong to the crater and stay there.
         if (run.quest != SystemQuests.Quest.FALLING_STAR) for (Entity entity : run.cast) if (!entity.isDead) {
-            run.world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, entity.posX, entity.posY + 1, entity.posZ, 15, .3, .6, .3, .02);
+            if (run.quest == SystemQuests.Quest.MANHUNT)
+                VoidGuardianFx.emit(run.world, 6, entity.posX, entity.posY + .5, entity.posZ, 4, .18);
+            else run.world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, entity.posX, entity.posY + 1, entity.posZ, 15, .3, .6, .3, .02);
             entity.setDead();
         }
         if (run.crystal != null) run.crystal.setDead();

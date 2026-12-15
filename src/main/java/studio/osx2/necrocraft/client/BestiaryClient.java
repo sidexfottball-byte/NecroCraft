@@ -31,6 +31,7 @@ import studio.osx2.necrocraft.EntityCreeperMineVisual;
 import studio.osx2.necrocraft.NecroCraft;
 import studio.osx2.necrocraft.ServantType;
 import studio.osx2.necrocraft.SoulProgress;
+import studio.osx2.necrocraft.PlayerExperience;
 
 import javax.annotation.Nullable;
 import java.util.HashSet;
@@ -89,7 +90,6 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntitySandWorm.class, SandWormRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityWormGrowth.class, WormGrowthRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityNecromancer.class, NecromancerRenderer::new);
-        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityThief.class, ThiefRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMercenary.class, MercenaryRenderers.Hunter::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMercFx.class, MercenaryRenderers.Effect::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinGatherer.class, manager -> new GoblinRenderer<>(manager, "goblin_gatherer"));
@@ -266,7 +266,7 @@ public final class BestiaryClient {
             RitualWheel.trialFlags = trialFlags;
             RitualWheel.COOLDOWNS.sync(ritualCooldowns);
             SummonWheel.sync(summonSlots,availableSouls);
-            maxMana = BestiaryProgress.maxManaAtLevel(SoulProgress.levelAt(playerExperience))
+            maxMana = BestiaryProgress.maxManaAtLevel(PlayerExperience.levelAt(playerExperience))
                     + PlayerUpgrade.RESERVE.manaBonus(upgrades[PlayerUpgrade.RESERVE.ordinal()]);
             MANA_GAUGE.update(mana, SystemClient.mana(maxMana));
             BestiaryClient.counts = counts;

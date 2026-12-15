@@ -2,7 +2,6 @@ package studio.osx2.necrocraft;
 
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.monster.EntityCaveSpider;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.MobEffects;
 import net.minecraft.init.SoundEvents;
@@ -887,7 +886,7 @@ final class QueenVariantCombat {
                 (color >> 16 & 255) / 255D, (color >> 8 & 255) / 255D, (color & 255) / 255D, 1);
     }
 
-    static void tickBrood(EntityCaveSpider spider, EntitySpiderQueen queen) {
+    static void tickBrood(EntityLiving spider, EntitySpiderQueen queen) {
         EntityLivingBase target = queen.getAttackTarget();
         if (target != null && !queen.combatant(target)) target = null;
         spider.setAttackTarget(target);

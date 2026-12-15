@@ -188,7 +188,7 @@ public abstract class EntityMercenary extends EntityCreature {
             return;
         }
         if (state == WAITING && !shadow()) {
-            if (ticksExisted > (wild() ? 12000 : 6000)) setDead();
+            if (!getEntityData().getBoolean("TavernResident") && ticksExisted > (wild() ? 12000 : 6000)) setDead();
             else if (wild()) {
                 if (kind() == Kind.HEALER) healerTick(master, true);
                 else roam(master);

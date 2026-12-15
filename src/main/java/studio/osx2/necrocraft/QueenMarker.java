@@ -339,7 +339,8 @@ public final class QueenMarker extends Entity {
             return;
         }
         if (server.getTotalWorldTime() < expires) return;
-        EntitySpider spider = caveHatchling() ? new EntityCaveSpider(server) : new EntitySpider(server);
+        net.minecraft.entity.EntityLiving spider = themedFixture && QueenDungeons.isGreyOrGreen(server,lootEntrance)
+                ? new EntityParasiteSpider(server) : caveHatchling() ? new EntityCaveSpider(server) : new EntitySpider(server);
         spider.setPosition(broodFloor.getX()+.5,broodFloor.getY(),broodFloor.getZ()+.5);
         if (ServantAi.safeGround(server,broodFloor) && Servants.hasRoom(spider,server,spider.getEntityBoundingBox())
                 && server.spawnEntity(spider)) {

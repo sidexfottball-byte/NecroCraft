@@ -71,7 +71,7 @@ public final class ShadowExtraction {
     /** Percent. */
     static int chance(BestiaryProgress progress, ResourceLocation mob, ServantType type, @Nullable QueenVariant queen) {
         if (queen != null) return progress.queenTameChance(queen);
-        int level = SoulProgress.levelAt(progress.playerExperience());
+        int level = PlayerExperience.levelAt(progress.playerExperience());
         int bonus = ShadowMonarch.is(progress.system) ? ShadowMonarch.EXTRACTION_BONUS : 0;
         if (type.isNamed()) return Math.min(95, NamedShadows.chance(type) + bonus);
         if (BestiaryKills.requiredKills(mob) == 2) return Math.min(95, MathHelper.clamp(8 + level / 4, 8, 30) + bonus);

@@ -2743,3 +2743,6 @@ necrocraft.tavern.job.rune.got=Хозяин доски добавил к наг�
 necrocraft.tavern.fest.start=В «Медной кружке» праздник! Бард играет, эль даром, а доска платит вдвое.
 necrocraft.tavern.fest.board=Праздничный вечер: награда за задания вдвое.
 necrocraft.rune.purged=Старые руны (силы, жизни, ветра, стража, прыжка и ночи) больше не существуют и исчезли.
+necrocraft.quest_hud.objective.trial_adept=Победи 20 монстров: сам или слугами.
+necrocraft.quest_hud.objective.flawless=Убей 10 монстров своей рукой подряд, не получив урона.
+necrocraft.quest_hud.objective.harvest=Извлеки 3 тени из убитых монстров клавишей усиления.

@@ -24,6 +24,30 @@ final class TavernCommand extends CommandBase {
             sender.sendMessage(new net.minecraft.util.text.TextComponentString(TavernRaid.force(world, from) ? "Raid called" : "No tavern in 120 blocks that can be raided"));
             return;
         }
+        if (args.length == 1 && args[0].equals("light")) {
+            // measures the block light on the floor of the hall built at the spawn (or ahead of the player)
+            WorldServer world = server.getWorld(0);
+            BlockPos o = world.getSpawnPoint();
+            if (sender.getCommandSenderEntity() instanceof EntityPlayerMP) {
+                EntityPlayerMP p = (EntityPlayerMP) sender.getCommandSenderEntity();
+                Vec3d ahead = Vec3d.fromPitchYaw(0, p.rotationYaw);
+                o = new BlockPos(p.posX + ahead.x * 30, p.posY, p.posZ + ahead.z * 30);
+                world = (WorldServer) p.world;
+            }
+            int cells = 0, dark = 0, min = 15, sum = 0;
+            for (int x = -17; x <= 17; x++) for (int z = -9; z <= 9; z++) for (int level = 0; level < 2; level++) {
+                BlockPos at = o.add(x, level == 0 ? 1 : 6, z);
+                if (!world.isAirBlock(at) || !world.getBlockState(at.down()).isTopSolid()) continue;
+                int light = world.getLightFor(net.minecraft.world.EnumSkyBlock.BLOCK, at);
+                cells++; sum += light; min = Math.min(min, light);
+                if (light < 8) {
+                    dark++;
+                    if (dark <= 14) sender.sendMessage(new net.minecraft.util.text.TextComponentString("dark " + x + " " + (level == 0 ? 1 : 6) + " " + z + " = " + light));
+                }
+            }
+            sender.sendMessage(new net.minecraft.util.text.TextComponentString("Hall floor cells " + cells + ", darkest " + min + ", average " + (cells == 0 ? 0 : sum / cells) + ", below 8: " + dark));
+            return;
+        }
         // From the console there is no player: build at the world spawn.
         if (!(sender.getCommandSenderEntity() instanceof EntityPlayerMP)) {
             WorldServer world = server.getWorld(0);

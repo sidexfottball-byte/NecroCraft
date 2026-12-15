@@ -167,6 +167,9 @@ public final class SystemQuests {
         NBTTagCompound b=data.system;
         int level=PlayerExperience.levelAt(data.playerExperience());
         boolean early=b.getBoolean("QuestEarly");
+        // the first quests are easy, with no level asked: first blood, a run without a scratch, three harvested shadows
+        for(Quest easy:new Quest[]{Quest.TRIAL_ADEPT,Quest.FLAWLESS,Quest.HARVEST})
+            if(!(easy.repeating()?doneToday(b,easy):doneForever(b,easy)))return easy;
         boolean access=!NecroCraftConfig.GATES.lairsNeedRank || level>=GateRules.LEVELS[LairPortalKind.ABYSS.rank()];
         if(early && access) {
             Quest first=b.getBoolean("PreferCurrent")?Quest.CLEAN_CURRENT:Quest.CROWNS;
@@ -338,12 +341,15 @@ public final class SystemQuests {
 
     /** Records an event for a player and announces progress. */
     static void event(@Nullable EntityPlayerMP player, Kind kind, int amount) {
-        if (player == null || kind!=Kind.GATE_RACE) return;
+        if (player == null || !counted(kind)) return;
         record(player, kind, amount);
         // A deed done in company counts for the teammates standing by. A duel and a run without a scratch stay one's own.
         if (kind != Kind.FLAWLESS && kind != Kind.DUEL)
             for (EntityPlayerMP mate : HunterTeam.nearMates(player)) record(mate, kind, amount);
     }
+
+    /** The deeds the System counts: the race with the gates and the easy first quests. */
+    private static boolean counted(Kind kind) { return kind == Kind.GATE_RACE || kind == Kind.FLAWLESS || kind == Kind.HARVEST || kind == Kind.SLAY; }
 
     static void startRace(EntityPlayerMP p,GateData.Gate gate) {
         if(p.isSpectator() || !wants(p,Quest.GATE_RACE))return;
@@ -379,7 +385,7 @@ public final class SystemQuests {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null) return;
         NBTTagCompound b=progress.system;
-        if(kind!=Kind.GATE_RACE && kind!=Kind.SECRET)return;
+        if(!counted(kind) && kind!=Kind.SECRET)return;
         Quest q=current(b);
         if(q==null || q.kind!=kind || ready(b,q))return;
         pulse(player,progress,player.world.getTotalWorldTime());
@@ -536,6 +542,7 @@ public final class SystemQuests {
         if (killer == null) return;
         // Only blows of the player's own hand count towards the run without a scratch.
         if (!servant) event(killer, Kind.FLAWLESS, 1);
+        event(killer, Kind.SLAY, 1);
 
         if (event.getEntityLiving() instanceof EntityHammerSpider
                 && !event.getEntityLiving().getEntityData().getBoolean("Hit" + killer.getUniqueID()))

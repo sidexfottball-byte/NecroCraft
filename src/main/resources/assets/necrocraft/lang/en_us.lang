@@ -2743,3 +2743,6 @@ necrocraft.tavern.job.rune.got=The board adds a rune to your reward: %s
 necrocraft.tavern.fest.start=Feast night at the Copper Mug! The bard plays, the ale is free and the board pays double.
 necrocraft.tavern.fest.board=Feast night: job pay is doubled.
 necrocraft.rune.purged=The old runes (might, life, wind, guard, leap and night) no longer exist and have vanished.
+necrocraft.quest_hud.objective.trial_adept=Defeat 20 monsters, yourself or with servants.
+necrocraft.quest_hud.objective.flawless=Kill 10 monsters with your own hand in a row without taking damage.
+necrocraft.quest_hud.objective.harvest=Extract 3 shadows from slain monsters with the empower key.

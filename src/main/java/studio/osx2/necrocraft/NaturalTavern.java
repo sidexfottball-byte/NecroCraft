@@ -49,7 +49,7 @@ public final class NaturalTavern {
       STONE=Blocks.STONEBRICK.getDefaultState(), COBBLE=Blocks.COBBLESTONE.getDefaultState(),
       RED=Blocks.RED_NETHER_BRICK.getDefaultState(), BLACK=Blocks.NETHER_BRICK.getDefaultState(),
       RAIL=Blocks.DARK_OAK_FENCE.getDefaultState(), IRON=Blocks.IRON_BARS.getDefaultState(),
-      GOLD=Blocks.GLOWSTONE.getDefaultState(), TABLE=Blocks.DARK_OAK_FENCE.getDefaultState(),
+      TABLE=Blocks.DARK_OAK_FENCE.getDefaultState(),
       GLASS=Blocks.STAINED_GLASS_PANE.getDefaultState().withProperty(net.minecraft.block.BlockStainedGlassPane.COLOR,EnumDyeColor.ORANGE),
       CARPET=Blocks.CARPET.getDefaultState().withProperty(BlockColored.COLOR,EnumDyeColor.RED);
     public static final class Survey extends WorldSavedData {
@@ -170,10 +170,6 @@ public final class NaturalTavern {
         for(int i=x;i<=X;i++)for(int k=z;k<=Z;k++)for(int j=y;j<=Y;j++){BlockPos p=p(i,j,k);if(!w.isAirBlock(p))w.setBlockState(p,Blocks.AIR.getDefaultState(),2);}
       }
       void timber(int x,int z,int y,int Y){for(int j=y;j<=Y;j++)set(x,j,z,LOG);}
-      void lamp(int x,int y,int z){
-        set(x,y,z,GOLD);set(x,y+1,z,slab(BlockPlanks.EnumType.DARK_OAK));set(x,y-1,z,slab(BlockPlanks.EnumType.DARK_OAK));
-        set(x-1,y,z,IRON);set(x+1,y,z,IRON);set(x,y,z-1,IRON);set(x,y,z+1,IRON);
-      }
       /** A double door of dark oak in the front wall, framed by timber, with a glass transom above. */
       void doors(){
         for(int y=1;y<=3;y++){set(-2,y,-10,LOG);set(1,y,-10,DARK);set(2,y,-10,LOG);}
@@ -277,23 +273,12 @@ public final class NaturalTavern {
         furn("mug",x,y+1,z,EnumFacing.EAST);furn("mug",x+2,y+1,z,EnumFacing.WEST);
         if((x+z)%2==0){furn("candle_plate",x+1,y+1,z,EnumFacing.NORTH);}else{furn("dice_board",x+1,y+1,z,EnumFacing.NORTH);}
       }
-      void ring(int z){
-        for(int y=10;y<=17;y++)set(0,y,z,IRON);
-        for(int x=-3;x<=3;x++)for(int v=-3;v<=3;v++){
-          int a=Math.abs(x),b=Math.abs(v);
-          if(a+b==4||a+b==3&&(a==3||b==3)){
-            set(x,9,z+v,LOG);
-            if((x+v)%2==0){set(x,10,z+v,GOLD);set(x,11,z+v,slab(BlockPlanks.EnumType.DARK_OAK));}
-          }
-          if(a+b<=2&&(x==0||v==0))set(x,9,z+v,IRON);
-        }
-        for(int s:new int[]{-1,1})for(int a=1;a<=3;a++){set(s*a,12-a,z,IRON);set(0,12-a,z+s*a,IRON);}
-      }
       void chimney(){
         for(int y=1;y<=25;y++)for(int x=5;x<=10;x++)for(int z=9;z<=12;z++)
           if(y<=7||x>=6&&x<=9)set(x,y,z,((x+y+z)%4==0?COBBLE:STONE));
-        fill(6,1,8,9,1,9,Blocks.MAGMA.getDefaultState());
-        fill(6,2,9,9,3,9,GOLD);
+        // a real fire in the hearth: netherrack burns for ever, the orange glass in front keeps it from the hall
+        fill(6,1,8,9,1,9,Blocks.NETHERRACK.getDefaultState());
+        fill(6,2,9,9,2,9,Blocks.FIRE.getDefaultState());
         fill(6,2,8,9,3,8,Blocks.STAINED_GLASS.getDefaultState().withProperty(net.minecraft.block.BlockStainedGlass.COLOR,EnumDyeColor.ORANGE));
         for(int x=4;x<=11;x++)set(x,4,8,stair(Blocks.STONE_BRICK_STAIRS,EnumFacing.NORTH));
         for(int x=5;x<=10;x++)for(int z=8;z<=13;z++){set(x,25,z,COBBLE);if(x==5||x==10||z==8||z==13)set(x,26,z,STONE);}
@@ -342,13 +327,13 @@ public final class NaturalTavern {
         for(int x:new int[]{-14,14})for(int z:new int[]{-3,6})furn("sconce",x,8,z,EnumFacing.SOUTH);
         mainRoof();gable(-13,5,-12,-5,13);gable(0,6,-13,-5,13);gable(13,5,-12,-5,13);
         gable(-12,4,7,13,13);gable(12,4,7,13,13);
-        chimney();ring(-3);ring(5);
+        chimney();
         for(int x:new int[]{-14,0,14})banner(x,8,-11,EnumFacing.NORTH);
         for(int x:new int[]{-10,10}){banner(x,8,4,EnumFacing.NORTH);banner(x,8,-3,EnumFacing.SOUTH);} // each hangs on a timber post
         timber(-22,-15,1,7);for(int x=-22;x<=-17;x++)set(x,7,-15,log(net.minecraft.block.BlockLog.EnumAxis.X));
         for(int x=-20;x<=-17;x++)for(int y=3;y<=6;y++)set(x,y,-15,DARK);
-        for(int x=-19;x<=-18;x++)for(int y=4;y<=5;y++)set(x,y,-16,GOLD);
-        set(-17,5,-16,GOLD);set(-18,6,-16,slab(BlockPlanks.EnumType.SPRUCE));set(-19,6,-16,slab(BlockPlanks.EnumType.SPRUCE));
+        set(-18,6,-16,slab(BlockPlanks.EnumType.SPRUCE));set(-19,6,-16,slab(BlockPlanks.EnumType.SPRUCE));
+        hang(-18,5,-16);hang(-19,5,-16);
         signs(0,4,-11);hang(-4,3,-11);hang(4,3,-11);
         furnish();
       }
@@ -398,7 +383,7 @@ public final class NaturalTavern {
         furn("antlers",0,8,-9,S);
         for(int x:new int[]{-14,-10,10,14})for(int z:new int[]{-3,6})furn("torch_bracket",x,2,z,S);
         // Light from the rafters: wheels of candles above the hall, iron rings above the galleries.
-        for(int x:new int[]{-7,7})for(int z:new int[]{-4,5})furn("chandelier",x,9,z,N);
+        for(int x:new int[]{-7,0,7})for(int z:new int[]{-4,5})furn("chandelier",x,9,z,N);
         for(int x:new int[]{-12,12})for(int z:new int[]{-4,5})furn("iron_chandelier",x,9,z,N);
         lights();
         approach();

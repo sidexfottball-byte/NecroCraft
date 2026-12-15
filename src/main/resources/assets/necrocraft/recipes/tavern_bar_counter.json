@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["PPP","LLL","L L"],"key":{"P":{"item":"minecraft:planks","data":32767},"L":{"item":"minecraft:log","data":32767}},"result":{"item":"necrocraft:tavern_bar_counter","count":2}}

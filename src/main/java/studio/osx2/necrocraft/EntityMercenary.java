@@ -722,7 +722,8 @@ public abstract class EntityMercenary extends EntityCreature {
         if (!world.isRemote && !shadow()) {
             if (by instanceof EntityMercenary && leader != null && leader.equals(((EntityMercenary) by).leader)
                     && ((EntityMercenary) by).traitor() == traitor()) return false;
-            if (state == WAITING && !wild() && by != null && !(by instanceof EntityPlayer)) return false;
+            // tavern raiders are the one enemy a waiting host cannot be shielded from
+            if (state == WAITING && !wild() && by != null && !(by instanceof EntityPlayer) && !by.getEntityData().hasKey("TavernRaiderOf")) return false;
         }
         // the shield stops most of what comes from the front
         if (kind() == Kind.GUARD && source.getImmediateSource() != null && !source.isUnblockable()) {

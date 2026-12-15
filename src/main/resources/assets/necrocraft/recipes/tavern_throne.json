@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["GPG","PWP","III"],"key":{"G":{"item":"minecraft:gold_ingot"},"P":{"item":"minecraft:planks","data":32767},"W":{"item":"minecraft:wool","data":32767},"I":{"item":"minecraft:iron_ingot"}},"result":{"item":"necrocraft:tavern_throne"}}

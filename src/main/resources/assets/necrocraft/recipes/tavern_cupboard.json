@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["PPP","PXP","PPP"],"key":{"P":{"item":"minecraft:planks","data":32767},"X":{"item":"minecraft:glass"}},"result":{"item":"necrocraft:tavern_cupboard"}}

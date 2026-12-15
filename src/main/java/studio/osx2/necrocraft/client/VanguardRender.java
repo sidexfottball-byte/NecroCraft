@@ -138,7 +138,10 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
   ModelRenderer bone(ModelRenderer p,float x,float y,float z){
    ModelRenderer b=new ModelRenderer(this); b.setRotationPoint(x,y,z); if(p!=null)p.addChild(b);return b;
   }
-  void box(ModelRenderer b,int u,int v,float x,float y,float z,int w,int h,int d){b.setTextureOffset(u,v).addBox(x,y,z,w,h,d);}
+  private int boxes;
+  // Armour plates share faces with the boxes under them and flickered. A tiny
+  // different inflation for every box keeps overlapping faces apart.
+  void box(ModelRenderer b,int u,int v,float x,float y,float z,int w,int h,int d){b.setTextureOffset(u,v).addBox(x,y,z,w,h,d,((boxes++%9)-4)*.012f);}
   Rig(){
    textureWidth=256;textureHeight=256;
    torso=bone(null,0,14,0);
@@ -304,10 +307,13 @@ public final class VanguardRender extends RenderLiving<EntityRoyalVanguard>{
   // Style zero has two distinct paths: the deliberate overhead stroke
   // and a triggered riposte. Only the former uses this authored pose.
   private void overhead(float t,float pitch){
-   float blend=ease(8.7f,11.6f,t)*(1-ease(28,38,t));
+   // Re-timed 2026-12-15: no frozen guard before the lift, no stop at the top,
+   // and the blade accelerates all the way into the ground at IMPACT (clip 21).
+   float blend=ease(5.5f,9.5f,t)*(1-ease(28,38,t));
    if(blend<=0)return;
-   float body=blend*ease(13.5f,15.2f,t);
-   float rise=ease(9.4f,15.75f,t),drop=ease(15.8f,19.45f,t);
+   float body=blend*ease(12.5f,15.8f,t);
+   float rise=ease(7.5f,15.2f,t);
+   float dq=Math.max(0,Math.min(1,(t-14.4f)/6.6f)),drop=(float)Math.pow(dq,1.9);
    float lift=rise*(1-drop),strike=drop*(1-ease(21.3f,30.5f,t));
    float settle=ease(23,28,t)*(1-ease(30,38,t));
    torso.rotationPointZ=lerp(torso.rotationPointZ,1.3f*lift-3.5f*strike-.8f*settle,body);

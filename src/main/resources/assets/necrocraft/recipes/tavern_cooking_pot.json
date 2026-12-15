@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["M","O"],"key":{"M":{"item":"minecraft:cauldron"},"O":{"item":"minecraft:coal","data":32767}},"result":{"item":"necrocraft:tavern_cooking_pot"}}

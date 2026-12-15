@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["IOI","III","I I"],"key":{"I":{"item":"minecraft:iron_ingot"},"O":{"item":"minecraft:coal","data":32767}},"result":{"item":"necrocraft:tavern_brazier"}}

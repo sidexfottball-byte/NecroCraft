@@ -40,13 +40,16 @@ final class RuneShrineGenerator implements IWorldGenerator {
         LOG.info("Rune shrine meta={} floor={},{},{} entrance=+Z", meta, center.getX(), y, center.getZ());
     }
 
-    /** Two candidates in each 4x4 chunk cell, separated by two chunks within that cell. */
+    /**
+     * At most one candidate in each 8x8 chunk cell (128 blocks), and only in about two cells of three.
+     * It used to be two in every 4x4 cell, which put a shrine every 40-50 blocks.
+     */
     static boolean candidate(long seed, int cx, int cz) {
-        int a = Math.floorDiv(cx, 4), b = Math.floorDiv(cz, 4);
+        int a = Math.floorDiv(cx, 8), b = Math.floorDiv(cz, 8);
         Random roll = new Random(seed ^ 0x7576651F69FD7C43L ^ (a * 341873128712L + b * 132897987541L));
-        int x = roll.nextInt(2), z = roll.nextInt(2);
-        int dx = Math.floorMod(cx, 4), dz = Math.floorMod(cz, 4);
-        return (dx == x && dz == z) || (dx == x + 2 && dz == z + 2);
+        if (roll.nextInt(100) >= 65) return false;
+        int x = 1 + roll.nextInt(6), z = 1 + roll.nextInt(6);
+        return Math.floorMod(cx, 8) == x && Math.floorMod(cz, 8) == z;
     }
 
     private static int choose(World world, BlockPos center) {

@@ -140,7 +140,7 @@ public final class RuneItem extends Item {
     /** The kind in every slot, -1 for an empty one. */
     static int[] worn(BestiaryProgress progress) {
         int[] saved = progress.system.getIntArray(RUNES), worn = new int[SLOTS];
-        for (int i = 0; i < SLOTS; i++) worn[i] = i < saved.length && saved[i] > 0 && saved[i] <= KINDS.length ? saved[i] - 1 : -1;
+        for (int i = 0; i < SLOTS; i++) worn[i] = i < saved.length && saved[i] > 0 && saved[i] <= KINDS.length && active(saved[i] - 1) ? saved[i] - 1 : -1;
         return worn;
     }
 
@@ -180,6 +180,7 @@ public final class RuneItem extends Item {
         EntityPlayerMP player = (EntityPlayerMP) event.player;
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null) return;
+        purge(player, progress);
         int[] worn = worn(progress);
         apply(player, worn);
         if (has(worn, RECOVERY) && RuneRules.recover(player.getHealth(), player.getMaxHealth()))
@@ -189,6 +190,26 @@ public final class RuneItem extends Item {
                 progress.changeMana(2);
                 BestiaryProgressNetwork.sendProgress(player);
             }
+    }
+
+    /**
+     * Retired runes (might, life, wind, guard, leap, night) are gone for good: out of the slots, and out of the pockets.
+     * Their metadata stays reserved so that nothing else takes its number.
+     */
+    private static void purge(EntityPlayerMP player, BestiaryProgress progress) {
+        int[] raw = progress.system.getIntArray(RUNES);
+        boolean gone = false;
+        for (int i = 0; i < raw.length; i++)
+            if (raw[i] > 0 && (raw[i] > KINDS.length || !active(raw[i] - 1))) { raw[i] = 0; gone = true; }
+        if (gone) {
+            progress.system.setIntArray(RUNES, raw);
+            send(player, worn(progress));
+        }
+        java.util.List<NonNullList<ItemStack>> bags = java.util.Arrays.asList(player.inventory.mainInventory, player.inventory.offHandInventory);
+        for (NonNullList<ItemStack> bag : bags)
+            for (int i = 0; i < bag.size(); i++)
+                if (bag.get(i).getItem() == ITEM && !active(kind(bag.get(i)))) { bag.set(i, ItemStack.EMPTY); gone = true; }
+        if (gone) player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune.purged"), true);
     }
 
     /** The rune of blood gives back a part of every wound its wearer deals. */

@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["P  ","PPN","PP "],"key":{"P":{"item":"minecraft:planks","data":32767},"N":{"item":"minecraft:string"}},"result":{"item":"necrocraft:tavern_lute"}}

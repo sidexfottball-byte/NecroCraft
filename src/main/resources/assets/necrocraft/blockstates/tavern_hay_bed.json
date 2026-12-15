@@ -1,0 +1,1 @@
+{"multipart":[{"when":{"facing":"north"},"apply":{"model":"necrocraft:tavern_hay_bed"}},{"when":{"facing":"east"},"apply":{"model":"necrocraft:tavern_hay_bed","y":90}},{"when":{"facing":"south"},"apply":{"model":"necrocraft:tavern_hay_bed","y":180}},{"when":{"facing":"west"},"apply":{"model":"necrocraft:tavern_hay_bed","y":270}}]}

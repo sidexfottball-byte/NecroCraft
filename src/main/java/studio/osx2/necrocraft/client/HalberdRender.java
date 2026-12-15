@@ -118,8 +118,10 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
     x+=7;
     if(w==63||w==26)w-=7;
    }
-   b.setTextureOffset(u,v).addBox(x,y,z,w,h,d);
+   // A different tiny inflation per box keeps overlapping armour faces from flickering.
+   b.setTextureOffset(u,v).addBox(x,y,z,w,h,d,((boxes++%9)-4)*.012f);
   }
+  private int boxes;
   Rig(){
    textureWidth=256;textureHeight=256;
    torso=bone(null,0,8,0);
@@ -251,24 +253,53 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
   // hinge, edge roll, and torso pitch/y/z. The strike is authored around
   // the server clock. Lead the first damage frame across packet interpolation.
   private static final float[][] CHOP={
-   {0, 0,-6,-10, -.15f,.88f,0,0, .04f,8,0},
-   {4, 1,-19,-9, -.06f,.18f,-.08f,.30f, .01f,7,1},
-   {8, 0,-27,1, -.02f,0,-1.30f,1.8f, -.18f,7,3},
-   {12, 0,-12,10, -1.02f,0,-2.36f,3.14159f, -.29f,7,4},
-   // Both grips come above the crown while the shaft is still across the
-   // shoulders. Only then turns into the strike plane, the left grip
-   // approaching around the shoulder on the outside of its armor.
-   {14, 0,-13,10, -.99f,0,-2.18f,3.14159f, -.27f,7,4},
-   {15.25f, 0,-23,8, -.23f,0,-1.50f,3.14159f, -.165f,7,3},
-   {16.05f, 0,-27,1, -.03f,0,-1.10f,3.14159f, -.05f,7,2},
-   {16.7f, 2.45f,-23,-7, -.39f,0,-.64f,3.14159f, .14f,8,-2},
-   {17.25f, 4,-18,-7, -.84f,0,-.23f,3.14159f, .20f,9,-3},
-   {18, 5.85f,-14.3f,-4.55f, -1.43f,0,.065f,3.14159f, .25f,10,-4},
-   {21.5f, 5.7f,-14.3f,-4.8f, -1.43f,0,.085f,3.14159f, .29f,11,-4},
-   {24.5f, 5.0f,-15.5f,-5.7f, -1.34f,.09f,.055f,3.03f, .21f,9.7f,-3.0f},
-   {28.5f, 2.8f,-14.5f,-8.25f, -1.11f,.38f,.06f,2.38f, .14f,8.7f,-1.7f},
-   {34, 1,-9,-12, -.48f,.78f,.15f,.75f, .08f,8,-1},
-   {42, 0,-6,-10, -.15f,.88f,0,0, .04f,8,0}
+   // Re-timed 2026-12-15: same poses as the old table, but the blade now speeds up
+   // evenly into the ground (impact at real tick ~11 = damage), no hold or dip.
+   {0,0,-6,-10,-.15f,.88f,0,0,.04f,8,0},
+   {.5f,.003f,-6.026f,-9.999f,-.15f,.878f,0,0,.04f,7.997f,.001f},
+   {1,.019f,-6.189f,-9.992f,-.149f,.868f,-.001f,.003f,.04f,7.981f,.011f},
+   {1.5f,.063f,-6.62f,-9.973f,-.145f,.842f,-.002f,.009f,.039f,7.937f,.036f},
+   {2,.137f,-7.37f,-9.938f,-.14f,.796f,-.005f,.02f,.038f,7.863f,.082f},
+   {2.5f,.252f,-8.555f,-9.88f,-.131f,.725f,-.009f,.039f,.036f,7.748f,.155f},
+   {3,.407f,-10.221f,-9.789f,-.119f,.626f,-.016f,.068f,.033f,7.593f,.263f},
+   {3.5f,.608f,-12.516f,-9.647f,-.103f,.495f,-.028f,.112f,.029f,7.392f,.421f},
+   {4,.847f,-15.617f,-9.408f,-.082f,.328f,-.047f,.184f,.022f,7.153f,.66f},
+   {4.5f,.95f,-20.399f,-8.468f,-.052f,.142f,-.138f,.403f,-.002f,7,1.213f},
+   {5,.593f,-23.625f,-5.701f,-.036f,.067f,-.475f,.827f,-.059f,7,1.854f},
+   {5.5f,.151f,-26.244f,-1.747f,-.024f,.014f,-.965f,1.399f,-.134f,7,2.573f},
+   {6,0,-26.331f,2.321f,-.065f,0,-1.457f,1.997f,-.198f,7,3.174f},
+   {6.5f,0,-23.854f,4.277f,-.23f,0,-1.689f,2.289f,-.223f,7,3.405f},
+   {7,0,-21.612f,5.591f,-.379f,0,-1.843f,2.485f,-.239f,7,3.55f},
+   {7.5f,0,-19.669f,6.6f,-.509f,0,-1.962f,2.635f,-.251f,7,3.658f},
+   {8,0,-17.935f,7.437f,-.624f,0,-2.06f,2.76f,-.261f,7,3.745f},
+   {8.5f,0,-16.432f,8.126f,-.725f,0,-2.141f,2.863f,-.269f,7,3.815f},
+   {9,0,-15.146f,8.694f,-.81f,0,-2.207f,2.947f,-.275f,7,3.872f},
+   {9.5f,0,-14.136f,9.126f,-.878f,0,-2.258f,3.011f,-.28f,7,3.915f},
+   {10,0,-13.316f,9.468f,-.932f,0,-2.298f,3.062f,-.284f,7,3.949f},
+   {10.5f,0,-12.72f,9.712f,-.972f,0,-2.326f,3.099f,-.287f,7,3.972f},
+   {11,0,-12.324f,9.872f,-.998f,0,-2.345f,3.122f,-.289f,7,3.988f},
+   {11.5f,0,-12.098f,9.961f,-1.013f,0,-2.355f,3.136f,-.29f,7,3.996f},
+   {12,0,-12.014f,9.995f,-1.019f,0,-2.359f,3.141f,-.29f,7,3.999f},
+   {12.5f,0,-12,10,-1.02f,0,-2.36f,3.142f,-.29f,7,4},
+   {13,0,-12.048f,10,-1.019f,0,-2.35f,3.142f,-.289f,7,4},
+   {13.5f,0,-12.216f,10,-1.014f,0,-2.318f,3.142f,-.285f,7,4},
+   {14,0,-12.528f,10,-1.004f,0,-2.261f,3.142f,-.279f,7,4},
+   {14.5f,0,-13.04f,9.999f,-.988f,0,-2.175f,3.142f,-.269f,7,3.999f},
+   {15,.056f,-14.172f,9.274f,-.894f,0,-2.083f,3.142f,-.257f,7,3.908f},
+   {15.5f,.208f,-15.384f,7.476f,-.76f,0,-1.975f,3.142f,-.243f,7,3.765f},
+   {16,.432f,-16.596f,4.86f,-.574f,0,-1.828f,3.142f,-.221f,7,3.548f},
+   {16.5f,.704f,-17.609f,1.648f,-.331f,0,-1.616f,3.142f,-.187f,7,3.206f},
+   {17,1,-18.534f,-3.874f,-.05f,0,-1.214f,3.142f,-.087f,7,2.368f},
+   {17.5f,1.593f,-15.878f,-8.335f,-.14f,0,-.9f,3.142f,.039f,7.318f,.259f},
+   {18,2.067f,-13.265f,-10.122f,-.363f,0,-.669f,3.142f,.133f,7.93f,-1.862f},
+   {18.5f,2.153f,-11.455f,-10.584f,-.67f,0,-.361f,3.142f,.183f,8.652f,-2.705f},
+   {19,2.073f,-10.673f,-10.876f,-1.03f,0,-.123f,3.142f,.217f,9.322f,-3.341f},
+   {19.5f,2,-10.5f,-11,-1.43f,0,.065f,3.142f,.25f,10,-4},
+   {21.5f,2,-10.5f,-11,-1.43f,0,.085f,3.142f,.29f,11,-4},
+   {24.5f,2,-10.5f,-11,-1.34f,.09f,.055f,3.03f,.21f,9.7f,-3},
+   {28.5f,2.067f,-10.837f,-10.768f,-1.11f,.38f,.06f,2.38f,.14f,8.7f,-1.7f},
+   {34,1.394f,-9.59f,-11.606f,-.48f,.78f,.15f,.75f,.08f,8,-1},
+   {42,0,-6,-10,-.15f,.88f,0,0,.04f,8,0}
   };
   private static float tangent(int i,int c){
    if(i==0||i==CHOP.length-1)return 0;
@@ -329,7 +360,9 @@ public final class HalberdRender extends RenderLiving<EntityRoyalHalberd>{
    if(split){
     // ModelRenderer transforms shaft points as Rx(hinge)*Rz*Ry*Rx(edge).
     // Physical grips are centered at +/-5.8 in the pole mesh.
-    grip=5.8*s;
+    // In the downswing the hands sit closer together, so the rear arm stays
+    // in front of the chest instead of folding into the shoulder.
+    grip=(5.8-2.5*(chopClock>0?motion(12,16,28,34,chopClock):0))*s;
     double cy=Math.cos(pole.rotateAngleY),sy=Math.sin(pole.rotateAngleY);
     double vy=grip*cy*sp,vz=-grip*sy;
     px=pole.rotationPointX+grip*cy*cp-9*s;

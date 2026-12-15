@@ -153,6 +153,38 @@ public final class MercenaryCompany {
         muster(player,at,0,4,false,player.getRNG().nextBoolean(),true);
     }
 
+    /**
+     * A tavern regular signs on for emeralds. The resident stays in the tavern; a hand of the same trade and name comes
+     * out beside the player as a company of one. 0 = hired, 1 = already has a company, 2 = an offer still waits, 3 = too poor.
+     */
+    static int hireResident(EntityPlayerMP player, EntityMercenary resident, int cost) {
+        if (record(player) != null) return 1;
+        if (!waiting(player).isEmpty()) return 2;
+        int have = 0;
+        for (ItemStack stack : player.inventory.mainInventory) if (stack.getItem() == net.minecraft.init.Items.EMERALD) have += stack.getCount();
+        if (have < cost) return 3;
+        int left = cost;
+        for (ItemStack stack : player.inventory.mainInventory) {
+            if (stack.getItem() != net.minecraft.init.Items.EMERALD || left == 0) continue;
+            int used = Math.min(left, stack.getCount());
+            stack.shrink(used);
+            left -= used;
+        }
+        EntityMercenary hand = EntityMercenary.create(player.world, resident.kind().ordinal());
+        BlockPos at = player.getPosition().offset(player.getHorizontalFacing(), 2);
+        hand.setLocationAndAngles(at.getX() + .5, at.getY(), at.getZ() + .5, player.rotationYaw + 180, 0);
+        hand.renderYawOffset = hand.rotationYawHead = hand.rotationYaw;
+        hand.enablePersistence();
+        hand.setCustomNameTag(resident.getCustomNameTag());
+        hand.waitAt(UUID.randomUUID(), player.getUniqueID(), 0);
+        hand.getEntityData().setInteger("MercRank", 0);
+        hand.getEntityData().setBoolean("MercTavernOffer", true);
+        hand.getEntityData().setBoolean("MercBad", false);
+        player.world.spawnEntity(hand);
+        accept(player);
+        return 0;
+    }
+
     private static void muster(EntityPlayerMP player, BlockPos at, int rank, int count, boolean wild, boolean bad) {
         muster(player,at,rank,count,wild,bad,false);
     }

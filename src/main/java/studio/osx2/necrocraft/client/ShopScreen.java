@@ -274,7 +274,7 @@ public final class ShopScreen extends GuiScreen {
         super.drawScreen(mouseX, mouseY, partialTicks);
         if (overHelp) drawHoveringText(fontRenderer.listFormattedStringToWidth(
                 I18n.format("necrocraft.shop.hint"), Math.min(225, width / 2)), mouseX, mouseY);
-        else if (!tip.isEmpty()) renderToolTip(tip, mouseX, mouseY);
+        else if (!tip.isEmpty() && isShiftKeyDown()) renderToolTip(tip, mouseX, mouseY); // plate hides neighbours, so only on Shift
     }
 
     private static int blend(int from, int to, float k) {

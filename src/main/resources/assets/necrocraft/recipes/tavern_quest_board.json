@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["PPP","DDD","PPP"],"key":{"P":{"item":"minecraft:planks","data":32767},"D":{"item":"minecraft:paper"}},"result":{"item":"necrocraft:tavern_quest_board"}}

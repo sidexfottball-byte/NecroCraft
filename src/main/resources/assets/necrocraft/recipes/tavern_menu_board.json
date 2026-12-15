@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["PPP","PDP","S S"],"key":{"P":{"item":"minecraft:planks","data":32767},"D":{"item":"minecraft:paper"},"S":{"item":"minecraft:stick"}},"result":{"item":"necrocraft:tavern_menu_board"}}

@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["PPP","PxP"," S "],"key":{"P":{"item":"minecraft:planks","data":32767},"x":{"item":"minecraft:glass_bottle"},"S":{"item":"minecraft:stick"}},"result":{"item":"necrocraft:tavern_sign_mug"}}

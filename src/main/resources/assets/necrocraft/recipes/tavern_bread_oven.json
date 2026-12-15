@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["BBB","BOB","BBB"],"key":{"B":{"item":"minecraft:brick"},"O":{"item":"minecraft:coal","data":32767}},"result":{"item":"necrocraft:tavern_bread_oven"}}

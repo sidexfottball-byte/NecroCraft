@@ -1,0 +1,1 @@
+{"multipart":[{"when":{"facing":"north"},"apply":{"model":"necrocraft:tavern_chess_table"}},{"when":{"facing":"east"},"apply":{"model":"necrocraft:tavern_chess_table","y":90}},{"when":{"facing":"south"},"apply":{"model":"necrocraft:tavern_chess_table","y":180}},{"when":{"facing":"west"},"apply":{"model":"necrocraft:tavern_chess_table","y":270}}]}

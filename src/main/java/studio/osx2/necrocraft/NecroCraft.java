@@ -129,6 +129,7 @@ public final class NecroCraft {
         EntityMoonWolf.register(this);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"stone_idol"),EntityStoneIdol.class,"stone_idol",127,this,96,1,true);
         EntityThreshold.register(this);
+        EntityTavernSeat.register(this);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
         // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
         // (NecromancerTower.Generator is kept for old worlds' sake but not registered.)
@@ -142,6 +143,7 @@ public final class NecroCraft {
             studio.osx2.necrocraft.client.MoonRender.register();
             studio.osx2.necrocraft.client.StoneIdolRender.register();
             studio.osx2.necrocraft.client.ThresholdRender.register();
+            studio.osx2.necrocraft.client.TavernSeatRender.register();
         }
     }
 
@@ -169,6 +171,9 @@ public final class NecroCraft {
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
+        event.registerServerCommand(new TavernCommand());
+        event.registerServerCommand(new TavernJobs.JobCommand());
+        event.registerServerCommand(new TavernLife.TalkCommand());
         event.registerServerCommand(new SpiderLairCommand());
         event.registerServerCommand(new LairPortalCommand());
         event.registerServerCommand(new QueenDungeonCommand());

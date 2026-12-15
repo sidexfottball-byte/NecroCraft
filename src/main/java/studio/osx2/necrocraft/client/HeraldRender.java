@@ -118,7 +118,9 @@ public final class HeraldRender extends RenderLiving<EntityRoyalHerald>{
   ModelRenderer bone(ModelRenderer p,float x,float y,float z){
    ModelRenderer b=new ModelRenderer(this); b.setRotationPoint(x,y,z); if(p!=null)p.addChild(b);return b;
   }
-  void box(ModelRenderer b,int u,int v,float x,float y,float z,int w,int h,int d){b.setTextureOffset(u,v).addBox(x,y,z,w,h,d);}
+  private int boxes;
+  // Different tiny inflation per box: overlapping faces no longer flicker.
+  void box(ModelRenderer b,int u,int v,float x,float y,float z,int w,int h,int d){b.setTextureOffset(u,v).addBox(x,y,z,w,h,d,((boxes++%9)-4)*.012f);}
   Rig(){
    textureWidth=256;textureHeight=256;
    torso=bone(null,0,8,0);
@@ -227,11 +229,12 @@ public final class HeraldRender extends RenderLiving<EntityRoyalHerald>{
    float bounce=(float)Math.cos(2*step)*pace;
    float t=m.castTime(age-e.ticksExisted);
    float wind=ease(0,19,t)-ease(26,42,t);
-   float thrust=ease(21,27,t)-ease(27,39,t);
+   // The thrust begins before the wind-up has stopped, so the arms never freeze between them.
+   float thrust=ease(18,27,t)-ease(27,39,t);
    if(m.shot()>0){
     float age2=m.boltTime(age-e.ticksExisted);
     wind=ease(0,13,age2)-ease(17,24,age2);
-    thrust=ease(14,18,age2)-ease(18,24,age2);
+    thrust=ease(11.5f,18,age2)-ease(18,24,age2);
    }
    float idle=(float)Math.sin(age*.112);
    torso.rotationPointY=8+.72f*idle-1.6f*wind;

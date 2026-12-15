@@ -15,7 +15,7 @@ import net.minecraft.util.text.TextComponentTranslation;
  */
 public final class PlayerStats {
     public static final int STRENGTH = 0, AGILITY = 1, VITALITY = 2, INTELLECT = 3, LUCK = 4, COUNT = 5;
-    public static final int PER_LEVEL = 1, CAP = 40, MANA_PER_INTELLECT = 3;
+    public static final int PER_LEVEL = 1, CAP = 40, MANA_PER_INTELLECT = 5;
     /** Experience levels paid to take every point back. */
     public static final int RESET_LEVELS = 5;
     /** Points a branch needs for its first, second and third skill. */
@@ -39,7 +39,8 @@ public final class PlayerStats {
     }
     private static final UUID[] IDS = {
             UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a01"), UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a02"),
-            UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a03"), UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a04")};
+            UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a03"), UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a04"),
+            UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a05"), UUID.fromString("9a4d1c52-7e10-4b6f-8a21-3f5c0d9e1a06")};
 
     private PlayerStats() {}
 
@@ -110,10 +111,13 @@ public final class PlayerStats {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null) return;
         int[] stats = read(progress.system);
-        modifier(player, SharedMonsterAttributes.ATTACK_DAMAGE, IDS[0], stats[STRENGTH] * .15, 0);
-        modifier(player, SharedMonsterAttributes.MOVEMENT_SPEED, IDS[1], stats[AGILITY] * .004, 2);
-        modifier(player, SharedMonsterAttributes.MAX_HEALTH, IDS[2], stats[VITALITY] / 2, 0);
-        modifier(player, SharedMonsterAttributes.LUCK, IDS[3], stats[LUCK] * .2, 0);
+        // One point per level stays; each point now gives something you can feel.
+        modifier(player, SharedMonsterAttributes.ATTACK_DAMAGE, IDS[0], stats[STRENGTH] * .5, 0);
+        modifier(player, SharedMonsterAttributes.MOVEMENT_SPEED, IDS[1], stats[AGILITY] * .007, 2);
+        modifier(player, SharedMonsterAttributes.ATTACK_SPEED, IDS[4], stats[AGILITY] * .02, 2);
+        modifier(player, SharedMonsterAttributes.MAX_HEALTH, IDS[2], stats[VITALITY], 0);
+        modifier(player, SharedMonsterAttributes.ARMOR, IDS[5], stats[VITALITY] * .1, 0);
+        modifier(player, SharedMonsterAttributes.LUCK, IDS[3], stats[LUCK] * .3, 0);
     }
 
     private static void modifier(EntityPlayerMP player, IAttribute attribute, UUID id, double amount, int operation) {

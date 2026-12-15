@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["CCC","COC","CCC"],"key":{"C":{"item":"minecraft:cobblestone"},"O":{"item":"minecraft:coal","data":32767}},"result":{"item":"necrocraft:tavern_hearth"}}

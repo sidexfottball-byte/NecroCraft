@@ -1,0 +1,1 @@
+{"multipart":[{"when":{"facing":"north"},"apply":{"model":"necrocraft:tavern_lute"}},{"when":{"facing":"east"},"apply":{"model":"necrocraft:tavern_lute","y":90}},{"when":{"facing":"south"},"apply":{"model":"necrocraft:tavern_lute","y":180}},{"when":{"facing":"west"},"apply":{"model":"necrocraft:tavern_lute","y":270}}]}

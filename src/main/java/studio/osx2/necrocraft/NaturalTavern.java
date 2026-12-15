@@ -80,6 +80,7 @@ public final class NaturalTavern {
     @SubscribeEvent public static void place(TickEvent.WorldTickEvent e){
       if(e.phase!=TickEvent.Phase.END||!(e.world instanceof WorldServer)||e.world.provider.getDimension()!=0||e.world.getTotalWorldTime()%20!=0||e.world.playerEntities.isEmpty())return;
       WorldServer w=(WorldServer)e.world;
+      TavernRaid.tick(w);
       Survey s=survey(w);
       for(String id:new ArrayList<>(s.sites.getKeySet())){
         if(s.sites.getInteger(id)!=1)continue;
@@ -107,10 +108,20 @@ public final class NaturalTavern {
         return; // at most one structure per tick
       }
     }
-    private static boolean allLoaded(WorldServer w,int x,int z){
+    /** For the test command: the hall with its people, built with its centre at the given position. */
+    static void buildAt(WorldServer w,BlockPos at){
+      Hall h=new Hall(w,at.getX(),at.getY(),at.getZ());
+      h.build();h.residents("test"+at.toLong());
+    }
+    static boolean allLoaded(WorldServer w,int x,int z){
       for(int a=(x-SPAN_X)>>4;a<=(x+SPAN_X)>>4;a++)for(int b=(z-SPAN_Z)>>4;b<=(z+SPAN_Z)>>4;b++)
         if(w.getChunkProvider().getLoadedChunk(a,b)==null)return false;
       return true;
+    }
+    /** After a raid, or when the hall was lost: builds it again on its spot and calls its people back. */
+    static void rebuild(WorldServer w,BlockPos origin,String key){
+      Hall h=new Hall(w,origin.getX(),origin.getY(),origin.getZ());
+      h.build();h.residents(key);
     }
     private static int ground(WorldServer w,int x,int z){
       BlockPos p=new BlockPos(x,Math.min(254,w.getHeight(x,z)),z);
@@ -163,6 +174,21 @@ public final class NaturalTavern {
         set(x,y,z,GOLD);set(x,y+1,z,slab(BlockPlanks.EnumType.DARK_OAK));set(x,y-1,z,slab(BlockPlanks.EnumType.DARK_OAK));
         set(x-1,y,z,IRON);set(x+1,y,z,IRON);set(x,y,z-1,IRON);set(x,y,z+1,IRON);
       }
+      /** A double door of dark oak in the front wall, framed by timber, with a glass transom above. */
+      void doors(){
+        for(int y=1;y<=3;y++){set(-2,y,-10,LOG);set(1,y,-10,DARK);set(2,y,-10,LOG);}
+        set(-1,3,-10,GLASS);set(0,3,-10,GLASS);
+        door(-1,net.minecraft.block.BlockDoor.EnumHingePosition.RIGHT);door(0,net.minecraft.block.BlockDoor.EnumHingePosition.LEFT);
+      }
+      void door(int x,net.minecraft.block.BlockDoor.EnumHingePosition hinge){
+        IBlockState d=Blocks.DARK_OAK_DOOR.getDefaultState().withProperty(net.minecraft.block.BlockDoor.FACING,EnumFacing.SOUTH)
+          .withProperty(net.minecraft.block.BlockDoor.HINGE,hinge).withProperty(net.minecraft.block.BlockDoor.OPEN,false).withProperty(net.minecraft.block.BlockDoor.POWERED,false);
+        set(x,1,-10,d.withProperty(net.minecraft.block.BlockDoor.HALF,net.minecraft.block.BlockDoor.EnumDoorHalf.LOWER));
+        set(x,2,-10,d.withProperty(net.minecraft.block.BlockDoor.HALF,net.minecraft.block.BlockDoor.EnumDoorHalf.UPPER));
+      }
+      void railFree(int x,int y,int z){if(w.isAirBlock(p(x,y,z)))set(x,y,z,RAIL);}
+      /** A lantern on a bar from the ceiling above it. */
+      void hang(int x,int y,int z){furn("hanging_lantern",x,y,z,EnumFacing.NORTH);set(x,y+1,z,IRON);}
       void banner(int x,int y,int z,EnumFacing facing){
         BlockPos at=p(x,y,z);
         set(x,y,z,Blocks.WALL_BANNER.getDefaultState().withProperty(BlockHorizontal.FACING,facing));
@@ -236,11 +262,20 @@ public final class NaturalTavern {
           if(xx==0){set(center,y+1,front,IRON);set(center,y+2,front,IRON);}
         }
       }
+      /** A furniture piece from TavernFurniture; cupboards and chests start shut, everything else lit or full. */
+      void furn(String name,int x,int y,int z,EnumFacing face){
+        boolean shut=name.equals("cupboard")||name.equals("wardrobe")||name.equals("chest");
+        set(x,y,z,TavernFurniture.place(name,face,!shut));
+      }
+      /** A table of three joined tables, a bench on each long side, a chair at each end and a few things on top. */
       void table(int x,int z, int y){
-        for(int i=0;i<3;i++){set(x+i,y,z,TABLE);set(x+i,y+1,z,slab(BlockPlanks.EnumType.DARK_OAK));
-          set(x+i,y,z-1,stair(Blocks.SPRUCE_STAIRS,EnumFacing.SOUTH));
-          set(x+i,y,z+1,stair(Blocks.SPRUCE_STAIRS,EnumFacing.NORTH));}
-        set(x+1,y+2,z,Blocks.FLOWER_POT.getDefaultState());
+        for(int i=0;i<3;i++){
+          furn("table",x+i,y,z,EnumFacing.NORTH);
+          furn("bench",x+i,y,z-1,EnumFacing.NORTH);furn("bench",x+i,y,z+1,EnumFacing.NORTH);
+        }
+        furn("chair",x-1,y,z,EnumFacing.EAST);furn("chair",x+3,y,z,EnumFacing.WEST);
+        furn("mug",x,y+1,z,EnumFacing.EAST);furn("mug",x+2,y+1,z,EnumFacing.WEST);
+        if((x+z)%2==0){furn("candle_plate",x+1,y+1,z,EnumFacing.NORTH);}else{furn("dice_board",x+1,y+1,z,EnumFacing.NORTH);}
       }
       void ring(int z){
         for(int y=10;y<=17;y++)set(0,y,z,IRON);
@@ -272,7 +307,7 @@ public final class NaturalTavern {
         }
         for(int x=-3;x<=3;x++)set(x,0,-15,stair(Blocks.STONE_BRICK_STAIRS,EnumFacing.SOUTH));
         wallZ(-10,EnumFacing.NORTH);wallZ(11,EnumFacing.SOUTH);wallX(-19,EnumFacing.WEST);wallX(19,EnumFacing.EAST);
-        air(-2,1,-10,2,3,-10);for(int x=-3;x<=3;x++)set(x,4,-10,log(net.minecraft.block.BlockLog.EnumAxis.X));
+        air(-2,1,-10,2,3,-10);doors();for(int x=-3;x<=3;x++)set(x,4,-10,log(net.minecraft.block.BlockLog.EnumAxis.X));
         for(int x:new int[]{-22,22})for(int z=-12;z<=12;z+=4)timber(x,z,1,10);
         for(int x=-21;x<=21;x++){
           for(int z=-13;z<=-10;z++)set(x,5,z,DARK);
@@ -280,7 +315,7 @@ public final class NaturalTavern {
           if(Math.abs(x)>2&&x%2==0)set(x,4,-13,stair(Blocks.DARK_OAK_STAIRS,EnumFacing.NORTH));
           for(int z=-16;z<=-14;z++)if(Math.abs(x)>4)set(x,4+(z+16),z,stair(Blocks.NETHER_BRICK_STAIRS,EnumFacing.SOUTH));
         }
-        for(int x=-21;x<=21;x+=5){timber(x,-13,1,5);if(Math.abs(x)>2)lamp(x,3,-13);}
+        for(int x=-21;x<=21;x+=5){timber(x,-13,1,5);if(Math.abs(x)>2)hang(x,3,-12);}
         for(int x:new int[]{-22,22})for(int z=-13;z<=13;z++){
           for(int dx=0;dx<3;dx++)set(x+(x<0?dx:-dx),5,z,DARK);
           set(x,6,z,RAIL);
@@ -289,30 +324,129 @@ public final class NaturalTavern {
           if(Math.abs(x)>=12||z>=8){set(x,5,z,SPRUCE);if(Math.abs(x)==12||z==8)set(x,6,z,RAIL);}
         for(int x:new int[]{-14,-10,10,14})for(int z:new int[]{-4,5})timber(x,z,1,11);
         for(int x=-16;x<=16;x++)for(int z:new int[]{-4,5})set(x,10,z,log(net.minecraft.block.BlockLog.EnumAxis.X));
-        for(int x:new int[]{-15,15})for(int i=0;i<5;i++){
-          for(int v=0;v<2;v++)set(x+v,i+1,-6+i,stair(Blocks.DARK_OAK_STAIRS,EnumFacing.SOUTH));
-          set(x-1,i+1,-6+i,RAIL);
+        // Two stairways up to the gallery. The floor above them is opened, or the head hits the ceiling.
+        for(int side:new int[]{-1,1}){
+          int near=side<0?-15:15,far=side<0?-16:16,inner=side<0?-14:14;
+          for(int z=-6;z<=-3;z++)for(int y=5;y<=7;y++){set(near,y,z,Blocks.AIR.getDefaultState());set(far,y,z,Blocks.AIR.getDefaultState());}
+          for(int i=0;i<5;i++){
+            set(near,i+1,-6+i,stair(Blocks.DARK_OAK_STAIRS,EnumFacing.SOUTH));set(far,i+1,-6+i,stair(Blocks.DARK_OAK_STAIRS,EnumFacing.SOUTH));
+            railFree(inner,i+1,-6+i);
+          }
+          for(int z=-6;z<=-2;z++)railFree(inner,6,z);
+          railFree(near,6,-7);railFree(far,6,-7);
         }
         for(int i=-2;i<=4;i++)set(0,1,i,CARPET);
         for(int x:new int[]{-8,5})for(int z:new int[]{-4,1,6})table(x,z,1);
         for(int x:new int[]{-16,13})for(int z:new int[]{1,6})table(x,z,6);
-        for(int x=-12;x<=1;x++){set(x,1,8,LOG);set(x,2,8,slab(BlockPlanks.EnumType.DARK_OAK));
-          set(x,1,10,x%2==0?LOG:SPRUCE);if(x%2==0){set(x,3,10,slab(BlockPlanks.EnumType.SPRUCE));set(x,4,10,Blocks.FLOWER_POT.getDefaultState());}}
-        for(int x:new int[]{-14,-10,10,14})for(int z:new int[]{-3,6})lamp(x,4,z);
-        for(int x:new int[]{-14,14})for(int z:new int[]{-3,6})lamp(x,8,z);
+        for(int x:new int[]{-14,-10,10,14})for(int z:new int[]{-3,6})furn("sconce",x,4,z,EnumFacing.SOUTH);
+        for(int x:new int[]{-14,14})for(int z:new int[]{-3,6})furn("sconce",x,8,z,EnumFacing.SOUTH);
         mainRoof();gable(-13,5,-12,-5,13);gable(0,6,-13,-5,13);gable(13,5,-12,-5,13);
         gable(-12,4,7,13,13);gable(12,4,7,13,13);
         chimney();ring(-3);ring(5);
         for(int x:new int[]{-14,0,14})banner(x,8,-11,EnumFacing.NORTH);
-        for(int x:new int[]{-11,11}){banner(x,8,4,EnumFacing.NORTH);banner(x,8,-5,EnumFacing.SOUTH);}
+        for(int x:new int[]{-10,10}){banner(x,8,4,EnumFacing.NORTH);banner(x,8,-3,EnumFacing.SOUTH);} // each hangs on a timber post
         timber(-22,-15,1,7);for(int x=-22;x<=-17;x++)set(x,7,-15,log(net.minecraft.block.BlockLog.EnumAxis.X));
         for(int x=-20;x<=-17;x++)for(int y=3;y<=6;y++)set(x,y,-15,DARK);
         for(int x=-19;x<=-18;x++)for(int y=4;y<=5;y++)set(x,y,-16,GOLD);
         set(-17,5,-16,GOLD);set(-18,6,-16,slab(BlockPlanks.EnumType.SPRUCE));set(-19,6,-16,slab(BlockPlanks.EnumType.SPRUCE));
-        signs(0,4,-11);lamp(-4,3,-11);lamp(4,3,-11);
+        signs(0,4,-11);hang(-4,3,-11);hang(4,3,-11);
+        furnish();
+      }
+      /** Everything that makes the hall a tavern: the bar and its back shelves, the hearth corner, storage under the gallery, lights. */
+      void furnish(){
+        EnumFacing N=EnumFacing.NORTH,S=EnumFacing.SOUTH,E=EnumFacing.EAST,W=EnumFacing.WEST;
+        // The bar: a counter, stools in front, a back bar of cupboards, barrels and shelves behind it.
+        for(int x=-12;x<=1;x++){
+          furn("bar_counter",x,1,8,N);
+          if(x<-8||x>-6)furn("bar_stool",x,1,7,S);
+          int k=Math.floorMod(x,4);
+          furn(k==0?"cupboard":k==1?"keg":k==2?"wine_rack":"keg_stack",x,1,10,N);
+          furn("shelf",x,2,10,N);
+          if(x%2==0)furn("shelf",x,3,10,N);
+          if(x%3==0)furn("mug",x,2,8,x%2==0?E:W);
+        }
+        furn("plate",-9,2,8,N);furn("plate",-3,2,8,N);furn("lute",-5,2,8,N);furn("apple_basket",-7,2,8,N);
+        furn("candle_plate",1,2,8,N);furn("candle_plate",-12,2,8,N);
+        furn("sign_mug",-6,4,10,N);furn("wall_clock",-2,4,10,N);furn("antlers",-10,4,10,N);furn("sign_sword",0,4,10,N);furn("menu_board",2,1,8,N);
+        // By the door: the notice board, weapons, a straw dummy to try a blow on, lamps and flags.
+        furn("quest_board",-6,2,-9,S);furn("tapestry",6,2,-9,S);furn("shield_wall",-12,3,-9,S);furn("shield_wall",12,3,-9,S);
+        furn("weapon_rack",-9,1,-9,S);furn("armor_stand",9,1,-9,S);furn("training_dummy",-4,1,-7,N);
+        furn("banner_pole",-2,1,-8,N);furn("banner_pole",2,1,-8,N);furn("candle_stand",-8,1,-8,N);furn("candle_stand",8,1,-8,N);
+        furn("floor_lamp",-3,1,-9,N);furn("floor_lamp",3,1,-9,N);furn("brazier",-5,1,-9,N);furn("brazier",5,1,-9,N);
+        // Centre: the owner's throne at the end of the carpet, a map table with a globe, a lectern, chess, a cart.
+        furn("throne",0,1,5,N);furn("serving_cart",3,1,0,N);furn("map_table",-3,1,-6,N);furn("globe",-3,2,-6,N);furn("lectern",-5,1,3,N);
+        furn("chess_table",2,1,-5,N);furn("chair",1,1,-5,E);furn("chair",3,1,-5,W);
+        furn("rug",-2,1,3,N);furn("rug",-3,1,3,N);furn("rug",2,1,3,N);furn("rug",3,1,3,N);furn("rug",-2,1,-2,N);furn("rug",2,1,-2,N);
+        // The hearth corner.
+        furn("armchair",9,1,6,S);furn("side_table",10,1,6,N);furn("mug",10,2,6,W);furn("brazier",8,1,3,N);
+        // Storage in the nooks under the west gallery, the wall behind each piece.
+        String[] west={"wardrobe","cupboard","wine_rack","chest","keg","keg_stack","bookshelf","crate","shelf","barrel_open"};
+        for(int i=0;i<west.length;i++)furn(west[i],-18,1,i,E);
+        furn("round_table",-16,1,3,N);furn("stool",-17,1,3,N);furn("stool",-15,1,3,N);furn("stool",-16,1,4,N);furn("mug",-16,2,3,N);
+        furn("sack_pile",-17,1,-9,N);furn("firewood_stack",-17,1,-8,N);furn("wash_basin",-17,1,10,N);
+        // The workshop and kitchen under the east gallery.
+        String[] east={"forge","anvil","grindstone","loom","spinning_wheel","alchemy_table","hearth","bread_oven","spit_roast","cooking_pot"};
+        for(int i=0;i<east.length;i++)furn(east[i],18,1,i,W);
+        furn("hay_bale",17,1,-9,N);furn("butcher_block",17,1,-8,N);furn("meat_rack",18,1,-9,W);furn("bath_tub",17,1,10,N);
+        for(int z=0;z<4;z++)furn("herb_bundle",-9+z*6,9,z%2==0?-4:5,N);
+        // The gallery: guest beds along the west wall, books and chests on both sides.
+        furn("bed",-18,6,-9,E);furn("bed",-18,6,-8,E);furn("hay_bed",-18,6,-7,E);furn("cradle",-18,6,-3,E);furn("chest",-18,6,-4,E);
+        furn("bed",18,6,-9,W);furn("bed",18,6,-8,W);furn("hay_bed",18,6,-7,W);furn("wardrobe",18,6,-4,W);furn("side_table",17,6,-9,N);
+        for(int i=0;i<3;i++){furn("bookshelf",-18,6,5+i,E);furn("bookshelf",18,6,5+i,W);}
+        furn("wardrobe",-18,6,9,E);furn("cupboard",18,6,9,W);furn("candelabra",-17,6,9,N);furn("candelabra",17,6,9,N);
+        furn("tapestry",-18,8,3,E);furn("tapestry",18,8,3,W);furn("wall_mirror",-18,7,0,E);furn("wall_mirror",18,7,0,W);furn("shutters",-18,8,-3,E);furn("shutters",18,8,-3,W);
+        furn("antlers",0,8,-9,S);
+        for(int x:new int[]{-14,-10,10,14})for(int z:new int[]{-3,6})furn("torch_bracket",x,2,z,S);
+        // Light from the rafters: wheels of candles above the hall, iron rings above the galleries.
+        for(int x:new int[]{-7,7})for(int z:new int[]{-4,5})furn("chandelier",x,9,z,N);
+        for(int x:new int[]{-12,12})for(int z:new int[]{-4,5})furn("iron_chandelier",x,9,z,N);
+        lights();
+        approach();
+      }
+      boolean loaded(int x,int z){return w.getChunkProvider().getLoadedChunk((ox+x)>>4,(oz+z)>>4)!=null;}
+      /** The road to the door: a worn path, lamps along it and two signposts, so the hall is seen from afar. */
+      void approach(){
+        EnumFacing N=EnumFacing.NORTH;
+        for(int z=-11;z>=-26;z--)for(int x=-1;x<=0;x++){
+          if(!loaded(x,z))continue;
+          BlockPos top=w.getTopSolidOrLiquidBlock(new BlockPos(ox+x,0,oz+z));
+          Block under=w.getBlockState(top.down()).getBlock();
+          if((under==Blocks.GRASS||under==Blocks.DIRT)&&Math.abs(top.getY()-oy)<=4)w.setBlockState(top.down(),Blocks.GRASS_PATH.getDefaultState(),2);
+        }
+        for(int z:new int[]{-13,-18,-23})for(int x:new int[]{-3,2}){
+          if(!loaded(x,z))continue;
+          BlockPos top=w.getTopSolidOrLiquidBlock(new BlockPos(ox+x,0,oz+z));
+          if(Math.abs(top.getY()-oy)<=4&&w.isAirBlock(top))w.setBlockState(top,TavernFurniture.place("floor_lamp",N,true),2);
+        }
+        for(int x:new int[]{-5,5}){
+          if(!loaded(x,-13))continue;
+          BlockPos top=w.getTopSolidOrLiquidBlock(new BlockPos(ox+x,0,oz-12));
+          if(Math.abs(top.getY()-oy)>4)continue;
+          for(int j=0;j<5;j++)w.setBlockState(top.up(j),LOG,2);
+          w.setBlockState(top.add(0,3,-1),TavernFurniture.place(x<0?"sign_mug":"sign_sword",N,true),2);
+        }
+      }
+      /**
+       * Nothing may spawn inside: the chandeliers hang high, so a grid of floor lamps (light 14) is set on the floor and on the
+       * galleries, one for every five blocks, nudged to a free cell when the spot is taken. Worst corner stays above light 9.
+       */
+      void lights(){
+        int[][] nudge={{0,0},{1,0},{-1,0},{0,1},{0,-1},{1,1},{-1,-1},{1,-1},{-1,1}};
+        for(int level=0;level<2;level++){
+          int y=level==0?1:6;
+          for(int x=-17;x<=18;x+=5)for(int z=-8;z<=9;z+=5){
+            for(int[] n:nudge){
+              int px=x+n[0],pz=z+n[1];
+              if(Math.abs(px)>17||pz<-8||pz>9)continue;
+              if(!w.isAirBlock(p(px,y,pz))||!w.isAirBlock(p(px,y+1,pz))||!w.getBlockState(p(px,y-1,pz)).isTopSolid())continue;
+              if(px==0&&pz<=-8)continue; // keep the doorway clear
+              furn("floor_lamp",px,y,pz,EnumFacing.NORTH);break;
+            }
+          }
+        }
       }
       void residents(String key){
-        int[][] pos={{-6,1,6},{-9,1,-1},{9,1,3},{-10,1,4},{11,1,-1},{-13,6,3},{13,6,5},{8,1,5}};
+        int[][] pos={{-6,1,9},{-9,1,-1},{9,1,2},{-10,1,3},{11,1,-1},{-13,6,3},{17,6,3},{8,1,4}};
         String[] names={"Хозяин Медной Кружки","Мира","Кайд","Рея","Орин","Петра","Лорн","Вера"};
         for(int i=0;i<pos.length;i++){
           UUID id=UUID.nameUUIDFromBytes((w.getSeed()+":"+key+":inn:"+i).getBytes(StandardCharsets.UTF_8));
@@ -323,9 +457,12 @@ public final class NaturalTavern {
           m.waitAt(null,null,-1);m.setCustomNameTag(names[i]);
           m.getEntityData().setBoolean("TavernResident",true);m.getEntityData().setBoolean("TavernHost",i==0);
           m.getEntityData().setLong("TavernHome",at.toLong());
-          if(i==0)m.setNoAI(true);
+          if(i==0){m.setNoAI(true);m.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH).setBaseValue(120);m.setHealth(120);}
+          m.getEntityData().setString("TavernKey",key);
+          if(i==6)m.getEntityData().setBoolean("TavernBard",true);
           w.spawnEntity(m);
         }
+        TavernRaid.register(w,new BlockPos(ox,oy,oz),key);
       }
     }
     @SubscribeEvent public static void host(PlayerInteractEvent.EntityInteract e){
@@ -337,7 +474,9 @@ public final class NaturalTavern {
     @SubscribeEvent public static void patron(LivingEvent.LivingUpdateEvent e){
       if(!(e.getEntityLiving() instanceof EntityMercenary)||e.getEntityLiving().world.isRemote)return;
       EntityMercenary m=(EntityMercenary)e.getEntityLiving();
-      if(!m.getEntityData().getBoolean("TavernResident")||m.getEntityData().getBoolean("TavernHost")||m.ticksExisted%74!=0)return;
+      if(!m.getEntityData().getBoolean("TavernResident")||m.getEntityData().getBoolean("TavernHost"))return;
+      if(m.ticksExisted%10==0)TavernLife.live(m);
+      if(m.ticksExisted%74!=0||TavernLife.busy(m))return;
       BlockPos p=BlockPos.fromLong(m.getEntityData().getLong("TavernHome"));
       if(m.getDistanceSq(p)>45)m.getNavigator().tryMoveToXYZ(p.getX()+.5,p.getY(),p.getZ()+.5,.65);
       else if(m.getRNG().nextBoolean()){

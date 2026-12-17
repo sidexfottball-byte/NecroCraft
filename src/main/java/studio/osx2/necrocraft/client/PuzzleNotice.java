@@ -3,6 +3,7 @@ package studio.osx2.necrocraft.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.network.INetHandler;
@@ -26,6 +27,7 @@ public final class PuzzleNotice {
     private static String title, hint;
     private static int accent;
     private static long started;
+    private static boolean sounded;
     private static WorldClient scene,markerWorld;
     private static BlockPos marker;
     private static long markerUntil;
@@ -77,6 +79,7 @@ public final class PuzzleNotice {
                 accent=0xFFB756;
                 scene=mc.world;
                 started=System.nanoTime();
+                sounded=false;
             }
         });
     }
@@ -110,27 +113,37 @@ public final class PuzzleNotice {
         if (mc.world!=scene) {title=null;scene=null;return;}
         float age=(System.nanoTime()-started)/1_000_000_000F;
         if (age>=DURATION) {title=null;scene=null;return;}
-        float slide=ease(age/.42F);
-        float alpha=slide*ease((DURATION-age)/.72F);
-        if (alpha<.025F) return;
+        GlassMotion.Pose pose=GlassMotion.popup(age,DURATION-age,0,8,0,8);
+        float alpha=pose.alpha;
+        if (!pose.visible()) return;
         FontRenderer font=SmoothFont.get();
-        int width=Math.max(font.getStringWidth(title),font.getStringWidth(hint))+38;
-        int left=(event.getResolution().getScaledWidth()-width)/2;
-        int top=26-Math.round(18*(1-slide));
-        float pulse=.80F+.20F*MathHelper.sin(age*5.7F);
-        Gui.drawRect(left+3,top+3,left+width+3,top+42,color(.54F*alpha,0x080D0C));
-        Gui.drawRect(left,top,left+width,top+39,color(.90F*alpha,0x121B1A));
-        Gui.drawRect(left,top,left+width,top+1,color(.72F*alpha*pulse,accent));
-        Gui.drawRect(left,top+1,left+2,top+39,color(alpha*pulse,accent));
-        Gui.drawRect(left+12,top+35,left+12+Math.round((width-24)*(1-age/DURATION)),top+36,color(alpha*pulse,accent));
-        font.drawString(title,left+16,top+7,color(alpha,accent),true);
-        font.drawString(hint,left+16,top+21,color(alpha,0xE2E9DE),false);
+        ScaledResolution screen=event.getResolution();
+        int w=screen.getScaledWidth();
+        int width=MathHelper.ceil(Math.min(Math.min(224,w-20),Math.max(148,
+                Math.max(GlassNotice.width(font,title,1.30F)+39,GlassNotice.width(font,hint,1.10F)+22))));
+        if (width<98) return;
+        java.util.List<String> heads=font.listFormattedStringToWidth("§l"+title,(int)((width-38)/1.30F));
+        java.util.List<String> lines=font.listFormattedStringToWidth(hint,(int)((width-22)/1.10F));
+        int h=34+Math.max(0,heads.size()-1)*14+lines.size()*12;
+        int left=(w-width)/2;
+        int top=SystemNotice.reserveTop(mc,screen,left,width), limit=screen.getScaledHeight()-h-43;
+        top+=Math.min(pose.dy,Math.max(0,limit-top));
+        top=SystemNotice.avoidGlass(left,width,top,h,limit);
+        if(!sounded&&mc.currentScreen==null&&!mc.gameSettings.hideGUI) {sounded=true; NoticeAudioClient.popup();}
+        GlassNotice.popup(left,top,width,h,accent,pose);
+        GlassNotice.glyph("stage",left+20,top+19,accent,alpha);
+        int row=top+10;
+        for(String line:heads){
+            GlassNotice.label(font,line,left+34,row,1.30F,0xfff7eb,alpha);
+            row+=14;
+        }
+        row+=3;
+        for(String line:lines){
+            GlassNotice.label(font,line,left+11,row,1.10F,0xf5eddf,alpha);
+            row+=12;
+        }
+        Gui.drawRect(left+12,top+h-5,left+12+Math.round((width-24)*(1-age/DURATION)),top+h-4,
+                GlassNotice.ink(accent,alpha*.50F));
     }
 
-    private static float ease(float n) {
-        float t=MathHelper.clamp(n,0,1);
-        return t*t*(3-2*t);
-    }
-
-    private static int color(float alpha,int rgb) { return Math.round(alpha*255)<<24 | rgb; }
 }

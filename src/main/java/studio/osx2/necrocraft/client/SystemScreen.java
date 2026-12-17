@@ -58,7 +58,7 @@ public final class SystemScreen extends GuiScreen {
     private boolean crownTab;
     private boolean wasMonarch = SystemClient.monarch;
     private long askedAt;
-    private int chosenGate;
+    private int chosenGateKind=-1, chosenGateId;
     private int section = HERO;
     private float scale, left, top, mark = HERO, delta;
     private long openedAt, sectionAt, frameAt;
@@ -348,7 +348,7 @@ public final class SystemScreen extends GuiScreen {
                 y += 11;
             }
         }
-        chosenGate = Math.max(0, Math.min(chosenGate, count - 1));
+        int selected=selectedGate();
         boolean surface = mc.player.dimension == 0;
         for (int i = 0; i < count; i++) {
             int at = i * GateClient.FIELDS, rank = GateRules.clamp(list[at]), color = GateRules.COLORS[rank];
@@ -358,11 +358,13 @@ public final class SystemScreen extends GuiScreen {
             GlStateManager.pushMatrix();
             GlStateManager.translate((1 - enter) * 40, 0, 0);
             boolean over = inside(mx, my, x, y, 300, 16);
-            hover[32 + i] = toward(hover[32 + i], over || i == chosenGate ? 1 : 0, 10);
+            hover[32 + i] = toward(hover[32 + i], over || at == selected ? 1 : 0, 10);
             drawRect(x, y, x + 300, y + 16, (int) (hover[32 + i] * 60) << 24 | color);
             int left = Math.max(0, list[at + 4] - (int) since(GateClient.receivedAt));
             drawRect(x, y, x + 2, y + 16, 0xff000000 | color);
             label(text("gate_rank", GateRules.LETTERS[rank]), x + 6, y + 4, 0xff000000 | color);
+            if (GateClient.tracking(list[at+GateClient.KIND],list[at+GateClient.ID]))
+                drawRect(x+59,y+6,x+63,y+10,0xffb4ffd7);
             label(list[at + 1] + " " + list[at + 2] + " " + list[at + 3], x + 66, y + 4, WHITE);
             double dx = list[at + 1] + .5 - mc.player.posX, dz = list[at + 3] + .5 - mc.player.posZ;
             if (surface) {
@@ -379,7 +381,13 @@ public final class SystemScreen extends GuiScreen {
             GlStateManager.popMatrix();
         }
         box(104, HEAD + 204, 308, 14, 0x99122846, LINE);
-        centred(tip != null ? tip : text("gates_hint"), 258, HEAD + 207, 300, MUTED);
+        boolean choose=selected>=0&&!GateClient.tracking(chosenGateKind,chosenGateId);
+        boolean cancel=GateClient.canCancel();
+        if (choose||cancel) {
+            if (choose) button(55,108,HEAD+205,140,12,text("gate_route_start"),true,mx,my);
+            if (cancel) button(56,268,HEAD+205,140,12,text("gate_route_stop"),true,mx,my);
+            if (tip!=null) this.tip=tip;
+        } else centred(tip!=null?tip:text("gates_hint"),258,HEAD+207,300,MUTED);
     }
 
     private void vortex(int cx, int cy, float radius, int color, float time) {
@@ -549,6 +557,14 @@ public final class SystemScreen extends GuiScreen {
         else clickGates(mx, my);
     }
 
+    /** Match identity, never the old index in a distance-sorted list. */
+    private int selectedGate() {
+        for(int at=0;at+GateClient.FIELDS<=GateClient.gates.length;at+=GateClient.FIELDS)
+            if(chosenGateKind>=0&&GateClient.gates[at+GateClient.KIND]==chosenGateKind
+                    &&GateClient.gates[at+GateClient.ID]==chosenGateId) return at;
+        return -1;
+    }
+
     private void clickGates(int mx, int my) {
         for (int tab = 0; tab < 2; tab++)
             if (inside(mx, my, tabX(tab), 29, 152, 11)) {
@@ -566,9 +582,22 @@ public final class SystemScreen extends GuiScreen {
             }
             return;
         }
+        if (inside(mx,y,268,HEAD+205,140,12)&&GateClient.canCancel()) {
+            GateClient.cancel();
+            sound(SoundEvents.UI_BUTTON_CLICK,1.3F);
+            return;
+        }
+        if (inside(mx,y,108,HEAD+205,140,12)&&selectedGate()>=0
+                &&!GateClient.tracking(chosenGateKind,chosenGateId)) {
+            GateClient.choose(chosenGateKind,chosenGateId);
+            sound(SoundEvents.UI_BUTTON_CLICK,1.3F);
+            return;
+        }
         for (int i = 0; i < GateClient.gates.length / GateClient.FIELDS; i++)
             if (inside(mx, y, 108, HEAD + 98 + i * 17, 300, 16)) {
-                chosenGate = i;
+                int at=i*GateClient.FIELDS;
+                chosenGateKind=GateClient.gates[at+GateClient.KIND];
+                chosenGateId=GateClient.gates[at+GateClient.ID];
                 burst(mx, my, GateRules.COLORS[GateRules.clamp(GateClient.gates[i * GateClient.FIELDS])], 14);
                 sound(SoundEvents.UI_BUTTON_CLICK, 1.3F);
             }

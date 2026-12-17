@@ -63,10 +63,10 @@
 
 ## События без пауков
 - Нашествие нежити: ночью, три волны, командир, босс-бар, награда; `/necro_raid start|stop` (`UndeadRaid`).
-- Звезда душ: ночью падает рядом с игроком, кратер, кристаллы, сундук, охрана из мертвецов; `/necro_raid star` (`SoulMeteor`).
+- Звезда душ (историческое): раньше падала ночью; начиная с N18g не выпадает и не вызывается командой. Уже созданные кратеры, кристаллы, охрана и содержимое сундуков не мигрируют.
 
 ## Команды для проверки
-`/necro_tower`, `/necro_nest`, `/necro_system`, `/necro_raid start|stop|star`, `/necro_dungeon abyss`, `/necro_dungeon visit abyss`.
+`/necro_tower`, `/necro_nest`, `/necro_system`, `/necro_raid start|stop`, `/necro_dungeon abyss`, `/necro_dungeon visit abyss`.
 
 ## Ещё не сделано
 - Система клавиш (колесо навыков или модификатор).

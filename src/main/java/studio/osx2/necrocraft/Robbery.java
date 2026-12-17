@@ -37,7 +37,8 @@ final class Robbery {
     private final List<Entity> cast;
     private final String mark;
     private final ArrayDeque<BlockPos> trail = new ArrayDeque<>();
-    private EntityGoblinGatherer thief;
+    private EntityGoblinGatherer thief, returning;
+    private boolean allowChunkReturn;
     private BlockPos den;
     private int age, robbedAt, traps, taunt, lostSight;
     private boolean robbed, home, ambushed;
@@ -183,9 +184,40 @@ final class Robbery {
 
     int remaining() { return robbed ? Math.max(0, TIME - (age - robbedAt)) : TIME; }
 
+    /** Only the existing personal event opts in; a server restart never reconstructs this runtime state. */
+    void allowChunkReturn() { allowChunkReturn = true; }
+
+    boolean allowReturn(Entity entity, java.util.UUID owner) {
+        if (!allowChunkReturn || thief == null || !(entity instanceof EntityGoblinGatherer)
+                || !entity.isEntityAlive() || entity.world != world
+                || !entity.getUniqueID().equals(thief.getUniqueID())
+                || !entity.getEntityData().hasUniqueId(OWNER)
+                || !owner.equals(entity.getEntityData().getUniqueId(OWNER))) return false;
+        returning = (EntityGoblinGatherer) entity;
+        return true;
+    }
+
+    void rebind() {
+        EntityGoblinGatherer fresh = returning;
+        if (fresh == null || !fresh.isAddedToWorld() || world.getEntityFromUuid(fresh.getUniqueID()) != fresh) return;
+        returning = null;
+        if (fresh == thief) return;
+        for (EntityAITasks tasks : new EntityAITasks[]{fresh.tasks, fresh.targetTasks})
+            for (EntityAITasks.EntityAITaskEntry entry : new ArrayList<>(tasks.taskEntries)) tasks.removeTask(entry.action);
+        fresh.tasks.addTask(0, new EntityAISwimming(fresh));
+        fresh.getNavigator().clearPath();
+        fresh.setAttackTarget(null);
+        fresh.stepHeight = 1.1F;
+        int index = cast.indexOf(thief);
+        if (index >= 0) cast.set(index, fresh);
+        else if (!cast.contains(fresh)) cast.add(fresh);
+        thief = fresh;
+    }
+
     /** 0 in progress, 1 recovered, -1 lost, -2 timed out. */
     int step(EntityPlayerMP player, boolean reward) {
-        if (!thief.isEntityAlive()) {
+        rebind();
+        if (!thief.isEntityAlive() && (!allowChunkReturn || thief.getHealth() <= 0F)) {
             if (!thief.getEntityData().getBoolean(RECOVERED)) return -1;
             // Consume the run's completion flag before granting the unchanged loot.
             thief.getEntityData().removeTag(RECOVERED);
@@ -198,6 +230,11 @@ final class Robbery {
         age++;
         if (robbed && remaining() == 0) return -2;
         double distance = player.getDistance(thief);
+        if (allowChunkReturn && (!thief.isAddedToWorld() || thief.isDead)) {
+            if (robbed) mark(player, distance);
+            else if (age >= 200) return -1;
+            return 0;
+        }
         if (!robbed) {
             if (distance > 1.9 || !thief.canEntityBeSeen(player)) {
                 if (age >= 200) return -1;
@@ -226,12 +263,13 @@ final class Robbery {
     }
 
     private void mark(EntityPlayerMP player, double distance) {
-        if (age % 8 == 0 && thief.isAddedToWorld()) {
+        boolean loaded = thief.isAddedToWorld() && (!allowChunkReturn || !thief.isDead);
+        if (age % 8 == 0 && loaded) {
             BlockPos point = new BlockPos(thief);
             if (!point.equals(trail.peekLast())) trail.addLast(point);
             if (trail.size() > 40) trail.removeFirst();
         }
-        boolean seen = thief.isAddedToWorld() && distance <= 32 && player.canEntityBeSeen(thief);
+        boolean seen = loaded && distance <= 32 && player.canEntityBeSeen(thief);
         if (seen) {
             lostSight = 0;
             if (age % 10 == 0)

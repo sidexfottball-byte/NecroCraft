@@ -130,6 +130,12 @@ public final class AutomaticLairPortals {
                 }
             }
         }
+        if (kind == LairPortalKind.NECROMANCER) {
+            NecromancerTower towers = NecromancerTower.get(lairs);
+            route=routes.vestibuleRoute();
+            NecromancerTower.Tower existing=route==null?null:towers.at(route.entry.offset(route.facing,SpireLayout.ENTRY_OFFSET));
+            if(existing==null||!existing.vestibule()||existing.facing!=route.facing||!existing.entry().equals(route.entry))route=null;
+        }
         if (route != null) return complete(world, lairs, player, base, facing, kind, route, purchase);
 
         EnumFacing lairFacing = EnumFacing.SOUTH;
@@ -145,9 +151,23 @@ public final class AutomaticLairPortals {
             }
         }
         if (kind == LairPortalKind.NECROMANCER) {
-            NaturalLairRoutes.Route site = NecromancerTower.lairSite(lairs, new BlockPos(kind.slot(), 64, 0));
-            routes.record(kind, site.entry, site.facing);
-            return complete(world, lairs, player, base, facing, kind, site, purchase);
+            NecromancerTower towers = NecromancerTower.get(lairs);
+            // Keep every v5/v6 address. Only newly linked gates may select the v7 vestibule,
+            // on a nonoverlapping lane outside the twelve reserved by the previous generator.
+            for (int lane = 13; lane <= 24; lane++) {
+                BlockPos towerBase = new BlockPos(kind.slot(), 64, -lane * 384);
+                NecromancerTower.Tower existing = towers.at(towerBase);
+                if (existing != null && existing.vestibule()) {
+                    NaturalLairRoutes.Route site = new NaturalLairRoutes.Route(existing.entry(), existing.facing);
+                    routes.recordVestibule(site);
+                    return complete(world, lairs, player, base, facing, kind, site, purchase);
+                }
+                if (existing != null || towers.tooClose(towerBase) || !NecromancerCrown.unusedLane(lairs, towerBase)) continue;
+                NaturalLairRoutes.Route site = NecromancerTower.lairSite(lairs, towerBase, SpireVestibule.VERSION);
+                routes.recordVestibule(site);
+                return complete(world, lairs, player, base, facing, kind, site, purchase);
+            }
+            throw new CommandException("necrocraft.dungeon.overlap");
         }
         requireIdle(world);
         requireIdle(lairs);

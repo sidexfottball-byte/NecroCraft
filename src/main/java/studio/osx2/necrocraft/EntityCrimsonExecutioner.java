@@ -153,8 +153,17 @@ public final class EntityCrimsonExecutioner extends EntityMob {
         return true;
     }
     private AxisAlignedBB area(){return lower==null?getEntityBoundingBox().grow(28,8,28):new AxisAlignedBB(lower,upper.add(1,1,1));}
-    private boolean foe(EntityLivingBase e){return e!=null&&e!=this&&SpiderCombat.targetable(e)&&area().contains(e.getPositionVector());}
+    private boolean foe(EntityLivingBase e){
+        return e!=null && e!=this && area().contains(e.getPositionVector())
+                && (SpiderCombat.targetable(e) || e==prey && LairRoomEncounters.retaliationRoom(this)!=null
+                        && DungeonRetaliation.legal(this,e));
+    }
     private EntityLivingBase choose(){
+        java.util.function.Predicate<EntityLivingBase> room=LairRoomEncounters.retaliationRoom(this);
+        if(room!=null){
+            EntityLivingBase retaliator=DungeonRetaliation.recent(this,room);
+            if(retaliator!=null)return retaliator;
+        }
         List<EntityLivingBase> targets=world.getEntitiesWithinAABB(EntityLivingBase.class,area(),this::foe);
         EntityLivingBase result=null;double best=Double.POSITIVE_INFINITY;
         for(EntityLivingBase t:targets){

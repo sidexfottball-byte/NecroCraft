@@ -67,6 +67,7 @@ final class QueenVariantCombat {
         final EntityPlayerMP target;
         final long started;
         @Nullable EntityPlayerMP partner;
+        @Nullable EntityLivingBase retaliation;
         @Nullable Vec3d mark;
         @Nullable Vec3d partnerMark;
         @Nullable List<Vec3d> spots;
@@ -84,7 +85,10 @@ final class QueenVariantCombat {
         final long until;
         final AxisAlignedBB bounds;
 
-        Area(Zone zone, Vec3d center, long now) {
+        @Nullable final EntityLivingBase lockedVictim;
+
+        Area(Zone zone, Vec3d center, long now, @Nullable EntityLivingBase lockedVictim) {
+            this.lockedVictim = lockedVictim;
             this.zone = zone;
             this.center = center;
             this.until = now + zone.lifetime;
@@ -175,7 +179,14 @@ final class QueenVariantCombat {
     }
 
     boolean choose(WorldServer world, EntityPlayerMP target, List<EntityPlayerMP> players, int phase, long now) {
-        if (queen.variant() == QueenVariant.PLAGUE && GreenQueenNewAttacks.choose(queen, world, target, players, phase, now)) return true;
+        if (queen.variant() == QueenVariant.PLAGUE) {
+            if (GreenQueenNewAttacks.choose(queen, world, target, players, phase, now)) return true;
+            java.util.function.Predicate<EntityLivingBase> room=queen.retaliationRoom();
+            EntityLivingBase attacker=room==null ? null : DungeonRetaliation.recent(queen,victim ->
+                    !(victim instanceof net.minecraft.entity.player.EntityPlayer) && room.test(victim)
+                    && queen.getDistanceSq(victim)<=18*18 && queen.canEntityBeSeen(victim));
+            if (attacker!=null && beginRetaliationAcid(world,attacker,phase,now)) return true;
+        }
         if (queen.variant() == QueenVariant.VOID && VoidQueenArena.choose(queen, world, target, players, phase, now)) return true;
         if (target == null || !queen.combatant(target)) return false;
         Move[][] style = deck(queen.variant());
@@ -281,11 +292,36 @@ final class QueenVariantCombat {
         return true;
     }
 
+    boolean beginRetaliationBite(EntityLivingBase target,long now) {
+        if (queen.variant()!=QueenVariant.VOID || cast!=null || ambush!=null
+                || !queen.canLandRetaliation(target)) return false;
+        Cast prepared=new Cast(Move.BITE,null,now);
+        prepared.retaliation=target;
+        begin(prepared);
+        return true;
+    }
+
+    boolean beginRetaliationAcid(WorldServer world, EntityLivingBase target, int phase, long now) {
+        if (queen.variant()!=QueenVariant.PLAGUE || cast!=null || ambush!=null
+                || !queen.canLandRetaliation(target)) return false;
+        Vec3d mark=floor(world,target.getPositionVector());
+        if (mark==null) return false;
+        syncPhase(phase);
+        Cast prepared=new Cast(Move.ACID_SPIT,null,now);
+        prepared.retaliation=target;
+        prepared.mark=mark;
+        begin(prepared);
+        GreenQueenNewAttacks.spit(queen,phase,now);
+        return true;
+    }
+
     private void begin(Cast prepared) {
         cast = prepared;
         queen.getNavigator().clearPath();
         queen.motionX = queen.motionZ = 0;
-        queen.turnToward(prepared.target);
+        if (prepared.retaliation!=null && prepared.mark!=null) queen.turnToward(prepared.mark.x,prepared.mark.z);
+        else if (prepared.retaliation!=null) queen.turnToward(prepared.retaliation.posX,prepared.retaliation.posZ);
+        else queen.turnToward(prepared.target);
         int ticks = prepared.move.ticks;
         if (queen.variant()==QueenVariant.PLAGUE) ticks=Math.max(6, Math.round(ticks*(lastPhase>=3?.56F:.68F)));
         queen.setPose(prepared.move.pose, ticks);
@@ -378,6 +414,13 @@ final class QueenVariantCombat {
     }
 
     private void release(WorldServer world, Cast active, long now) {
+        if (active.retaliation!=null && active.move==Move.BITE) {
+            EntityLivingBase victim=active.retaliation;
+            if (queen.canLandRetaliation(victim) && queen.getDistanceSq(victim)<=25 && queen.canEntityBeSeen(victim))
+                bite(world,victim);
+            queen.setPose(QueenPose.BITE_STRIKE);
+            return;
+        }
         EntityPlayerMP target = active.target;
         boolean valid = queen.combatant(target);
         switch (active.move) {
@@ -395,7 +438,8 @@ final class QueenVariantCombat {
                     Vec3d aim = active.mark.addVector(0, .02, 0);
                     Vec3d mouth = queen.getPositionVector().addVector(0, queen.height * .57, 0);
                     Vec3d forward = aim.subtract(mouth).normalize();
-                    queen.spawnAttackEntity(new QueenAcidShot(world, queen, mouth.add(forward.scale(queen.width * .26)), aim));
+                    queen.spawnAttackEntity(new QueenAcidShot(world, queen, mouth.add(forward.scale(queen.width * .26)),
+                            aim, active.retaliation));
                     queen.playSound(SoundEvents.ENTITY_LLAMA_SPIT, 1.2F, .72F);
                 }
                 queen.setPose(QueenPose.SPIT_RECOIL);
@@ -459,7 +503,7 @@ final class QueenVariantCombat {
         queen.setPose(QueenPose.RECOVER);
     }
 
-    private void bite(WorldServer world, EntityPlayerMP target) {
+    private void bite(WorldServer world, EntityLivingBase target) {
         float damage = (float) EntitySpiderQueen.CONFIG.biteDamage;
         DamageSource source = DamageSource.causeMobDamage(queen);
         if (queen.variant() == QueenVariant.VOID) {
@@ -470,7 +514,7 @@ final class QueenVariantCombat {
         }
         if (!target.attackEntityFrom(source, damage)) return;
         if (queen.variant() == QueenVariant.PLAGUE) {
-            if (SpiderQueenLoot.applyVenom(target, 20 * EntitySpiderQueen.CONFIG.poisonSeconds)) queen.ritualPoison(target);
+            if (SpiderQueenLoot.applyVenom(target, 20 * EntitySpiderQueen.CONFIG.poisonSeconds) && target instanceof EntityPlayerMP) queen.ritualPoison((EntityPlayerMP)target);
         } else if (queen.variant() == QueenVariant.ABYSS) {
             abyssBiteEffect(target);
         }
@@ -543,17 +587,28 @@ final class QueenVariantCombat {
     }
 
     private void addArea(Zone zone, Vec3d center, long now) {
-        if (!queen.validAttackPoint(center)) return;
-        if (areas.size() >= AREA_LIMIT) areas.remove(0);
-        areas.add(new Area(zone, center, now));
+        addArea(zone,center,now,null);
     }
 
-    void acidImpact(WorldServer world, Vec3d impact) {
+    private void addArea(Zone zone, Vec3d center, long now, @Nullable EntityLivingBase lockedVictim) {
+        if (!queen.validAttackPoint(center)) return;
+        if (areas.size() >= AREA_LIMIT) areas.remove(0);
+        areas.add(new Area(zone, center, now, lockedVictim));
+    }
+
+    void acidImpact(WorldServer world, Vec3d impact) { acidImpact(world,impact,null); }
+
+    void acidImpact(WorldServer world, Vec3d impact, @Nullable EntityLivingBase lockedVictim) {
         Vec3d center = floor(world, impact);
         if (center == null) return;
-        createAcidPool(world, center);
+        createAcidPool(world, center, lockedVictim);
         Vec3d origin = center.addVector(0, .35, 0);
-        for (EntityLivingBase victim : combatants(world, center, 1.85, 2.5)) {
+        // Keep the normal AOE unchanged. A targeted reply can affect only its original
+        // recipient, and only while they are inside the actual blocked-or-landed splash.
+        Iterable<EntityLivingBase> victims = lockedVictim == null ? combatants(world, center, 1.85, 2.5)
+                : queen.canLandRetaliation(lockedVictim) ? java.util.Collections.singleton(lockedVictim)
+                : java.util.Collections.emptyList();
+        for (EntityLivingBase victim : victims) {
             if (victim.getDistanceSq(center.x, center.y, center.z) <= 3.5
                     && world.rayTraceBlocks(origin, victim.getPositionEyes(1), false, true, false) == null) {
                 victim.attackEntityFrom(SpiderQueenLoot.PLAGUE_ACID, 3F);
@@ -565,11 +620,11 @@ final class QueenVariantCombat {
     void broodPool(WorldServer world, Vec3d impact) {
         Vec3d center = floor(world, impact);
         if (center == null) return;
-        createAcidPool(world, center);
+        createAcidPool(world, center, null);
     }
 
-    private void createAcidPool(WorldServer world, Vec3d center) {
-        addArea(Zone.ACID, center, world.getTotalWorldTime());
+    private void createAcidPool(WorldServer world, Vec3d center, @Nullable EntityLivingBase lockedVictim) {
+        addArea(Zone.ACID, center, world.getTotalWorldTime(), lockedVictim);
         world.playSound(null, center.x, center.y, center.z, SoundEvents.BLOCK_FIRE_EXTINGUISH,
                 SoundCategory.HOSTILE, 1.0F, 1.24F);
         world.spawnParticle(EnumParticleTypes.SLIME, center.x, center.y + .35, center.z, 25, .72, .48, .72, .12);
@@ -591,7 +646,9 @@ final class QueenVariantCombat {
         }
         if (!pulls && now % 20 != 0) return;
         Vec3d source = center.addVector(0, .35, 0);
-        for (EntityLivingBase victim : world.getEntitiesWithinAABB(EntityLivingBase.class, area.bounds, queen::combatant)) {
+        for (EntityLivingBase victim : world.getEntitiesWithinAABB(EntityLivingBase.class, area.bounds,
+                candidate -> area.lockedVictim == null ? queen.combatant(candidate)
+                        : area.lockedVictim == candidate && queen.canLandRetaliation(candidate))) {
             if (victim.posY < area.bounds.minY || victim.posY > area.bounds.maxY) continue;
             double dx = center.x - victim.posX, dz = center.z - victim.posZ;
             double dist = dx * dx + dz * dz;
@@ -889,7 +946,9 @@ final class QueenVariantCombat {
     static void tickBrood(EntityLiving spider, EntitySpiderQueen queen) {
         EntityLivingBase target = queen.getAttackTarget();
         if (target != null && !queen.combatant(target)) target = null;
-        spider.setAttackTarget(target);
+        if (!spider.isSwingInProgress && !spider.isHandActive())
+            spider.setAttackTarget(DungeonRetaliation.prefer(spider,target,e->true));
+        target=spider.getAttackTarget();
         WorldServer world = (WorldServer) spider.world;
         int tick = spider.ticksExisted + spider.getEntityId();
         switch (queen.variant()) {

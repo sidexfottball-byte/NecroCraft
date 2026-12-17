@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.resources.IResource;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nullable;
@@ -278,6 +279,29 @@ final class BlockbenchModel {
         for (Cube cube : root.cubes) drawCube(cube);
     }
 
+    /** Named branch in bind space. A procedural chain can place each rigid shell
+     * independently and keep the original animation tree for the head and jaws. */
+    void drawBranch(String name,boolean descendants,@Nullable Animation anim,double time,
+                    @Nullable Animation from,double fromTime,double mix) {
+        Group g=find(root,name);
+        if(g==null)return;
+        if(!descendants) {
+            for(Cube cube:g.cubes)drawCube(cube);
+            return;
+        }
+        fade=from;fadeTime=fromTime;fadeMix=mix;
+        drawGroup(g,anim,time,true);
+    }
+
+    @Nullable private static Group find(Group g,String name) {
+        if(name.equals(g.name))return g;
+        for(Group child:g.groups) {
+            Group result=find(child,name);
+            if(result!=null)return result;
+        }
+        return null;
+    }
+
     private Animation fade;
     private double fadeTime, fadeMix = 1;
 
@@ -300,12 +324,65 @@ final class BlockbenchModel {
         return !(fade != null && fadeMix < 1 && fade.tracks.containsKey(group.name));
     }
 
+    /** Locate an authored point on an animated node without sampling GL state. Coordinates here are in model pixels. */
+    @Nullable
+    Vec3d socket(String name, Vec3d point, @Nullable Animation anim, double time,
+                 @Nullable Animation from, double fromTime, double mix) {
+        for (Group group : root.groups) {
+            Vec3d result = anchor(group,name,point,anim,time,from,fromTime,mix);
+            if (result != null) return result.scale(1.0 / 16);
+        }
+        return null;
+    }
+
+    @Nullable
+    private Vec3d anchor(Group group,String name,Vec3d point,@Nullable Animation anim,double time,
+                         @Nullable Animation from,double fromTime,double mix) {
+        Vec3d child = group.name.equals(name) ? point : null;
+        if (child == null) for (Group next : group.groups) {
+            child = anchor(next,name,point,anim,time,from,fromTime,mix);
+            if (child != null) break;
+        }
+        if (child == null) return null;
+        double[][] animPose = pose(anim,group.name,time);
+        if (from != null && mix < 1) {
+            // Held/single-key samples can reference the immutable source key arrays.
+            animPose = new double[][]{animPose[0].clone(),animPose[1].clone(),animPose[2].clone()};
+            double[][] before = pose(from,group.name,fromTime);
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
+                double d = animPose[i][j] - before[i][j];
+                if (i == 0) d -= 360 * Math.rint(d / 360);
+                animPose[i][j] = before[i][j] + d * mix;
+            }
+        }
+        Vec3d origin = new Vec3d(group.origin[0],group.origin[1],group.origin[2]);
+        Vec3d p = child.subtract(origin);
+        p = new Vec3d(p.x*animPose[2][0],p.y*animPose[2][1],p.z*animPose[2][2]);
+        double rx = Math.toRadians(animPose[0][0]+group.rotation[0]);
+        double ry = Math.toRadians(animPose[0][1]+group.rotation[1]);
+        double rz = Math.toRadians(animPose[0][2]+group.rotation[2]);
+        double c = Math.cos(rx), s = Math.sin(rx);
+        p = new Vec3d(p.x,p.y*c-p.z*s,p.y*s+p.z*c);
+        c = Math.cos(ry); s = Math.sin(ry);
+        p = new Vec3d(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);
+        c = Math.cos(rz); s = Math.sin(rz);
+        p = new Vec3d(p.x*c-p.y*s,p.x*s+p.y*c,p.z);
+        return p.add(origin).addVector(animPose[1][0],animPose[1][1],animPose[1][2]);
+    }
+
     private void drawGroup(Group group, @Nullable Animation animation, double time) {
+        drawGroup(group,animation,time,false);
+    }
+
+    private void drawGroup(Group group,@Nullable Animation animation,double time,boolean detachedBranch) {
         if (effectHidden(group, animation)) return;
         double[] rotation = group.rotation.clone(), position = {0, 0, 0}, scale = {1, 1, 1};
         if (animation != null || fade != null) {
             double[][] now = pose(animation, group.name, time);
             if (fade != null && fadeMix < 1) {
+                // Detached pieces are sampled twice (pose + rear socket).
+                // Never blend into the station rig's immutable key arrays.
+                if(detachedBranch) now=new double[][]{now[0].clone(),now[1].clone(),now[2].clone()};
                 double[][] before = pose(fade, group.name, fadeTime);
                 for (int part = 0; part < 3; part++)
                     for (int i = 0; i < 3; i++) {
@@ -328,7 +405,7 @@ final class BlockbenchModel {
         if (scale[0] != 1 || scale[1] != 1 || scale[2] != 1) GlStateManager.scale((float) scale[0], (float) scale[1], (float) scale[2]);
         GlStateManager.translate(-group.origin[0] / 16, -group.origin[1] / 16, -group.origin[2] / 16);
         for (Cube cube : group.cubes) drawCube(cube);
-        for (Group child : group.groups) drawGroup(child, animation, time);
+        for (Group child : group.groups) drawGroup(child, animation, time,detachedBranch);
         GlStateManager.popMatrix();
     }
 

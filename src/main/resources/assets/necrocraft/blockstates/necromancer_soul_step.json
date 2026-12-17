@@ -1,1 +1,1 @@
-{"variants":{"normal":{"model":"necrocraft:necromancer_soul_step"}}}
+{"variants":{"anchored=false":{"model":"necrocraft:necromancer_soul_step"},"anchored=true":{"model":"necrocraft:necromancer_soul_step"}}}

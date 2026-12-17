@@ -3,6 +3,8 @@ package studio.osx2.necrocraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.WorldServer;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
@@ -26,11 +28,20 @@ public final class PenaltySystem {
 
     /** The System's animated window, and the same line kept in chat. Its heading is the key with ".title". */
     static void announce(EntityPlayerMP player, String key, Object... args) {
+        announce(player, 0, key, args);
+    }
+
+    /** Only real openings select the spatial cue, and only for the recipient who gets it. */
+    static void announceOpening(EntityPlayerMP player, WorldServer world, BlockPos at, String key, Object... args) {
+        announce(player, NoticeCues.opening(player, world, at) ? NoticeCues.SPATIAL_OPEN : 0, key, args);
+    }
+
+    private static void announce(EntityPlayerMP player, int flags, String key, Object... args) {
         int kind = tone(key);
         TextComponentTranslation line = new TextComponentTranslation(key, args);
         line.getStyle().setColor(kind == 1 ? TextFormatting.RED : kind == 2 ? TextFormatting.GREEN
                 : kind == 3 ? TextFormatting.LIGHT_PURPLE : TextFormatting.AQUA);
-        BestiaryProgressNetwork.sendNotice(player, kind, new TextComponentTranslation(key + ".title", args), line);
+        BestiaryProgressNetwork.sendNotice(player, kind | flags, new TextComponentTranslation(key + ".title", args), line);
         player.sendMessage(line);
     }
 

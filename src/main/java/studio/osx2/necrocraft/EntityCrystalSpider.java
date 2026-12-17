@@ -57,7 +57,10 @@ public final class EntityCrystalSpider extends EntityMob {
         aim=p;
         aimYaw=SpiderAim.yaw(posX,posZ,p.getPositionVector());facing(aimYaw);state(phase);
     }
-    private boolean eligible(EntityLivingBase p,PlagueOssuary room) {return SpiderCombat.targetable(this,p) && (room==null || room.inside(p));}
+    private boolean eligible(EntityLivingBase p,PlagueOssuary room) {
+        return (SpiderCombat.targetable(this,p) || phase!=0 && p==aim && DungeonRetaliation.legal(this,p))
+                && (room==null || room.inside(p));
+    }
     private List<EntityLivingBase> nearby(AxisAlignedBB box,PlagueOssuary room) {
         return world.getEntitiesWithinAABB(EntityLivingBase.class,box,p->eligible(p,room));
     }
@@ -71,6 +74,8 @@ public final class EntityCrystalSpider extends EntityMob {
         if(room!=null && !room.inside(this)) {returnHome();clearShards();state(0);}
         EntityLivingBase player=nearby(room==null?getEntityBoundingBox().grow(18,4,18):room.fightArea(),room)
                 .stream().min(Comparator.comparingDouble(target->SpiderCombat.priority(this,target))).orElse(null);
+        if(phase==0) player=DungeonRetaliation.prefer(this,player,e->room==null || room.inside(e));
+        else if(player==null && eligible(aim,room)) player=aim;
         if(player==null) {
             clearShards();if(phase!=0) state(0);else if (Servants.ownerOf(this)==null) getNavigator().clearPath();
             if(room!=null && ++emptyTicks==160) {

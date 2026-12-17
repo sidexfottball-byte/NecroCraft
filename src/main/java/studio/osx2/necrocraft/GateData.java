@@ -28,6 +28,25 @@ public final class GateData extends WorldSavedData {
         /** The way to Bellion: one hall, his own, for the Monarch who asked for it. */
         boolean marshal;
         java.util.UUID owner;
+        /** Only newly opened public A gates opt in. An old linked gate keeps its original boss. */
+        boolean frostFinal, frostDefeated;
+        java.util.UUID frostBoss;
+        NBTTagCompound frostState;
+        long frostBackupAt;
+        /** A new public E portal opts in at opening, never by loading or building an older save. */
+        boolean metro, metroDefeated, metroLit;
+        // N18 is a separate build plan, not a save migration. Stage zero is its active vestibule.
+        boolean metroWorks;
+        int metroWave, metroRoster, metroDone, metroBraceBreaks;
+        long metroAfter;
+        java.util.UUID metroBoss;
+        NBTTagCompound metroState;
+        long metroBackupAt;
+        /** Null on old public B saves with the vanilla Host. An unloaded boss is not a defeated boss. */
+        java.util.UUID watcher;
+        boolean watcherDefeated;
+        /** Optional recovery snapshot for a missing Watcher; old saves load with no snapshot. */
+        NBTTagCompound watcherState;
 
         /** Opened by one player for themselves, and harmless if left alone. */
         boolean private_() { return trial || marshal; }
@@ -41,6 +60,7 @@ public final class GateData extends WorldSavedData {
         int[][] rooms() {
             int[][] rooms = GateRules.rooms(rank);
             // The trial has nothing but the lobby and the throne room.
+            if (metro && rank==0 && !private_()) return MetroGateLayout.rooms();
             if (marshal) return new int[][]{rooms[0], {rooms[0][1] + 2, rooms[0][1] + 74, 34}};
             return trial ? new int[][]{rooms[0], {rooms[0][1] + 2, rooms[0][1] + 62, 30}} : rooms;
         }
@@ -112,7 +132,33 @@ public final class GateData extends WorldSavedData {
             gate.broken = tag.getBoolean("Broken");
             gate.trial = tag.getBoolean("Trial");
             gate.marshal = tag.getBoolean("Marshal");
+            gate.frostFinal = gate.rank == 4 && !gate.private_() && tag.getBoolean("FrostElfFinal");
+            if (gate.frostFinal && tag.hasUniqueId("FrostElfBoss")) {
+                gate.frostBoss = tag.getUniqueId("FrostElfBoss");
+                gate.frostDefeated = tag.getBoolean("FrostElfDefeated");
+                if (tag.hasKey("FrostElfState", 10)) gate.frostState = tag.getCompoundTag("FrostElfState");
+            }
+            gate.metro=gate.rank==0 && !gate.private_() && tag.getBoolean("MetroE");
+            if (gate.metro) {
+                gate.metroLit=tag.getBoolean("MetroLit");
+                gate.metroWorks=tag.getBoolean("MetroWorks");
+                if(gate.metroWorks) {
+                    gate.stage=Math.max(0,Math.min(2,tag.getInteger("Stage")));
+                    gate.metroWave=Math.max(0,Math.min(1,tag.getInteger("MetroWave")));
+                    gate.metroRoster=Math.max(0,Math.min(5,tag.getInteger("MetroRoster")));
+                    gate.metroDone=tag.getInteger("MetroDone") & 31;
+                    gate.metroBraceBreaks=tag.getInteger("MetroBraceBreaks") & 15;
+                    gate.metroAfter=tag.getLong("MetroAfter");
+                }
+                gate.metroBoss=tag.hasUniqueId("MetroBoss")?tag.getUniqueId("MetroBoss"):null;
+                gate.metroDefeated=tag.getBoolean("MetroDefeated");
+                if(tag.hasKey("MetroState",10)) gate.metroState=tag.getCompoundTag("MetroState");
+            }
             gate.owner = tag.hasUniqueId("Owner") ? tag.getUniqueId("Owner") : null;
+            gate.watcher = tag.hasUniqueId("StoneWatcher") ? tag.getUniqueId("StoneWatcher") : null;
+            gate.watcherDefeated = gate.watcher != null && tag.getBoolean("StoneWatcherDefeated");
+            if (gate.watcher != null && tag.hasKey("StoneWatcherState", 10))
+                gate.watcherState = tag.getCompoundTag("StoneWatcherState");
             // A dungeon already built to the old, smaller plan no longer fits: the gate is simply dropped.
             if (gate.built && tag.getInteger("Plan") != PLAN) continue;
             gates.put(gate.id, gate);
@@ -139,7 +185,35 @@ public final class GateData extends WorldSavedData {
             tag.setBoolean("Broken", gate.broken);
             tag.setBoolean("Trial", gate.trial);
             tag.setBoolean("Marshal", gate.marshal);
+            if (gate.frostFinal) {
+                tag.setBoolean("FrostElfFinal", true);
+                if (gate.frostBoss != null) {
+                    tag.setUniqueId("FrostElfBoss", gate.frostBoss);
+                    if (gate.frostDefeated) tag.setBoolean("FrostElfDefeated", true);
+                    if (gate.frostState != null) tag.setTag("FrostElfState", gate.frostState.copy());
+                }
+            }
+            if(gate.metro) {
+                tag.setBoolean("MetroE",true);
+                if(gate.metroWorks) {
+                    tag.setBoolean("MetroWorks",true);
+                    tag.setInteger("MetroWave",gate.metroWave);
+                    tag.setInteger("MetroRoster",gate.metroRoster);
+                    tag.setInteger("MetroDone",gate.metroDone);
+                    tag.setInteger("MetroBraceBreaks",gate.metroBraceBreaks);
+                    tag.setLong("MetroAfter",gate.metroAfter);
+                }
+                if(gate.metroLit) tag.setBoolean("MetroLit",true);
+                if(gate.metroBoss!=null) tag.setUniqueId("MetroBoss",gate.metroBoss);
+                if(gate.metroDefeated) tag.setBoolean("MetroDefeated",true);
+                if(gate.metroState!=null) tag.setTag("MetroState",gate.metroState.copy());
+            }
             if (gate.owner != null) tag.setUniqueId("Owner", gate.owner);
+            if (gate.watcher != null) {
+                tag.setUniqueId("StoneWatcher", gate.watcher);
+                if (gate.watcherDefeated) tag.setBoolean("StoneWatcherDefeated", true);
+                if (gate.watcherState != null) tag.setTag("StoneWatcherState", gate.watcherState);
+            }
             list.appendTag(tag);
         }
         nbt.setTag("Gates", list);

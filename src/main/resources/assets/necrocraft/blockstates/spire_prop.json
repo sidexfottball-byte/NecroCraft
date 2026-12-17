@@ -1,0 +1,56 @@
+{
+  "variants": {
+    "kind=0": {
+      "model": "necrocraft:spire/sun"
+    },
+    "kind=1": {
+      "model": "necrocraft:spire/eye"
+    },
+    "kind=2": {
+      "model": "necrocraft:spire/moon"
+    },
+    "kind=3": {
+      "model": "necrocraft:spire/crown"
+    },
+    "kind=4": {
+      "model": "necrocraft:spire/prism"
+    },
+    "kind=5": {
+      "model": "necrocraft:spire/prism",
+      "y": 90
+    },
+    "kind=6": {
+      "model": "necrocraft:spire/prism",
+      "y": 180
+    },
+    "kind=7": {
+      "model": "necrocraft:spire/prism",
+      "y": 270
+    },
+    "kind=8": {
+      "model": "necrocraft:spire/counterweight"
+    },
+    "kind=9": {
+      "model": "necrocraft:spire/lectern"
+    },
+    "kind=10": {
+      "model": "necrocraft:spire/plate_sleep"
+    },
+    "kind=11": {
+      "model": "necrocraft:spire/plate_live"
+    },
+    "kind=12": {
+      "model": "necrocraft:spire/resonance"
+    },
+    "kind=13": {
+      "model": "necrocraft:spire/wave_seal"
+    },
+    "kind=14": {
+      "model": "necrocraft:spire/beam"
+    },
+    "kind=15": {
+      "model": "necrocraft:spire/beam",
+      "y": 90
+    }
+  }
+}

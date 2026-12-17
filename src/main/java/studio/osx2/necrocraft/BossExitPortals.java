@@ -30,6 +30,8 @@ public final class BossExitPortals {
         if (event.isCanceled() || boss.world.isRemote || !LairWorld.is(boss.world) || Servants.ownerOf(boss) != null
                 || boss instanceof EntityNecromancer && ((EntityNecromancer) boss).isPreview() || !isBoss(boss)) return;
         WorldServer world = (WorldServer) boss.world;
+        // A crown victory has a reserved exit and the exact portal ticket for this tower.
+        if (boss instanceof EntityNecromancer && NecromancerCrown.handlesVictory(world, (EntityNecromancer)boss)) return;
         BlockPos fell = new BlockPos(boss.posX, Math.floor(boss.posY + .01), boss.posZ);
         if (!world.getEntitiesWithinAABB(EntityLairPortal.class, new AxisAlignedBB(fell).grow(24),
                 portal -> portal.isHomeward() && portal.available()).isEmpty()) return;

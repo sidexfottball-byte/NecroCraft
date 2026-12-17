@@ -126,7 +126,8 @@ public final class EntityLairPortal extends Entity {
         EnumFacing face = facing;
         for (String key : tickets.getKeySet()) {
             NBTTagCompound ticket = tickets.getCompoundTag(key);
-            if (!key.startsWith(prefix) || !ticket.hasKey("Landing", NBT.TAG_LONG)) continue;
+            if ((siteEntry == null ? !key.startsWith(prefix) : !key.equals(prefix+siteEntry.toLong()))
+                    || !ticket.hasKey("Landing", NBT.TAG_LONG)) continue;
             BlockPos found = findReturnLanding(home, BlockPos.fromLong(ticket.getLong("Landing")), player);
             if (found == null) continue;
             at = found;
@@ -200,6 +201,8 @@ public final class EntityLairPortal extends Entity {
             }
             playSound(SoundEvents.BLOCK_PORTAL_TRAVEL, .42F, .93F);
             send(player, destWorld, destination, destinationFacing.getHorizontalAngle());
+            if (outbound && serverWorld.provider.getDimension() == 0 && player.world == destWorld)
+                BestiaryProgressNetwork.enteredTrackedGate(player, 1, getEntityId());
             player.motionX = player.motionY = player.motionZ = 0;
             player.fallDistance = 0;
             if (ticketKey != null) {

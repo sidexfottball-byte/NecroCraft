@@ -1,5 +1,8 @@
 package studio.osx2.necrocraft;
 
+import io.netty.buffer.ByteBuf;
+import net.minecraftforge.fml.common.registry.IEntityAdditionalSpawnData;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -172,6 +175,10 @@ public abstract class EntityMercenary extends EntityCreature {
 
     // ------------------------------------------------------------------------------------------------ living
 
+    private int offerLifetime() { return wild() ? 12000 : 6000; }
+
+    int offerTicksLeft() { return Math.max(0, offerLifetime() - ticksExisted + 1); }
+
     @Override public void onLivingUpdate() {
         super.onLivingUpdate();
         if (world.isRemote || !isEntityAlive()) return;
@@ -188,7 +195,7 @@ public abstract class EntityMercenary extends EntityCreature {
             return;
         }
         if (state == WAITING && !shadow()) {
-            if (!getEntityData().getBoolean("TavernResident") && ticksExisted > (wild() ? 12000 : 6000)) setDead();
+            if (!getEntityData().getBoolean("TavernResident") && ticksExisted > offerLifetime()) setDead();
             else if (wild()) {
                 if (kind() == Kind.HEALER) healerTick(master, true);
                 else roam(master);
@@ -277,6 +284,12 @@ public abstract class EntityMercenary extends EntityCreature {
         if (shadow()) return; // the army's own orders choose for a shadow
         if (target != null && (!target.isEntityAlive() || friend(target) || getDistanceSq(target) > 24 * 24)) setAttackTarget(null);
         if (state != HIRED || master == null) return;
+        EntityLivingBase recent = DungeonRetaliation.recent(this, e -> !(e instanceof EntityPlayer)
+                && !friend(e) && getDistanceSq(e) <= 24 * 24);
+        if (recent != null) {
+            if (getAttackTarget() != recent) setAttackTarget(recent);
+            return;
+        }
         EntityLivingBase worst = master.getRevengeTarget() != null ? master.getRevengeTarget() : master.getLastAttackedEntity();
         if (worst != null && worst.isEntityAlive() && !friend(worst) && !(worst instanceof EntityPlayer)
                 && master.ticksExisted - Math.max(master.getRevengeTimer(), master.getLastAttackedEntityTime()) < 100 && getDistanceSq(worst) < 20 * 20) {
@@ -747,7 +760,7 @@ public abstract class EntityMercenary extends EntityCreature {
 
     @Override protected boolean processInteract(EntityPlayer player, EnumHand hand) {
         if (hand != EnumHand.MAIN_HAND || shadow() || state != WAITING) return super.processInteract(player, hand);
-        if (!world.isRemote && player instanceof EntityPlayerMP) MercenaryCompany.talk((EntityPlayerMP) player, this);
+        if (!world.isRemote && player instanceof EntityPlayerMP) MercenaryCompany.talk((EntityPlayerMP) player, this, true);
         return true;
     }
 
@@ -820,9 +833,26 @@ public abstract class EntityMercenary extends EntityCreature {
         }
     }
 
-    public static final class Guard extends EntityMercenary {
+    public static final class Guard extends EntityMercenary implements IEntityAdditionalSpawnData {
+        private static final int HOST_APPEARANCE = 1;
+        private boolean clientTavernHost;
+
         public Guard(World world) { super(world); }
         @Override public Kind kind() { return Kind.GUARD; }
+
+        public boolean tavernHostAppearance() {
+            return world.isRemote ? clientTavernHost : getEntityData().getBoolean("TavernHost");
+        }
+
+        // The tavern assigns this permanent role before spawning. Old saves already have the ForgeData flag.
+        // Transmit only an optional trailing display byte, not the tag, UUID, equipment or a new registry entry.
+        @Override public void writeSpawnData(ByteBuf buffer) {
+            if (tavernHostAppearance()) buffer.writeByte(HOST_APPEARANCE);
+        }
+
+        @Override public void readSpawnData(ByteBuf buffer) {
+            clientTavernHost = buffer.readableBytes() == 1 && buffer.readUnsignedByte() == HOST_APPEARANCE;
+        }
     }
 
     public static final class Mage extends EntityMercenary {
@@ -846,9 +876,27 @@ public abstract class EntityMercenary extends EntityCreature {
         @Override public Kind kind() { return Kind.ARCHER; }
     }
 
-    public static final class Berserk extends EntityMercenary {
+    public static final class Berserk extends EntityMercenary implements IEntityAdditionalSpawnData {
+        private static final int BARD_APPEARANCE = 1;
+        private boolean clientTavernBard;
+
         public Berserk(World world) { super(world); }
         @Override public Kind kind() { return Kind.BERSERK; }
+
+        public boolean tavernBardAppearance() {
+            if (world.isRemote) return clientTavernBard;
+            NBTTagCompound data = getEntityData();
+            return data.getBoolean("TavernBard") && data.getBoolean("TavernResident") && !data.getBoolean("TavernHost");
+        }
+
+        // Only the existing role set before spawn gets an optional appearance byte.
+        @Override public void writeSpawnData(ByteBuf buffer) {
+            if (tavernBardAppearance()) buffer.writeByte(BARD_APPEARANCE);
+        }
+
+        @Override public void readSpawnData(ByteBuf buffer) {
+            clientTavernBard = buffer.readableBytes() == 1 && buffer.readUnsignedByte() == BARD_APPEARANCE;
+        }
     }
 
     public static final class Alchemist extends EntityMercenary {

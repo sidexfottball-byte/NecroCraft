@@ -36,7 +36,7 @@ public final class EntityBoulderSpider extends EntitySpider {
     private static final DataParameter<Integer> START=EntityDataManager.createKey(EntityBoulderSpider.class,DataSerializers.VARINT);
     static final int SHELL_HITS=7;
     private static final float SHELL_THRESHOLD=.25F, HEAL_LIMIT=.50F;
-    private EntityLivingBase lockedTarget;
+    private EntityLivingBase lockedTarget, responseVictim;
     private float attackYaw;
     private int rest=8, hurtRest;
     private boolean contacted, stopped;
@@ -83,7 +83,9 @@ public final class EntityBoulderSpider extends EntitySpider {
     }
 
     /** A wild spider fights players and servants; a servant only the monster it was sent after. */
-    private boolean foe(EntityLivingBase target) {return SpiderCombat.targetable(this,target);}
+    private boolean foe(EntityLivingBase target) {
+        return SpiderCombat.targetable(this,target) || target==lockedTarget && DungeonRetaliation.legal(this,target);
+    }
 
     public int phase() {return dataManager.get(PHASE);}
     public int phaseAge() {return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
@@ -119,6 +121,11 @@ public final class EntityBoulderSpider extends EntitySpider {
         if (tryShell()) return;
         if (clip==IDLE) {
             if (rest>0) rest--;
+            EntityLivingBase next=DungeonRetaliation.recent(this,e->true);
+            EntityLivingBase current=getAttackTarget();
+            if (next==null && current==responseVictim && !SpiderCombat.targetable(this,current)) setAttackTarget(null);
+            responseVictim=next;
+            if (next!=null && next!=current) setAttackTarget(next);
             return;
         }
         int age=phaseAge();
@@ -228,6 +235,7 @@ public final class EntityBoulderSpider extends EntitySpider {
         ItemStack pick=player.getHeldItemMainhand();
         if (pick.isEmpty() || !(pick.getItem() instanceof ItemPickaxe)
                 && !pick.getItem().getToolClasses(pick).contains("pickaxe")) return false;
+        DungeonRetaliation.remember(this,source);
         boolean broken=--shellLeft==0;
         int cracks=SHELL_HITS-shellLeft;
         playSound(broken ? SoundEvents.BLOCK_STONE_BREAK : SoundEvents.BLOCK_STONE_HIT,1F,.72F+cracks*.06F);

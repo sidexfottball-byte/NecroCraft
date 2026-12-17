@@ -120,10 +120,17 @@ public class EntityVoidGuardian extends EntityMob {
         // Never resume an untelegraphed impact or a stale player route on chunk load.
         setPose(0); phaseTicks=-18*slot; heading=rotationYaw;
     }
+    @javax.annotation.Nullable
+    java.util.function.Predicate<net.minecraft.entity.EntityLivingBase> retaliationRoom(){
+        return bound && world instanceof WorldServer && QueenDungeons.tracksVoidGuardian((WorldServer)world,this)
+                ? this::inRoom : null;
+    }
     private boolean eligible(EntityPlayerMP p){
+        return p.isEntityAlive() && !p.isSpectator() && !p.isCreative() && inRoom(p);
+    }
+    private boolean inRoom(net.minecraft.entity.EntityLivingBase p){
         int v=getVariant();
-        return p.world==world && p.isEntityAlive() && !p.isSpectator() && !p.isCreative()
-            && Math.abs(axis(p.posX,p.posZ,facing.rotateY()))<WIDTH[v]+.5
+        return p.world==world && Math.abs(axis(p.posX,p.posZ,facing.rotateY()))<WIDTH[v]+.5
             && Math.abs(axis(p.posX,p.posZ,facing))<DEPTH[v]+.5
             && p.posY>=getArenaCenter().getY()-1 && p.posY<getArenaCenter().getY()+23;
     }
@@ -164,6 +171,10 @@ public class EntityVoidGuardian extends EntityMob {
         if(party.isEmpty())return;
         EntityPlayerMP target=party.get(0);
         for(EntityPlayerMP p:party)if(getDistanceSq(p)<getDistanceSq(target))target=p;
+        if(getPose()==0 && getVariant()==2) {
+            net.minecraft.entity.EntityLivingBase recent=DungeonRetaliation.recent(this,p->party.contains(p));
+            if(recent instanceof EntityPlayerMP)target=(EntityPlayerMP)recent;
+        }
         if(getPose()==0&&getVariant()<3)aim(target.posX-posX,target.posZ-posZ);
         rotationYaw=rotationYawHead=renderYawOffset=heading;
         phaseTicks++;
@@ -326,7 +337,7 @@ public class EntityVoidGuardian extends EntityMob {
         if(v==2&&getPose()==1&&source.getImmediateSource()==p&&getDistanceSq(p)<20 && canEntityBeSeen(p)){
             double dot=alignment(p);
             if(Math.abs(dot)<.64 && Math.hypot(p.posX-posX,p.posZ-posZ)>.45){
-                expose();inform(p,"latch");return true;
+                expose();inform(p,"latch");DungeonRetaliation.remember(this,source);return true;
             }
             if(dot<-.76){hurt(p,5);inform(p,"false");return false;}
         }

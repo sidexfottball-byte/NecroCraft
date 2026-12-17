@@ -56,9 +56,10 @@ import java.util.List;
  */
 public final class EntityNecromancer extends EntityCreature {
     public static final int IDLE = 0, CAST = 1, SUMMON = 2, SLAM = 3, RITUAL = 4, STUN = 5, ROAR = 6,
-            CLEAVE = 7, BEAM = 8, BLINK = 9, SPIN = 10, FLOAT = 11;
+            CLEAVE = 7, BEAM = 8, BLINK = 9, SPIN = 10, FLOAT = 11, CROWN_RIFT = 12, CROWN_SHADOW = 13, CROWN_SEAL = 14,
+            CROWN_DRAIN = 15, CROWN_CALL = 16;
     /** Lengths of the poses in ticks; they match the animations in models/blockbench/necromancer.bbmodel. */
-    public static final int[] DURATION = {0, 32, 48, 24, 60, 50, 40, 28, 36, 12, 40, 40};
+    public static final int[] DURATION = {0, 32, 48, 24, 60, 50, 40, 28, 36, 12, 40, 40, 36, 39, 45, 84, 48};
     static final String MINION_TAG = "necrocraft.necro_minion";
     /** Health fractions at which the rituals start. */
     static final float[] RITUALS = {.70F, .35F};
@@ -69,8 +70,14 @@ public final class EntityNecromancer extends EntityCreature {
     private static final DataParameter<Integer> LANDING_VIS = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.VARINT);
     private static final DataParameter<Boolean> RITUAL_WARD = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.BOOLEAN);
 
+    private static final DataParameter<Integer> SOUL_TARGET = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> SOUL_PULSE = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> LAMP_WARD = EntityDataManager.createKey(EntityNecromancer.class, DataSerializers.VARINT);
+
     private final BossInfoServer bar = new BossInfoServer(new TextComponentTranslation("entity.necrocraft.necromancer.name"),
             BossInfo.Color.PURPLE, BossInfo.Overlay.NOTCHED_6);
+    private final NecromancerCrownCombat crownCombat = new NecromancerCrownCombat();
+    private final NecromancerCrownSoul crownSoul = new NecromancerCrownSoul();
     private long nextMove, nextCast, nextEcho, stunnedUntil, nextBeam, nextBlink, nextSpin, nextFly, nextRitual;
     /** The flight: he hovers above the hall while steps of soul stone climb to him; the fighters must reach him and bring him down. */
     private boolean flying;
@@ -121,6 +128,9 @@ public final class EntityNecromancer extends EntityCreature {
         dataManager.register(POSE_START, 0);
         dataManager.register(LANDING_VIS, 0);
         dataManager.register(RITUAL_WARD, false);
+        dataManager.register(SOUL_TARGET, -1);
+        dataManager.register(SOUL_PULSE, 0);
+        dataManager.register(LAMP_WARD, 0);
     }
 
     @Override
@@ -143,6 +153,13 @@ public final class EntityNecromancer extends EntityCreature {
     @Override protected boolean canDespawn() { return false; }
 
     public int pose() { return dataManager.get(POSE); }
+    public int crownSoulTarget() { return dataManager.get(SOUL_TARGET); }
+    public int crownSoulPulse() { return dataManager.get(SOUL_PULSE); }
+    public int crownLampWard() { return dataManager.get(LAMP_WARD); }
+    void setCrownSoulTarget(int value) { dataManager.set(SOUL_TARGET, value); }
+    void setCrownSoulPulse(int value) { dataManager.set(SOUL_PULSE, value); }
+    void setCrownLampWard(int value) { dataManager.set(LAMP_WARD, value); }
+
     public boolean isDiving() { return dataManager.get(LANDING_VIS) < 0; }
     public float touchdownSeconds(float partial) {
         int start = dataManager.get(LANDING_VIS);
@@ -225,6 +242,9 @@ public final class EntityNecromancer extends EntityCreature {
             case "blink": startMove(server, BLINK, phase(), now); break;
             case "summon": startMove(server, SUMMON, phase(), now); break;
             case "flight": startMove(server, FLOAT, phase(), now); break;
+            case "crownrift": startMove(server, CROWN_RIFT, phase(), now); break;
+            case "crownshadow": startMove(server, CROWN_SHADOW, phase(), now); break;
+            case "crownseal": startMove(server, CROWN_SEAL, phase(), now); break;
             case "echo":
                 play(IDLE);
                 echoes.add(new Echo(player.getUniqueID(), 50));
@@ -291,6 +311,16 @@ public final class EntityNecromancer extends EntityCreature {
     @Override
     public boolean attackEntityFrom(DamageSource source, float amount) {
         if (!world.isRemote && fighting() && source != DamageSource.OUT_OF_WORLD) {
+            NecromancerTower.Tower crown = tower((WorldServer) world);
+            if (NecromancerCrownSoul.duel(crown) && NecromancerCrownSoul.guarded(crown)) {
+                cue("armored", .74F);
+                return false;
+            }
+            if (crown != null && crown.sky() && crown.crownStage > 0 && crown.crownStage < NecromancerCrown.DUEL) {
+                cue("armored", .74F);
+                fx(NecromancerFx.WARD, 1.25, 1.2F);
+                return false;
+            }
             if (ward > 0) {
                 cue("armored", .74F);
                 fx(NecromancerFx.WARD, 1.25, 1.2F);
@@ -321,7 +351,9 @@ public final class EntityNecromancer extends EntityCreature {
         if (Servants.ownerOf(this) != null) {
             tickShadow(pose);
         } else if (fighting()) {
-            tickFight((WorldServer) world, pose);
+            WorldServer server = (WorldServer) world;
+            NecromancerTower.Tower tower = tower(server);
+            if (!tickCrown(server,tower)) tickFight(server, pose());
         } else if (pose == IDLE && ticksExisted % 100 == 0) {
             // Away from a tower he shows his moves to anyone who comes close.
             EntityPlayer near = world.getNearestPlayerNotCreative(this, 18);
@@ -393,7 +425,7 @@ public final class EntityNecromancer extends EntityCreature {
         EntityPlayer best = null;
         double distance = 30 * 30;
         for (EntityPlayer player : world.playerEntities) {
-            if (player.isSpectator() || !player.isEntityAlive()) continue;
+            if (player.isSpectator() || !player.isEntityAlive() || !crownTarget(player)) continue;
             double d = getDistanceSq(player);
             if (d < distance) {
                 distance = d;
@@ -406,8 +438,40 @@ public final class EntityNecromancer extends EntityCreature {
     private List<EntityPlayer> fighters() {
         List<EntityPlayer> list = new ArrayList<>();
         for (EntityPlayer player : world.playerEntities)
-            if (!player.isSpectator() && player.isEntityAlive() && getDistanceSq(player) < 30 * 30) list.add(player);
+            if (!player.isSpectator() && player.isEntityAlive() && getDistanceSq(player) < 30 * 30 && crownTarget(player)) list.add(player);
         return list;
+    }
+
+    /** New actions may prefer a real assailant; a running action never switches actors. */
+    @Nullable private EntityLivingBase actionAim;
+
+    private java.util.function.Predicate<EntityLivingBase> combatRoom() {
+        return NecromancerTower.retaliationRoom(this);
+    }
+
+    @Nullable private EntityLivingBase currentAim(@Nullable EntityLivingBase e) {
+        java.util.function.Predicate<EntityLivingBase> room=combatRoom();
+        return e!=null && e.isEntityAlive() && e.world==world && getDistanceSq(e)<30*30
+                && (room==null || DungeonRetaliation.legal(this,e) && room.test(e)) ? e : null;
+    }
+
+    /** Preserve all original eligible player hits; add only the locked non-player aggressor. */
+    private List<EntityLivingBase> combatVictims(boolean allPlayers) {
+        List<EntityLivingBase> out=new ArrayList<>(allPlayers ? world.playerEntities : fighters());
+        EntityLivingBase additional=currentAim(actionAim);
+        if(additional!=null && !(additional instanceof EntityPlayer)) out.add(additional);
+        return out;
+    }
+
+    private boolean crownTarget(EntityPlayer player) {
+        if (world.isRemote || !fighting()) return true;
+        NecromancerTower.Tower crown = tower((WorldServer) world);
+        return crown == null || !crown.sky() || crown.crownStage < NecromancerCrown.DUEL
+                || NecromancerCrown.upstairs(crown, player.getPositionVector(), 0);
+    }
+
+    private static BlockPos fightCentre(NecromancerTower.Tower tower) {
+        return tower.sky() && tower.crownStage == NecromancerCrown.DUEL ? NecromancerCrown.home(tower) : tower.bossPos();
     }
 
     private int count(String tag) {
@@ -439,13 +503,41 @@ public final class EntityNecromancer extends EntityCreature {
             bar.setColor(ward > 0 ? BossInfo.Color.PURPLE : minionCount > 0 && ritual < 2 ? BossInfo.Color.BLUE : phase == 3 ? BossInfo.Color.RED : BossInfo.Color.GREEN);
         }
         getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(phase == 3 ? .33 : .26);
+        NecromancerTower.Tower crown = tower(server);
+        boolean roofDuel = NecromancerCrownSoul.duel(crown);
+        if (roofDuel) {
+            EntityPlayer player = crownSoul.nearestFighter(server,crown,this);
+            crownSoul.prepare(server,crown,player);
+            if (NecromancerCrownSoul.guarded(crown)) {
+                crownSoul.clearDrain(this);
+                holdForSoulAction();
+                setAttackTarget(null);
+                bar.setColor(BossInfo.Color.BLUE);
+                crownSoul.hold(server,crown,this,player);
+                return;
+            }
+            if (pose == CROWN_DRAIN) {
+                holdForSoulAction();
+                long age = poseAge();
+                EntityPlayer locked = crownSoul.drainingPlayer(world);
+                if (locked != null) face(locked,16F);
+                if (age >= DURATION[CROWN_DRAIN]) {
+                    crownSoul.clearDrain(this);
+                    play(IDLE);
+                } else if (!crownSoul.drain(server,crown,this,age)) {
+                    nextMove = Math.max(now + 34, nextMove - (DURATION[CROWN_DRAIN] - age));
+                    play(IDLE);
+                }
+                return;
+            }
+        }
         tickEchoes(server, phase, now);
-        EntityPlayer target = target();
-        setAttackTarget(target);
+        EntityPlayer playerTarget = target();
         if (nextFly == 0) nextFly = now + 400;
         // Don't cut off the parkour phase if health crosses a ritual threshold mid-flight.
         if (flying) {
-            tickFlight(server, target, phase, now);
+            setAttackTarget(playerTarget);
+            tickFlight(server, playerTarget, phase, now);
             return;
         }
         if (now < stunnedUntil) {
@@ -465,7 +557,18 @@ public final class EntityNecromancer extends EntityCreature {
             return;
         }
         // The vulnerable window from the last echo takes priority over the next phase.
-        if (!manual() && now >= nextRitual && ritual < RITUALS.length && ratio <= RITUALS[ritual]) {
+        java.util.function.Predicate<EntityLivingBase> room=combatRoom();
+        EntityLivingBase target=room==null ? playerTarget : pose==IDLE
+                ? DungeonRetaliation.prefer(this,playerTarget,e -> room.test(e)&&getDistanceSq(e)<30*30)
+                : currentAim(actionAim);
+        if(getAttackTarget()!=target) setAttackTarget(target);
+        boolean lower = crown != null && crown.sky() && crown.crownStage == 0;
+        boolean threshold = lower && getHealth() <= getMaxHealth() * RITUALS[0] + .02F;
+        if (lower && playerTarget != null && pose == IDLE && (threshold || now >= nextFly && now >= nextMove)) {
+            startCrown(server, crown, now);
+            return;
+        }
+        if (!threshold && !manual() && now >= nextRitual && ritual < RITUALS.length && ratio <= RITUALS[ritual]) {
             beginRitual(server);
             return;
         }
@@ -480,7 +583,7 @@ public final class EntityNecromancer extends EntityCreature {
                 return;
             }
             NecromancerTower.Tower tower = tower(server);
-            BlockPos middle = tower == null ? getPosition() : tower.bossPos();
+            BlockPos middle = tower == null ? getPosition() : fightCentre(tower);
             double fromMiddle = (posX - middle.getX() - .5) * (posX - middle.getX() - .5) + (posZ - middle.getZ() - .5) * (posZ - middle.getZ() - .5);
             double distance = Math.sqrt(getDistanceSq(target));
             face(target, 18F);
@@ -495,11 +598,33 @@ public final class EntityNecromancer extends EntityCreature {
             if (queued != IDLE) {
                 int next = queued;
                 queued = IDLE;
+                actionAim=target;
                 startMove(server, next, phase, now);
             } else if (now >= nextMove) {
-                int next = chooseMove(phase, now, distance);
+                if (roofDuel) {
+                    EntityPlayer player = crownSoul.nearestFighter(server,crown,this);
+                    if (player != null && crownSoul.shouldCall(crown,server,this,player)) {
+                        beginSoulAction(now);
+                        crownSoul.call(server,crown,this);
+                        return;
+                    }
+                    EntityPlayer drainAim=target instanceof EntityPlayer
+                            ? (DungeonRetaliation.recent(this,e -> e==target)!=null ? (EntityPlayer)target : player) : null;
+                    if (drainAim != null && crownSoul.canDrain(server,crown,this,drainAim,now)) {
+                        beginSoulAction(now);
+                        face(drainAim,32F);
+                        crownSoul.startDrain(server,this,drainAim,now);
+                        nextMove = now + DURATION[CROWN_DRAIN] + 30;
+                        return;
+                    }
+                    crownSoul.noteOriginalMove();
+                }
+                int next = roofDuel ? crownCombat.choose() : chooseMove(phase, now, distance);
                 if (next == IDLE) nextMove = now + 8;
-                else startMove(server, next, phase, now);
+                else {
+                    actionAim=target;
+                    startMove(server, next, phase, now);
+                }
             }
             return;
         }
@@ -513,6 +638,25 @@ public final class EntityNecromancer extends EntityCreature {
         else if (pose == BEAM) beam(server, target, phase, age);
         else if (pose == BLINK) blink(server, target, age);
         else if (pose == SPIN) spin(server, phase, age);
+        else if (NecromancerCrownCombat.isCrown(pose)) crownCombat.tick(server,this,crown,combatVictims(false),pose,age);
+    }
+
+    /** Hold the palm or protective stance, rather than sliding while an old chase expires. */
+    private void holdForSoulAction() {
+        getNavigator().clearPath();
+        moveForward = moveStrafing = 0;
+        motionX = motionZ = 0;
+    }
+
+    private void beginSoulAction(long now) {
+        holdForSoulAction();
+        echoes.clear();
+        trails.clear();
+        marks.clear();
+        beamLines.clear();
+        bolts.clear();
+        boltAt = 0;
+        nextEcho = Math.max(nextEcho, now + 112);
     }
 
     // ------------------------------------------------------------------------------------------------ choosing moves
@@ -525,6 +669,7 @@ public final class EntityNecromancer extends EntityCreature {
             case CLEAVE: return age < 10 || age >= 14 && age < 18;
             case BEAM: return age < 14;
             case BLINK: return age >= 10;
+            case CROWN_RIFT: case CROWN_SHADOW: case CROWN_SEAL: return age < 8;
             default: return false;
         }
     }
@@ -566,6 +711,7 @@ public final class EntityNecromancer extends EntityCreature {
 
     private void startMove(WorldServer server, int move, int phase, long now) {
         if (move == FLOAT) {
+            actionAim=null;
             takeOff(server, phase, now);
             return;
         }
@@ -577,7 +723,10 @@ public final class EntityNecromancer extends EntityCreature {
         if (move == BEAM) nextBeam = now + DURATION[BEAM] + new int[]{150, 110, 80}[p];
         if (move == BLINK) nextBlink = now + DURATION[BLINK] + new int[]{190, 140, 100}[p];
         if (move == SPIN) nextSpin = now + DURATION[SPIN] + new int[]{240, 180, 130}[p];
-        nextMove = now + DURATION[move] + new int[]{30, 18, 8}[p];
+        if (NecromancerCrownCombat.isCrown(move)) {
+            crownCombat.charge(server,this,move);
+            nextMove = now + DURATION[move] + 30;
+        } else nextMove = now + DURATION[move] + new int[]{30, 18, 8}[p];
         if (move == CAST || move == SUMMON || move == BEAM) {
             cue(move == BEAM ? "beam_focus" : "cast_charge", .95F);
             Vec3d f = forward().scale(.62);
@@ -593,6 +742,102 @@ public final class EntityNecromancer extends EntityCreature {
     private double flightAngle;
     private final java.util.Set<BlockPos> ownedSteps = new java.util.HashSet<>();
     private boolean landingFx;
+    private void startCrown(WorldServer server, NecromancerTower.Tower tower, long now) {
+        BlockPos at = tower.bossPos();
+        setPositionAndUpdate(at.getX()+.5, at.getY(), at.getZ()+.5);
+        getNavigator().clearPath();
+        setAttackTarget(null);
+        motionX = motionY = motionZ = 0;
+        marks.clear();
+        beamLines.clear();
+        echoes.clear();
+        trails.clear();
+        bolts.clear();
+        boltAt = 0;
+        queued = IDLE;
+        flying = true;
+        landingFx = false;
+        setNoGravity(true);
+        dataManager.set(LANDING_VIS, 0);
+        play(FLOAT);
+        cue("flight_start", 1.18F);
+        fx(NecromancerFx.FLIGHT, .12, 3.6F);
+        announce("necrocraft.tower.crown_rise");
+        NecromancerCrown.start(server,tower,now);
+    }
+
+    private boolean tickCrown(WorldServer server, @Nullable NecromancerTower.Tower tower) {
+        if (tower == null || !tower.sky() || tower.crownStage == 0) return false;
+        long now = server.getTotalWorldTime();
+        BlockPos home = NecromancerCrown.home(tower);
+        if (tower.crownStage == NecromancerCrown.DUEL) {
+            // The original fight continues, without restarting its climb. A knocked-off boss returns to the arena.
+            nextFly = Long.MAX_VALUE;
+            if (posY < home.getY() - 1) {
+                fx(NecromancerFx.BLINK_OUT, .05, 1.05F);
+                setPositionAndUpdate(home.getX()+.5,home.getY(),home.getZ()+.5);
+                motionX = motionY = motionZ = 0;
+                fallDistance = 0;
+                fx(NecromancerFx.BLINK_IN, .05, 1.05F);
+            }
+            return false;
+        }
+        getNavigator().clearPath();
+        setAttackTarget(null);
+        motionX = motionY = motionZ = 0;
+        moveForward = moveStrafing = 0;
+        fallDistance = 0;
+        if (tower.crownStage == NecromancerCrown.RISING) {
+            int age = (int)Math.max(0, Math.min(180L, now - tower.crownStart));
+            boolean ready = NecromancerCrown.grow(server,tower,age);
+            flying = true;
+            if (pose() != FLOAT) play(FLOAT);
+            setNoGravity(true);
+            Vec3d aim = NecromancerCrown.flight(tower, ready ? age : Math.min(age,69));
+            setPosition(aim.x,aim.y,aim.z);
+            EntityPlayer player = target();
+            if (player != null) face(player,12F);
+            if (now % 12 == 0) fx(NecromancerFx.FLIGHT, .13, 1.35F);
+            if (ready && age >= NecromancerCrown.LAND_AT) {
+                tower.crownStage = NecromancerCrown.WAITING;
+                flying = false;
+                setNoGravity(false);
+                setPositionAndUpdate(home.getX()+.5, home.getY(), home.getZ()+.5);
+                play(STUN);
+                dataManager.set(LANDING_VIS, (int) now);
+                cue("landing", 1.03F);
+                fx(NecromancerFx.LAND, .03, 3.1F);
+                announce("necrocraft.tower.crown_wait");
+                NecromancerTower.get(server).markDirty();
+            }
+            return true;
+        }
+        if (getDistanceSq(home.getX()+.5, home.getY(), home.getZ()+.5) > 1.0) {
+            setNoGravity(false);
+            setPositionAndUpdate(home.getX()+.5, home.getY(), home.getZ()+.5);
+        }
+        long waitAge = now - tower.crownStart - NecromancerCrown.LAND_AT;
+        if (waitAge >= 12 && pose() != IDLE) play(IDLE);
+        EntityPlayer player = target();
+        if (player != null) face(player,8F);
+        if (waitAge >= 12) {
+            for (EntityPlayer fighter : fighters()) {
+                if (!NecromancerCrown.arrived(tower,fighter)) continue;
+                tower.crownStage = NecromancerCrown.DUEL;
+                nextMove = now + 22;
+                nextEcho = now + 72;
+                nextFly = Long.MAX_VALUE;
+                nextRitual = Math.max(nextRitual, now + 28);
+                setAttackTarget(fighter);
+                play(IDLE);
+                announce("necrocraft.tower.crown_duel");
+                NecromancerTower.get(server).markDirty();
+                break;
+            }
+        }
+        return true;
+    }
+
     private void tickTouchdown() {
         if (landingFx && (onGround || isInWater() || isInLava())) {
             landingFx = false;
@@ -611,6 +856,10 @@ public final class EntityNecromancer extends EntityCreature {
     /** He rises above the hall and soul stone climbs to him; while he floats he is open to blows but rains bolts on the fighters. */
     private void takeOff(WorldServer server, int phase, long now) {
         NecromancerTower.Tower tower = tower(server);
+        if (tower != null && tower.sky() && tower.crownStage == 0) {
+            startCrown(server,tower,now);
+            return;
+        }
         flightMiddle = tower == null ? getPosition() : tower.bossPos();
         flightAngle = rand.nextDouble() * Math.PI * 2;
         setPositionAndUpdate(flightMiddle.getX() + .5, flightMiddle.getY(), flightMiddle.getZ() + .5);
@@ -841,7 +1090,7 @@ public final class EntityNecromancer extends EntityCreature {
         }
     }
 
-    private void cast(WorldServer server, @Nullable EntityPlayer target, int phase, long age) {
+    private void cast(WorldServer server, @Nullable EntityLivingBase target, int phase, long age) {
         int patches = phase + 1;
         if (age == 10 && target != null) {
             marks.add(target.getPositionVector());
@@ -864,8 +1113,8 @@ public final class EntityNecromancer extends EntityCreature {
             Vec3d mark = marks.get(m);
             NecromancerSounds.play(world, new BlockPos(mark), "cast_burst", .98F);
             fxAt(NecromancerFx.CAST_BURST, mark, 2.5F);
-            for (EntityPlayer player : world.playerEntities) {
-                if (player.isSpectator()) continue;
+            for (EntityLivingBase player : combatVictims(true)) {
+                if (player instanceof EntityPlayer && ((EntityPlayer)player).isSpectator()) continue;
                 double dx = player.posX - mark.x, dz = player.posZ - mark.z;
                 if (dx * dx + dz * dz <= 2.5 * 2.5 && Math.abs(player.posY - mark.y) < 2.5) {
                     player.attackEntityFrom(DamageSource.causeMobDamage(this).setMagicDamage(), 6F + phase);
@@ -879,8 +1128,8 @@ public final class EntityNecromancer extends EntityCreature {
             if (phase == 3 && rand.nextInt(3) > 0) queued = CLEAVE;
             cue("slam", 1.26F);
             fx(NecromancerFx.SHOCKWAVE, .05, 9.5F);
-            for (EntityPlayer player : world.playerEntities) {
-                if (player.isSpectator()) continue;
+            for (EntityLivingBase player : combatVictims(true)) {
+                if (player instanceof EntityPlayer && ((EntityPlayer)player).isSpectator()) continue;
                 double dx = player.posX - posX, dz = player.posZ - posZ;
                 if (dx * dx + dz * dz > 9.5 * 9.5 || Math.abs(player.posY - posY) > 2.5 || !player.onGround) continue;
                 player.attackEntityFrom(DamageSource.causeMobDamage(this), 7F + phase);
@@ -897,7 +1146,7 @@ public final class EntityNecromancer extends EntityCreature {
     private void sweep(WorldServer server, double range, double halfAngle, float damage, double push, int wither) {
         Vec3d front = forward();
         double least = Math.cos(Math.toRadians(halfAngle));
-        for (EntityPlayer player : fighters()) {
+        for (EntityLivingBase player : combatVictims(false)) {
             double dx = player.posX - posX, dz = player.posZ - posZ, d = Math.sqrt(dx * dx + dz * dz);
             if (d > range + .4 || Math.abs(player.posY - posY) > 2.6) continue;
             if (d > 1 && halfAngle < 180 && (front.x * dx + front.z * dz) / d < least) continue;
@@ -912,7 +1161,7 @@ public final class EntityNecromancer extends EntityCreature {
     }
 
     /** Close combat: a lunging cut, and from the second phase a backhand that follows it at once. */
-    private void cleave(WorldServer server, @Nullable EntityPlayer target, int phase, long age) {
+    private void cleave(WorldServer server, @Nullable EntityLivingBase target, int phase, long age) {
         if (age == 2) cue("cleave_windup", .75F);
         if (age == 9 && target != null && getDistanceSq(target) > 6) {
             // The first cut comes with a stride, so that stepping back one pace does not dodge it.
@@ -949,7 +1198,7 @@ public final class EntityNecromancer extends EntityCreature {
      * a column of soul fire along the way he faces), so it is the same line that cuts. He tracks the target until 0.7 s,
      * then the line is locked; at 1.1 s it fires. In the last phase a second beam follows at once.
      */
-    private void beam(WorldServer server, @Nullable EntityPlayer target, int phase, long age) {
+    private void beam(WorldServer server, @Nullable EntityLivingBase target, int phase, long age) {
         Vec3d front = forward();
         Vec3d origin = new Vec3d(posX, posY + 2.2, posZ);
         if (age == 14) {
@@ -959,7 +1208,7 @@ public final class EntityNecromancer extends EntityCreature {
         if (age == 22) {
             cue("beam_fire", 1.18F);
             fx(NecromancerFx.BEAM_FIRE, 2.2, 27F);
-            for (EntityPlayer player : fighters()) {
+            for (EntityLivingBase player : combatVictims(false)) {
                 Vec3d p = new Vec3d(player.posX, player.posY + .9, player.posZ).subtract(origin);
                 double along = p.dotProduct(front);
                 if (along < 0 || along > 27) continue;
@@ -971,14 +1220,14 @@ public final class EntityNecromancer extends EntityCreature {
         }
     }
     /** He falls to shadow and steps out behind the target, and the cut follows at once. */
-    private void blink(WorldServer server, @Nullable EntityPlayer target, long age) {
+    private void blink(WorldServer server, @Nullable EntityLivingBase target, long age) {
         if (age == 5) {
             cue("blink_out", 1F);
             fx(NecromancerFx.BLINK_OUT, .05, 1.25F);
         }
         if (age == 7 && target != null) {
             NecromancerTower.Tower tower = tower(server);
-            BlockPos middle = tower == null ? getPosition() : tower.bossPos();
+            BlockPos middle = tower == null ? getPosition() : fightCentre(tower);
             Vec3d look = target.getLookVec();
             Vec3d flat = new Vec3d(look.x, 0, look.z);
             flat = flat.lengthSquared() < .01 ? new Vec3d(0, 0, 1) : flat.normalize();
@@ -988,6 +1237,8 @@ public final class EntityNecromancer extends EntityCreature {
                 double fromMiddle = (x - middle.getX() - .5) * (x - middle.getX() - .5) + (z - middle.getZ() - .5) * (z - middle.getZ() - .5);
                 AxisAlignedBB box = new AxisAlignedBB(x - .45, target.posY + .05, z - .45, x + .45, target.posY + 2.75, z + .45);
                 if (fromMiddle > 14 * 14 || !world.getCollisionBoxes(this, box).isEmpty()) continue;
+                if (tower != null && tower.sky() && tower.crownStage == NecromancerCrown.DUEL
+                        && !NecromancerCrown.upstairs(tower, new Vec3d(x,target.posY,z), 1.05)) continue;
                 setPositionAndUpdate(x, target.posY, z);
                 break;
             }
@@ -1000,7 +1251,7 @@ public final class EntityNecromancer extends EntityCreature {
         }
     }
 
-    private void summon(WorldServer server, @Nullable EntityPlayer target, int phase) {
+    private void summon(WorldServer server, @Nullable EntityLivingBase target, int phase) {
         int count = phase + 1;
         for (int i = 0; i < count; i++) {
             double a = i * 2 * Math.PI / count + rand.nextDouble();
@@ -1022,7 +1273,7 @@ public final class EntityNecromancer extends EntityCreature {
         ritual++;
         queued = IDLE;
         NecromancerTower.Tower tower = tower(server);
-        BlockPos middle = tower == null ? getPosition() : tower.bossPos();
+        BlockPos middle = tower == null ? getPosition() : fightCentre(tower);
         setPositionAndUpdate(middle.getX() + .5, middle.getY(), middle.getZ() + .5);
         getNavigator().clearPath();
         play(RITUAL);
@@ -1067,18 +1318,19 @@ public final class EntityNecromancer extends EntityCreature {
         boolean tower = fighting() && !world.isRemote && !dead;
         if (!world.isRemote) fx(NecromancerFx.DEATH, .08, 2.5F);
         super.onDeath(source);
-        if (!tower) return;
+        if (!tower || !dead) return;
         WorldServer server = (WorldServer) world;
         String boss = getUniqueID().toString();
         for (EntityLiving mob : server.getEntities(EntityLiving.class, e -> boss.equals(e.getEntityData().getString(MINION_TAG)))) mob.setDead();
         echoes.clear();
-        if (isPreview()) return; // A test boss never grants quest credit, tower chests or XP.
+        if (isPreview() || !NecromancerTower.bossKilled(server, getEntityData().getLong(NecromancerTower.BOSS_TAG), getUniqueID()))
+            return; // Only the first real victory pays any quest credit, loot or XP.
+        NecromancerCrownSoul.bossFinished(server,tower(server));
         for (EntityPlayer player : server.playerEntities) {
             if (getDistanceSq(player) > 40 * 40) continue;
             player.addExperience(600);
             player.sendStatusMessage(new TextComponentTranslation("necrocraft.tower.boss_dead"), true);
             if (player instanceof EntityPlayerMP) SystemQuests.event((EntityPlayerMP) player, SystemQuests.Kind.TOWER_BOSS, 1);
         }
-        NecromancerTower.bossKilled(server, getEntityData().getLong(NecromancerTower.BOSS_TAG));
     }
 }

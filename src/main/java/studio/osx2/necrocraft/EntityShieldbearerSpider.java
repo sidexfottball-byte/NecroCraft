@@ -81,7 +81,7 @@ public final class EntityShieldbearerSpider extends EntitySpider {
     }
 
     /** A wild spider fights players and servants; a servant only the monster it was sent after. */
-    private boolean foe(EntityLivingBase target) {return SpiderCombat.targetable(this,target);}
+    private boolean foe(EntityLivingBase target) {return SpiderCombat.targetable(this,target) || (opponent==target || phase()==IDLE && getAttackTarget()==target) && DungeonRetaliation.legal(this,target);}
 
     public int phase() {return dataManager.get(PHASE);}
     public int phaseAge() {return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
@@ -131,6 +131,11 @@ public final class EntityShieldbearerSpider extends EntitySpider {
     }
 
     private void watchServants() {
+        EntityLivingBase recent=DungeonRetaliation.recent(this,p->true);
+        if(recent!=null) {
+            if(recent!=getAttackTarget())setAttackTarget(recent);
+            return;
+        }
         EntityLivingBase current=getAttackTarget();
         for (EntityLivingBase ally : world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(12,3,12),
                 target->Servants.ownerOf(target)!=null && target.isEntityAlive() && canEntityBeSeen(target))) {

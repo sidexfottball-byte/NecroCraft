@@ -1,0 +1,15 @@
+All four sounds are original deterministic synthesis. No external recordings.
+Decoded Vorbis (mono, 44.1 kHz):
+event | duration (s) | peak (dBFS) | RMS (dBFS) | onset at -60 dBFS (ms) | bytes
+gate_stone_open | 0.721 | -7.4 | -19.5 | 2.2 | 8990
+hud_glass_click | 0.139 | -19.3 | -36.3 | 0.7 | 4388
+gate_race_warn | 0.268 | -16.9 | -27.4 | 2.9 | 5258
+gate_race_tick | 0.097 | -22.3 | -36.2 | 1.5 | 4357
+
+Source preview, NOT in-game capture. Levels unchanged.
+0.25s — gate_stone_open
+1.30s — hud_glass_click
+2.10s — gate_race_warn
+2.90s — gate_race_tick
+3.90s — gate_race_tick
+4.90s — gate_race_tick

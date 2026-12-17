@@ -2,7 +2,6 @@ package studio.osx2.necrocraft.client;
 
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.util.zip.GZIPInputStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.renderer.BufferBuilder;
@@ -55,7 +54,7 @@ final class IncubatorRenderers {
     private static float[][][] clips() {
         if(clips!=null) return clips;
         try(net.minecraft.client.resources.IResource resource=Minecraft.getMinecraft().getResourceManager().getResource(MESH);
-            DataInputStream in=new DataInputStream(new GZIPInputStream(resource.getInputStream()))) {
+            DataInputStream in=PackedSpiderMesh.open(resource.getInputStream())) {
             if(in.readInt()!=0x494e4331 || in.readUnsignedByte()!=8) throw new IOException("Incubator mesh signature");
             float[][][] result=new float[8][][];
             for(int i=0;i<result.length;i++) {

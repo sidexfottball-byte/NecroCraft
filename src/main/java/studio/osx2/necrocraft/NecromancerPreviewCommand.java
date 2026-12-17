@@ -20,7 +20,7 @@ final class NecromancerPreviewCommand extends CommandBase {
     private static final String PREFIX = "necrocraft.necromancer_preview.";
     private static final String[] ACTIONS = {"spawn", "fight", "attack", "remove"};
     private static final String[] MOVES = {"cleave", "slam", "spin", "cast", "beam", "blink",
-            "summon", "flight", "echo", "ritual", "roar", "stun", "death"};
+            "summon", "flight", "echo", "ritual", "roar", "stun", "death", "crownrift", "crownshadow", "crownseal"};
     private static final String OWNER = "necrocraft.necromancer_preview_owner";
 
     @Override public String getName() { return "necro_necromancer"; }

@@ -73,7 +73,7 @@ public final class RuneSentinel {
         RunePuzzleRooms d=RunePuzzleRooms.get(w);
         NBTTagCompound n=d.room(c);
         String slot="G"+mob.getEntityData().getInteger("Index");
-        if(!locked(n)||!mob.getUniqueID().equals(n.getUniqueId(slot)))return;
+        if(RuneItem.decommissioned(n.getInteger("Meta"))||!locked(n)||!mob.getUniqueID().equals(n.getUniqueId(slot)))return;
         n.setBoolean(slot+"Down",true);
         for(int i=0;i<n.getInteger("Sentinels");i++)if(!n.getBoolean("G"+i+"Down")){d.markDirty();return;}
         n.setInteger("Sentinels",0);
@@ -91,7 +91,7 @@ public final class RuneSentinel {
         WorldServer w=(WorldServer)mob.world;
         BlockPos c=BlockPos.fromLong(mob.getEntityData().getLong("Relic"));
         NBTTagCompound n=RunePuzzleRooms.get(w).room(c);
-        if(!locked(n)||!mob.getUniqueID().equals(n.getUniqueId("G"+mob.getEntityData().getInteger("Index")))
+        if(RuneItem.decommissioned(n.getInteger("Meta"))||!locked(n)||!mob.getUniqueID().equals(n.getUniqueId("G"+mob.getEntityData().getInteger("Index")))
             ||(mob.dimension==GateSystem.ID&&!GateData.get(w.getMinecraftServer().getWorld(0)).gates.containsKey(GateRules.instanceAt(c.getX())))){
             mob.setDead();
             return;

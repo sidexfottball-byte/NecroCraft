@@ -39,7 +39,9 @@ public final class EntityAcidSpider extends EntityMob {
     private static final class Drop {
         final Vec3d start,velocity; int age;
         final SpiderAttackVisual visual;
-        Drop(World world,Vec3d start,Vec3d velocity) {
+        final EntityLivingBase committed;
+        Drop(World world,Vec3d start,Vec3d velocity,EntityLivingBase committed) {
+            this.committed=committed;
             this.start=start;this.velocity=velocity;
             visual=SpiderAttackVisual.launch(world,SpiderAttackVisual.Shape.ACID_JET,start,velocity,GRAVITY,DROP_TICKS);
         }
@@ -58,7 +60,9 @@ public final class EntityAcidSpider extends EntityMob {
     static Vec3d trajectory(Vec3d start,Vec3d velocity,int t) {return start.add(velocity.scale(t)).addVector(0,-GRAVITY*t*t/2,0);}
     static Vec3d launchVelocity(Vec3d start,Vec3d target,int ticks) {return target.subtract(start).scale(1.0/ticks).addVector(0,GRAVITY*ticks/2,0);}
     static boolean critical(float health,float max) {return health<=max*.22F;}
-    private boolean targetable(EntityLivingBase p) {return SpiderCombat.targetable(this,p);}
+    private boolean targetable(EntityLivingBase p) {
+        return SpiderCombat.targetable(this,p) || p==aim && DungeonRetaliation.legal(this,p);
+    }
     private void state(int next) {phase=next;elapsed=0;dataManager.set(POSE,next<<8);getNavigator().clearPath();}
     private void lock(EntityLivingBase p) {
         if(!SpiderCombat.begin(this,CHARGE_TICKS+STREAM_TICKS)) return;
@@ -81,6 +85,7 @@ public final class EntityAcidSpider extends EntityMob {
             if(ticksExisted%4!=0) return;
             EntityLivingBase p=world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(19,5,19),this::targetable)
                     .stream().min(Comparator.comparingDouble(target->SpiderCombat.priority(this,target))).orElse(null);
+            p=DungeonRetaliation.prefer(this,p,t->getDistanceSq(t)<=19*19 && Math.abs(t.posY-posY)<=5);
             if(p==null) {if (Servants.ownerOf(this)==null) getNavigator().clearPath();return;}
             double range=getDistanceSq(p);
             if (Servants.ownerOf(this)!=null && range<=5 && cooldown==0 && canEntityBeSeen(p)) {
@@ -162,7 +167,7 @@ public final class EntityAcidSpider extends EntityMob {
         if(world.rayTraceBlocks(body,start,false,true,false)!=null) return;
         int flight=Math.max(4,Math.min(10,(int)Math.ceil(start.distanceTo(aim.getPositionVector())*.67)));
         Vec3d target=SpiderAim.target(start,aim,Math.min(8,flight-1),.52);
-        drops.add(new Drop(world,start,launchVelocity(start,target,flight)));
+        drops.add(new Drop(world,start,launchVelocity(start,target,flight),aim));
     }
     private void tickDrops() {
         for(Iterator<Drop> it=drops.iterator();it.hasNext();) {
@@ -171,7 +176,9 @@ public final class EntityAcidSpider extends EntityMob {
             RayTraceResult wall=world.rayTraceBlocks(a,b,false,true,false);
             if(wall!=null) b=wall.hitVec;
             EntityLivingBase target=null;double nearest=Double.POSITIVE_INFINITY;Vec3d end=b;
-            for(EntityLivingBase p:players(a,b,.30)) {
+            for(EntityLivingBase p:world.getEntitiesWithinAABB(EntityLivingBase.class,
+                    new AxisAlignedBB(a.x,a.y,a.z,b.x,b.y,b.z).grow(.30),
+                    e->SpiderCombat.targetable(this,e) || e==d.committed && DungeonRetaliation.legal(this,e))) {
                 AxisAlignedBB box=p.getEntityBoundingBox().grow(.095);
                 RayTraceResult hit=box.calculateIntercept(a,b);
                 Vec3d at=box.contains(a)?a:hit==null?null:hit.hitVec;
@@ -186,7 +193,7 @@ public final class EntityAcidSpider extends EntityMob {
         }
     }
     private List<EntityLivingBase> players(Vec3d from,Vec3d to,double pad) {
-        return world.getEntitiesWithinAABB(EntityLivingBase.class,new AxisAlignedBB(from.x,from.y,from.z,to.x,to.y,to.z).grow(pad),this::targetable);
+        return world.getEntitiesWithinAABB(EntityLivingBase.class,new AxisAlignedBB(from.x,from.y,from.z,to.x,to.y,to.z).grow(pad),e->SpiderCombat.targetable(this,e));
     }
     private void detonate() {
         Vec3d center=new Vec3d(posX,posY+.22,posZ);

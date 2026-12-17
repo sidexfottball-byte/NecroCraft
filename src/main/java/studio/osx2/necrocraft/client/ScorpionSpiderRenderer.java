@@ -3,7 +3,6 @@ package studio.osx2.necrocraft.client;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.util.WeakHashMap;
-import java.util.zip.GZIPInputStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.renderer.entity.RenderLiving;
@@ -38,7 +37,7 @@ final class ScorpionSpiderRenderer extends RenderLiving<EntityScorpionSpider> {
     private static float[][][] clips() {
         if(cached!=null) return cached;
         try(IResource resource=Minecraft.getMinecraft().getResourceManager().getResource(MESH);
-            DataInputStream in=new DataInputStream(new GZIPInputStream(resource.getInputStream()))) {
+            DataInputStream in=PackedSpiderMesh.open(resource.getInputStream())) {
             if(in.readInt()!=0x53435033 || in.readUnsignedByte()!=CLIPS) throw new IOException("Scorpion mesh signature");
             float[][][] result=new float[CLIPS][][];
             int expected=in.readUnsignedShort();

@@ -65,7 +65,8 @@ final class QueenImpact {
             double across = dz * forward.x - dx * forward.z;
             if (victim == queen || victim.posY < y - 1 || victim.posY > top
                     || !(ruin ? inRuin(depth, across) : inClaw(depth, across))
-                    || !queen.combatant(victim) || !queen.canEntityBeSeen(victim)
+                    || !(queen.combatant(victim) || !ruin && queen.canLandClawRetaliation(victim))
+                    || !queen.canEntityBeSeen(victim)
                     || !victim.attackEntityFrom(source, damage)) continue;
             // Throw in the direction the forelegs traveled as well as away from the queen.
             double sidePush = ruin ? .94 : .26;

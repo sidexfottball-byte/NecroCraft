@@ -177,7 +177,7 @@ final class LairPortals {
     static void announce(WorldServer world, BlockPos base, LairPortalKind kind) {
         // Told the way the System tells of any gate: these are its gates of rank S.
         for (EntityPlayerMP member : world.getMinecraftServer().getPlayerList().getPlayers())
-            if (member.world == world) PenaltySystem.announce(member, "necrocraft.gate.lair_opened",
+            if (member.world == world) PenaltySystem.announceOpening(member, world, base, "necrocraft.gate.lair_opened",
                     GateRules.LETTERS[kind.rank()], new TextComponentTranslation(kind.nameKey()), base.getX(), base.getY(), base.getZ());
     }
 

@@ -94,7 +94,7 @@ public final class EntityRoyalVanguard extends EntityMob {
   UUID id=owner();
   if(id!=null)return !(p instanceof EntityPlayer)&&!id.equals(p.getUniqueID())&&!id.equals(Servants.ownerOf(p))&&ServantAi.isAttackable(p);
   if(p instanceof EntityPlayer)return !((EntityPlayer)p).isSpectator()&&!((EntityPlayer)p).isCreative();
-  return Servants.ownerOf(p)!=null||p==getAttackTarget()&&!(p instanceof EntityRoyalVanguard);
+  return Servants.ownerOf(p)!=null || p==locked && DungeonRetaliation.legal(this,p) || p==getAttackTarget()&&!(p instanceof EntityRoyalVanguard);
  }
  private boolean inFront(EntityLivingBase p,double limit){
   double r=Math.toRadians(facing()),x=p.posX-posX,z=p.posZ-posZ;
@@ -134,7 +134,8 @@ public final class EntityRoyalVanguard extends EntityMob {
    dataManager.set(TIME,t);return;
   }
   if(waitTicks>0)waitTicks--;
-  EntityLivingBase p=getAttackTarget();
+  EntityLivingBase p=DungeonRetaliation.prefer(this,getAttackTarget(),p0->true);
+  if(p!=getAttackTarget())setAttackTarget(p);
   if(!eligible(p)){if(p!=null)setAttackTarget(null);return;}
   getLookHelper().setLookPositionWithEntity(p,30f,25f);
   if(getDistanceSq(p)>2.25*2.25||!canEntityBeSeen(p)||Math.abs(p.posY-posY)>1.55){

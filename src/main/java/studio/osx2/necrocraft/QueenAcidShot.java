@@ -20,6 +20,7 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
     private EntitySpiderQueen queen;
     private BlockPos intendedBlock;
     private Vec3d plagueAim;
+    private net.minecraft.entity.EntityLivingBase lockedVictim;
     private int flightLimit=20;
     private EntitySpiderQueen.AcidTarget intendedCover;
 
@@ -44,6 +45,12 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
         this.queen = queen;
         plagueAim = aim;
         launch(mouth, aim);
+    }
+
+    QueenAcidShot(WorldServer world, EntitySpiderQueen queen, Vec3d mouth, Vec3d aim,
+                 net.minecraft.entity.EntityLivingBase lockedVictim) {
+        this(world,queen,mouth,aim);
+        this.lockedVictim=lockedVictim;
     }
 
     QueenAcidShot(WorldServer world, EntitySpiderQueen queen, Vec3d mouth, Vec3d aim,int flightLimit) {
@@ -75,7 +82,7 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
         if (collision != null && collision.typeOfHit == RayTraceResult.Type.BLOCK) {
             if (!world.isRemote && plagueAim != null) {
                 Vec3d impact = collision.hitVec.add(new Vec3d(collision.sideHit.getDirectionVec()).scale(.08));
-                queen.variantAcidImpact(impact);
+                queen.variantAcidImpact(impact,lockedVictim);
                 setDead();
                 return;
             }
@@ -86,7 +93,7 @@ public final class QueenAcidShot extends Entity implements IEntityAdditionalSpaw
             return;
         }
         if (reached) {
-            queen.variantAcidImpact(plagueAim);
+            if (!world.isRemote) queen.variantAcidImpact(plagueAim,lockedVictim);
             setDead();
             return;
         }

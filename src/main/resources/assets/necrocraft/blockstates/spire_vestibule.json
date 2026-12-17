@@ -1,0 +1,61 @@
+{
+  "variants": {
+    "kind=0": {
+      "model": "necrocraft:spire/vestibule_half"
+    },
+    "kind=1": {
+      "model": "necrocraft:spire/vestibule_sign",
+      "y": 180
+    },
+    "kind=5": {
+      "model": "necrocraft:spire/vestibule_latch",
+      "y": 180
+    },
+    "kind=10": {
+      "model": "necrocraft:spire/vestibule_crown",
+      "y": 180
+    },
+    "kind=2": {
+      "model": "necrocraft:spire/vestibule_sign",
+      "y": 270
+    },
+    "kind=6": {
+      "model": "necrocraft:spire/vestibule_latch",
+      "y": 270
+    },
+    "kind=11": {
+      "model": "necrocraft:spire/vestibule_crown",
+      "y": 270
+    },
+    "kind=3": {
+      "model": "necrocraft:spire/vestibule_sign"
+    },
+    "kind=7": {
+      "model": "necrocraft:spire/vestibule_latch"
+    },
+    "kind=12": {
+      "model": "necrocraft:spire/vestibule_crown"
+    },
+    "kind=4": {
+      "model": "necrocraft:spire/vestibule_sign",
+      "y": 90
+    },
+    "kind=8": {
+      "model": "necrocraft:spire/vestibule_latch",
+      "y": 90
+    },
+    "kind=13": {
+      "model": "necrocraft:spire/vestibule_crown",
+      "y": 90
+    },
+    "kind=9": {
+      "model": "necrocraft:spire/vestibule_lamp"
+    },
+    "kind=14": {
+      "model": "necrocraft:spire/vestibule_lamp"
+    },
+    "kind=15": {
+      "model": "necrocraft:spire/vestibule_lamp"
+    }
+  }
+}

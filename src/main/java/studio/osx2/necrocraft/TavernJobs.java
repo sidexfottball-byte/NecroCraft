@@ -162,10 +162,17 @@ public final class TavernJobs {
         player.addExperienceLevel(job.levels);
         if (job.rune) {
             java.util.List<Integer> kinds = new java.util.ArrayList<Integer>();
-            for (int k = 0; k < RuneItem.KINDS.length; k++) if (RuneItem.active(k)) kinds.add(k);
-            ItemStack rune = new ItemStack(RuneItem.ITEM, 1, kinds.get(world.rand.nextInt(kinds.size())));
-            if (!player.inventory.addItemStackToInventory(rune)) player.dropItem(rune, false);
-            player.sendMessage(new TextComponentTranslation("necrocraft.tavern.job.rune.got", rune.getTextComponent()).setStyle(new Style().setColor(TextFormatting.GOLD)));
+            // Preserve the old roll; if a retired rune was rolled, don't substitute another prize.
+            for (int k = 0; k < RuneItem.KINDS.length; k++)
+                if (RuneItem.active(k) || RuneItem.decommissioned(k)) kinds.add(k);
+            int kind = kinds.get(world.rand.nextInt(kinds.size()));
+            if (RuneItem.decommissioned(kind))
+                player.sendMessage(new TextComponentTranslation("necrocraft.rune.source_retired"));
+            else {
+                ItemStack rune = new ItemStack(RuneItem.ITEM, 1, kind);
+                if (!player.inventory.addItemStackToInventory(rune)) player.dropItem(rune, false);
+                player.sendMessage(new TextComponentTranslation("necrocraft.tavern.job.rune.got", rune.getTextComponent()).setStyle(new Style().setColor(TextFormatting.GOLD)));
+            }
         }
         world.playSound(null, pos, SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.BLOCKS, .8F, 1.1F);
         player.sendMessage(new TextComponentTranslation("necrocraft.tavern.job.done", emeralds, job.levels).setStyle(new Style().setColor(TextFormatting.GREEN)));

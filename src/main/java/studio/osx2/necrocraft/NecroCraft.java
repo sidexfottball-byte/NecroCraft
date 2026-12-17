@@ -27,7 +27,7 @@ public final class NecroCraft {
         HeldTorchLight.clearBeforeSave();
         AutomaticLairPortals.cancelBuild();
         net.minecraft.server.MinecraftServer server=net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance();
-        if(server!=null) Servants.returnIssuedEquipment(server);
+        if(server!=null) { RailAspGrip.clearServer(server); Servants.returnIssuedEquipment(server); }
     }
 
     @Mod.EventHandler
@@ -37,6 +37,12 @@ public final class NecroCraft {
         GateSystem.register();
         LairWorld.register();
         SpiderGate.registerTile();
+        net.minecraftforge.fml.common.registry.GameRegistry.registerTileEntity(TavernFurniture.Suspension.class,
+                new net.minecraft.util.ResourceLocation(ID, "tavern_suspension"));
+        net.minecraftforge.fml.common.registry.GameRegistry.registerTileEntity(TavernHearthTile.class,new net.minecraft.util.ResourceLocation(ID,"tavern_safe_hearth"));
+        net.minecraftforge.fml.common.registry.GameRegistry.registerTileEntity(TavernMotion.class,new net.minecraft.util.ResourceLocation(ID,"tavern_motion"));
+        net.minecraftforge.fml.common.registry.GameRegistry.registerTileEntity(TavernFootprint.AnchorLink.class,new net.minecraft.util.ResourceLocation(ID,"tavern_furniture_link"));
+        net.minecraftforge.fml.common.registry.GameRegistry.registerTileEntity(TavernStorage.class,new net.minecraft.util.ResourceLocation(ID,"tavern_storage"));
         LairDecor.registerTile();
         SwampCocoons.registerTile();
         AbyssBoulderRoom.registerTile();
@@ -129,6 +135,15 @@ public final class NecroCraft {
         EntityMoonWolf.register(this);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"stone_idol"),EntityStoneIdol.class,"stone_idol",127,this,96,1,true);
         EntityThreshold.register(this);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"spire_projection"), SpireProjection.class,"spire_projection",183,this,48,1,false);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"seal_lamp"),EntitySealLamp.class,"seal_lamp",184,this,96,1,true,0x362a23,0xffc470);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"seal_press"),EntitySealPress.class,"seal_press",185,this,96,1,true,0x352c2a,0xe29b50);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"seal_triptych"),EntitySealTriptych.class,"seal_triptych",186,this,96,1,true,0x25282d,0x76ce92);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"stone_watcher"),EntityStoneWatcher.class,"stone_watcher",187,this,112,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"frost_elf"),EntityFrostElf.class,"frost_elf",188,this,112,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"rail_asp"),EntityRailAsp.class,"rail_asp",189,this,112,1,true,0x263e56,0xabcfa4);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"metro_clicker"),EntityMetroClicker.class,"metro_clicker",190,this,80,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"metro_coupler"),EntityMetroCoupler.class,"metro_coupler",191,this,96,1,true);
         EntityTavernSeat.register(this);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
         // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
@@ -144,6 +159,11 @@ public final class NecroCraft {
             studio.osx2.necrocraft.client.StoneIdolRender.register();
             studio.osx2.necrocraft.client.ThresholdRender.register();
             studio.osx2.necrocraft.client.TavernSeatRender.register();
+            net.minecraftforge.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(
+                    EntitySealLamp.class,studio.osx2.necrocraft.client.SealLampRender::new);
+            studio.osx2.necrocraft.client.SealPressRender.register();
+            studio.osx2.necrocraft.client.SealTriptychRender.register();
+            studio.osx2.necrocraft.client.MetroMobRender.register();
         }
     }
 
@@ -162,10 +182,16 @@ public final class NecroCraft {
         SquadCombat.register();
         NecroSounds.network();
         NecromancerFx.network();
+        WatcherInput.network();
+        RailAspInput.register();
         CocoonVisibility.network();
         ItemVenomDagger.register();
+        TavernDrinkShop.register();
+        FrostSocketMenu.register();
+        ThornsSocketMenu.register();
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerKey();
+            studio.osx2.necrocraft.client.RailAspQteClient.register();
         }
     }
 

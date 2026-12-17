@@ -2,7 +2,6 @@ package studio.osx2.necrocraft.client;
 
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.util.zip.GZIPInputStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import net.minecraft.client.renderer.BufferBuilder;
@@ -35,7 +34,7 @@ final class AnimatedSpiderMesh {
 
     static AnimatedSpiderMesh load(ResourceLocation resource,int signature,int[] durations) {
         try (IResource model=Minecraft.getMinecraft().getResourceManager().getResource(resource);
-             DataInputStream in=new DataInputStream(new GZIPInputStream(model.getInputStream()))) {
+             DataInputStream in=PackedSpiderMesh.open(model.getInputStream())) {
             int header=in.readInt(), vertices=in.readUnsignedShort(), clips=in.readUnsignedByte();
             if (header!=signature || vertices<3 || vertices>9000 || vertices%3!=0
                     || clips!=durations.length) throw new IOException("Spider mesh header");

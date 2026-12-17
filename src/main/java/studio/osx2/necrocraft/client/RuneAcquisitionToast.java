@@ -5,6 +5,7 @@ import java.util.Queue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.resources.I18n;
@@ -13,6 +14,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.relauncher.Side;
 import studio.osx2.necrocraft.NecroCraft;
 import studio.osx2.necrocraft.RuneItem;
@@ -24,6 +26,7 @@ public final class RuneAcquisitionToast {
     private static World world;
     private static int active = -1;
     private static long started;
+    private static boolean sounded;
 
     private RuneAcquisitionToast() {}
 
@@ -43,11 +46,7 @@ public final class RuneAcquisitionToast {
         if (active != meta && !PENDING.contains(meta) && PENDING.size() < 10) PENDING.add(meta);
     }
 
-    private static void box(int x, int y, int w, int h, int color) {
-        Gui.drawRect(x, y, x + w, y + h, color);
-    }
-
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void draw(RenderGameOverlayEvent.Post event) {
         if (event.getType() != RenderGameOverlayEvent.ElementType.ALL) return;
         Minecraft mc = Minecraft.getMinecraft();
@@ -58,56 +57,72 @@ public final class RuneAcquisitionToast {
             Integer next = PENDING.poll();
             active = next == null ? -1 : next;
             started = now;
+            sounded=false;
         }
         if (active < 0) return;
         float age = (now - started) * 1.0e-9F;
-        float motion = Math.max(0, 1 - age / .38F);
-        float exit = Math.max(0, (age - 4.45F) / .35F);
-        int width = Math.min(290, event.getResolution().getScaledWidth() - 12);
-        if (width < 85) return;
-        FontRenderer font = mc.fontRenderer;
+        GlassMotion.Pose pose = GlassMotion.popup(age, 4.8F - age, 0, 9, 0, 9);
+        float alpha = pose.alpha;
+        if (!pose.visible()) return;
+        ScaledResolution res = event.getResolution();
+        int sw = res.getScaledWidth(), sh = res.getScaledHeight();
+        int width = Math.min(234, Math.min(sw - 20, Math.max(168, sw * 58 / 100)));
+        if (width < 96) return;
+        FontRenderer f = SmoothFont.get();
         String id = RuneItem.KINDS[active];
-        int accent = 0xff000000 | RuneItem.COLORS[active];
-        java.util.List<String> lines = font.listFormattedStringToWidth(
-                I18n.format("necrocraft.rune.acquire." + id), width - 34);
-        int height = 88 + lines.size() * 10;
-        int x = (event.getResolution().getScaledWidth() - width) / 2;
-        int y = Math.max(4, (event.getResolution().getScaledHeight() - height) / 2);
-        y += (int) (motion * motion * 32 - exit * exit * 40);
-        int mid = x + width / 2;
+        int accent = RuneItem.COLORS[active];
+        String heading = I18n.format("necrocraft.glass.rune.tag");
+        String name = I18n.format("item.necrocraft.rune_" + id + ".name");
+        float copyScale = 1.12F;
+        java.util.List<String> titles = f.listFormattedStringToWidth("§l" + name, Math.max(30, (int)((width - 63) / 1.5F) - 1));
+        java.util.List<String> lines = f.listFormattedStringToWidth(
+                I18n.format("necrocraft.rune.acquire." + id), Math.max(52, (int)((width - 24) / copyScale) - 1));
+        int headerHeight = Math.max(46, 34 + (titles.size() - 1) * 17);
+        int height = headerHeight + 9 + lines.size() * 13 + 7;
+        int x = (sw - width) / 2;
+        int floor = SystemNotice.reserveTop(mc, res, x, width);
+        int limit = Math.max(floor, sh - height - 46);
+        int y = Math.max(floor, Math.min(limit, (sh - height) / 2 + pose.dy));
+        y = SystemNotice.avoidGlass(x, width, y, height, limit);
         GlStateManager.pushMatrix();
         try {
-            box(x - 2, y + 3, width + 4, height, 0x9003000a);
-            box(x, y, width, height, 0xff302134);
-            box(x + 2, y + 2, width - 4, height - 4, 0xf5110e1b);
-            box(x + 8, y + 9, 2, height - 18, accent);
-            box(x + width - 10, y + 9, 2, height - 18, accent);
-            int wing = (int) ((width / 2 - 16) * (1 - motion * motion));
-            box(mid - wing, y, wing * 2, 1, accent);
-            box(mid - wing, y + height - 1, wing * 2, 1, accent);
-            font.drawStringWithShadow(I18n.format("necrocraft.rune.acquire.title"),
-                    mid - font.getStringWidth(I18n.format("necrocraft.rune.acquire.title")) / 2F, y + 8, 0xffd7bfc6);
-
-            // The same baked, three-dimensional item used by the inventory and the equipped slot.
-            GlStateManager.pushMatrix();
-            try {
-                GlStateManager.translate(mid - 24, y + 21, 0);
-                GlStateManager.scale(3F, 3F, 1F);
-                RenderHelper.enableGUIStandardItemLighting();
-                mc.getRenderItem().renderItemAndEffectIntoGUI(new ItemStack(RuneItem.ITEM, 1, active), 0, 0);
-            } finally {
-                RenderHelper.disableStandardItemLighting();
-                GlStateManager.popMatrix();
+            if(!sounded&&mc.currentScreen==null&&!mc.gameSettings.hideGUI) {sounded=true; NoticeAudioClient.popup();}
+            GlassNotice.popup(x, y, width, height, accent, pose);
+            int ix = x + 29, iy = y + 25;
+            // Small inner glass tile and a luminous sign behind the real inventory model.
+            GlassNotice.shell(ix - 16, iy - 16, 32, 32, accent, alpha * .68F);
+            GlassNotice.glyph("rune", ix, iy, accent, alpha * .56F);
+            // RenderItem paints an opaque model; diminish its area alongside the glass alpha.
+            if (alpha > .032F) {
+                float side = 1.75F * (float)Math.sqrt((alpha - .032F) / .968F);
+                GlStateManager.pushMatrix();
+                try {
+                    GlStateManager.translate(ix - side * 8F, iy - side * 8F, 0);
+                    GlStateManager.scale(side, side, 1F);
+                    RenderHelper.enableGUIStandardItemLighting();
+                    mc.getRenderItem().renderItemAndEffectIntoGUI(new ItemStack(RuneItem.ITEM, 1, active), 0, 0);
+                } finally {
+                    RenderHelper.disableStandardItemLighting();
+                    GlStateManager.popMatrix();
+                }
             }
-            String name = I18n.format("item.necrocraft.rune_" + id + ".name");
-            font.drawStringWithShadow(name, mid - font.getStringWidth(name) / 2F, y + 72, accent);
-            for (int i = 0; i < lines.size(); i++) {
-                String line = lines.get(i);
-                font.drawStringWithShadow(line, mid - font.getStringWidth(line) / 2F, y + 84 + 10 * i, 0xffede5e8);
+            GlassNotice.label(f, heading, x + 56, y + 12, .91F, 0xe6dbfa, alpha);
+            int row = y + 25;
+            for (String line : titles) {
+                GlassNotice.label(f, line, x + 55, row, 1.50F, 0xfffaff, alpha);
+                row += 17;
+            }
+            int ruleY = y + headerHeight;
+            Gui.drawRect(x + 13, ruleY, x + width - 13, ruleY + 1, GlassNotice.ink(accent, .30F * alpha));
+            row = ruleY + 8;
+            for (String line : lines) {
+                GlassNotice.label(f, line, x + 12, row, copyScale, 0xf7f1ff, alpha);
+                row += 13;
             }
         } finally {
             GlStateManager.color(1F, 1F, 1F, 1F);
             GlStateManager.popMatrix();
         }
     }
+    static boolean trackingConflict() { return active >= 0; }
 }

@@ -49,6 +49,7 @@ final class StoneQueenCombat {
     private final WakeHold wakeHold = new WakeHold();
     private final Set<UUID> standingOnBack = new HashSet<>();
     private EntityPlayerMP target;
+    private EntityLivingBase biteRetaliator;
     private EntityPlayerMP wakeRider;
     private Vec3d wakeOffset;
     private EntityPlayerMP captive;
@@ -146,6 +147,13 @@ final class StoneQueenCombat {
             }
             if (selected == null || !readyToAttack || now < ready) return false;
             if (!queen.onGround || queen.squeezed()) return false;
+            biteRetaliator = queen.meleeRetaliator();
+            if (biteRetaliator != null) {
+                mark=biteRetaliator.getPositionVector();
+                face(mark);
+                start(QueenPose.BITE,9);
+                return true;
+            }
             target = selected;
             if (rotationPhase!=phase) {
                 rotationPhase=phase;
@@ -170,9 +178,11 @@ final class StoneQueenCombat {
             case BITE:
                 hold();
                 if (expired(age)) {
-                    if (target != null && queen.combatant(target) && queen.canEntityBeSeen(target)
-                            && target.getDistanceSq(queen) < 25 && hit(target,6,heading,.32,.1))
-                        QueenVariantCombat.abyssBiteEffect(target);
+                    EntityLivingBase victim = biteRetaliator == null ? target : biteRetaliator;
+                    if (victim != null && (biteRetaliator == null ? queen.combatant(victim) : queen.canLandRetaliation(victim))
+                            && queen.canEntityBeSeen(victim) && victim.getDistanceSq(queen) < 25
+                            && hit(victim,6,heading,.32,.1)) QueenVariantCombat.abyssBiteEffect(victim);
+                    biteRetaliator=null;
                     start(QueenPose.BITE_STRIKE);
                 }
                 return true;
@@ -634,6 +644,7 @@ final class StoneQueenCombat {
         queen.hideForAmbush(false);
         struck.clear();
         target = null;
+        biteRetaliator = null;
     }
 
     void reset() {

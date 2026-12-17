@@ -52,6 +52,7 @@ public final class SystemQuests {
         FLAWLESS("flawless", Kind.FLAWLESS, 10, Type.DAILY, new Reward(110, 3, 0)),
         DUEL("duel", Kind.DUEL, 1, Type.DAILY, new Reward(120, 3, 0)),
         HARVEST("harvest", Kind.HARVEST, 3, Type.DAILY, new Reward(100, 3, 0)),
+        // Retired world event. Keep this ordinal and an already-earned reward in old books.
         FALLING_STAR("falling_star", Kind.METEOR, 1, Type.DAILY, new Reward(150, 4, 0)),
         GATE_RACE("gate_race", Kind.GATE_RACE, 1, Type.DAILY, new Reward(160, 5, 0)),
         BURGLAR("burglar", Kind.THIEF, 2, Type.DAILY, new Reward(90, 3, 0)),
@@ -97,7 +98,7 @@ public final class SystemQuests {
         /** Counted on its own, never taken or dropped. */
         boolean lasting() { return type == Type.CHAIN || type == Type.HIDDEN; }
         /** Played out on request: the page shows a button that begins it. */
-        boolean staged() { return this == DUEL || this == FALLING_STAR || mandate(); }
+        boolean staged() { return this == DUEL || mandate(); }
 
         @Nullable
         static Quest byId(String id) {
@@ -152,7 +153,17 @@ public final class SystemQuests {
     }
 
     static void refresh(NBTTagCompound b,long ignored) {
-        if(b.getInteger("QuestBook")==3)return;
+        if(b.getInteger("QuestBook")==3){
+            // An unfinished retired quest must not block the queue or count as a failure.
+            if(b.hasKey("Active", Constants.NBT.TAG_LIST)
+                    && Quest.FALLING_STAR.id.equals(active(b).getCompoundTagAt(0).getString("Id"))
+                    && drop(b,Quest.FALLING_STAR) && activeCount(b)==0) {
+                b.removeTag("QuestEnd");
+                b.removeTag("QuestSpan");
+                b.removeTag("QuestNotice");
+            }
+            return;
+        }
         if(b.hasKey("Active"))b.setTag("ArchivedOrders",active(b).copy());
         b.removeTag("Active");
         b.removeTag("Penalty");
@@ -225,9 +236,10 @@ public final class SystemQuests {
 
     @SubscribeEvent
     public static void questTick(net.minecraftforge.fml.common.gameevent.TickEvent.PlayerTickEvent e) {
-        if(e.phase!=net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END || !(e.player instanceof EntityPlayerMP)
-                || e.player.ticksExisted%20!=0 || !e.player.isEntityAlive() || e.player.isSpectator())return;
+        if(e.phase!=net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END || !(e.player instanceof EntityPlayerMP))return;
         EntityPlayerMP p=(EntityPlayerMP)e.player;
+        raceCueTick(p);
+        if(p.ticksExisted%20!=0 || !p.isEntityAlive() || p.isSpectator())return;
         BestiaryProgress data=BestiaryProgress.get(p);
         if(data==null)return;
         NBTTagCompound b=data.system;
@@ -364,6 +376,45 @@ public final class SystemQuests {
                 || ready(b,Quest.GATE_RACE) || GateRules.instanceAt(p.posX)!=b.getInteger("RaceGate"))return -1;
         long elapsed=p.getServer().getWorld(0).getTotalWorldTime()+1-b.getLong("RaceStamp");
         return (int)Math.max(0,6600L-elapsed);
+    }
+
+    // Server-only observations. Loading an existing quest or requesting a UI sync cannot synthesize a cue.
+    private static final java.util.Map<EntityPlayerMP, RaceCue> RACE_CUES = new java.util.WeakHashMap<>();
+
+    private static final class RaceCue {
+        final int gate, ticks;
+        final long stamp;
+
+        RaceCue(int gate, long stamp, int ticks) { this.gate=gate; this.stamp=stamp; this.ticks=ticks; }
+    }
+
+    private static void raceCueTick(EntityPlayerMP player) {
+        if (player.dimension != GateSystem.ID || !player.isEntityAlive() || player.isSpectator()) {
+            RACE_CUES.remove(player);
+            return;
+        }
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        NBTTagCompound b = progress == null ? null : progress.system;
+        int left = b == null ? -1 : raceTicks(player, b);
+        if (left < 20 || left > 201) {
+            RACE_CUES.remove(player);
+            return;
+        }
+        int id = b.getInteger("RaceGate");
+        long stamp = b.getLong("RaceStamp");
+        net.minecraft.world.WorldServer world = player.getServer().getWorld(0);
+        GateData.Gate gate = GateData.get(world).gates.get(id);
+        if (gate == null || gate.rank != 1 || gate.private_() || gate.broken || gate.cleared
+                || stamp <= 0L || gate.raceStart != stamp) {
+            RACE_CUES.remove(player);
+            return;
+        }
+        RaceCue previous = RACE_CUES.get(player);
+        if (previous != null && previous.gate == id && previous.stamp == stamp) {
+            if (previous.ticks == left) return;
+            if (left + 1 == previous.ticks && NoticeCues.isRaceCue(left)) NoticeCues.race(player, left);
+        }
+        RACE_CUES.put(player, new RaceCue(id, stamp, left));
     }
 
     private static void moonDefeated(EntityHollowMoon boss) {

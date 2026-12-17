@@ -25,7 +25,7 @@ public final class EntityParasiteSpider extends EntityMob {
     private static final DataParameter<Integer> POSE=EntityDataManager.createKey(EntityParasiteSpider.class,DataSerializers.VARINT);
     private static final DataParameter<Integer> HOST=EntityDataManager.createKey(EntityParasiteSpider.class,DataSerializers.VARINT);
     private int phase,elapsed,cooldown=14;
-    private EntityLivingBase intended;
+    private EntityLivingBase intended, responseVictim;
     private UUID previous;
     private Vec3d launchStart;
     private double lastX,lastZ,lastBackSpeed;
@@ -54,6 +54,7 @@ public final class EntityParasiteSpider extends EntityMob {
         if(e==null || e==this || !e.isEntityAlive() || e.world!=world || isOnSameTeam(e) || e.height<.37F) return false;
         if(Servants.ownerOf(this)!=null)
             return PetOrders.takesCombatOrders(this) && e==getAttackTarget() && ServantAi.isAttackable(e);
+        if(e==responseVictim && DungeonRetaliation.legal(this,e)) return true;
         if(e instanceof IMob && !SpiderCombat.targetable(e)) return false;
         if(e instanceof EntityPlayer) {
             EntityPlayer p=(EntityPlayer)e;return !p.isCreative() && !p.isSpectator() && !p.capabilities.disableDamage;
@@ -166,6 +167,7 @@ public final class EntityParasiteSpider extends EntityMob {
             return;
         }
         if(ticksExisted%4!=0) return;
+        responseVictim=null;
         boolean servant=Servants.ownerOf(this)!=null;
         if(servant) {
             intended=getAttackTarget();
@@ -175,6 +177,9 @@ public final class EntityParasiteSpider extends EntityMob {
                     e->eligible(e) && !e.isRiding() && (cooldown==0 || !e.getUniqueID().equals(previous)) && freeHost(e))
                     .stream().min(Comparator.<EntityLivingBase>comparingInt(e->SpiderCombat.targetable(e)?0:1)
                             .thenComparingDouble(e->SpiderCombat.priority(this,e))).orElse(null);
+            EntityLivingBase reply=DungeonRetaliation.recent(this,e->e.height>=.37F && !e.isRiding()
+                    && (cooldown==0 || !e.getUniqueID().equals(previous)) && freeHost(e));
+            if(reply!=null){intended=reply;responseVictim=reply;}
             if(intended==null) {getNavigator().clearPath();return;}
         }
         if(cooldown==0 && getDistanceSq(intended)<=30 && onGround && canEntityBeSeen(intended)

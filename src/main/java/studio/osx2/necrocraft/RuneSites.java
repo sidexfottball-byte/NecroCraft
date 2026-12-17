@@ -27,6 +27,7 @@ public final class RuneSites {
         if (player.isSpectator() || !player.isEntityAlive() || player.getDistanceSqToCenter(e.getPos()) > 36) return;
         WorldServer w = player.getServerWorld();
         int meta = RunePuzzleRooms.atAltar(w,e.getPos());
+        if (RuneItem.decommissioned(meta)){e.setCanceled(true);retiredSource(player);return;}
         if (!RuneItem.active(meta)) return;
         e.setCanceled(true);
         if (meta == 13 || meta == 14) {
@@ -39,8 +40,14 @@ public final class RuneSites {
         else if (!award(player,meta)) tell(player,"claimed");
     }
 
+    static void retiredSource(EntityPlayerMP p){tell(p,"source_retired");}
+
     private static void tell(EntityPlayerMP p,String key) {
         p.sendStatusMessage(new TextComponentTranslation("necrocraft.rune."+key),true);
+    }
+
+    static int earnedMask(BestiaryProgress progress) {
+        return progress.system.getInteger(EARNED);
     }
 
     static boolean award(EntityPlayerMP player, int meta) {

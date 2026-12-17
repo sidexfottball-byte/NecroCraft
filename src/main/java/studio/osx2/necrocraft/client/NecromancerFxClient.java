@@ -31,7 +31,7 @@ import static studio.osx2.necrocraft.NecromancerFx.*;
 public final class NecromancerFxClient {
     private static final int CAP = 144;
     private static final int[] LIFE = {15, 18, 19, 18, 10, 11, 13, 11, 16, 11, 24, 58, 18,
-            20, 19, 22, 22, 17, 7, 9, 18, 22, 39, 13, 11, 14};
+            20, 19, 22, 22, 17, 7, 9, 18, 22, 39, 13, 11, 14, 16, 11, 20, 9, 23, 11, 29, 16, 30, 23, 23};
     private static final int JADE = 0x51F6AD, MINT = 0xC8FFE3, DEEP = 0x146B58, VOID = 0x0B2829,
             BONE = 0xF5DCAD, WARM = 0xDFA869, ROYAL = 0xAD83F1, SHADE = 0x42336D, PALE = 0xE2D9FF,
             DARK = 0x11151D;
@@ -247,6 +247,10 @@ public final class NecromancerFxClient {
                     GlStateManager.translate(p.x, p.y, p.z);
                     GlStateManager.rotate(180F - track.facing, 0F, 1F, 0F);
                     GlStateManager.scale(track.size, track.size, track.size);
+                    // Bank around the chest, not the feet; never displace the network route.
+                    GlStateManager.translate(0, .96, 0);
+                    GlStateManager.rotate((float) track.lean, 0, 0, 1);
+                    GlStateManager.translate(0, -.96, 0);
                     echoModel.draw(glide, track.cycle, hover, track.cycle, track.moving);
                 } finally {
                     GlStateManager.popMatrix();
@@ -268,7 +272,7 @@ public final class NecromancerFxClient {
         long updated;
         Vec3d position;
         float facing, size;
-        double moving, cycle;
+        double moving, cycle, pace, lean;
 
         EchoTrack(Vec3d at, float yaw, float size, long arrival, long source) {
             samples.add(new EchoSample(at, yaw, source));
@@ -299,7 +303,7 @@ public final class NecromancerFxClient {
                     barrier = source;
                     position = point;
                     facing = yaw;
-                    moving = 0;
+                    moving = pace = lean = 0;
                     sourceFrame = source - BUFFER;
                 }
                 updated = arrival;
@@ -344,8 +348,14 @@ public final class NecromancerFxClient {
             double turn = shortest(goal.yaw - facing) * -Math.expm1(-elapsed * 1.35);
             facing += (float) Math.max(-28 * elapsed, Math.min(28 * elapsed, turn));
             double speed = position.subtract(previous).lengthVector() / elapsed;
-            double movingGoal = Math.max(0, Math.min(1, (speed - .025) / .16));
-            moving += (movingGoal - moving) * -Math.expm1(-elapsed * .72);
+            // Network strides are discrete, the cloth is not. Filter the speed
+            // before choosing a gait and bank softly into changes of heading.
+            pace += (speed - pace) * -Math.expm1(-elapsed * .47);
+            double goalMix = Math.max(0, Math.min(1, (pace - .018) / .17));
+            goalMix *= goalMix * (3 - 2 * goalMix);
+            moving += (goalMix - moving) * -Math.expm1(-elapsed * .36);
+            double bank = Math.max(-10, Math.min(10, -turn / elapsed * .55)) * moving;
+            lean += (bank - lean) * -Math.expm1(-elapsed * .40);
             cycle += elapsed * (.86 + .34 * moving) / 20.0;
         }
 
@@ -410,6 +420,16 @@ public final class NecromancerFxClient {
                     pixel(b, m, (.042 + .023 * i) * s, a, i == 1 ? MINT : JADE, 128 * f);
                 }
                 break;
+            case CROWN_RIFT_TELL: case CROWN_RIFT_HIT:
+                crownLane(b,p,fx,t); break;
+            case CROWN_DASH_TELL: case CROWN_DASH_HIT:
+                crownDash(b,p,fx,t); break;
+            case CROWN_SEAL_TELL: case CROWN_SEAL_HIT: case CROWN_SAFE:
+                crownArc(b,p,fx,t); break;
+            case CROWN_LAMP_TELL: case CROWN_LAMP_RISE: case CROWN_LAMP_FALL:
+                crownLamp(b,p,fx,t); break;
+            case CROWN_ORBS:
+                crownOrbs(b,p,fx,t); break;
             case CAST_CHARGE:
                 orbit(b, p, fx, t, s, JADE, MINT, 7);
                 break;
@@ -519,6 +539,123 @@ public final class NecromancerFxClient {
                 break;
         }
     }
+
+    private static void crownLamp(BufferBuilder b, Vec3d p, Fx fx, double t) {
+        boolean tell = fx.kind == CROWN_LAMP_TELL, rise = fx.kind == CROWN_LAMP_RISE;
+        double flare = tell ? .22 + .78 * Math.min(1,t*3) : (1 - t)*(1 - .5*t);
+        double r = (tell ? 1 : .48+.72*t)*fx.size;
+        ring(b,p,r,.085,.008,-t*1.1,8,.74,WARM,185*flare);
+        ring(b,p,r*.70,.035,.014,t*.8,4,.85,JADE,145*flare);
+        for (int i = 0; i < 8; i++) {
+            double a = i * TAU / 8.0;
+            Vec3d foot = radial(p,a,r*.84,.03);
+            Vec3d top = radial(foot,a,r*(rise ? -.24*t : tell ? -.08 : .35*t),
+                    tell ? .10 + .62*t*t : (rise ? 1.75 : .68)*Math.sin(t*Math.PI));
+            stroke(b,foot,top,(tell ? .042 : .078)*flare,a,i%2 == 0 ? WARM : MINT,215*flare);
+            if (!tell) pixel(b,top,.09*flare,a+t*2,i%2==0?BONE:JADE,220*flare);
+        }
+    }
+
+    private static void crownLane(BufferBuilder b, Vec3d p, Fx fx, double t) {
+        double a=fx.angle, r=fx.size;
+        Vec3d d=direction(a), side=direction(a+Math.PI*.5);
+        boolean tell=fx.kind==CROWN_RIFT_TELL;
+        double alpha=tell ? 135+44*Math.sin(t*Math.PI) : 222*Math.pow(1-t,.87);
+        for (int s : new int[]{-1,1}) {
+            Vec3d centre=p.add(side.scale(1.20*s));
+            if (tell) {
+                plate(b,centre.add(d.scale((r+.52)*.5)).addVector(0,.026,0),.55,(r-.52)*.5,a,0x842C2D,58+55*t);
+                for (int k : new int[]{-1,1}) {
+                    Vec3d rail=centre.add(side.scale(k*.55)).addVector(0,.034,0);
+                    stroke(b,rail.add(d.scale(.52)),rail.add(d.scale(r)),.025,a,WARM,alpha);
+                }
+                for (double at=.78;at<r-.26;at+=.85)
+                    chevron(b,centre.add(d.scale(at)).addVector(0,.048,0),a,.31,0xFFAA7D,alpha);
+            } else {
+                for (double at=.63;at<r;at+=.54) {
+                    double sign=((int)(at/.54+s)&1)==0?1:-1;
+                    Vec3d base=centre.add(d.scale(at)).addVector(0,.065,0);
+                    Vec3d b0=base.add(side.scale(-.54)), b1=base.add(side.scale(.54));
+                    Vec3d tip=base.add(side.scale(.16*sign)).add(d.scale(.24)).addVector(0,(.58+.52*Math.sin(at*2.7))*(1-t),0);
+                    quad(b,b0,b1,tip,tip,JADE,alpha);
+                    stroke(b,b0,tip,.028,a,MINT,alpha);
+                    stroke(b,tip,base.add(d.scale(.52)),.020,a,VOID,alpha);
+                }
+            }
+        }
+    }
+
+    private static void chevron(BufferBuilder b, Vec3d p, double a, double s, int color, double alpha) {
+        Vec3d tip=p.add(direction(a).scale(s*.65)), heel=p.subtract(direction(a).scale(s*.55));
+        Vec3d wing=direction(a+Math.PI*.5).scale(s);
+        stroke(b,heel.add(wing),tip,.026,a,color,alpha);
+        stroke(b,heel.subtract(wing),tip,.026,a,color,alpha);
+    }
+
+    private static void crownDash(BufferBuilder b,Vec3d p,Fx fx,double t) {
+        double a=fx.angle,r=fx.size;
+        Vec3d ahead=direction(a), side=direction(a+Math.PI*.5);
+        if (fx.kind==CROWN_DASH_TELL) {
+            double alpha=158+37*Math.sin(Math.PI*t);
+            plate(b,p.add(ahead.scale((r+.18)*.5)).addVector(0,.025,0),.76,(r-.18)*.5,a,0x914837,62+t*48);
+            for (double d=.32;d<r;d+=.67)
+                chevron(b,p.add(ahead.scale(d)).addVector(0,.047,0),a,.47,0xFFD597,alpha);
+            for (int s : new int[]{-1,1}) {
+                Vec3d ghost=p.add(side.scale(s*(1.60+.7*t))).add(ahead.scale(.55+.8*t));
+                apparition(b,ghost,new Fx(ECHO,ghost,(float)(-Math.toDegrees(a)),1.28F,0,1,fx.start), .22+t*.65);
+                for (int i=0;i<4;i++) {
+                    Vec3d cross=ghost.add(ahead.scale(.55+i*.66)).addVector(0,.04,0);
+                    plate(b,cross,.29,.12,a,SHADE,116*(1-t));
+                }
+            }
+        } else {
+            for (int i=0;i<5;i++) {
+                double lateral=(i-2)*.19;
+                Vec3d origin=p.add(side.scale(lateral)).addVector(0,.27+i*.21,0);
+                Vec3d tip=origin.add(ahead.scale(r));
+                stroke(b,origin,tip,.033+.028*(1-t),a,i%2==0?MINT:JADE,204*(1-t));
+            }
+            fan(b,p.add(ahead.scale(r)),fx,t,.69,.8,JADE,MINT,11,false);
+        }
+    }
+
+    private static void crownArc(BufferBuilder b,Vec3d p,Fx fx,double t) {
+        double a=fx.angle, r=fx.size;
+        if (fx.kind==CROWN_SAFE) {
+            for (double d : new double[]{2.16,3.54,4.92,5.68}) {
+                chevron(b,radial(p,a,d,.047),a,.28,MINT,164*(1-t*.58));
+                plate(b,radial(p,a,d+.26,.035),.08,.12,a,JADE,160*(1-t*.58));
+            }
+            return;
+        }
+        double ar=Math.toRadians(37);
+        boolean warn=fx.kind==CROWN_SEAL_TELL;
+        for (int i=0;i<12;i++) {
+            double lo=a-ar+2*ar*i/12, hi=a-ar+2*ar*(i+1)/12;
+            if (warn) {
+                band(b,p,lo,hi,1.28,r,.032,.032,0xAA5941,55+44*t);
+                band(b,p,lo,hi,r-.060,r,.047,.047,0xFFC185,170);
+                band(b,p,lo,hi,1.28,1.36,.051,.051,0xFFC185,120);
+                if (i%2==0) stroke(b,radial(p,lo,1.30,.052),radial(p,hi,r,.052),.015,a,WARM,83+45*t);
+            } else {
+                double h=.20+1.11*Math.sin(Math.PI*t)*(1-i%3*.16);
+                band(b,p,lo,hi,1.28,r,.055,h,JADE,164*Math.pow(1-t,1.2));
+                Vec3d q=radial(p,(lo+hi)*.5,r-.15,h*.95);
+                pixel(b,q,.08*(1-t),a,i%2==0?MINT:BONE,214*(1-t));
+            }
+        }
+    }
+
+    private static void crownOrbs(BufferBuilder b,Vec3d p,Fx fx,double t) {
+        Vec3d p0=p.add(direction(fx.angle).scale(.76));
+        for (int i=0;i<3;i++) {
+            double a=fx.angle+(i-1)*.86+t*.62;
+            Vec3d m=radial(p0,a,.74+t*.38,.44*Math.sin(Math.PI*t)+.21*i);
+            pixel(b,m,.095+.035*Math.sin(Math.PI*t),a,BONE,220*(1-t*.6));
+            ring(b,m,.32,.034,.03,a,6,.83,MINT,151*(1-t*.6));
+        }
+    }
+
 
     private static void seal(BufferBuilder b, Vec3d p, Fx fx, double t, boolean bolt) {
         double s = fx.size, y = .042, build = .82 + .18 * Math.min(1, t * 6);

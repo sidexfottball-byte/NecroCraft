@@ -145,6 +145,13 @@ public final class VoidGuardianEncounter {
         return false;
     }
 
+    static boolean tracks(VoidWing wing,UUID id){
+        NBTTagCompound n=wing.state;
+        if(!ready(wing))return false;
+        for(int i=0;i<size(n);i++)if(n.hasUniqueId(key(i))&&n.getUniqueId(key(i)).equals(id))return true;
+        return false;
+    }
+
     static boolean defeated(VoidWing wing,UUID id){
         NBTTagCompound n=wing.state;
         if(!ready(wing))return false;

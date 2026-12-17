@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.entity.Entity;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.monster.EntityVindicator;
@@ -79,6 +80,7 @@ public final class TavernRaid extends WorldSavedData {
         t.setInteger("Y", origin.getY());
         t.setInteger("Z", origin.getZ());
         t.setInteger("State", IDLE);
+        t.setBoolean("SafeHearth", true);
         t.setLong("Next", w.getTotalWorldTime() + 36000 + w.rand.nextInt(36000));
         d.taverns.appendTag(t);
         d.markDirty();
@@ -114,6 +116,10 @@ public final class TavernRaid extends WorldSavedData {
         for (int i = 0; i < d.taverns.tagCount(); i++) {
             NBTTagCompound t = d.taverns.getCompoundTagAt(i);
             BlockPos o = new BlockPos(t.getInteger("X"), t.getInteger("Y"), t.getInteger("Z"));
+            if (!t.getBoolean("SafeHearth") && migrateHearth(w,o)) {
+                t.setBoolean("SafeHearth",true);
+                d.markDirty();
+            }
             int state = t.getInteger("State");
             if (state == IDLE) {
                 if (TavernFestival.on(w)) feast(w, t, o);
@@ -125,6 +131,33 @@ public final class TavernRaid extends WorldSavedData {
             }
             if (t.getInteger("State") != state) d.markDirty();
         }
+    }
+
+    /** Replaces only recognizable components of the recorded original fireplace, not players' fires or builds. */
+    private static boolean migrateHearth(WorldServer w, BlockPos origin) {
+        BlockPos first=origin.add(6,2,8), last=origin.add(9,2,10);
+        if (!w.isAreaLoaded(first,last)) return false;
+        int original=0;
+        for(int i=0;i<4;i++){
+            BlockPos p=first.east(i);
+            if(w.getBlockState(p.south().down()).getBlock()==net.minecraft.init.Blocks.NETHERRACK
+                    && orange(w.getBlockState(p.up()))) original++;
+        }
+        if(original<3) return true;
+        for(int i=0;i<4;i++){
+            BlockPos p=first.east(i);
+            if(w.getBlockState(p.south().down()).getBlock()!=net.minecraft.init.Blocks.NETHERRACK) continue;
+            IBlockState fire=w.getBlockState(p.south());
+            if(fire.getBlock()==net.minecraft.init.Blocks.FIRE) w.setBlockState(p.south(),net.minecraft.init.Blocks.NETHER_BRICK.getDefaultState(),3);
+            if(!orange(w.getBlockState(p)) || !orange(w.getBlockState(p.up()))) continue;
+            w.setBlockState(p,TavernFurniture.hallHearth(i,true),3);
+            w.setBlockToAir(p.up());
+        }
+        return true;
+    }
+    private static boolean orange(IBlockState s) {
+        return s.getBlock()==net.minecraft.init.Blocks.STAINED_GLASS
+            && s.getValue(net.minecraft.block.BlockStainedGlass.COLOR)==net.minecraft.item.EnumDyeColor.ORANGE;
     }
 
     /** Tells the people nearby, once per feast, that the evening has begun. */
@@ -267,10 +300,15 @@ public final class TavernRaid extends WorldSavedData {
         }
         if (rare.isEmpty()) {
             List<Integer> kinds = new ArrayList<Integer>();
-            for (int k = 0; k < RuneItem.KINDS.length; k++) if (RuneItem.active(k)) kinds.add(k);
-            rare = new ItemStack(RuneItem.ITEM, 1, kinds.get(p.getRNG().nextInt(kinds.size())));
+            // Keep the same roll even for a retired rune; no substitute is granted.
+            for (int k = 0; k < RuneItem.KINDS.length; k++)
+                if (RuneItem.active(k) || RuneItem.decommissioned(k)) kinds.add(k);
+            int kind = kinds.get(p.getRNG().nextInt(kinds.size()));
+            if (RuneItem.decommissioned(kind))
+                p.sendMessage(new TextComponentTranslation("necrocraft.rune.source_retired"));
+            else rare = new ItemStack(RuneItem.ITEM, 1, kind);
         }
-        gifts.add(rare);
+        if (!rare.isEmpty()) gifts.add(rare);
         // now and then the host parts with a blade from his cellar
         if (p.getRNG().nextInt(100) < 30) {
             String[] blades = {"venom_dagger", "frost_sword", "storm_sword", "fang_sword", "shadow_sword"};
@@ -280,6 +318,10 @@ public final class TavernRaid extends WorldSavedData {
         for (ItemStack stack : gifts) if (!p.inventory.addItemStackToInventory(stack)) p.dropItem(stack, false);
         p.world.playSound(null, p.getPosition(), SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, .8F, 1F);
         p.sendMessage(host(host.getCustomNameTag(), "necrocraft.tavern.raid.thanks"));
-        p.sendMessage(new TextComponentTranslation("necrocraft.tavern.raid.gift", gifts.size() > 2 ? rare.getTextComponent().appendText(", ").appendSibling(gifts.get(2).getTextComponent()) : rare.getTextComponent()).setStyle(new Style().setColor(TextFormatting.GOLD)));
+        if (gifts.size() > 1) {
+            ITextComponent names = gifts.get(1).getTextComponent();
+            if (gifts.size() > 2) names.appendText(", ").appendSibling(gifts.get(2).getTextComponent());
+            p.sendMessage(new TextComponentTranslation("necrocraft.tavern.raid.gift", names).setStyle(new Style().setColor(TextFormatting.GOLD)));
+        }
     }
 }

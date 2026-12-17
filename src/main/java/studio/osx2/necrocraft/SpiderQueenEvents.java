@@ -227,7 +227,7 @@ public final class SpiderQueenEvents {
     }
 
     @Nullable
-    private static EntitySpiderQueen owner(EntityLivingBase helper) {
+    static EntitySpiderQueen owner(EntityLivingBase helper) {
         if (!(helper.world instanceof WorldServer) || !isHelper(helper)) return null;
         Entity owner = ((WorldServer) helper.world).getEntityFromUuid(helper.getEntityData().getUniqueId(QUEEN));
         return owner instanceof EntitySpiderQueen ? (EntitySpiderQueen) owner : null;
@@ -248,6 +248,10 @@ public final class SpiderQueenEvents {
             ((EntityLiving) spider).setAttackTarget(target != null && ServantAi.isAttackable(target) ? target : null);
         } else if ((spider instanceof EntityCaveSpider || spider instanceof EntityIncubatorSpider && queen.variant()==QueenVariant.ABYSS) && spider.getEntityData().getBoolean(THEMED_BROOD)) {
             QueenVariantCombat.tickBrood((EntityLiving) spider, queen);
+        } else {
+            EntityLiving mob=(EntityLiving)spider;
+            EntityLivingBase recent=DungeonRetaliation.recent(mob,e->true);
+            if(recent!=null && !mob.isSwingInProgress && !mob.isHandActive())mob.setAttackTarget(recent);
         }
     }
 

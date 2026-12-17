@@ -36,7 +36,7 @@ import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 /**
- * The quests that need a stage of their own: a duel without servants, a fallen star, the night's mark, a crystal to hold
+ * The quests that need a stage of their own: a duel without servants, the night's mark, a crystal to hold
  * and a thief to run down (see Robbery). Nothing here is saved: leaving, dying or running out of time ends the attempt, and it may be
  * begun again the same day.
  */
@@ -180,13 +180,6 @@ public final class Challenges {
                 hunter.setAttackTarget(player);
                 return true;
             }
-            case FALLING_STAR: {
-                run.limit = 6000;
-                if (!SoulMeteor.fall(world, player)) return false;
-                run.point = SoulMeteor.lastCore;
-                run.cast.addAll(SoulMeteor.lastGuards);
-                return true;
-            }
             case MARK:
                 run.limit = 3600;
                 return true;
@@ -210,6 +203,7 @@ public final class Challenges {
             case MANHUNT:
                 run.limit = Robbery.TIME;
                 run.robbery = Robbery.begin(world, player, run.cast, TAG);
+                if (run.standalone && run.robbery != null) run.robbery.allowChunkReturn();
                 return run.robbery != null;
             default:
                 return false;
@@ -303,20 +297,6 @@ public final class Challenges {
                 if (player.getDistanceSq(hunter) > 40 * 40) {
                     fail(player, "fled");
                     return;
-                }
-                break;
-            }
-            case FALLING_STAR: {
-                run.bar.setPercent(1 - run.age / (float) run.limit);
-                boolean there = player.getDistanceSqToCenter(run.point) < 14 * 14;
-                if (run.cast.isEmpty() && there) {
-                    win(player);
-                    return;
-                }
-                if (run.age % 40 == 0) {
-                    say(player, "star", (int) Math.sqrt(player.getDistanceSqToCenter(run.point)), run.cast.size());
-                    world.spawnParticle(player, EnumParticleTypes.END_ROD, true, run.point.getX() + .5, run.point.getY() + 9,
-                            run.point.getZ() + .5, 40, .2, 6, .2, .01);
                 }
                 break;
             }
@@ -429,8 +409,8 @@ public final class Challenges {
     }
 
     private static void clear(Run run) {
-        // A fallen star's guards belong to the crater and stay there.
-        if (run.quest != SystemQuests.Quest.FALLING_STAR) for (Entity entity : run.cast) if (!entity.isDead) {
+        if (run.standalone && run.robbery != null) run.robbery.rebind();
+        for (Entity entity : run.cast) if (!entity.isDead) {
             if (run.quest == SystemQuests.Quest.MANHUNT)
                 VoidGuardianFx.emit(run.world, 6, entity.posX, entity.posY + .5, entity.posZ, 4, .18);
             else run.world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, entity.posX, entity.posY + 1, entity.posZ, 15, .3, .6, .3, .02);
@@ -448,10 +428,17 @@ public final class Challenges {
         if (run != null) clear(run);
     }
 
-    /** Whatever was saved with a chunk belongs to an attempt that is over. */
+    /** Ignore old challenge actors; only the exact runner of a live personal chase may rejoin. */
     @SubscribeEvent
     public static void join(EntityJoinWorldEvent event) {
-        if (!event.getWorld().isRemote && !casting && event.getEntity().getEntityData().getBoolean(TAG)) event.setCanceled(true);
+        Entity entity = event.getEntity();
+        if (event.getWorld().isRemote || casting || !entity.getEntityData().getBoolean(TAG)) return;
+        for (Map.Entry<UUID, Run> entry : RUNS.entrySet()) {
+            Run run = entry.getValue();
+            if (run.standalone && run.quest == SystemQuests.Quest.MANHUNT && run.world == event.getWorld()
+                    && run.robbery != null && run.robbery.allowReturn(entity, entry.getKey())) return;
+        }
+        event.setCanceled(true);
     }
 
     /** A duel is fought alone: no servant's blow reaches the duellist. */

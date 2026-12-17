@@ -42,6 +42,10 @@ final class LairPortalCommand extends CommandBase {
         if (args.length == 1) {
             LairPortalKind kind = LairPortalKind.byId(args[0]);
             if (!kind.id.equals(args[0])) throw new CommandException(getUsage(sender));
+            if (kind == LairPortalKind.NECROMANCER) {
+                if (!AutomaticLairPortals.open(world,player,base,forward,kind)) throw new CommandException(TEXT+"failed");
+                return;
+            }
             NaturalLairRoutes.Route route = LairPortals.portalRoute(world, player, kind);
             if (route == null) throw new CommandException(TEXT + "missing", new TextComponentTranslation(kind.nameKey()), kind.id);
             if (LairPortals.spawnLinked(world, player, base, forward, kind, route, LairPortals.lifetimeEnd(world)) == null) {

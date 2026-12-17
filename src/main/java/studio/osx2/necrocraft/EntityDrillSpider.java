@@ -28,7 +28,7 @@ public final class EntityDrillSpider extends EntitySpider {
     static final int ERUPT_HIT=7, PINCH_HIT=10;
     private static final DataParameter<Integer> PHASE=EntityDataManager.createKey(EntityDrillSpider.class,DataSerializers.VARINT);
     private static final DataParameter<Integer> START=EntityDataManager.createKey(EntityDrillSpider.class,DataSerializers.VARINT);
-    private EntityLivingBase intended;
+    private EntityLivingBase intended, responseVictim;
     private float attackYaw;
     private int rest=10, tunnelRest=18, flinch;
     private BlockPos generator, generatorStrike;
@@ -89,7 +89,10 @@ public final class EntityDrillSpider extends EntitySpider {
     }
 
     /** A wild spider fights players and servants; a servant only the monster it was sent after. */
-    private boolean foe(EntityLivingBase target) {return SpiderCombat.targetable(this,target);}
+    private boolean foe(EntityLivingBase target) {
+        return SpiderCombat.targetable(this,target) || generator==null
+                && (target==intended && phase()!=IDLE || target==responseVictim && phase()==IDLE) && DungeonRetaliation.legal(this,target);
+    }
 
     public int phase() {return dataManager.get(PHASE);}
     public int phaseAge() {return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
@@ -206,6 +209,13 @@ public final class EntityDrillSpider extends EntitySpider {
                 if (!foe(target) || getDistanceSq(ally)<getDistanceSq(target)*.82) target=ally;
             }
             if (target!=getAttackTarget()) setAttackTarget(target);
+        }
+        if(generator==null) {
+            EntityLivingBase reply=DungeonRetaliation.recent(this,e->true);
+            if(reply==null && target==responseVictim && !SpiderCombat.targetable(this,target))target=null;
+            responseVictim=reply;
+            if(reply!=null)target=reply;
+            if(target!=getAttackTarget()) setAttackTarget(target);
         }
         // A servant stays above the ground and fights with its pincers.
         if (Servants.ownerOf(this)==null && rest==0 && tunnelRest==0 && onGround && foe(target)

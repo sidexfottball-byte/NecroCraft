@@ -53,6 +53,7 @@ public class EntityBellion extends EntityWitherSkeleton {
     private static final DataParameter<Boolean> FURY = EntityDataManager.createKey(EntityBellion.class, DataSerializers.BOOLEAN);
 
     private final ShadowHunt hunt = new ShadowHunt();
+    private EntityLivingBase retaliationVictim;
     private final Set<EntityLivingBase> caught = new HashSet<>();
     private int sequence, moveTicks, rest = 30, lashRest = 40, eruptRest = 100, leapRest = 60, tempestRest = 80, rallyRest;
     /** How many of his two calls to the dead have been made. */
@@ -127,7 +128,10 @@ public class EntityBellion extends EntityWitherSkeleton {
 
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
         // Off balance he is open.
+        float before = getHealth() + getAbsorptionAmount();
         boolean hurt = super.attackEntityFrom(source, move() == STAGGER ? amount * 1.5F : amount);
+        if (!world.isRemote && !serves() && hurt && getHealth() + getAbsorptionAmount() < before)
+            DungeonRetaliation.remember(this, source);
         if (hurt && !world.isRemote && kneeling())
             wake(source.getTrueSource() instanceof EntityPlayer ? (EntityPlayer) source.getTrueSource() : null);
         return hurt;
@@ -166,13 +170,23 @@ public class EntityBellion extends EntityWitherSkeleton {
         if (rallyRest > 0) rallyRest--;
         if (!serves() && !fury() && getHealth() < getMaxHealth() / 2) dataManager.set(FURY, true);
         if (serves() && ticksExisted % 5 == 0) hunt.look(this);
-        EntityLivingBase target = getAttackTarget();
+        EntityLivingBase target = getAttackTarget(), selected = null;
+        if (!serves() && move() == NONE) {
+            retaliationVictim = null;
+            boolean gateBoss = dimension == GateSystem.ID && getEntityData().getInteger(GateDungeon.TAG) > 0
+                    && getEntityData().getBoolean("NecroCraftGateBoss");
+            selected = DungeonRetaliation.recent(this, e -> gateBoss || !(e instanceof EntityPlayer));
+            if (selected != null) target = selected;
+        } else if (retaliationVictim != null) {
+            target = DungeonRetaliation.legal(this, retaliationVictim) ? retaliationVictim : null;
+        }
         if (move() != NONE) {
             act(target);
             return;
         }
         if (target == null || !target.isEntityAlive()) return;
         pursue(target);
+        if (selected != null && move() != NONE && move() != RALLY) retaliationVictim = selected;
     }
 
     private void pursue(EntityLivingBase target) {
@@ -283,7 +297,8 @@ public class EntityBellion extends EntityWitherSkeleton {
         if (one == this || !one.isEntityAlive()) return false;
         if (serves()) return one instanceof IMob && ServantAi.isAttackable(one);
         if (one instanceof EntityPlayer) return !((EntityPlayer) one).isSpectator();
-        return Servants.ownerOf(one) != null || one == getAttackTarget();
+        return Servants.ownerOf(one) != null || one == getAttackTarget()
+                || one == retaliationVictim && DungeonRetaliation.legal(this, one);
     }
 
     private List<EntityLivingBase> around(Vec3d at, double reach) {

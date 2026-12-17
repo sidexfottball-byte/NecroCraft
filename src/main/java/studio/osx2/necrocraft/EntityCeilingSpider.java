@@ -34,7 +34,7 @@ public final class EntityCeilingSpider extends EntityMob {
     private int age, ceilingY, nextCeiling;
     private BlockPos destination, lower, upper;
     private double riseFrom, travelY;
-    private EntityPlayer prey;
+    private net.minecraft.entity.EntityLivingBase prey;
     private UUID lastPrey;
     private int samples;
     private double lastX,lastZ,vx,vz,stride;
@@ -110,8 +110,10 @@ public final class EntityCeilingSpider extends EntityMob {
     private static boolean playable(EntityPlayer p){
         return p.isEntityAlive()&&!p.isCreative()&&!p.isSpectator();
     }
-    private boolean inReach(EntityPlayer p){
-        if(p==null||p.world!=world||!playable(p)||!inside(new BlockPos(p)))return false;
+    private boolean inReach(net.minecraft.entity.EntityLivingBase p){
+        if(p==null||p.world!=world||!inside(new BlockPos(p)))return false;
+        if(p instanceof EntityPlayer ? !playable((EntityPlayer)p)
+                : LairRoomEncounters.retaliationRoom(this)==null || !DungeonRetaliation.legal(this,p))return false;
         // Staged mobs hunt the whole encounter, not a 15-block sphere whose
         // vertical component made far-end players invisible from the ceiling.
         return lower!=null||getDistanceSq(p)<20*20;
@@ -120,7 +122,12 @@ public final class EntityCeilingSpider extends EntityMob {
         return lower!=null&&upper!=null?new AxisAlignedBB(lower,upper.add(1,1,1))
                 :getEntityBoundingBox().grow(20,15,20);
     }
-    private EntityPlayer selectPrey(){
+    private net.minecraft.entity.EntityLivingBase selectPrey(){
+        java.util.function.Predicate<net.minecraft.entity.EntityLivingBase> room=LairRoomEncounters.retaliationRoom(this);
+        if(room!=null){
+            net.minecraft.entity.EntityLivingBase retaliator=DungeonRetaliation.recent(this,room);
+            if(inReach(retaliator))return retaliator;
+        }
         AxisAlignedBB area=huntingArea();
         List<EntityPlayer> players=world.getEntitiesWithinAABB(EntityPlayer.class,area,this::inReach);
         if(players.isEmpty())return null;
@@ -165,7 +172,7 @@ public final class EntityCeilingSpider extends EntityMob {
         double v=Math.hypot(vx,vz);
         return v<.045?0:Math.min(ticks,MAX_LEAD/v);
     }
-    private BlockPos column(double x,double z,EntityPlayer p){
+    private BlockPos column(double x,double z,net.minecraft.entity.EntityLivingBase p){
         for(int below=0;below<=5;below++){
             BlockPos feet=new BlockPos(x,Math.floor(p.posY+.08)-(below==5?-1:below),z);
             if(!inside(feet))continue;
@@ -249,7 +256,8 @@ public final class EntityCeilingSpider extends EntityMob {
         AxisAlignedBB zone=new AxisAlignedBB(p.getX()+.5-MARK_RADIUS,p.getY(),p.getZ()+.5-MARK_RADIUS,
                 p.getX()+.5+MARK_RADIUS,p.getY()+2.1,p.getZ()+.5+MARK_RADIUS);
         boolean hit=false;
-        for(EntityPlayer player:world.getEntitiesWithinAABB(EntityPlayer.class,zone,EntityCeilingSpider::playable)){
+        for(net.minecraft.entity.EntityLivingBase player:world.getEntitiesWithinAABB(net.minecraft.entity.EntityLivingBase.class,zone,
+                e -> e instanceof EntityPlayer ? playable((EntityPlayer)e) : e==prey && inReach(e))){
             // Jumping remains inside the drop column; a solid wall blocks it.
             if(world.rayTraceBlocks(new Vec3d(posX,posY+.75,posZ),
                     new Vec3d(player.posX,player.posY+.85,player.posZ),false,true,false)!=null)continue;

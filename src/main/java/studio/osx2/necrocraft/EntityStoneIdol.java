@@ -40,7 +40,8 @@ public final class EntityStoneIdol extends EntityMob {
         if(owner!=null)return !(e instanceof EntityPlayer)&&!owner.equals(e.getUniqueID())
             &&!owner.equals(Servants.ownerOf(e))&&ServantAi.isAttackable(e);
         if(e instanceof EntityPlayer)return !((EntityPlayer)e).isSpectator()&&!((EntityPlayer)e).isCreative();
-        return Servants.ownerOf(e)!=null||e==getAttackTarget()&&!(e instanceof EntityStoneIdol);
+        return Servants.ownerOf(e)!=null || e==locked && DungeonRetaliation.legal(this,e)
+            || e==getAttackTarget()&&!(e instanceof EntityStoneIdol);
     }
     private void wave(int tick){
         double r=REACH*tick/WAVE;
@@ -122,6 +123,8 @@ public final class EntityStoneIdol extends EntityMob {
         EntityLivingBase target=getAttackTarget();
         int t=age();
         if(t==0){
+            target=DungeonRetaliation.prefer(this,target,p0->true);
+            if(target!=getAttackTarget())setAttackTarget(target);
             if(rest>0)rest--;
             if(!enemy(target))return;
             getLookHelper().setLookPositionWithEntity(target,25,20);

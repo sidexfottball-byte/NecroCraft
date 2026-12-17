@@ -76,6 +76,8 @@ public final class EntitySpiderQueen extends EntitySpider {
     private final Map<BlockPos, AcidTarget> acidTargets = new LinkedHashMap<>();
     private BlockPos home;
     private boolean arenaBoss;
+    private EntityLivingBase clawRetaliator;
+    @Nullable private EntityPlayerMP prioritizedAttacker;
     private boolean dungeonBoss;
     private long decoyUntil;
     @Nullable private QueenVariantCombat decoyOwner;
@@ -627,6 +629,20 @@ public final class EntitySpiderQueen extends EntitySpider {
         }
         if (state == QueenPose.IDLE) {
             if (!automatic) return;
+            if (now >= readyAt && onGround && !squeezed()
+                    && (variant() == QueenVariant.CRIMSON || variant() == QueenVariant.VOID)) {
+                EntityLivingBase retaliation=meleeRetaliator();
+                if (retaliation!=null) {
+                    if (variant() == QueenVariant.VOID && variantAttacks().beginRetaliationBite(retaliation,now)) return;
+                    if (variant() == QueenVariant.CRIMSON) {
+                        clawRetaliator=retaliation;
+                        turnToward(retaliation.posX,retaliation.posZ);
+                        getNavigator().clearPath();
+                        setPose(QueenPose.CLAW_WINDUP);
+                        return;
+                    }
+                }
+            }
             if (servant != null && (variant() != QueenVariant.PLAGUE || target == null)
                     && (target == null || servant == getRevengeTarget()
                     || getDistanceSq(servant) < Math.min(49, getDistanceSq(target)))) {
@@ -836,6 +852,31 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     @Nullable
+    java.util.function.Predicate<EntityLivingBase> retaliationRoom() {
+        AxisAlignedBB bounds = arenaBounds();
+        if (bounds == null || isNonBoss() || !containsArenaPoint(bounds, getPositionVector())) return null;
+        WorldServer server = (WorldServer) world;
+        if (dungeonBoss ? !QueenDungeons.tracksQueen(server, home, getUniqueID())
+                : !getUniqueID().equals(LairEntranceData.get(server).queen)) return null;
+        return target -> target.world == world && containsArenaPoint(bounds, target.getPositionVector());
+    }
+
+    EntityLivingBase meleeRetaliator() {
+        java.util.function.Predicate<EntityLivingBase> room=retaliationRoom();
+        return room==null ? null : DungeonRetaliation.recent(this,target -> !(target instanceof EntityPlayer)
+                && room.test(target) && getDistanceSq(target)<=25 && canEntityBeSeen(target));
+    }
+
+    boolean canLandRetaliation(EntityLivingBase target) {
+        java.util.function.Predicate<EntityLivingBase> room=retaliationRoom();
+        return room!=null && target!=null && room.test(target) && DungeonRetaliation.legal(this,target);
+    }
+
+    boolean canLandClawRetaliation(EntityLivingBase target) {
+        return clawRetaliator==target && canLandRetaliation(target);
+    }
+
+    @Nullable
     private AxisAlignedBB arenaBounds() {
         if (qaBoss || !arenaBoss || home == null || !(world instanceof WorldServer)) return null;
         WorldServer server = (WorldServer) world;
@@ -896,7 +937,25 @@ public final class EntitySpiderQueen extends EntitySpider {
     }
 
     private EntityPlayerMP selectTarget(List<EntityPlayerMP> players, long now) {
+        if(players.isEmpty()) {
+            prioritizedAttacker=null;
+            setAttackTarget(null);
+            return null;
+        }
         EntityLivingBase current = getAttackTarget();
+        EntityPlayerMP aggressor=(EntityPlayerMP)DungeonRetaliation.recent(this,e->e instanceof EntityPlayerMP && players.contains(e));
+        if(aggressor==null)prioritizedAttacker=null;
+        else if(aggressor!=prioritizedAttacker) {
+            prioritizedAttacker=aggressor;
+            // This method is only called on a fresh opening. Keep the ordinary group rotation's clock.
+            if(current!=aggressor) {
+                setAttackTarget(aggressor);
+                nextPursuitAt=now;
+                pursuitSample=null;
+                stalledPursuit=0;
+                return aggressor;
+            }
+        }
         if (players.contains(current) && (players.size() == 1 || now < switchTargetAt)) return (EntityPlayerMP) current;
 
         // Walk the UUID ring without sorting or tying the rotation to range/visibility.
@@ -1757,9 +1816,11 @@ public final class EntitySpiderQueen extends EntitySpider {
         }
     }
 
-    void variantAcidImpact(Vec3d impact) {
+    void variantAcidImpact(Vec3d impact) { variantAcidImpact(impact,null); }
+
+    void variantAcidImpact(Vec3d impact,@Nullable EntityLivingBase lockedVictim) {
         if (variantCombat != null && variant() == QueenVariant.PLAGUE && fighting()) {
-            variantCombat.acidImpact((WorldServer) world, impact);
+            variantCombat.acidImpact((WorldServer) world, impact, lockedVictim);
         }
     }
 
@@ -1867,6 +1928,7 @@ public final class EntitySpiderQueen extends EntitySpider {
 
     void setPose(QueenPose pose, int duration) {
         if (pose != QueenPose.LEAP) dodgeTarget = null;
+        if (pose != QueenPose.CLAW_WINDUP && pose != QueenPose.CLAW_STRIKE) clawRetaliator = null;
         started = world.getTotalWorldTime();
         if (pose != QueenPose.SCREAM) qaScreamCocoon = false;
         if (pose == QueenPose.IDLE) {

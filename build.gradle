@@ -35,7 +35,50 @@ sourceSets.each {
     it.java.outputDir = outputDir
 }
 
+// Only these generated artifacts replace their classic resources in the game JAR.
+def packedSpiders = [
+    'acid_spider', 'boulder_spider', 'crystal_spider', 'drill_spider', 'hammer_spider',
+    'hook_spider', 'incubator', 'parasite_spider', 'scorpion_spider', 'shieldbearer'
+].collect { it + '.mesh.gz' }
+def packedRoot = file('assets-source/packed-spider-meshes')
+def packedManifest = new File(packedRoot, 'manifest.tsv')
+def meshPaths = packedSpiders.collect { 'assets/necrocraft/models/entity/' + it }
+sourceSets.main.resources.exclude(meshPaths)
+
+def sha256 = { File f ->
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { stream ->
+        byte[] buffer = new byte[8192]
+        int n
+        while ((n = stream.read(buffer)) != -1) md.update(buffer, 0, n)
+    }
+    md.digest().encodeHex().toString()
+}
+
 processResources {
+    from(packedRoot) { include(meshPaths) }
+    inputs.file(packedManifest)
+    inputs.files(meshPaths.collect { file('src/main/resources/' + it) })
+    doFirst {
+        def rows = packedManifest.readLines('US-ASCII').drop(1).collect { it.split('\t', -1) }
+        if (rows.size() != packedSpiders.size() || rows.any { it.length != 6 }
+                || rows.collect { it[0] }.toSet() != packedSpiders.toSet()) {
+            throw new GradleException('Invalid packed spider mesh manifest')
+        }
+        rows.each { fields ->
+            def path = 'assets/necrocraft/models/entity/' + fields[0]
+            File original = file('src/main/resources/' + path)
+            File packed = new File(packedRoot, path)
+            if (!original.isFile() || !packed.isFile() || !fields[5].isLong()
+                    || packed.length() != fields[5].toLong()
+                    || sha256(original) != fields[1] || sha256(packed) != fields[3]) {
+                throw new GradleException('Spider mesh changed: ' + fields[0]
+                        + '. Run python3 docs/tools/pack_lossless_meshes.py and review the manifest.')
+            }
+        }
+    }
+    // Keep the offline summon-wheel mock in source, not in the Forge runtime artifact.
+    exclude 'assets/necrocraft/textures/gui/bestiary_book.png'
     // Keep generated PNG variants packed in source; preserve their original game resource paths.
     fileTree('assets-source/drying-rack-3d') { include 'textures-*.zip' }.files.sort().each { bundle ->
         from(zipTree(bundle))

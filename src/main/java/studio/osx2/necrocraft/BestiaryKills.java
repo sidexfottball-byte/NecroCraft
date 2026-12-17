@@ -163,6 +163,7 @@ public final class BestiaryKills {
     private static boolean givesShadow(EntityLivingBase victim, @Nullable ResourceLocation mob, @Nullable ServantType type) {
         // A showcase (including /summon and the animation command) is not a tower victory.
         if (victim instanceof EntityNecromancer && !((EntityNecromancer) victim).yieldsShadow()) return false;
+        if (victim instanceof EntityStoneWatcher && !((EntityStoneWatcher)victim).yieldsShadow()) return false;
         // an honest hunter gives no shadow: only one that turned on its leader
         if (victim instanceof EntityMercenary && !((EntityMercenary) victim).traitor()) return false;
         return mob != null && ("minecraft".equals(mob.getResourceDomain()) || SpiderFieldGuide.of(mob) != null

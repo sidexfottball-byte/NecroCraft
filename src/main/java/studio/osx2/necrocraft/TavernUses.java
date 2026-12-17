@@ -85,6 +85,12 @@ final class TavernUses {
         }
         ItemStack out = result.copy();
         out.setCount(result.getCount() * amount);
+        if(food&&held.hasTagCompound()&&held.getTagCompound().getBoolean("MugTender")){
+            net.minecraft.nbt.NBTTagCompound cookTag=new net.minecraft.nbt.NBTTagCompound();
+            cookTag.setString("Preparation","Copper Mug");
+            out.setTagCompound(cookTag);
+            out.setStackDisplayName("§6"+out.getDisplayName());
+        }
         held.shrink(amount);
         give(player, out);
         sound(world, pos, food ? SoundEvents.BLOCK_FIRE_AMBIENT : SoundEvents.BLOCK_ANVIL_USE, .8F, food ? 1.2F : 1.4F);
@@ -123,10 +129,6 @@ final class TavernUses {
         switch (n) {
             case "bed": case "hay_bed": rest(world, pos, player); return true;
             case "bath_tub": case "wash_basin": wash(world, pos, player); return true;
-            case "cradle":
-                sound(world, pos, SoundEvents.BLOCK_WOOD_BUTTON_CLICK_OFF, .7F, .7F);
-                say(world, player, "necrocraft.tavern.cradle");
-                return true;
             case "cooking_pot":
                 if (held.getItem() == Items.BOWL) {
                     if (world.isRemote) return true;

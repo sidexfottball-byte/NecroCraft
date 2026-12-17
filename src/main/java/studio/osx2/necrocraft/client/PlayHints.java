@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
@@ -28,6 +29,8 @@ import studio.osx2.necrocraft.PlayerStats;
 @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
 public final class PlayHints {
     private static final int SHOWN_TICKS = 280, WIDTH = 170;
+    private static final int ACCENT=0x87dcff, TEXT=0xeaf5ff;
+    private static final float BODY_SCALE=.90F;
     /** The keys named in the texts, in the order of their numbers there. */
     private static final String[] KEYS = {"key.necrocraft.bestiary", "key.necrocraft.boost", "key.necrocraft.recall",
             "key.necrocraft.mode", "key.necrocraft.squad", "key.necrocraft.ritual_wheel",
@@ -74,7 +77,11 @@ public final class PlayHints {
         }
     }
 
+    private static boolean sounded;
+    private static net.minecraft.world.World hintWorld;
+
     private static void show(Minecraft mc, String hint) {
+        sounded=false; hintWorld=mc.world;
         current = hint;
         left = SHOWN_TICKS;
         seen.add(hint);
@@ -98,18 +105,32 @@ public final class PlayHints {
         Minecraft mc = Minecraft.getMinecraft();
         if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || current == null || mc.currentScreen != null
                 || mc.gameSettings.hideGUI || mc.gameSettings.showDebugInfo) return;
+        float remainingTicks=Math.max(0F,left-Math.max(0F,Math.min(1F,event.getPartialTicks())));
+        GlassMotion.Pose pose=GlassMotion.popup((SHOWN_TICKS-remainingTicks)/20F,remainingTicks/20F,5,0,5,0);
+        if(!pose.visible())return;
         Object[] keys = new Object[KEYS.length];
         for (int i = 0; i < KEYS.length; i++) keys[i] = key(KEYS[i]);
+        FontRenderer f=SmoothFont.get();
+        int screenW=event.getResolution().getScaledWidth(),screenH=event.getResolution().getScaledHeight();
+        int width=Math.min(WIDTH,screenW-10);
+        if(width<32)return;
         List<String> lines = new ArrayList<>();
+        int wrap=(int)Math.floor((width-20)/BODY_SCALE);
         for (String step : I18n.format("necrocraft.hint." + current, keys).split("\\|"))
-            lines.addAll(SmoothFont.get().listFormattedStringToWidth(step.trim(), WIDTH - 12));
-        int height = 22 + lines.size() * 10;
-        int x = event.getResolution().getScaledWidth() - WIDTH - 4, y = event.getResolution().getScaledHeight() / 2 - height / 2;
-        Gui.drawRect(x - 1, y - 1, x + WIDTH + 1, y + height + 1, 0xff4fc3ff);
-        Gui.drawRect(x, y, x + WIDTH, y + height, 0xee091426);
-        SmoothFont.get().drawStringWithShadow(I18n.format("necrocraft.hint.title"), x + 6, y + 5, 0x7fd2ff);
-        for (int i = 0; i < lines.size(); i++) SmoothFont.get().drawStringWithShadow(lines.get(i), x + 6, y + 18 + i * 10, 0xe4f3ff);
-        // A thin line runs out with the time.
-        Gui.drawRect(x, y + height - 1, x + WIDTH * left / SHOWN_TICKS, y + height, 0xff8fe0ff);
+            lines.addAll(f.listFormattedStringToWidth(step.trim(),wrap));
+        int height=27+lines.size()*10;
+        int x=screenW-width-5+pose.dx;
+        // Leave room above for the tracker and its sliding task announcement, and below for the game HUD.
+        int top=Math.max(5,Math.max(QuestNoticeOverlay.glassBossBottom()+5,QuestNoticeOverlay.glassStackBottom(screenH)+8));
+        int y=Math.max(3,Math.min(Math.max(top,(screenH-height)/2),screenH-height-25))+pose.dy;
+        if(!sounded) {sounded=true; if(mc.world==hintWorld)NoticeAudioClient.popup();}
+        GlassNotice.popup(x,y,width,height,ACCENT,pose);
+        GlassNotice.glyph("hint",x+13,y+11,ACCENT,pose.alpha);
+        String title=I18n.format("points".equals(current)?"necrocraft.glass.hint.points.title":"necrocraft.hint.title");
+        GlassNotice.label(f,title,x+24,y+6,1F,ACCENT,pose.alpha);
+        for(int i=0;i<lines.size();i++)GlassNotice.label(f,lines.get(i),x+10,y+19+i*10,BODY_SCALE,TEXT,pose.alpha);
+        // Keep the remaining-time cue, inset so it cannot intrude on the rounded corners.
+        int fill=(int)((width-20)*remainingTicks/SHOWN_TICKS);
+        if(fill>0)Gui.drawRect(x+10,y+height-5,x+10+fill,y+height-4,GlassNotice.ink(ACCENT,.78F*pose.alpha));
     }
 }

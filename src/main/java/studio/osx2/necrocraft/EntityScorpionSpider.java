@@ -55,6 +55,9 @@ public final class EntityScorpionSpider extends EntityMob {
     public int pose() {return dataManager.get(POSE);}
     public float visualTailYaw(float frame) {return oldVisualTail+(visualTail-oldVisualTail)*frame;}
     public boolean rightSide() {return dataManager.get(RIGHT);}
+    private boolean attackTarget(EntityLivingBase p) {
+        return SpiderCombat.targetable(this,p) || p==aim && DungeonRetaliation.legal(this,p);
+    }
     static boolean fighter(EntityLivingBase p) {return SpiderCombat.targetable(p);}
     static Vec3d course(float yaw) {double r=Math.toRadians(yaw);return new Vec3d(-Math.sin(r),0,Math.cos(r));}
     static boolean inArc(Vec3d forward,double dx,double dz,double radius) {
@@ -95,6 +98,7 @@ public final class EntityScorpionSpider extends EntityMob {
             if(ticksExisted%4!=0) return;
             EntityLivingBase p=world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(16,3,16),candidate->SpiderCombat.targetable(this,candidate))
                     .stream().min(Comparator.comparingDouble(target->SpiderCombat.priority(this,target))).orElse(null);
+            p=DungeonRetaliation.prefer(this,p,t->getDistanceSq(t)<=16*16 && Math.abs(t.posY-posY)<=3);
             if(p==null) {if (Servants.ownerOf(this)==null) getNavigator().clearPath();return;}
             double range=Math.hypot(p.posX-posX,p.posZ-posZ);
             int attack=nextAttack(lastAttack,range);
@@ -202,7 +206,7 @@ public final class EntityScorpionSpider extends EntityMob {
             dataManager.set(TAIL_YAW,SpiderAim.turn(current,0,11));
             return;
         }
-        if(aim==null || aim.world!=world || !SpiderCombat.targetable(this,aim)) return;
+        if(aim==null || aim.world!=world || !attackTarget(aim)) return;
         if(phase==WIND || phase==STING && elapsed<3) {
             float desired=yawTo(aim);
             float angle=MathHelper.wrapDegrees(desired-lockedYaw);
@@ -217,7 +221,7 @@ public final class EntityScorpionSpider extends EntityMob {
         Vec3d c=center();
         playSound(SoundEvents.BLOCK_STONE_HIT,1.1F,.72F);
         EntityLivingBase target=aim;
-        if(target==null || target.world!=world || !SpiderCombat.targetable(this,target) || Math.abs(target.posY-posY)>1.22
+        if(target==null || target.world!=world || !attackTarget(target) || Math.abs(target.posY-posY)>1.22
                 || !exposed(target) || !(inSting(target.posX-c.x,target.posZ-c.z) || getDistanceSq(target)<1.35)
                 || !target.attackEntityFrom(DamageSource.causeMobDamage(this),6F)) return null;
         target.addPotionEffect(new PotionEffect(MobEffects.NAUSEA,NAUSEA_TICKS,VENOM_AMPLIFIER));
@@ -228,7 +232,7 @@ public final class EntityScorpionSpider extends EntityMob {
     private void sweep() {
         Vec3d forward=course(lockedYaw);
         playSound(SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP,1.1F,.92F);
-        for(EntityLivingBase p:world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(3.8,1,3.8),p->SpiderCombat.targetable(this,p))) {
+        for(EntityLivingBase p:world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(3.8,1,3.8),p->attackTarget(p))) {
             if(Math.abs(p.posY-posY)<=1.22 && exposed(p) && inArc(forward,p.posX-posX,p.posZ-posZ,2.50)
                     && p.attackEntityFrom(DamageSource.causeMobDamage(this),4F)) p.knockBack(this,.64F,posX-p.posX,posZ-p.posZ);
         }

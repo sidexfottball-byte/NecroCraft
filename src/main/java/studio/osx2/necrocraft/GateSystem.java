@@ -98,12 +98,23 @@ public final class GateSystem {
     }
 
     static GateData.Gate open(WorldServer world, BlockPos pos, int rank) {
-        GateData.Gate gate = GateData.get(world).open(pos, rank, world.getTotalWorldTime());
+        GateData data = GateData.get(world);
+        GateData.Gate gate = data.open(pos, rank, world.getTotalWorldTime());
+        // This method opens public gates. The private trials use GateData.open themselves.
+        if(gate.rank==0) {
+            gate.metro=true;
+            gate.metroWorks=true;
+            gate.stage=0;
+            data.markDirty();
+        }
+        if (gate.rank == 4) {
+            gate.frostFinal = true;
+            data.markDirty();
+        }
         for (EntityPlayerMP player : world.getMinecraftServer().getPlayerList().getPlayers()) {
             if (player.dimension != 0 || player.getDistanceSq(pos) > 200 * 200) continue;
-            PenaltySystem.announce(player, "necrocraft.gate.opened", GateRules.LETTERS[gate.rank], pos.getX(), pos.getY(), pos.getZ(),
-                    GateRules.MINUTES[gate.rank]);
-            player.world.playSound(null, player.getPosition(), NecroSounds.OPEN, SoundCategory.AMBIENT, .8F, 1F);
+            PenaltySystem.announceOpening(player, world, pos, "necrocraft.gate.opened",
+                    GateRules.LETTERS[gate.rank], pos.getX(), pos.getY(), pos.getZ(), GateRules.MINUTES[gate.rank]);
         }
         return gate;
     }
@@ -203,6 +214,7 @@ public final class GateSystem {
             return;
         }
         WorldServer world = server.getWorld(ID);
+        if (gate.metro && !gate.metroLit) MetroGateLayout.relightActive(world, data, gate);
         tear(world, "in" + gate.id, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, 1), gate, true);
         int[][] rooms = gate.rooms();
         GateRuneRooms.reveal(world, data, gate, rooms[0]);
@@ -218,13 +230,21 @@ public final class GateSystem {
             tear(world, "end" + gate.id, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, rooms[rooms.length - 1][1] - (gate.royal() || gate.goblin() ? 14 : 2)), gate, true);
             return;
         }
+        if(gate.metroWorks && gate.stage>0) {
+            for(int i=0;i<gate.stage && i<rooms.length-1;i++) {
+                int entry=rooms[i][1]+1;
+                if(world.isBlockLoaded(GateDungeon.at(gate.id,0,65,entry))
+                        && GateDungeon.openDoor(world,gate.id,entry)) door(world,gate.id,entry);
+            }
+        }
+        if (activeWatcherFinal(gate)) reopenLastHall(world, gate, rooms);
         fight(world, data, gate, rooms, players);
     }
 
-    // ABANDON can re-seal the last threshold. Always repair active cleared saves too.
+    // Repair old ABANDON grilles during a Watcher fight, and the usual threshold on victory.
     // Only touch the 7x6 iron grille; a missing centre bar is not proof of an open door.
     private static void reopenLastHall(WorldServer world, GateData.Gate gate, int[][] rooms) {
-        if (!gate.cleared || rooms.length < 2) return;
+        if (rooms.length < 2 || !gate.cleared && !activeWatcherFinal(gate)) return;
         int z = rooms[rooms.length - 1][0] - 1;
         boolean opened = false;
         for (int x = -3; x <= 3; x++) {
@@ -266,6 +286,23 @@ public final class GateSystem {
     }
 
     private static void fight(WorldServer world, GateData data, GateData.Gate gate, int[][] rooms, List<EntityPlayerMP> players) {
+        if(gate.metroWorks && gate.stage<rooms.length-1) {
+            int[] station=rooms[gate.stage];
+            if(frostRoomReady(world,gate,station,players)) {
+                if(MetroEncounters.tick(world,data,gate,players,encounterParty(players,gate,station))) {
+                    gate.stage++;
+                    gate.spawned=false;
+                    MetroEncounters.resetWave(gate);
+                    int entry=station[1]+1;
+                    if(GateDungeon.openDoor(world,gate.id,entry)) door(world,gate.id,entry);
+                    for(EntityPlayerMP p:players) p.sendStatusMessage(new TextComponentTranslation("necrocraft.gate.door"),true);
+                    data.markDirty();
+                } else if(gate.spawned) {
+                    for(EntityPlayerMP p:players) if(frostParticipant(p,gate,station)) NecroSounds.fighting(p);
+                }
+            }
+            return;
+        }
         for (EntityPlayerMP player : players)
             if (player.posZ > rooms[0][1] - 2 && GateDungeon.openDoor(world, gate.id, rooms[0][1] + 1)) {
                 door(world, gate.id, rooms[0][1] + 1);
@@ -280,9 +317,14 @@ public final class GateSystem {
         boolean last = stage == rooms.length - 1;
         if (!gate.spawned) {
             for (EntityPlayerMP player : players) {
-                if (player.posZ < room[0] + 1 || player.posZ > room[1] + 1) continue;
+                if (watcherFinal(gate,last)) {
+                    if (!EntityStoneWatcher.eligible(world,gate.id,player)) continue;
+                } else if (frostFinal(gate,last) || gate.metro) {
+                    if (!frostParticipant(player,gate,room)) continue;
+                } else if (player.posZ < room[0] + 1 || player.posZ > room[1] + 1) continue;
                 populate(world, gate, room, last, player, encounterParty(players, gate, room));
-                gate.spawned = true;
+                gate.spawned = (!watcherFinal(gate,last) || gate.watcher != null)
+                        && (!metroFinal(gate,last) || gate.metroBoss!=null);
                 CALM.put(gate.id, 0);
                 data.markDirty();
                 break;
@@ -301,19 +343,67 @@ public final class GateSystem {
             for (EntityLiving mob : alive) {
                 if (gate.trial && mob.getEntityData().getBoolean("NecroCraftGateBoss")) keeper(world, gate, mob, alive.size(), players);
                 if (mob.getEntityData().getBoolean("NecroCraftGateBoss")) boss = mob;
-                if (mob.getAttackTarget() == null && !waiting(mob)) mob.setAttackTarget(players.get(world.rand.nextInt(players.size())));
+                if (!(mob instanceof EntityStoneWatcher) && !(mob instanceof EntityRailAsp)
+                        && mob.getAttackTarget() == null && !waiting(mob))
+                    mob.setAttackTarget(players.get(world.rand.nextInt(players.size())));
             }
             if (boss != null) {
+                boolean stoneWatcher = boss instanceof EntityStoneWatcher;
+                boolean frostElf = boss instanceof EntityFrostElf && frostFinal(gate,last);
+                boolean railAsp = boss instanceof EntityRailAsp && metroFinal(gate,last);
+                if(railAsp && boss.getUniqueID().equals(gate.metroBoss) && !gate.metroDefeated
+                        && (gate.metroState==null || world.getTotalWorldTime()-gate.metroBackupAt>=20))
+                    rememberMetro(data,gate,boss);
+                if (frostElf && boss.getUniqueID().equals(gate.frostBoss)
+                        && !gate.frostDefeated && (gate.frostState == null || world.getTotalWorldTime()-gate.frostBackupAt >= 20))
+                    rememberFrost(data,gate,boss);
                 BossInfoServer bar = BARS.computeIfAbsent(gate.id, id -> new BossInfoServer(
-                        gate.marshal ? new TextComponentTranslation("necrocraft.bellion.name")
+                        stoneWatcher ? new TextComponentTranslation("entity.necrocraft.stone_watcher.name")
+                                : frostElf ? new TextComponentTranslation("entity.necrocraft.frost_elf.name")
+                                : railAsp ? new TextComponentTranslation("entity.necrocraft.rail_asp.name")
+                                : gate.marshal ? new TextComponentTranslation("necrocraft.bellion.name")
                                 : gate.trial ? new TextComponentTranslation("necrocraft.monarch.keeper")
                                 : gate.goblin() ? new TextComponentTranslation("entity.goblin_king.name")
                                 : EntityMoonWolf.hunt(gate.rank, gate) ? new TextComponentTranslation("entity.hollow_moon.name")
                                 : new TextComponentTranslation("necrocraft.gate.boss", GateRules.LETTERS[gate.rank]),
                         barColour(gate), BossInfo.Overlay.NOTCHED_10));
                 bar.setPercent(boss.getHealth() / boss.getMaxHealth());
-                for (EntityPlayerMP player : players) bar.addPlayer(player);
+                if (stoneWatcher) {
+                    EntityStoneWatcher watcher=(EntityStoneWatcher)boss;
+                    bar.setColor(watcher.barTint());
+                    for (EntityPlayerMP player : new ArrayList<>(bar.getPlayers()))
+                        if (player.world!=world || !watcher.containsPlayer(player)) bar.removePlayer(player);
+                    for (EntityPlayerMP player : players)
+                        if (watcher.containsPlayer(player)) bar.addPlayer(player);
+                } else if (frostElf) {
+                    bar.setColor(((EntityFrostElf)boss).secondPhase() ? BossInfo.Color.WHITE : BossInfo.Color.BLUE);
+                    for (EntityPlayerMP viewer : new ArrayList<>(bar.getPlayers()))
+                        if (!frostParticipant(viewer,gate,room)) bar.removePlayer(viewer);
+                    for (EntityPlayerMP viewer : players)
+                        if (frostParticipant(viewer,gate,room)) bar.addPlayer(viewer);
+                } else if(railAsp) {
+                    for(EntityPlayerMP viewer:new ArrayList<>(bar.getPlayers()))
+                        if(!frostParticipant(viewer,gate,room)) bar.removePlayer(viewer);
+                    for(EntityPlayerMP viewer:players)
+                        if(frostParticipant(viewer,gate,room)) bar.addPlayer(viewer);
+                } else for (EntityPlayerMP player : players) bar.addPlayer(player);
             }
+            return;
+        }
+        // A metro boss in an unloaded station is not a victory; load built chunks only for an active fighter.
+        if(metroFinal(gate,last) && !gate.metroDefeated && !frostRoomReady(world,gate,room,players)) {
+            CALM.put(gate.id,0);
+            return;
+        }
+        // An unloaded new A boss is not a victory; do not generate or replace old A's boss.
+        if (frostFinal(gate,last) && !gate.frostDefeated && !frostRoomReady(world,gate,room,players)) {
+            CALM.put(gate.id,0);
+            return;
+        }
+        // A B gate is over 180 blocks long. After a reload from the lobby, the final
+        // chunks can stay unloaded for minutes; the generic two-second calm is not death.
+        if (watcherFinal(gate,last) && !gate.watcherDefeated && !watcherRoomReady(world,gate,room,players)) {
+            CALM.put(gate.id, 0);
             return;
         }
         // Two quiet seconds, so that entities still loading are not taken for dead ones.
@@ -324,6 +414,28 @@ public final class GateSystem {
         if (gate.waiting > 0) {
             wave(world, gate, room, players.get(world.rand.nextInt(players.size())), encounterParty(players, gate, room));
             data.markDirty();
+            return;
+        }
+        if (watcherFinal(gate,last) && gate.watcher != null && !gate.watcherDefeated) {
+            // Recover only a genuinely missing stored entity, never one in an unloaded chunk.
+            // Lost/corrupt entity data must not produce either a phantom reward or a softlock.
+            if (world.getEntityFromUuid(gate.watcher) == null) {
+                for (EntityPlayerMP member : players) if (EntityStoneWatcher.eligible(world,gate.id,member)) {
+                    populate(world,gate,room,true,member,encounterParty(players,gate,room));
+                    data.markDirty();
+                    break;
+                }
+            }
+            return;
+        }
+        if (frostFinal(gate,last) && !gate.frostDefeated) {
+            if (gate.frostBoss == null || world.getEntityFromUuid(gate.frostBoss) == null)
+                restoreFrost(world,data,gate,room,players);
+            return;
+        }
+        if(metroFinal(gate,last) && !gate.metroDefeated) {
+            if(gate.metroBoss==null || world.getEntityFromUuid(gate.metroBoss)==null)
+                restoreMetro(world,data,gate,room,players);
             return;
         }
         gate.spawned = false;
@@ -437,7 +549,8 @@ public final class GateSystem {
 
     /** Count only participating hunters and living, contracted mercenaries in this hall. */
     private static int encounterParty(List<EntityPlayerMP> inside, GateData.Gate gate, int[] room) {
-        if (!customEncounter(gate) && !(gate.rank == 0 && !gate.private_() && gate.stage == 1)) return hunters(inside);
+        if (!customEncounter(gate) && !(gate.rank == 0 && !gate.private_() && gate.stage == 1)
+                && !frostFinal(gate,gate.stage==gate.rooms().length-1) && !gate.metro) return hunters(inside);
         int count = 0;
         Set<UUID> members = new HashSet<>();
         for (EntityPlayerMP player : inside) {
@@ -485,30 +598,192 @@ public final class GateSystem {
         }
     }
 
+    private static boolean metroFinal(GateData.Gate gate,boolean last) {
+        return last && gate.metro && gate.rank==0 && !gate.private_();
+    }
+
+    private static void rememberMetro(GateData data,GateData.Gate gate,EntityLiving boss) {
+        gate.metroState=boss.writeToNBT(new NBTTagCompound());
+        gate.metroBackupAt=boss.world.getTotalWorldTime();
+        data.markDirty();
+    }
+
+    private static void restoreMetro(WorldServer w,GateData data,GateData.Gate gate,int[] room,List<EntityPlayerMP> players) {
+        EntityPlayerMP fighter=null;
+        for(EntityPlayerMP p:players) if(frostParticipant(p,gate,room)) {fighter=p;break;}
+        if(fighter==null)return;
+        EntityRailAsp boss=new EntityRailAsp(w);
+        if(gate.metroState!=null) boss.readFromNBT(gate.metroState.copy());
+        else scaleGateBoss(boss,encounterParty(players,gate,room)-1);
+        if(gate.metroBoss!=null)boss.setUniqueId(gate.metroBoss);
+        BlockPos at=GateDungeon.at(gate.id,0,GateRules.FLOOR+1,room[1]-11);
+        boss.setLocationAndAngles(at.getX()+.5,at.getY(),at.getZ()+.5,180,0);
+        boss.getEntityData().setInteger(GateDungeon.TAG,gate.id);
+        boss.getEntityData().setBoolean("NecroCraftGateBoss",true);
+        boss.enablePersistence();
+        if(w.spawnEntity(boss)) {
+            gate.metroBoss=boss.getUniqueID();
+            boss.setAttackTarget(fighter);
+            rememberMetro(data,gate,boss);
+        }
+    }
+
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void onMetroDefeat(LivingDeathEvent event) {
+        if(!(event.getEntityLiving() instanceof EntityRailAsp))return;
+        EntityRailAsp boss=(EntityRailAsp)event.getEntityLiving();
+        if(!(boss.world instanceof WorldServer) || boss.world.provider.getDimension()!=ID
+                || Servants.ownerOf(boss)!=null || !boss.getEntityData().getBoolean("NecroCraftGateBoss"))return;
+        MinecraftServer server=boss.world.getMinecraftServer();
+        if(server==null || server.getWorld(0)==null)return;
+        GateData data=GateData.get(server.getWorld(0));
+        GateData.Gate gate=data.gates.get(boss.getEntityData().getInteger(GateDungeon.TAG));
+        if(gate==null || !metroFinal(gate,gate.stage==gate.rooms().length-1)
+                || !boss.getUniqueID().equals(gate.metroBoss) || gate.metroDefeated)return;
+        gate.metroDefeated=true;
+        gate.metroState=null;
+        data.markDirty();
+    }
+
+    private static boolean frostFinal(GateData.Gate gate, boolean last) {
+        return last && gate.frostFinal && !gate.private_() && gate.rank == 4;
+    }
+
+    private static boolean frostParticipant(EntityPlayerMP p,GateData.Gate gate,int[] room) {
+        return p.world.provider.getDimension()==ID && p.isEntityAlive() && !p.isCreative() && !p.isSpectator()
+                && !(p instanceof net.minecraftforge.common.util.FakePlayer)
+                && !p.getEntityData().getBoolean("NecroCraftGateFailed")
+                && GateRules.insideRoom(gate.id,room,p.posX,p.posY,p.posZ);
+    }
+
+    private static boolean frostRoomReady(WorldServer w,GateData.Gate gate,int[] room,List<EntityPlayerMP> players) {
+        if (players.stream().noneMatch(p->frostParticipant(p,gate,room))) return false;
+        int base=gate.id*GateRules.SPACING;
+        boolean loaded=true;
+        for(int x=(base-room[2]-1)>>4; x<=(base+room[2]+1)>>4; x++)
+            for(int z=(room[0]-1)>>4; z<=(room[1]+1)>>4; z++) {
+                if(w.getChunkProvider().getLoadedChunk(x,z)!=null) continue;
+                w.getChunkProvider().loadChunk(x,z); // the active portal already built these chunks
+                loaded=false;
+            }
+        return loaded;
+    }
+
+    private static void rememberFrost(GateData data,GateData.Gate gate,EntityLiving boss) {
+        gate.frostState=boss.writeToNBT(new NBTTagCompound());
+        gate.frostBackupAt=boss.world.getTotalWorldTime();
+        data.markDirty();
+    }
+
+    private static void restoreFrost(WorldServer w,GateData data,GateData.Gate gate,int[] room,List<EntityPlayerMP> players) {
+        EntityPlayerMP fighter=null;
+        for(EntityPlayerMP p:players) if(frostParticipant(p,gate,room)) {fighter=p;break;}
+        if(fighter==null)return;
+        EntityFrostElf boss=new EntityFrostElf(w);
+        if(gate.frostState!=null) boss.readFromNBT(gate.frostState.copy());
+        else scaleGateBoss(boss,Math.max(0,encounterParty(players,gate,room)-1));
+        if(gate.frostBoss!=null) boss.setUniqueId(gate.frostBoss);
+        BlockPos at=GateDungeon.at(gate.id,0,GateRules.FLOOR+1,room[1]-7);
+        boss.setLocationAndAngles(at.getX()+.5,at.getY(),at.getZ()+.5,180,0);
+        boss.getEntityData().setInteger(GateDungeon.TAG,gate.id);
+        boss.getEntityData().setBoolean("NecroCraftGateBoss",true);
+        boss.enablePersistence();
+        if(w.spawnEntity(boss)) {
+            gate.frostBoss=boss.getUniqueID();
+            boss.setAttackTarget(fighter);
+            rememberFrost(data,gate,boss);
+        }
+    }
+
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void onFrostDefeat(LivingDeathEvent event) {
+        if(!(event.getEntityLiving() instanceof EntityFrostElf))return;
+        EntityFrostElf boss=(EntityFrostElf)event.getEntityLiving();
+        if(!(boss.world instanceof WorldServer) || boss.world.provider.getDimension()!=ID
+                || Servants.ownerOf(boss)!=null || !boss.getEntityData().getBoolean("NecroCraftGateBoss"))return;
+        MinecraftServer server=boss.world.getMinecraftServer();
+        if(server==null || server.getWorld(0)==null)return;
+        GateData data=GateData.get(server.getWorld(0));
+        GateData.Gate gate=data.gates.get(boss.getEntityData().getInteger(GateDungeon.TAG));
+        if(gate==null || !frostFinal(gate,gate.stage==gate.rooms().length-1)
+                || !boss.getUniqueID().equals(gate.frostBoss) || gate.frostDefeated)return;
+        gate.frostDefeated=true;
+        gate.frostState=null;
+        data.markDirty();
+    }
+
+    private static boolean watcherFinal(GateData.Gate gate, boolean last) {
+        return last && !gate.private_() && gate.rank==EntityStoneWatcher.B_RANK;
+    }
+
+    static boolean activeWatcherFinal(GateData.Gate gate) {
+        return gate != null && gate.watcher != null && !gate.watcherDefeated && !gate.cleared && !gate.broken
+                && !gate.private_() && gate.rank == EntityStoneWatcher.B_RANK && gate.stage == gate.rooms().length - 1;
+    }
+
+    private static boolean watcherRoomReady(WorldServer world,GateData.Gate gate,int[] room,List<EntityPlayerMP> players) {
+        int base=gate.id*GateRules.SPACING;
+        boolean nearby=false, loaded=true;
+        for (EntityPlayerMP p:players)
+            if(EntityStoneWatcher.eligible(world,gate.id,p)) { nearby=true; break; }
+        // These exact chunks are generated by GateDungeon.build, including the boundary wall.
+        for(int x=((base-room[2]-1)>>4); x<=((base+room[2]+1)>>4); ++x)
+            for(int z=((room[0]-1)>>4); z<=((room[1]+1)>>4); ++z) {
+                if(world.getChunkProvider().getLoadedChunk(x,z)!=null)continue;
+                loaded=false;
+                // Don't retain or load unvisited final chunks from the lobby. A player actually
+                // reaching the room may have a very low view distance, so load the built corners.
+                if(nearby) world.getChunkProvider().loadChunk(x,z);
+            }
+        return loaded;
+    }
+
     private static void populate(WorldServer world, GateData.Gate gate, int[] room, boolean boss, EntityPlayerMP target, int hunters) {
         // Igris receives his guests alone.
         // The goblin king sits among his guard.
         // Fewer for one hunter alone, more for every other player inside this gate.
         int others = Math.max(0, hunters - 1);
         if (!boss) {
-            gate.waiting = customEncounter(gate) ? 3 + gate.rank / 2 : Math.min(14, 3 + gate.rank / 2 + others * 2);
+            gate.waiting = gate.metro?2:customEncounter(gate) ? 3 + gate.rank / 2 : Math.min(14, 3 + gate.rank / 2 + others * 2);
             wave(world, gate, room, target, hunters);
             return;
         }
-        int count = gate.royal() ? 1 : gate.goblin() ? Math.min(7, 3 + others) : Math.min(6, 1 + gate.rank / 3 + (customEncounter(gate) ? encounterBonus(hunters) : others));
+        // A B watcher has no escort. Only his fresh final gets this rule: no archers to flush a player
+        // out of a correct freeze, and no touching already spawned or cleared saved encounters.
+        int count = metroFinal(gate,boss) || watcherFinal(gate,boss) || gate.royal() ? 1 : gate.goblin() ? Math.min(7, 3 + others) : Math.min(6, 1 + gate.rank / 3 + (customEncounter(gate) ? encounterBonus(hunters) : others));
         spawn(world, gate, room, true, target, count);
+        // Watcher locks his HP at the start of the actual fight, not when the first guest spawns him.
+        if (watcherFinal(gate,boss)) return;
         // The master of the hall: half as much health again for every other hunter inside, up to four hunters.
         for (EntityLiving mob : world.getEntities(EntityLiving.class, m -> m.getEntityData().getBoolean("NecroCraftGateBoss")
                 && m.getEntityData().getInteger(GateDungeon.TAG) == gate.id && m.ticksExisted == 0)) {
-            float more = 1 + .5F * Math.min(3, others);
-            mob.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH).setBaseValue(Math.min(1024, mob.getMaxHealth() * more));
-            mob.setHealth(mob.getMaxHealth());
+            scaleGateBoss(mob,others);
+            if(mob instanceof EntityFrostElf && mob.getUniqueID().equals(gate.frostBoss))
+                rememberFrost(GateData.get(world.getMinecraftServer().getWorld(0)),gate,mob);
+            if(mob instanceof EntityRailAsp && mob.getUniqueID().equals(gate.metroBoss))
+                rememberMetro(GateData.get(world.getMinecraftServer().getWorld(0)),gate,mob);
         }
+    }
+
+    private static void scaleGateBoss(EntityLiving boss,int others) {
+        float more=1+.5F*Math.min(3,others);
+        boss.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH).setBaseValue(Math.min(1024,boss.getMaxHealth()*more));
+        boss.setHealth(boss.getMaxHealth());
     }
 
     /** Two monsters for a lone hunter, one more for every other; the next wave comes when this one has fallen. */
     private static void wave(WorldServer world, GateData.Gate gate, int[] room, EntityPlayerMP target, int hunters) {
         if (gate.waiting <= 0) return;
+        if(gate.metro) {
+            boolean idol=gate.waiting==1;
+            gate.waiting--;
+            int count=idol?1+(hunters>1?1:0):2+encounterBonus(hunters);
+            spawn(world,gate,room,false,target,count);
+            for(EntityPlayer p:world.playerEntities)
+                if(p instanceof EntityPlayerMP && frostParticipant((EntityPlayerMP)p,gate,room))
+                    p.sendStatusMessage(new TextComponentTranslation("necrocraft.metro."+(idol?"idol":"hounds")),true);
+            return;
+        }
         int base = Math.min(gate.waiting, customEncounter(gate) ? 2 : 1 + Math.max(1, hunters));
         gate.waiting -= base;
         spawn(world, gate, room, false, target, base + (customEncounter(gate) ? encounterBonus(hunters) : 0));
@@ -518,12 +793,25 @@ public final class GateSystem {
         for (int i = 0; i < count; i++) {
             boolean chief = boss && i == 0;
             boolean starter = !boss && gate.rank==0 && gate.stage==1 && !gate.private_() && !gate.trial && !gate.marshal;
-            EntityLiving mob = starter ? GateDungeon.minion(world,0,true) : !chief ? EntityMoonWolf.slot(world, gate.rank, gate, boss, i, count) : gate.marshal ? GateDungeon.bellion(world)
+            EntityLiving mob = metroFinal(gate,boss) ? new EntityRailAsp(world)
+                    : gate.metro && !boss ? gate.waiting==0 && i==0 ? new EntityStoneIdol(world) : new EntityTrailFang(world)
+                    : chief && watcherFinal(gate,boss) ? new EntityStoneWatcher(world)
+                    : chief && frostFinal(gate,boss) ? new EntityFrostElf(world)
+                    : starter ? GateDungeon.minion(world,0,true) : !chief ? EntityMoonWolf.slot(world, gate.rank, gate, boss, i, count) : gate.marshal ? GateDungeon.bellion(world)
                     : gate.trial ? GateDungeon.keeper(world)
                     : EntityMoonWolf.dungeonBoss(world, gate.rank, gate);
-            BlockPos spot = chief ? GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, room[1] - 7) : freeSpot(world, gate.id, room);
+            BlockPos spot = chief ? GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, room[1] - (gate.metro?11:7))
+                    : gate.metro ? metroPad(world,gate,room,target,i) : freeSpot(world, gate.id, room);
             double x = spot.getX() + .5, z = spot.getZ() + .5;
             mob.setLocationAndAngles(x, GateRules.FLOOR + 1, z, 180, 0);
+            if (chief && mob instanceof EntityStoneWatcher) {
+                EntityStoneWatcher watcher=(EntityStoneWatcher)mob;
+                watcher.putOnPlinth(world,gate.id,spot);
+                if (gate.watcher != null) {
+                    watcher.setUniqueId(gate.watcher);
+                    if (gate.watcherState != null) watcher.restoreArenaState(gate.watcherState.copy());
+                }
+            }
             if (chief && mob instanceof EntityIgris && gate.royal()) {
                 z = room[1] - GateHall.SEAT + .5;
                 mob.setLocationAndAngles(x, GateRules.FLOOR + 1 + GateHall.DAIS, z, 180, 0);
@@ -544,11 +832,37 @@ public final class GateSystem {
             mob.getEntityData().setInteger(GateDungeon.TAG, gate.id);
             if (chief) mob.getEntityData().setBoolean("NecroCraftGateBoss", true);
             mob.enablePersistence();
-            if (world.spawnEntity(mob) && !waiting(mob)) mob.setAttackTarget(target);
-            if (!(mob instanceof EntityStoneIdol)) EntityMoonWolf.arrival(world, EnumParticleTypes.SMOKE_LARGE, x, GateRules.FLOOR + 1.5, z, 20, .4, .6, .4, .02D, new int[0], mob);
+            if (world.spawnEntity(mob)) {
+                if(chief && mob instanceof EntityRailAsp) {
+                    gate.metroBoss=mob.getUniqueID();
+                    gate.metroDefeated=false;
+                } else if(chief && mob instanceof EntityStoneWatcher) {
+                    gate.watcher=mob.getUniqueID();
+                    gate.watcherDefeated=false;
+                } else if(chief && mob instanceof EntityFrostElf) {
+                    gate.frostBoss=mob.getUniqueID();
+                    gate.frostDefeated=false;
+                }
+                if (!(mob instanceof EntityStoneWatcher) && !waiting(mob)) mob.setAttackTarget(target);
+            }
+            if (!gate.metro && !(mob instanceof EntityStoneIdol) && !(mob instanceof EntityStoneWatcher) && !(mob instanceof EntityFrostElf)) EntityMoonWolf.arrival(world, EnumParticleTypes.SMOKE_LARGE, x, GateRules.FLOOR + 1.5, z, 20, .4, .6, .4, .02D, new int[0], mob);
         }
-        world.playSound(null, target.getPosition(), boss ? SoundEvents.ENTITY_ENDERDRAGON_GROWL : SoundEvents.ENTITY_ENDERMEN_STARE,
+        if (!gate.metro && !watcherFinal(gate,boss) && !frostFinal(gate,boss)) world.playSound(null, target.getPosition(), boss ? SoundEvents.ENTITY_ENDERDRAGON_GROWL : SoundEvents.ENTITY_ENDERMEN_STARE,
                 SoundCategory.HOSTILE, .7F, .6F);
+    }
+
+    /** Fixed safe platform pads, staggered out of one another's path. The hall floor is y64. */
+    private static BlockPos metroPad(WorldServer world,GateData.Gate gate,int[] room,EntityPlayerMP target,int i) {
+        int[][] pads=gate.waiting==0 ? new int[][]{{0,25},{-4,31},{4,31},{0,20}}
+                : new int[][]{{-4,17},{4,21},{-4,28},{4,33},{0,23}};
+        for(int n=0;n<pads.length;n++) {
+            int[] p=pads[(i+n)%pads.length];
+            BlockPos at=GateDungeon.at(gate.id,p[0],GateRules.FLOOR+1,room[0]+p[1]);
+            if(target.getDistanceSqToCenter(at)<6)continue;
+            if(world.isAirBlock(at) && world.isAirBlock(at.up()) && world.isSideSolid(at.down(),net.minecraft.util.EnumFacing.UP))
+                return at;
+        }
+        return freeSpot(world,gate.id,room);
     }
 
     /**
@@ -749,10 +1063,14 @@ public final class GateSystem {
         if (progress.system.getInteger("ZoneTicks") > 0) return;
         WorldServer world = player.getServer().getWorld(ID);
         if (!gate.built) {
-            GateDungeon.build(world, gate.id, gate.rank, gate.rooms(), gate.royal(), gate.marshal);
+            if(gate.metro) {
+                MetroGateLayout.build(world,gate.id,gate.rooms(),gate.metroWorks);
+                gate.metroLit=true;
+            } else GateDungeon.build(world, gate.id, gate.rank, gate.rooms(), gate.royal(), gate.marshal);
             gate.built = true;
             data.markDirty();
         }
+        if (gate.metro && !gate.metroLit) MetroGateLayout.relightActive(world, data, gate);
         // Remember a spot a little away from the tear, so that coming out does not send the player straight back.
         double dx = player.posX - tear.posX, dz = player.posZ - tear.posZ, length = Math.max(.01, Math.sqrt(dx * dx + dz * dz));
         NBTTagCompound book = progress.system;
@@ -762,10 +1080,13 @@ public final class GateSystem {
         book.setLong("GateEnteredAt", player.getServer().getWorld(0).getTotalWorldTime() + 1);
         player.getEntityData().setBoolean(INSIDE, true);
         PenaltyZone.move(player, ID, gate.id * GateRules.SPACING + .5, GateRules.FLOOR + 1, 4.5);
+        if (player.dimension == ID && GateTracking.privateAccess(player, gate))
+            BestiaryProgressNetwork.enteredTrackedGate(player, 0, gate.id);
         // Facing the first door.
         player.connection.setPlayerLocation(player.posX, player.posY, player.posZ, 0, 0);
         PenaltySystem.announce(player, "necrocraft.gate.entered", GateRules.LETTERS[gate.rank]);
         if (gate.goblin()) player.sendMessage(new TextComponentTranslation("necrocraft.gate.goblins"));
+        if(gate.metro) player.sendMessage(new TextComponentTranslation(gate.metroWorks?"necrocraft.metro.works.enter":"necrocraft.metro.enter"));
     }
 
     /** Whether the player is strong enough for a gate of this rank; says so if not. Creative walks anywhere. */
@@ -817,8 +1138,14 @@ public final class GateSystem {
     public static void death(LivingDeathEvent event) {
         EntityLivingBase dead = event.getEntityLiving();
         if (!(dead instanceof EntityPlayerMP) || dead.dimension != ID) return;
+        EntityPlayerMP hunter = (EntityPlayerMP) dead;
+        GateData.Gate gate = GateData.get(hunter.getServer().getWorld(0)).gates.get(GateRules.instanceAt(hunter.posX));
+        // A fatal event already has zero health, so test the same entry geometry without requiring isEntityAlive.
+        boolean watcherFall = activeWatcherFinal(gate) && !hunter.isSpectator() && !hunter.isCreative()
+                && !(hunter instanceof net.minecraftforge.common.util.FakePlayer)
+                && EntityStoneWatcher.arenaFloor(gate.id,hunter.posX,hunter.posY,hunter.posZ);
         event.setCanceled(true);
-        dead.setHealth(dead.getMaxHealth() / 2);
+        dead.setHealth(watcherFall ? 1F : dead.getMaxHealth() / 2);
         dead.extinguish();
         dead.clearActivePotions();
         // The move home happens on a later tick, outside the damage code.

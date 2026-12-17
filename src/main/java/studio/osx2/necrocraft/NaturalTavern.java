@@ -160,6 +160,7 @@ public final class NaturalTavern {
     private static IBlockState slab(net.minecraft.block.BlockPlanks.EnumType wood){return Blocks.WOODEN_SLAB.getDefaultState().withProperty(net.minecraft.block.BlockWoodSlab.VARIANT,wood);}
     private static final class Hall {
       final WorldServer w;final int ox,oy,oz;
+      final java.util.List<BlockPos> large=new java.util.ArrayList<>();
       Hall(WorldServer w,int x,int y,int z){this.w=w;ox=x;oy=y;oz=z;}
       BlockPos p(int x,int y,int z){return new BlockPos(ox+x,oy+y,oz+z);}
       void set(int x,int y,int z,IBlockState s){BlockPos p=p(x,y,z);if(w.getBlockState(p)!=s)w.setBlockState(p,s,2);}
@@ -261,7 +262,8 @@ public final class NaturalTavern {
       /** A furniture piece from TavernFurniture; cupboards and chests start shut, everything else lit or full. */
       void furn(String name,int x,int y,int z,EnumFacing face){
         boolean shut=name.equals("cupboard")||name.equals("wardrobe")||name.equals("chest");
-        set(x,y,z,TavernFurniture.place(name,face,!shut));
+        set(x,y,z,TavernFurniture.place(name,face,!shut && !name.equals("shutters") && !name.equals("mug") && !name.equals("plate")));
+        if(TavernFootprint.isLargeName("tavern_"+name)) large.add(p(x,y,z));
       }
       /** A table of three joined tables, a bench on each long side, a chair at each end and a few things on top. */
       void table(int x,int z, int y){
@@ -276,10 +278,12 @@ public final class NaturalTavern {
       void chimney(){
         for(int y=1;y<=25;y++)for(int x=5;x<=10;x++)for(int z=9;z<=12;z++)
           if(y<=7||x>=6&&x<=9)set(x,y,z,((x+y+z)%4==0?COBBLE:STONE));
-        // a real fire in the hearth: netherrack burns for ever, the orange glass in front keeps it from the hall
-        fill(6,1,8,9,1,9,Blocks.NETHERRACK.getDefaultState());
-        fill(6,2,9,9,2,9,Blocks.FIRE.getDefaultState());
-        fill(6,2,8,9,3,8,Blocks.STAINED_GLASS.getDefaultState().withProperty(net.minecraft.block.BlockStainedGlass.COLOR,EnumDyeColor.ORANGE));
+        // Coal-effect fire, no vanilla FIRE. Four hand-carved cast-iron hearth inserts fit the original mantel.
+        for(int x=6;x<=9;x++){
+          set(x,2,8,TavernFurniture.hallHearth(x-6,true));
+          set(x,3,8,Blocks.AIR.getDefaultState());
+          set(x,2,9,BLACK);
+        }
         for(int x=4;x<=11;x++)set(x,4,8,stair(Blocks.STONE_BRICK_STAIRS,EnumFacing.NORTH));
         for(int x=5;x<=10;x++)for(int z=8;z<=13;z++){set(x,25,z,COBBLE);if(x==5||x==10||z==8||z==13)set(x,26,z,STONE);}
       }
@@ -352,16 +356,16 @@ public final class NaturalTavern {
         }
         furn("plate",-9,2,8,N);furn("plate",-3,2,8,N);furn("lute",-5,2,8,N);furn("apple_basket",-7,2,8,N);
         furn("candle_plate",1,2,8,N);furn("candle_plate",-12,2,8,N);
-        furn("sign_mug",-6,4,10,N);furn("wall_clock",-2,4,10,N);furn("antlers",-10,4,10,N);furn("sign_sword",0,4,10,N);furn("menu_board",2,1,8,N);
+        furn("sign_mug",-6,4,10,N);furn("wall_clock",-2,4,10,N);furn("antlers",-11,4,10,N);furn("sign_sword",0,4,10,N);furn("menu_board",2,1,8,N);
         // By the door: the notice board, weapons, a straw dummy to try a blow on, lamps and flags.
-        furn("quest_board",-6,2,-9,S);furn("tapestry",6,2,-9,S);furn("shield_wall",-12,3,-9,S);furn("shield_wall",12,3,-9,S);
+        furn("quest_board",-6,2,-9,S);furn("tapestry",6,3,-9,S);furn("shield_wall",-12,3,-9,S);furn("shield_wall",12,3,-9,S);
         furn("weapon_rack",-9,1,-9,S);furn("armor_stand",9,1,-9,S);furn("training_dummy",-4,1,-7,N);
         furn("banner_pole",-2,1,-8,N);furn("banner_pole",2,1,-8,N);furn("candle_stand",-8,1,-8,N);furn("candle_stand",8,1,-8,N);
         furn("floor_lamp",-3,1,-9,N);furn("floor_lamp",3,1,-9,N);furn("brazier",-5,1,-9,N);furn("brazier",5,1,-9,N);
         // Centre: the owner's throne at the end of the carpet, a map table with a globe, a lectern, chess, a cart.
         furn("throne",0,1,5,N);furn("serving_cart",3,1,0,N);furn("map_table",-3,1,-6,N);furn("globe",-3,2,-6,N);furn("lectern",-5,1,3,N);
         furn("chess_table",2,1,-5,N);furn("chair",1,1,-5,E);furn("chair",3,1,-5,W);
-        furn("rug",-2,1,3,N);furn("rug",-3,1,3,N);furn("rug",2,1,3,N);furn("rug",3,1,3,N);furn("rug",-2,1,-2,N);furn("rug",2,1,-2,N);
+        furn("rug",-3,1,3,N);furn("rug",3,1,3,N);
         // The hearth corner.
         furn("armchair",9,1,6,S);furn("side_table",10,1,6,N);furn("mug",10,2,6,W);furn("brazier",8,1,3,N);
         // Storage in the nooks under the west gallery, the wall behind each piece.
@@ -375,16 +379,17 @@ public final class NaturalTavern {
         furn("hay_bale",17,1,-9,N);furn("butcher_block",17,1,-8,N);furn("meat_rack",18,1,-9,W);furn("bath_tub",17,1,10,N);
         for(int z=0;z<4;z++)furn("herb_bundle",-9+z*6,9,z%2==0?-4:5,N);
         // The gallery: guest beds along the west wall, books and chests on both sides.
-        furn("bed",-18,6,-9,E);furn("bed",-18,6,-8,E);furn("hay_bed",-18,6,-7,E);furn("cradle",-18,6,-3,E);furn("chest",-18,6,-4,E);
+        furn("bed",-18,6,-9,E);furn("bed",-18,6,-8,E);furn("hay_bed",-18,6,-7,E);furn("chest",-18,6,-4,E);
         furn("bed",18,6,-9,W);furn("bed",18,6,-8,W);furn("hay_bed",18,6,-7,W);furn("wardrobe",18,6,-4,W);furn("side_table",17,6,-9,N);
         for(int i=0;i<3;i++){furn("bookshelf",-18,6,5+i,E);furn("bookshelf",18,6,5+i,W);}
         furn("wardrobe",-18,6,9,E);furn("cupboard",18,6,9,W);furn("candelabra",-17,6,9,N);furn("candelabra",17,6,9,N);
-        furn("tapestry",-18,8,3,E);furn("tapestry",18,8,3,W);furn("wall_mirror",-18,7,0,E);furn("wall_mirror",18,7,0,W);furn("shutters",-18,8,-3,E);furn("shutters",18,8,-3,W);
+        furn("tapestry",-18,8,3,E);furn("tapestry",18,8,3,W);furn("shutters",-18,7,-3,E);furn("shutters",18,7,-2,W);
         furn("antlers",0,8,-9,S);
         for(int x:new int[]{-14,-10,10,14})for(int z:new int[]{-3,6})furn("torch_bracket",x,2,z,S);
-        // Light from the rafters: wheels of candles above the hall, iron rings above the galleries.
-        for(int x:new int[]{-7,0,7})for(int z:new int[]{-4,5})furn("chandelier",x,9,z,N);
-        for(int x:new int[]{-12,12})for(int z:new int[]{-4,5})furn("iron_chandelier",x,9,z,N);
+        // Light from the rafters: great iron crowns over the aisle, smaller candle wheels over tables.
+        for(int x:new int[]{-7,0,7})for(int z:new int[]{-4,5})furn(x==0?"iron_chandelier":"chandelier",x,9,z,N);
+        for(int x:new int[]{-12,12})for(int z:new int[]{-4,5})furn("hanging_lantern",x,9,z,N);
+        for(BlockPos P:large)TavernFootprint.grow(w,P,w.getBlockState(P));
         lights();
         approach();
       }
@@ -454,7 +459,14 @@ public final class NaturalTavern {
       if(e.getHand()!=EnumHand.MAIN_HAND||!(e.getEntityPlayer() instanceof EntityPlayerMP)||!(e.getTarget() instanceof EntityMercenary))return;
       EntityMercenary h=(EntityMercenary)e.getTarget();if(!h.getEntityData().getBoolean("TavernHost"))return;
       e.setCancellationResult(net.minecraft.util.EnumActionResult.SUCCESS);e.setCanceled(true);
-      MercenaryCompany.tavernOffer((EntityPlayerMP)e.getEntityPlayer(),h.getPosition().north(4));
+      EntityPlayerMP player=(EntityPlayerMP)e.getEntityPlayer();
+      if(player.isSneaking()&&player.getHeldItemMainhand().isEmpty()){
+        TavernRumors.ask(player,h);
+        return;
+      }
+      TavernRumors.guide(player,h);
+      if(player.isSneaking())MercenaryCompany.tavernOffer(player,h.getPosition().north(4));
+      else TavernDrinkShop.open(player,h);
     }
     @SubscribeEvent public static void patron(LivingEvent.LivingUpdateEvent e){
       if(!(e.getEntityLiving() instanceof EntityMercenary)||e.getEntityLiving().world.isRemote)return;

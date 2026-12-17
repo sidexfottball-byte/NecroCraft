@@ -13,7 +13,7 @@ final class GateRuneRooms {
     private GateRuneRooms() {}
 
     static void reveal(WorldServer world, GateData data, GateData.Gate gate, int[] lobby) {
-        if (gate.private_() || gate.runeWing || META[gate.rank] < 0
+        if (gate.private_() || gate.runeWing || META[gate.rank] < 0 || RuneItem.decommissioned(META[gate.rank])
                 || gate.rank != GateRules.COUNT - 1 && gate.stage < 2 && !gate.cleared) return;
         int z = (lobby[0] + lobby[1]) / 2;
         int wall = lobby[2] + 1;

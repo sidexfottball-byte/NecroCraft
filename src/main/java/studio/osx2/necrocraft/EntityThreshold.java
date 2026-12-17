@@ -19,6 +19,7 @@ public final class EntityThreshold extends EntityMob {
  private static final DataParameter<Float> YAW=EntityDataManager.createKey(EntityThreshold.class,DataSerializers.FLOAT);
  public static final int IMPACT=21, CLOSE=50, END=57;
  public static final double LENGTH=6.5, WIDTH=1.05;
+ private EntityLivingBase committed;
  private int waitTicks=14;
  public EntityThreshold(World world) {
   super(world); setSize(.99f,2.52f); experienceValue=5;
@@ -52,12 +53,15 @@ public final class EntityThreshold extends EntityMob {
  }
  private void slam(){
   double r=Math.toRadians(facing()),cx=Math.cos(r),sx=Math.sin(r);
-  for(EntityPlayer p:world.playerEntities){
-   if(!eligible(p)||Math.abs(p.posY-posY)>1.65||!canEntityBeSeen(p))continue;
+  if(committed!=null && !(committed instanceof EntityPlayer) && DungeonRetaliation.legal(this,committed))
+   slamAt(committed,cx,sx);
+  for(EntityPlayer p:world.playerEntities) slamAt(p,cx,sx);
+ }
+ private void slamAt(EntityLivingBase p,double cx,double sx){
+   if(!eligible(p)||Math.abs(p.posY-posY)>1.65||!canEntityBeSeen(p))return;
    double x=p.posX-posX,z=p.posZ-posZ,d=z*cx-x*sx;
    if(d>=-.25&&d<=LENGTH&&Math.abs(x*cx+z*sx)<=WIDTH)
     p.attackEntityFrom(DamageSource.causeMobDamage(this),(float)getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue());
-  }
  }
  protected void updateAITasks(){
   super.updateAITasks();
@@ -70,7 +74,8 @@ public final class EntityThreshold extends EntityMob {
    return;
   }
   if(waitTicks>0)waitTicks--;
-  EntityLivingBase p=getAttackTarget();
+  EntityLivingBase p=DungeonRetaliation.prefer(this,getAttackTarget(),p0->true);
+  if(p!=getAttackTarget())setAttackTarget(p);
   if(!eligible(p))return;
   getLookHelper().setLookPositionWithEntity(p,30f,25f);
   if(getDistanceSq(p)>31||!canEntityBeSeen(p)||Math.abs(p.posY-posY)>1.65){
@@ -79,6 +84,7 @@ public final class EntityThreshold extends EntityMob {
   }
   getNavigator().clearPath();
   if(waitTicks==0){
+   committed=p;
    dataManager.set(YAW,(float)Math.toDegrees(Math.atan2(posX-p.posX,p.posZ-posZ)));
    dataManager.set(TIME,1);
   }

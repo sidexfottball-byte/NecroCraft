@@ -2,7 +2,6 @@ package studio.osx2.necrocraft.client;
 
 import java.io.DataInputStream;
 import java.io.IOException;
-import java.util.zip.GZIPInputStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.renderer.GlStateManager;
@@ -34,7 +33,7 @@ final class CrystalSpiderRenderer extends RenderLiving<EntityCrystalSpider> {
     private static float[][][] clips() {
         if(cached!=null) return cached;
         try(net.minecraft.client.resources.IResource resource=Minecraft.getMinecraft().getResourceManager().getResource(MESH);
-            DataInputStream in=new DataInputStream(new GZIPInputStream(resource.getInputStream()))) {
+            DataInputStream in=PackedSpiderMesh.open(resource.getInputStream())) {
             if(in.readInt()!=0x43525931 || in.readUnsignedByte()!=8) throw new IOException("Crystal spider mesh signature");
             float[][][] result=new float[8][][];
             int expected=-1;

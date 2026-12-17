@@ -42,7 +42,7 @@ public final class CrimsonCocoonRoom {
     // Two additional flank cocoons per row, close to eye level.
     static final int COUNT = INNER_COUNT + 38 * 2;
     private static final int[] EXTRA_HEIGHTS = {1,4,8,2,7,1,6,10,3,5,2};
-    private static final String BROOD = "NecroCraftCrimsonPassageBrood";
+    static final String BROOD = "NecroCraftCrimsonPassageBrood";
     private static final int[] HEIGHTS = {2, 7, 4, 9, 3, 6, 10, 2, 5};
     private final Set<UUID> supplied = new HashSet<>();
     private final Map<UUID, Movement> movement = new HashMap<>();
@@ -430,6 +430,18 @@ public final class CrimsonCocoonRoom {
         // The exit is the objective. Do not require killing awakened spiders.
         for (Entity mob : new java.util.ArrayList<>(world.loadedEntityList))
             if (mob instanceof EntityLiving && mob.getEntityData().hasKey(BROOD) && Servants.ownerOf(mob) == null) mob.setDead();
+    }
+
+    @javax.annotation.Nullable
+    static java.util.function.Predicate<net.minecraft.entity.EntityLivingBase> retaliationRoom(EntityLiving mob) {
+        if (!(mob.world instanceof WorldServer) || Servants.ownerOf(mob) != null
+                || !mob.getEntityData().hasKey(BROOD)) return null;
+        LairEntranceData data = data(mob.world);
+        if (data == null || data.cocoonRoom.cleared ||
+                mob.getEntityData().getInteger(BROOD) != data.cocoonRoom.expedition) return null;
+        AxisAlignedBB bounds = data.layout.rooms[2].bounds(data);
+        return bounds.contains(mob.getPositionVector())
+                ? target -> target.world == mob.world && bounds.contains(target.getPositionVector()) : null;
     }
 
     static void tagBrood(EntityLiving mob, int expedition) {

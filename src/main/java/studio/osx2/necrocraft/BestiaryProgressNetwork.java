@@ -82,6 +82,9 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(GateListHandler.class,GateList.class,54,Side.CLIENT);
         CHANNEL.registerMessage(ResetStatsHandler.class,ResetStats.class,55,Side.SERVER);
         CHANNEL.registerMessage(NoticeHandler.class,Notice.class,56,Side.CLIENT);
+        CHANNEL.registerMessage(TrackGateHandler.class,TrackGate.class,58,Side.SERVER);
+        CHANNEL.registerMessage(GateTrackingReplyHandler.class,GateTrackingReply.class,59,Side.CLIENT);
+        MercenaryOfferNetwork.register(CHANNEL);
     }
 
     /** phase 0: the shadow rises, 1: extraction succeeded, 2: it is gone, 3: a try failed and others are left. */
@@ -609,22 +612,29 @@ public final class BestiaryProgressNetwork {
         if (progress == null) return;
         net.minecraft.world.WorldServer overworld = player.getServer().getWorld(0);
         GateList list = new GateList();
-        // Rows of {rank, x, y, z, seconds left}: the gates, and the portals into the lairs (a lair is a gate of its rank).
+        // Existing visible details plus a target identity only if the player can track it.
         java.util.List<int[]> open = new java.util.ArrayList<>();
+        if (overworld == null) return;
         long now = overworld.getTotalWorldTime();
-        for (GateData.Gate gate : GateData.get(overworld).gates.values())
-            if (!gate.cleared) open.add(new int[]{gate.rank, gate.pos.getX(), gate.pos.getY(), gate.pos.getZ(), (int) Math.max(0, (gate.deadline - now) / 20)});
+        for (GateData.Gate gate : GateData.get(overworld).gates.values()) {
+            if (!GateTracking.open(gate, now) || !GateTracking.privateAccess(player, gate)) continue;
+            boolean canTrack = GateTracking.eligible(player, gate.rank, gate.private_());
+            open.add(new int[]{gate.rank, gate.pos.getX(), gate.pos.getY(), gate.pos.getZ(),
+                    secondsLeft(gate.deadline, now), canTrack ? 0 : -1, canTrack ? gate.id : 0});
+        }
         for (net.minecraft.entity.Entity entity : overworld.loadedEntityList) {
             if (!(entity instanceof EntityLairPortal)) continue;
             EntityLairPortal portal = (EntityLairPortal) entity;
-            if (portal.back() || !portal.available() || !portal.linked() && !portal.isHomeward()) continue;
-            int left = portal.expiresAt() == 0 ? 0 : (int) Math.max(0, (portal.expiresAt() - now) / 20);
-            open.add(new int[]{GateRules.clamp(portal.kind().rank()), (int) Math.floor(portal.posX), (int) Math.floor(portal.posY), (int) Math.floor(portal.posZ), left});
+            if (!GateTracking.lairOpen(portal)) continue;
+            int rank = GateRules.clamp(portal.kind().rank());
+            boolean canTrack = GateTracking.eligible(player, rank, !NecroCraftConfig.GATES.lairsNeedRank);
+            open.add(new int[]{rank, (int)Math.floor(portal.posX),(int)Math.floor(portal.posY),(int)Math.floor(portal.posZ),
+                    secondsLeft(portal.expiresAt(),now),canTrack ? 1 : -1,canTrack ? portal.getEntityId() : 0});
         }
         open.sort(java.util.Comparator.comparingDouble(row -> player.getDistanceSq(row[1] + .5, row[2], row[3] + .5)));
         int count = Math.min(open.size(), 6);
-        list.gates = new int[count * 5];
-        for (int i = 0; i < count; i++) System.arraycopy(open.get(i), 0, list.gates, i * 5, 5);
+        list.gates = new int[count * 7];
+        for (int i = 0; i < count; i++) System.arraycopy(open.get(i), 0, list.gates, i * 7, 7);
         for (int rank = 0; rank < GateRules.COUNT; rank++) list.cleared[rank] = progress.system.getInteger("GatesCleared" + rank);
         CHANNEL.sendTo(list, player);
     }
@@ -632,7 +642,9 @@ public final class BestiaryProgressNetwork {
     public static final class GateList implements IMessage {
         int[] gates = new int[0], cleared = new int[GateRules.COUNT];
         @Override public void fromBytes(ByteBuf buffer) {
-            gates = new int[Math.min(30, buffer.readUnsignedByte())];
+            int length = buffer.readUnsignedByte();
+            if (length > 42 || length % 7 != 0) throw new IllegalArgumentException("Invalid gate rows");
+            gates = new int[length];
             for (int i = 0; i < gates.length; i++) gates[i] = buffer.readInt();
             for (int i = 0; i < cleared.length; i++) cleared[i] = buffer.readInt();
         }
@@ -646,6 +658,75 @@ public final class BestiaryProgressNetwork {
     public static final class GateListHandler implements IMessageHandler<GateList, IMessage> {
         @Override public IMessage onMessage(GateList message, MessageContext context) {
             studio.osx2.necrocraft.client.GateClient.receive(context.netHandler, message.gates, message.cleared);
+            return null;
+        }
+    }
+
+    private static int secondsLeft(long deadline,long now) {
+        return (int)Math.min(Integer.MAX_VALUE, Math.max(0L,(deadline-now)/20L));
+    }
+
+    public static void trackGate(int kind,int id,int serial) {
+        CHANNEL.sendToServer(new TrackGate(0,serial,kind,id));
+    }
+
+    public static void checkGate(int kind,int id,int serial) {
+        CHANNEL.sendToServer(new TrackGate(1,serial,kind,id));
+    }
+
+    static void enteredTrackedGate(EntityPlayerMP player,int kind,int id) {
+        CHANNEL.sendTo(new GateTrackingReply(2,0,kind,id,null),player);
+    }
+
+    public static final class TrackGate implements IMessage {
+        int action,serial,kind,id;
+        public TrackGate() {}
+        TrackGate(int action,int serial,int kind,int id) {
+            this.action=action;this.serial=serial;this.kind=kind;this.id=id;
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            action=b.readUnsignedByte();serial=b.readInt();kind=b.readByte();id=b.readInt();
+        }
+        @Override public void toBytes(ByteBuf b) {
+            b.writeByte(action);b.writeInt(serial);b.writeByte(kind);b.writeInt(id);
+        }
+    }
+
+    public static final class TrackGateHandler implements IMessageHandler<TrackGate,IMessage> {
+        @Override public IMessage onMessage(TrackGate message,MessageContext context) {
+            if (message.action != 0 && message.action != 1) return null;
+            onServer(context, p -> CHANNEL.sendTo(new GateTrackingReply(message.action,message.serial,message.kind,
+                    message.id,GateTracking.validate(p,message.kind,message.id)),p));
+            return null;
+        }
+    }
+
+    public static final class GateTrackingReply implements IMessage {
+        int action,serial,kind,id,rank,dimension;
+        boolean valid;
+        double x,y,z;
+        public GateTrackingReply() {}
+        GateTrackingReply(int action,int serial,int kind,int id,GateTracking.Target target) {
+            this.action=action;this.serial=serial;this.kind=kind;this.id=id;
+            if (target != null) {
+                valid=true;rank=target.rank;x=target.x;y=target.y;z=target.z;
+            }
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            action=b.readUnsignedByte();serial=b.readInt();kind=b.readByte();id=b.readInt();
+            valid=b.readBoolean();
+            if (valid) { rank=b.readUnsignedByte();dimension=b.readInt();x=b.readDouble();y=b.readDouble();z=b.readDouble(); }
+        }
+        @Override public void toBytes(ByteBuf b) {
+            b.writeByte(action);b.writeInt(serial);b.writeByte(kind);b.writeInt(id);b.writeBoolean(valid);
+            if (valid) { b.writeByte(rank);b.writeInt(dimension);b.writeDouble(x);b.writeDouble(y);b.writeDouble(z); }
+        }
+    }
+
+    public static final class GateTrackingReplyHandler implements IMessageHandler<GateTrackingReply,IMessage> {
+        @Override public IMessage onMessage(GateTrackingReply msg,MessageContext context) {
+            studio.osx2.necrocraft.client.GateClient.receiveTracking(context.netHandler,msg.action,msg.serial,
+                    msg.kind,msg.id,msg.valid,msg.rank,msg.dimension,msg.x,msg.y,msg.z);
             return null;
         }
     }

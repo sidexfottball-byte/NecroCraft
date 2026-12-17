@@ -53,4 +53,5 @@ public final class ExecutionerPlateInput {
         mc.fontRenderer.drawStringWithShadow(name,(size.getScaledWidth()-mc.fontRenderer.getStringWidth(name))/2F,
                 size.getScaledHeight()/2F+10,0xFFC569);
     }
+    static boolean trackingConflict(Minecraft mc,float pt) { return target(mc,pt)!=null; }
 }

@@ -15,7 +15,9 @@ public final class NecromancerFx {
             BEAM_CHARGE = 5, BEAM_FIRE = 6, BLINK_OUT = 7, BLINK_IN = 8, SPIN = 9, SUMMON = 10,
             RITUAL = 11, STUN = 12, ROAR = 13, FLIGHT = 14, STEP = 15, BOLT_MARK = 16,
             BOLT_HIT = 17, ECHO = 18, ECHO_TRAIL = 19, ECHO_BURST = 20, LAND = 21, DEATH = 22,
-            WARD = 23, DESCENT = 24, CAST_CHARGE = 25;
+            WARD = 23, DESCENT = 24, CAST_CHARGE = 25, CROWN_RIFT_TELL = 26, CROWN_RIFT_HIT = 27,
+            CROWN_DASH_TELL = 28, CROWN_DASH_HIT = 29, CROWN_SEAL_TELL = 30, CROWN_SEAL_HIT = 31,
+            CROWN_SAFE = 32, CROWN_ORBS = 33, CROWN_LAMP_TELL = 34, CROWN_LAMP_RISE = 35, CROWN_LAMP_FALL = 36;
     private static SimpleNetworkWrapper channel;
 
     private NecromancerFx() {}
@@ -56,7 +58,7 @@ public final class NecromancerFx {
     }
 
     private static boolean valid(int kind, double x, double y, double z, float yaw, float size, int lifetime) {
-        return kind >= AURA && kind <= CAST_CHARGE && lifetime >= 0 && lifetime <= 80 && Double.isFinite(x) && Double.isFinite(y)
+        return kind >= AURA && kind <= CROWN_LAMP_FALL && lifetime >= 0 && lifetime <= 80 && Double.isFinite(x) && Double.isFinite(y)
                 && Double.isFinite(z) && Float.isFinite(yaw) && Float.isFinite(size) && size > 0 && size <= 48;
     }
 

@@ -1,152 +1,1466 @@
 {
-  "gate.ambient": {"sounds":[{"name":"necrocraft:gate/ambient","stream":true}]},
-  "gate.battle": {"sounds":[{"name":"necrocraft:gate/battle","stream":true}]},
-  "gate.igris_room": {"sounds":[{"name":"necrocraft:gate/igris_stands","stream":true}]},
-  "gate.igris_theme": {"sounds":[{"name":"necrocraft:gate/igris_theme","stream":true}]},
-  "gate.slash": {"sounds":["necrocraft:gate/slash"]},
-  "gate.blow": {"sounds":["necrocraft:gate/blow"]},
-  "gate.step": {"sounds":["necrocraft:gate/step"]},
-  "gate.slam": {"sounds":["necrocraft:gate/slam"]},
-  "gate.choke": {"sounds":["necrocraft:gate/choke"]},
-  "gate.wake": {"sounds":["necrocraft:gate/wake"]},
-  "gate.rune": {"sounds":["necrocraft:gate/rune"]},
-  "gate.open": {"sounds":["necrocraft:gate/open"]},
-  "goblin.mine_chain": {"subtitle":"subtitles.necrocraft.goblin.mine_chain","sounds":["necrocraft:goblin/mine_chain"]},
-  "goblin.idle": {"sounds":[]},
-  "goblin.hurt": {"sounds":[{"name":"entity.generic.hurt","type":"event"}]},
-  "goblin.death": {"sounds":[{"name":"entity.generic.death","type":"event"}]},
-  "goblin.laugh": {"sounds":[]},
-  "goblin.cry": {"sounds":[]},
-  "goblin.king": {"sounds":[]},
-  "goblin.trade": {"sounds":[{"name":"entity.experience_orb.pickup","type":"event"}]},
-  "music.goblin_camp": {"sounds":[{"name":"necrocraft:music/goblin_camp","stream":true}]},
-  "music.goblin_war": {"sounds":[{"name":"necrocraft:music/goblin_war","stream":true}]},
-  "music.queen_depths": {"sounds":[{"name":"necrocraft:music/queen_depths","stream":true}]},
-  "music.queen_fight": {"sounds":[{"name":"necrocraft:music/queen_fight","stream":true}]},
-  "music.penalty": {"sounds":[{"name":"necrocraft:music/penalty","stream":true}]},
-  "music.tower": {"sounds":[{"name":"necrocraft:music/tower","stream":true}]},
-  "lair.crimson_ceiling_calm": {"sounds":[{"name":"necrocraft:lair/crimson/ceiling_calm","stream":true}]},
-  "lair.crimson_ceiling_fight": {"sounds":[{"name":"necrocraft:lair/crimson/ceiling_fight","stream":true}]},
-  "lair.crimson_ceiling_ambience": {"sounds":[{"name":"necrocraft:lair/crimson/ceiling_ambience","stream":true}]},
-  "lair.crimson_ceiling_cue": {"sounds":["necrocraft:lair/crimson/ceiling_cue"]},
-  "lair.crimson_stitch_calm": {"sounds":[{"name":"necrocraft:lair/crimson/stitch_calm","stream":true}]},
-  "lair.crimson_stitch_fight": {"sounds":[{"name":"necrocraft:lair/crimson/stitch_fight","stream":true}]},
-  "lair.crimson_stitch_ambience": {"sounds":[{"name":"necrocraft:lair/crimson/stitch_ambience","stream":true}]},
-  "lair.crimson_stitch_cue": {"sounds":["necrocraft:lair/crimson/stitch_cue"]},
-  "lair.crimson_cocoons_ambience": {"sounds":[{"name":"necrocraft:lair/crimson/cocoons_ambience","stream":true}]},
-  "lair.crimson_cocoons_cue": {"sounds":["necrocraft:lair/crimson/cocoons_cue"]},
-  "lair.crimson_executioner_calm": {"sounds":[{"name":"necrocraft:lair/crimson/executioner_calm","stream":true}]},
-  "lair.crimson_executioner_fight": {"sounds":[{"name":"necrocraft:lair/crimson/executioner_fight","stream":true}]},
-  "lair.crimson_executioner_ambience": {"sounds":[{"name":"necrocraft:lair/crimson/executioner_ambience","stream":true}]},
-  "lair.crimson_executioner_cue": {"sounds":["necrocraft:lair/crimson/executioner_cue"]},
-  "lair.crimson_approach_calm": {"sounds":[{"name":"necrocraft:lair/crimson/approach_calm","stream":true}]},
-  "lair.crimson_approach_fight": {"sounds":[{"name":"necrocraft:lair/crimson/approach_fight","stream":true}]},
-  "lair.crimson_approach_ambience": {"sounds":[{"name":"necrocraft:lair/crimson/approach_ambience","stream":true}]},
-  "lair.crimson_approach_cue": {"sounds":["necrocraft:lair/crimson/approach_cue"]},
-  "lair.crimson_queen_calm": {"sounds":[{"name":"necrocraft:lair/crimson/queen_calm","stream":true}]},
-  "lair.crimson_queen_fight": {"sounds":[{"name":"necrocraft:lair/crimson/queen_fight","stream":true}]},
-  "lair.crimson_queen_ambience": {"sounds":[{"name":"necrocraft:lair/crimson/queen_ambience","stream":true}]},
-  "lair.crimson_queen_cue": {"sounds":["necrocraft:lair/crimson/queen_cue"]},
-  "lair.abyss_foyer_calm": {"sounds":[{"name":"necrocraft:lair/abyss/foyer_calm","stream":true}]},
-  "lair.abyss_foyer_fight": {"sounds":[{"name":"necrocraft:lair/abyss/foyer_fight","stream":true}]},
-  "lair.abyss_foyer_ambience": {"sounds":[{"name":"necrocraft:lair/abyss/foyer_ambience","stream":true}]},
-  "lair.abyss_foyer_cue": {"sounds":["necrocraft:lair/abyss/foyer_cue"]},
-  "lair.abyss_mirror_calm": {"sounds":[{"name":"necrocraft:lair/abyss/mirror_calm","stream":true}]},
-  "lair.abyss_mirror_fight": {"sounds":[{"name":"necrocraft:lair/abyss/mirror_fight","stream":true}]},
-  "lair.abyss_mirror_ambience": {"sounds":[{"name":"necrocraft:lair/abyss/mirror_ambience","stream":true}]},
-  "lair.abyss_mirror_cue": {"sounds":["necrocraft:lair/abyss/mirror_cue"]},
-  "lair.abyss_lamps_calm": {"sounds":[{"name":"necrocraft:lair/abyss/lamps_calm","stream":true}]},
-  "lair.abyss_lamps_fight": {"sounds":[{"name":"necrocraft:lair/abyss/lamps_fight","stream":true}]},
-  "lair.abyss_lamps_ambience": {"sounds":[{"name":"necrocraft:lair/abyss/lamps_ambience","stream":true}]},
-  "lair.abyss_lamps_cue": {"sounds":["necrocraft:lair/abyss/lamps_cue"]},
-  "lair.abyss_boulders_calm": {"sounds":[{"name":"necrocraft:lair/abyss/boulders_calm","stream":true}]},
-  "lair.abyss_boulders_fight": {"sounds":[{"name":"necrocraft:lair/abyss/boulders_fight","stream":true}]},
-  "lair.abyss_boulders_ambience": {"sounds":[{"name":"necrocraft:lair/abyss/boulders_ambience","stream":true}]},
-  "lair.abyss_boulders_cue": {"sounds":["necrocraft:lair/abyss/boulders_cue"]},
-  "lair.abyss_generators_calm": {"sounds":[{"name":"necrocraft:lair/abyss/generators_calm","stream":true}]},
-  "lair.abyss_generators_fight": {"sounds":[{"name":"necrocraft:lair/abyss/generators_fight","stream":true}]},
-  "lair.abyss_generators_ambience": {"sounds":[{"name":"necrocraft:lair/abyss/generators_ambience","stream":true}]},
-  "lair.abyss_generators_cue": {"sounds":["necrocraft:lair/abyss/generators_cue"]},
-  "lair.abyss_approach_calm": {"sounds":[{"name":"necrocraft:lair/abyss/approach_calm","stream":true}]},
-  "lair.abyss_approach_fight": {"sounds":[{"name":"necrocraft:lair/abyss/approach_fight","stream":true}]},
-  "lair.abyss_approach_ambience": {"sounds":[{"name":"necrocraft:lair/abyss/approach_ambience","stream":true}]},
-  "lair.abyss_approach_cue": {"sounds":["necrocraft:lair/abyss/approach_cue"]},
-  "lair.abyss_queen_calm": {"sounds":[{"name":"necrocraft:lair/abyss/queen_calm","stream":true}]},
-  "lair.abyss_queen_fight": {"sounds":[{"name":"necrocraft:lair/abyss/queen_fight","stream":true}]},
-  "lair.abyss_queen_ambience": {"sounds":[{"name":"necrocraft:lair/abyss/queen_ambience","stream":true}]},
-  "lair.abyss_queen_cue": {"sounds":["necrocraft:lair/abyss/queen_cue"]},
-  "lair.hollow": {"sounds":[{"name":"necrocraft:lair/hollow","stream":true}]},
-  "lair.matriarch": {"sounds":[{"name":"necrocraft:lair/matriarch","stream":true}]},
-  "lair.matriarch_drums": {"sounds":[{"name":"necrocraft:lair/matriarch_drums","stream":true}]},
-  "lair.portal_pulse": {"sounds":["necrocraft:lair/portal_pulse"]},
-  "lair.drip": {"sounds":["necrocraft:lair/drip"]},
-  "lair.moss": {"sounds":[{"name":"necrocraft:lair/moss","stream":true}]},
-  "lair.venom": {"sounds":[{"name":"necrocraft:lair/venom","stream":true}]},
-  "lair.nest": {"sounds":[{"name":"necrocraft:lair/nest","stream":true}]},
-  "lair.guard": {"sounds":[{"name":"necrocraft:lair/guard","stream":true}]},
-  "lair.arena": {"sounds":[{"name":"necrocraft:lair/arena","stream":true}]},
-  "lair.acid_bubbles": {"sounds":["necrocraft:lair/acid_bubbles"]},
-  "lair.silk_rustle": {"sounds":["necrocraft:lair/silk_rustle"]},
-  "lair.guard_steps": {"sounds":["necrocraft:lair/guard_steps"]},
-  "lair.arena_echo": {"sounds":["necrocraft:lair/arena_echo"]},
-  "lair.queen_roar": {"subtitle":"subtitles.necrocraft.lair.queen_scream","sounds":["necrocraft:lair/queen_roar"]},
-  "lair.gate_open": {"subtitle":"subtitles.necrocraft.lair.gate_open","sounds":["necrocraft:lair/gate_open"]},
-  "lair.gate_close": {"subtitle":"subtitles.necrocraft.lair.gate_close","sounds":["necrocraft:lair/gate_close"]},
-  "necromancer.armored": {"sounds":["necrocraft:necromancer/armored"]},
-  "necromancer.beam_charge": {"sounds":["necrocraft:necromancer/beam_charge"]},
-  "necromancer.beam_fire": {"sounds":["necrocraft:necromancer/beam_fire"]},
-  "necromancer.beam_focus": {"sounds":["necrocraft:necromancer/beam_focus"]},
-  "necromancer.blink_in": {"sounds":["necrocraft:necromancer/blink_in"]},
-  "necromancer.blink_out": {"sounds":["necrocraft:necromancer/blink_out"]},
-  "necromancer.bolt_charge": {"sounds":["necrocraft:necromancer/bolt_charge"]},
-  "necromancer.bolt_hit": {"sounds":["necrocraft:necromancer/bolt_hit"]},
-  "necromancer.cast_burst": {"sounds":["necrocraft:necromancer/cast_burst"]},
-  "necromancer.cast_charge": {"sounds":["necrocraft:necromancer/cast_charge"]},
-  "necromancer.cleave": {"sounds":["necrocraft:necromancer/cleave"]},
-  "necromancer.cleave_finish": {"sounds":["necrocraft:necromancer/cleave_finish"]},
-  "necromancer.cleave_windup": {"sounds":["necrocraft:necromancer/cleave_windup"]},
-  "necromancer.death": {"sounds":["necrocraft:necromancer/death"]},
-  "necromancer.echo_burst": {"sounds":["necrocraft:necromancer/echo_burst"]},
-  "necromancer.echo_call": {"sounds":["necrocraft:necromancer/echo_call"]},
-  "necromancer.flight_start": {"sounds":["necrocraft:necromancer/flight_start"]},
-  "necromancer.flight_step": {"sounds":["necrocraft:necromancer/flight_step"]},
-  "necromancer.hurt": {"sounds":["necrocraft:necromancer/hurt"]},
-  "necromancer.landing": {"sounds":["necrocraft:necromancer/landing"]},
-  "necromancer.ritual": {"sounds":["necrocraft:necromancer/ritual"]},
-  "necromancer.roar": {"sounds":["necrocraft:necromancer/roar"]},
-  "necromancer.slam": {"sounds":["necrocraft:necromancer/slam"]},
-  "necromancer.spin": {"sounds":["necrocraft:necromancer/spin"]},
-  "necromancer.spin_windup": {"sounds":["necrocraft:necromancer/spin_windup"]},
-  "necromancer.step": {"sounds":["necrocraft:necromancer/step"]},
-  "necromancer.stun": {"sounds":["necrocraft:necromancer/stun"]},
-  "necromancer.summon": {"sounds":["necrocraft:necromancer/summon"]},
-  "lair.green_arena": {"sounds":[{"name":"necrocraft:lair/plague/green_arena","stream":true}]},
-  "lair.green_arena_ambience": {"sounds":[{"name":"necrocraft:lair/plague/green_arena_ambience","stream":true}]},
-  "lair.green_arena_cue": {"sounds":["necrocraft:lair/plague/green_arena_cue"]},
-  "lair.green_entry": {"sounds":[{"name":"necrocraft:lair/plague/green_entry","stream":true}]},
-  "lair.green_entry_ambience": {"sounds":[{"name":"necrocraft:lair/plague/green_entry_ambience","stream":true}]},
-  "lair.green_entry_cue": {"sounds":["necrocraft:lair/plague/green_entry_cue"]},
-  "lair.green_entry_fight": {"sounds":[{"name":"necrocraft:lair/plague/green_entry_fight","stream":true}]},
-  "lair.green_fight": {"sounds":[{"name":"necrocraft:lair/plague/green_fight","stream":true}]},
-  "lair.green_fight_ambience": {"sounds":[{"name":"necrocraft:lair/plague/green_fight_ambience","stream":true}]},
-  "lair.green_fight_cue": {"sounds":["necrocraft:lair/plague/green_fight_cue"]},
-  "lair.green_gallery": {"sounds":[{"name":"necrocraft:lair/plague/green_gallery","stream":true}]},
-  "lair.green_gallery_ambience": {"sounds":[{"name":"necrocraft:lair/plague/green_gallery_ambience","stream":true}]},
-  "lair.green_gallery_cue": {"sounds":["necrocraft:lair/plague/green_gallery_cue"]},
-  "lair.green_gallery_fight": {"sounds":[{"name":"necrocraft:lair/plague/green_gallery_fight","stream":true}]},
-  "lair.green_ossuary": {"sounds":[{"name":"necrocraft:lair/plague/green_ossuary","stream":true}]},
-  "lair.green_ossuary_ambience": {"sounds":[{"name":"necrocraft:lair/plague/green_ossuary_ambience","stream":true}]},
-  "lair.green_ossuary_cue": {"sounds":["necrocraft:lair/plague/green_ossuary_cue"]},
-  "lair.green_ossuary_fight": {"sounds":[{"name":"necrocraft:lair/plague/green_ossuary_fight","stream":true}]},
-  "lair.green_overflow": {"sounds":[{"name":"necrocraft:lair/plague/green_overflow","stream":true}]},
-  "lair.green_overflow_ambience": {"sounds":[{"name":"necrocraft:lair/plague/green_overflow_ambience","stream":true}]},
-  "lair.green_overflow_cue": {"sounds":["necrocraft:lair/plague/green_overflow_cue"]},
-  "lair.green_overflow_fight": {"sounds":[{"name":"necrocraft:lair/plague/green_overflow_fight","stream":true}]},
-  "lair.green_pump": {"sounds":[{"name":"necrocraft:lair/plague/green_pump","stream":true}]},
-  "lair.green_pump_ambience": {"sounds":[{"name":"necrocraft:lair/plague/green_pump_ambience","stream":true}]},
-  "lair.green_pump_cue": {"sounds":["necrocraft:lair/plague/green_pump_cue"]},
-  "lair.green_pump_fight": {"sounds":[{"name":"necrocraft:lair/plague/green_pump_fight","stream":true}]},
-  "lair.green_respite": {"sounds":[{"name":"necrocraft:lair/plague/green_respite","stream":true}]},
-  "lair.green_respite_ambience": {"sounds":[{"name":"necrocraft:lair/plague/green_respite_ambience","stream":true}]},
-  "lair.green_respite_cue": {"sounds":["necrocraft:lair/plague/green_respite_cue"]}
+  "gate.ambient": {
+    "sounds": [
+      {
+        "name": "necrocraft:gate/ambient",
+        "stream": true
+      }
+    ]
+  },
+  "gate.battle": {
+    "sounds": [
+      {
+        "name": "necrocraft:gate/battle",
+        "stream": true
+      }
+    ]
+  },
+  "gate.igris_room": {
+    "sounds": [
+      {
+        "name": "necrocraft:gate/igris_stands",
+        "stream": true
+      }
+    ]
+  },
+  "gate.igris_theme": {
+    "sounds": [
+      {
+        "name": "necrocraft:gate/igris_theme",
+        "stream": true
+      }
+    ]
+  },
+  "gate.slash": {
+    "sounds": [
+      "necrocraft:gate/slash"
+    ]
+  },
+  "gate.blow": {
+    "sounds": [
+      "necrocraft:gate/blow"
+    ]
+  },
+  "gate.step": {
+    "sounds": [
+      "necrocraft:gate/step"
+    ]
+  },
+  "gate.slam": {
+    "sounds": [
+      "necrocraft:gate/slam"
+    ]
+  },
+  "gate.choke": {
+    "sounds": [
+      "necrocraft:gate/choke"
+    ]
+  },
+  "gate.wake": {
+    "sounds": [
+      "necrocraft:gate/wake"
+    ]
+  },
+  "gate.rune": {
+    "sounds": [
+      "necrocraft:gate/rune"
+    ]
+  },
+  "gate.open": {
+    "sounds": [
+      "necrocraft:gate/open"
+    ]
+  },
+  "goblin.mine_chain": {
+    "subtitle": "subtitles.necrocraft.goblin.mine_chain",
+    "sounds": [
+      "necrocraft:goblin/mine_chain"
+    ]
+  },
+  "goblin.idle": {
+    "sounds": []
+  },
+  "goblin.hurt": {
+    "sounds": [
+      {
+        "name": "entity.generic.hurt",
+        "type": "event"
+      }
+    ]
+  },
+  "goblin.death": {
+    "sounds": [
+      {
+        "name": "entity.generic.death",
+        "type": "event"
+      }
+    ]
+  },
+  "goblin.laugh": {
+    "sounds": []
+  },
+  "goblin.cry": {
+    "sounds": []
+  },
+  "goblin.king": {
+    "sounds": []
+  },
+  "goblin.trade": {
+    "sounds": [
+      {
+        "name": "entity.experience_orb.pickup",
+        "type": "event"
+      }
+    ]
+  },
+  "music.goblin_camp": {
+    "sounds": [
+      {
+        "name": "necrocraft:music/goblin_camp",
+        "stream": true
+      }
+    ]
+  },
+  "music.goblin_war": {
+    "sounds": [
+      {
+        "name": "necrocraft:music/goblin_war",
+        "stream": true
+      }
+    ]
+  },
+  "music.queen_depths": {
+    "sounds": [
+      {
+        "name": "necrocraft:music/queen_depths",
+        "stream": true
+      }
+    ]
+  },
+  "music.queen_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:music/queen_fight",
+        "stream": true
+      }
+    ]
+  },
+  "music.penalty": {
+    "sounds": [
+      {
+        "name": "necrocraft:music/penalty",
+        "stream": true
+      }
+    ]
+  },
+  "music.tower": {
+    "sounds": [
+      {
+        "name": "necrocraft:music/tower",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_ceiling_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/ceiling_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_ceiling_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/ceiling_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_ceiling_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/ceiling_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_ceiling_cue": {
+    "sounds": [
+      "necrocraft:lair/crimson/ceiling_cue"
+    ]
+  },
+  "lair.crimson_stitch_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/stitch_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_stitch_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/stitch_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_stitch_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/stitch_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_stitch_cue": {
+    "sounds": [
+      "necrocraft:lair/crimson/stitch_cue"
+    ]
+  },
+  "lair.crimson_cocoons_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/cocoons_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_cocoons_cue": {
+    "sounds": [
+      "necrocraft:lair/crimson/cocoons_cue"
+    ]
+  },
+  "lair.crimson_executioner_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/executioner_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_executioner_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/executioner_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_executioner_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/executioner_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_executioner_cue": {
+    "sounds": [
+      "necrocraft:lair/crimson/executioner_cue"
+    ]
+  },
+  "lair.crimson_approach_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/approach_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_approach_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/approach_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_approach_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/approach_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_approach_cue": {
+    "sounds": [
+      "necrocraft:lair/crimson/approach_cue"
+    ]
+  },
+  "lair.crimson_queen_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/queen_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_queen_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/queen_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_queen_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/crimson/queen_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.crimson_queen_cue": {
+    "sounds": [
+      "necrocraft:lair/crimson/queen_cue"
+    ]
+  },
+  "lair.abyss_foyer_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/foyer_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_foyer_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/foyer_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_foyer_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/foyer_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_foyer_cue": {
+    "sounds": [
+      "necrocraft:lair/abyss/foyer_cue"
+    ]
+  },
+  "lair.abyss_mirror_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/mirror_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_mirror_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/mirror_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_mirror_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/mirror_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_mirror_cue": {
+    "sounds": [
+      "necrocraft:lair/abyss/mirror_cue"
+    ]
+  },
+  "lair.abyss_lamps_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/lamps_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_lamps_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/lamps_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_lamps_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/lamps_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_lamps_cue": {
+    "sounds": [
+      "necrocraft:lair/abyss/lamps_cue"
+    ]
+  },
+  "lair.abyss_boulders_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/boulders_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_boulders_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/boulders_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_boulders_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/boulders_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_boulders_cue": {
+    "sounds": [
+      "necrocraft:lair/abyss/boulders_cue"
+    ]
+  },
+  "lair.abyss_generators_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/generators_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_generators_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/generators_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_generators_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/generators_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_generators_cue": {
+    "sounds": [
+      "necrocraft:lair/abyss/generators_cue"
+    ]
+  },
+  "lair.abyss_approach_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/approach_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_approach_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/approach_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_approach_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/approach_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_approach_cue": {
+    "sounds": [
+      "necrocraft:lair/abyss/approach_cue"
+    ]
+  },
+  "lair.abyss_queen_calm": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/queen_calm",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_queen_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/queen_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_queen_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/abyss/queen_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.abyss_queen_cue": {
+    "sounds": [
+      "necrocraft:lair/abyss/queen_cue"
+    ]
+  },
+  "lair.hollow": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/hollow",
+        "stream": true
+      }
+    ]
+  },
+  "lair.matriarch": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/matriarch",
+        "stream": true
+      }
+    ]
+  },
+  "lair.matriarch_drums": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/matriarch_drums",
+        "stream": true
+      }
+    ]
+  },
+  "lair.portal_pulse": {
+    "sounds": [
+      "necrocraft:lair/portal_pulse"
+    ]
+  },
+  "lair.drip": {
+    "sounds": [
+      "necrocraft:lair/drip"
+    ]
+  },
+  "lair.moss": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/moss",
+        "stream": true
+      }
+    ]
+  },
+  "lair.venom": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/venom",
+        "stream": true
+      }
+    ]
+  },
+  "lair.nest": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/nest",
+        "stream": true
+      }
+    ]
+  },
+  "lair.guard": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/guard",
+        "stream": true
+      }
+    ]
+  },
+  "lair.arena": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/arena",
+        "stream": true
+      }
+    ]
+  },
+  "lair.acid_bubbles": {
+    "sounds": [
+      "necrocraft:lair/acid_bubbles"
+    ]
+  },
+  "lair.silk_rustle": {
+    "sounds": [
+      "necrocraft:lair/silk_rustle"
+    ]
+  },
+  "lair.guard_steps": {
+    "sounds": [
+      "necrocraft:lair/guard_steps"
+    ]
+  },
+  "lair.arena_echo": {
+    "sounds": [
+      "necrocraft:lair/arena_echo"
+    ]
+  },
+  "lair.queen_roar": {
+    "subtitle": "subtitles.necrocraft.lair.queen_scream",
+    "sounds": [
+      "necrocraft:lair/queen_roar"
+    ]
+  },
+  "lair.gate_open": {
+    "subtitle": "subtitles.necrocraft.lair.gate_open",
+    "sounds": [
+      "necrocraft:lair/gate_open"
+    ]
+  },
+  "lair.gate_close": {
+    "subtitle": "subtitles.necrocraft.lair.gate_close",
+    "sounds": [
+      "necrocraft:lair/gate_close"
+    ]
+  },
+  "necromancer.armored": {
+    "sounds": [
+      "necrocraft:necromancer/armored"
+    ]
+  },
+  "necromancer.beam_charge": {
+    "sounds": [
+      "necrocraft:necromancer/beam_charge"
+    ]
+  },
+  "necromancer.beam_fire": {
+    "sounds": [
+      "necrocraft:necromancer/beam_fire"
+    ]
+  },
+  "necromancer.beam_focus": {
+    "sounds": [
+      "necrocraft:necromancer/beam_focus"
+    ]
+  },
+  "necromancer.blink_in": {
+    "sounds": [
+      "necrocraft:necromancer/blink_in"
+    ]
+  },
+  "necromancer.blink_out": {
+    "sounds": [
+      "necrocraft:necromancer/blink_out"
+    ]
+  },
+  "necromancer.bolt_charge": {
+    "sounds": [
+      "necrocraft:necromancer/bolt_charge"
+    ]
+  },
+  "necromancer.bolt_hit": {
+    "sounds": [
+      "necrocraft:necromancer/bolt_hit"
+    ]
+  },
+  "necromancer.cast_burst": {
+    "sounds": [
+      "necrocraft:necromancer/cast_burst"
+    ]
+  },
+  "necromancer.cast_charge": {
+    "sounds": [
+      "necrocraft:necromancer/cast_charge"
+    ]
+  },
+  "necromancer.cleave": {
+    "sounds": [
+      "necrocraft:necromancer/cleave"
+    ]
+  },
+  "necromancer.cleave_finish": {
+    "sounds": [
+      "necrocraft:necromancer/cleave_finish"
+    ]
+  },
+  "necromancer.cleave_windup": {
+    "sounds": [
+      "necrocraft:necromancer/cleave_windup"
+    ]
+  },
+  "necromancer.death": {
+    "sounds": [
+      "necrocraft:necromancer/death"
+    ]
+  },
+  "necromancer.echo_burst": {
+    "sounds": [
+      "necrocraft:necromancer/echo_burst"
+    ]
+  },
+  "necromancer.echo_call": {
+    "sounds": [
+      "necrocraft:necromancer/echo_call"
+    ]
+  },
+  "necromancer.flight_start": {
+    "sounds": [
+      "necrocraft:necromancer/flight_start"
+    ]
+  },
+  "necromancer.flight_step": {
+    "sounds": [
+      "necrocraft:necromancer/flight_step"
+    ]
+  },
+  "necromancer.hurt": {
+    "sounds": [
+      "necrocraft:necromancer/hurt"
+    ]
+  },
+  "necromancer.landing": {
+    "sounds": [
+      "necrocraft:necromancer/landing"
+    ]
+  },
+  "necromancer.ritual": {
+    "sounds": [
+      "necrocraft:necromancer/ritual"
+    ]
+  },
+  "necromancer.roar": {
+    "sounds": [
+      "necrocraft:necromancer/roar"
+    ]
+  },
+  "necromancer.slam": {
+    "sounds": [
+      "necrocraft:necromancer/slam"
+    ]
+  },
+  "necromancer.spin": {
+    "sounds": [
+      "necrocraft:necromancer/spin"
+    ]
+  },
+  "necromancer.spin_windup": {
+    "sounds": [
+      "necrocraft:necromancer/spin_windup"
+    ]
+  },
+  "necromancer.step": {
+    "sounds": [
+      "necrocraft:necromancer/step"
+    ]
+  },
+  "necromancer.stun": {
+    "sounds": [
+      "necrocraft:necromancer/stun"
+    ]
+  },
+  "necromancer.summon": {
+    "sounds": [
+      "necrocraft:necromancer/summon"
+    ]
+  },
+  "necromancer.soul_drain_charge": {
+    "subtitle": "subtitles.necrocraft.necromancer.soul_drain_charge",
+    "sounds": [
+      "necrocraft:necromancer/soul_drain_charge"
+    ]
+  },
+  "necromancer.soul_drain_pulse": {
+    "subtitle": "subtitles.necrocraft.necromancer.soul_drain_pulse",
+    "sounds": [
+      "necrocraft:necromancer/soul_drain_pulse"
+    ]
+  },
+  "necromancer.soul_drain_break": {
+    "subtitle": "subtitles.necrocraft.necromancer.soul_drain_break",
+    "sounds": [
+      "necrocraft:necromancer/soul_drain_break"
+    ]
+  },
+  "necromancer.crown_lamp_call": {
+    "subtitle": "subtitles.necrocraft.necromancer.crown_lamp_call",
+    "sounds": [
+      "necrocraft:necromancer/crown_lamp_call"
+    ]
+  },
+  "necromancer.crown_lamp_break": {
+    "subtitle": "subtitles.necrocraft.necromancer.crown_lamp_break",
+    "sounds": [
+      "necrocraft:necromancer/crown_lamp_break"
+    ]
+  },
+  "lair.green_arena": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_arena",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_arena_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_arena_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_arena_cue": {
+    "sounds": [
+      "necrocraft:lair/plague/green_arena_cue"
+    ]
+  },
+  "lair.green_entry": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_entry",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_entry_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_entry_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_entry_cue": {
+    "sounds": [
+      "necrocraft:lair/plague/green_entry_cue"
+    ]
+  },
+  "lair.green_entry_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_entry_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_fight_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_fight_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_fight_cue": {
+    "sounds": [
+      "necrocraft:lair/plague/green_fight_cue"
+    ]
+  },
+  "lair.green_gallery": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_gallery",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_gallery_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_gallery_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_gallery_cue": {
+    "sounds": [
+      "necrocraft:lair/plague/green_gallery_cue"
+    ]
+  },
+  "lair.green_gallery_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_gallery_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_ossuary": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_ossuary",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_ossuary_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_ossuary_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_ossuary_cue": {
+    "sounds": [
+      "necrocraft:lair/plague/green_ossuary_cue"
+    ]
+  },
+  "lair.green_ossuary_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_ossuary_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_overflow": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_overflow",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_overflow_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_overflow_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_overflow_cue": {
+    "sounds": [
+      "necrocraft:lair/plague/green_overflow_cue"
+    ]
+  },
+  "lair.green_overflow_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_overflow_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_pump": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_pump",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_pump_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_pump_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_pump_cue": {
+    "sounds": [
+      "necrocraft:lair/plague/green_pump_cue"
+    ]
+  },
+  "lair.green_pump_fight": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_pump_fight",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_respite": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_respite",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_respite_ambience": {
+    "sounds": [
+      {
+        "name": "necrocraft:lair/plague/green_respite_ambience",
+        "stream": true
+      }
+    ]
+  },
+  "lair.green_respite_cue": {
+    "sounds": [
+      "necrocraft:lair/plague/green_respite_cue"
+    ]
+  },
+  "mug.plucked": {
+    "category": "block",
+    "sounds": [
+      "necrocraft:mug/plucked"
+    ]
+  },
+  "mug.scale": {
+    "category": "block",
+    "sounds": [
+      "necrocraft:mug/scale"
+    ]
+  },
+  "mug.dish": {
+    "category": "block",
+    "sounds": [
+      "necrocraft:mug/dish"
+    ]
+  },
+  "mug.flame": {
+    "category": "block",
+    "sounds": [
+      "necrocraft:mug/flame"
+    ]
+  },
+  "mug.wood": {
+    "category": "block",
+    "sounds": [
+      "necrocraft:mug/wood"
+    ]
+  },
+  "mug.cloth": {
+    "category": "block",
+    "sounds": [
+      "necrocraft:mug/cloth"
+    ]
+  },
+  "mug.grind": {
+    "category": "block",
+    "sounds": [
+      "necrocraft:mug/grind"
+    ]
+  },
+  "mug.water": {
+    "category": "block",
+    "sounds": [
+      "necrocraft:mug/water"
+    ]
+  },
+  "mug.iron": {
+    "category": "block",
+    "sounds": [
+      "necrocraft:mug/iron"
+    ]
+  },
+  "watcher.count_one": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.count_one",
+    "sounds": [
+      "necrocraft:watcher/count_one"
+    ]
+  },
+  "watcher.count_two": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.count_two",
+    "sounds": [
+      "necrocraft:watcher/count_two"
+    ]
+  },
+  "watcher.count_three": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.count_three",
+    "sounds": [
+      "necrocraft:watcher/count_three"
+    ]
+  },
+  "watcher.open": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.open",
+    "sounds": [
+      "necrocraft:watcher/open"
+    ]
+  },
+  "watcher.warning": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.warning",
+    "sounds": [
+      "necrocraft:watcher/warning"
+    ]
+  },
+  "watcher.look": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.look",
+    "sounds": [
+      "necrocraft:watcher/look"
+    ]
+  },
+  "watcher.penalty": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.penalty",
+    "sounds": [
+      "necrocraft:watcher/penalty"
+    ]
+  },
+  "watcher.crack": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.crack",
+    "sounds": [
+      "necrocraft:watcher/crack"
+    ]
+  },
+  "watcher.step": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.step",
+    "sounds": [
+      "necrocraft:watcher/step"
+    ]
+  },
+  "watcher.sweep_windup": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.sweep_windup",
+    "sounds": [
+      "necrocraft:watcher/sweep_windup"
+    ]
+  },
+  "watcher.sweep": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.sweep",
+    "sounds": [
+      "necrocraft:watcher/sweep"
+    ]
+  },
+  "watcher.quake_windup": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.quake_windup",
+    "sounds": [
+      "necrocraft:watcher/quake_windup"
+    ]
+  },
+  "watcher.quake": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.quake",
+    "sounds": [
+      "necrocraft:watcher/quake"
+    ]
+  },
+  "watcher.hurt": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.hurt",
+    "sounds": [
+      "necrocraft:watcher/hurt"
+    ]
+  },
+  "watcher.death": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.death",
+    "sounds": [
+      "necrocraft:watcher/death"
+    ]
+  },
+  "watcher.floor_mark": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.floor_mark",
+    "sounds": [
+      "necrocraft:watcher/floor_mark"
+    ]
+  },
+  "watcher.floor_impact": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.floor_impact",
+    "sounds": [
+      "necrocraft:watcher/floor_impact"
+    ]
+  },
+  "watcher.lever": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.lever",
+    "sounds": [
+      "necrocraft:watcher/lever"
+    ]
+  },
+  "watcher.jaws_click": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.jaws_click",
+    "sounds": [
+      "necrocraft:watcher/jaws_click"
+    ]
+  },
+  "watcher.jaws_snap": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.jaws_snap",
+    "sounds": [
+      "necrocraft:watcher/jaws_snap"
+    ]
+  },
+  "frost_elf.intro": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.intro",
+    "sounds": [
+      "necrocraft:frost_elf/intro"
+    ]
+  },
+  "frost_elf.dash_warn": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.dash_warn",
+    "sounds": [
+      "necrocraft:frost_elf/dash_warn"
+    ]
+  },
+  "frost_elf.dash_cast": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.dash_cast",
+    "sounds": [
+      "necrocraft:frost_elf/dash_cast"
+    ]
+  },
+  "frost_elf.slash_warn": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.slash_warn",
+    "sounds": [
+      "necrocraft:frost_elf/slash_warn"
+    ]
+  },
+  "frost_elf.slash_cut": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.slash_cut",
+    "sounds": [
+      "necrocraft:frost_elf/slash_cut"
+    ]
+  },
+  "frost_elf.ring_warn": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.ring_warn",
+    "sounds": [
+      "necrocraft:frost_elf/ring_warn"
+    ]
+  },
+  "frost_elf.ring_cast": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.ring_cast",
+    "sounds": [
+      "necrocraft:frost_elf/ring_cast"
+    ]
+  },
+  "frost_elf.phase": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.phase",
+    "sounds": [
+      "necrocraft:frost_elf/phase"
+    ]
+  },
+  "frost_elf.hurt": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.hurt",
+    "sounds": [
+      "necrocraft:frost_elf/hurt"
+    ]
+  },
+  "frost_elf.defeat": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.defeat",
+    "sounds": [
+      "necrocraft:frost_elf/defeat"
+    ]
+  },
+  "frost_elf.trapper.peg": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.peg",
+    "sounds": [
+      "necrocraft:white_trapper/peg"
+    ]
+  },
+  "frost_elf.trapper.arc": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.arc",
+    "sounds": [
+      "necrocraft:white_trapper/arc"
+    ]
+  },
+  "frost_elf.trapper.land": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.land",
+    "sounds": [
+      "necrocraft:white_trapper/land"
+    ]
+  },
+  "frost_elf.trapper.free": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.free",
+    "sounds": [
+      "necrocraft:white_trapper/free"
+    ]
+  },
+  "frost_elf.trapper.ward": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.ward",
+    "sounds": [
+      "necrocraft:white_trapper/ward"
+    ]
+  },
+  "frost_elf.trapper.catch": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.catch",
+    "sounds": [
+      "necrocraft:white_trapper/catch"
+    ]
+  },
+  "frost_elf.trapper.counter": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.counter",
+    "sounds": [
+      "necrocraft:white_trapper/counter"
+    ]
+  },
+  "frost_elf.trapper.split": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.split",
+    "sounds": [
+      "necrocraft:white_trapper/split"
+    ]
+  },
+  "frost_elf.trapper.break": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.break",
+    "sounds": [
+      "necrocraft:white_trapper/break"
+    ]
+  },
+  "frost_elf.trapper.hurt": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.hurt",
+    "sounds": [
+      "necrocraft:white_trapper/hurt"
+    ]
+  },
+  "frost_elf.trapper.fall": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.fall",
+    "sounds": [
+      "necrocraft:white_trapper/fall"
+    ]
+  },
+  "frost_elf.trapper.intro": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.frost_elf.trapper.intro",
+    "sounds": [
+      "necrocraft:white_trapper/intro"
+    ]
+  },
+  "rail_asp.intro": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.rail_asp.intro",
+    "sounds": [
+      "necrocraft:rail_asp/intro"
+    ]
+  },
+  "rail_asp.charge_warn": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.rail_asp.charge_warn",
+    "sounds": [
+      "necrocraft:rail_asp/charge_warn"
+    ]
+  },
+  "rail_asp.charge_run": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.rail_asp.charge_run",
+    "sounds": [
+      "necrocraft:rail_asp/charge_run"
+    ]
+  },
+  "rail_asp.snap_warn": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.rail_asp.snap_warn",
+    "sounds": [
+      "necrocraft:rail_asp/snap_warn"
+    ]
+  },
+  "rail_asp.snap_hit": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.rail_asp.snap_hit",
+    "sounds": [
+      "necrocraft:rail_asp/snap_hit"
+    ]
+  },
+  "rail_asp.tail_warn": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.rail_asp.tail_warn",
+    "sounds": [
+      "necrocraft:rail_asp/tail_warn"
+    ]
+  },
+  "rail_asp.tail_hit": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.rail_asp.tail_hit",
+    "sounds": [
+      "necrocraft:rail_asp/tail_hit"
+    ]
+  },
+  "rail_asp.hurt": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.rail_asp.hurt",
+    "sounds": [
+      "necrocraft:rail_asp/hurt"
+    ]
+  },
+  "rail_asp.fall": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.rail_asp.fall",
+    "sounds": [
+      "necrocraft:rail_asp/fall"
+    ]
+  },
+  "rail_asp.line_warn": {
+    "subtitle": "subtitles.necrocraft.rail_asp.line_warn",
+    "sounds": [
+      "necrocraft:rail_asp/line_warn"
+    ]
+  },
+  "rail_asp.line_arc": {
+    "subtitle": "subtitles.necrocraft.rail_asp.line_arc",
+    "sounds": [
+      "necrocraft:rail_asp/line_arc"
+    ]
+  },
+  "rail_asp.echo_warn": {
+    "subtitle": "subtitles.necrocraft.rail_asp.echo_warn",
+    "sounds": [
+      "necrocraft:rail_asp/echo_warn"
+    ]
+  },
+  "rail_asp.echo_wave": {
+    "subtitle": "subtitles.necrocraft.rail_asp.echo_wave",
+    "sounds": [
+      "necrocraft:rail_asp/echo_wave"
+    ]
+  },
+  "rail_asp.plating_open": {
+    "subtitle": "subtitles.necrocraft.rail_asp.plating_open",
+    "sounds": [
+      "necrocraft:rail_asp/plating_open"
+    ]
+  },
+  "metro_bell": {"sounds":["necrocraft:metro/service_bell"]},
+  "metro_grille": {"sounds":["necrocraft:metro/service_grille"]},
+  "metro_click": {"sounds":["necrocraft:metro/service_click"]},
+  "metro_tension": {"sounds":["necrocraft:metro/service_tension"]},
+  "metro_snap": {"sounds":["necrocraft:metro/service_snap"]},
+  "metro_rattle": {"sounds":["necrocraft:metro/service_rattle"]},
+  "gate_stone_open": {"sounds": ["necrocraft:gate_stone_open"]},
+  "hud_glass_click": {"sounds": ["necrocraft:hud_glass_click"]},
+  "gate_race_warn": {"sounds": ["necrocraft:gate_race_warn"]},
+  "gate_race_tick": {"sounds": ["necrocraft:gate_race_tick"]}
 }

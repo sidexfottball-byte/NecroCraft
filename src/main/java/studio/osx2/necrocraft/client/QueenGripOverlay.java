@@ -292,4 +292,8 @@ public final class QueenGripOverlay {
             Gui.drawRect(middle-size,y-6+i,middle+size+1,y-5+i,RitualGilding.mix(0xfff9dfc0,tint,i/11F));
         }
     }
+    static boolean trackingConflict(Minecraft mc) {
+        return held(mc) || progress == 100 && sameSession(mc) && successAt != 0
+                && WheelMotion.seconds(System.nanoTime()-successAt) < .76;
+    }
 }

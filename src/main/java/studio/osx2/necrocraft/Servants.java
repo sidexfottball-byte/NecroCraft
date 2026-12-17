@@ -417,7 +417,7 @@ public final class Servants {
         }
         BestiaryProgress progress = BestiaryProgress.get(player);
         boolean regenerate = progress != null && progress.mana() < progress.maxMana()
-                && player.ticksExisted % PlayerUpgrade.FLOW.regenerationTicks(progress.upgradeRank(PlayerUpgrade.FLOW)) == 0;
+                && TavernDrinkEffects.manaPulse(player,PlayerUpgrade.FLOW.regenerationTicks(progress.upgradeRank(PlayerUpgrade.FLOW)));
         if (regenerate) {
             progress.changeMana(1);
         }

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "necrocraft:rune_amethyst"
+    },
+    {
+      "item": "necrocraft:rune_amethyst"
+    },
+    {
+      "item": "minecraft:packed_ice"
+    }
+  ],
+  "result": {
+    "item": "necrocraft:frost_triad_insert"
+  }
+}

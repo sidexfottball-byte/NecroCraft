@@ -27,6 +27,7 @@ public final class EntityRoyalHalberd extends EntityMob {
  private static final DataParameter<Float> YAW=EntityDataManager.createKey(EntityRoyalHalberd.class,DataSerializers.FLOAT);
  public static final int IMPACT=11, OPEN_END=IMPACT+22, END=OPEN_END+11;
  public static final double INNER=1.45,OUTER=3.65,HALF_ARC=Math.toRadians(75);
+ private EntityLivingBase committed;
  private int waitTicks=-1,retreatTicks=0;
  public EntityRoyalHalberd(World w){super(w);setSize(.94f,2.52f);experienceValue=10;}
  protected void entityInit(){
@@ -87,7 +88,7 @@ public final class EntityRoyalHalberd extends EntityMob {
   UUID id=owner();
   if(id!=null)return !(p instanceof EntityPlayer)&&!id.equals(p.getUniqueID())&&!id.equals(Servants.ownerOf(p))&&ServantAi.isAttackable(p);
   if(p instanceof EntityPlayer)return !((EntityPlayer)p).isSpectator()&&!((EntityPlayer)p).isCreative();
-  return Servants.ownerOf(p)!=null||p==getAttackTarget()&&!(p instanceof EntityRoyalHalberd)&&!(p instanceof EntityRoyalVanguard);
+  return Servants.ownerOf(p)!=null || p==committed && DungeonRetaliation.legal(this,p) || p==getAttackTarget()&&!(p instanceof EntityRoyalHalberd)&&!(p instanceof EntityRoyalVanguard);
  }
  public boolean attackEntityFrom(DamageSource src,float amount){
   if(open()&&src.getTrueSource() instanceof EntityLivingBase&&!src.isDamageAbsolute())amount*=1.4f;
@@ -133,6 +134,9 @@ public final class EntityRoyalHalberd extends EntityMob {
    if(t>END){getNavigator().clearPath();dataManager.set(TIME,0);waitTicks=4+rand.nextInt(9);return;}
    dataManager.set(TIME,t);return;
   }
+  committed=null;
+  p=DungeonRetaliation.prefer(this,p,p0->true);
+  if(p!=getAttackTarget())setAttackTarget(p);
   if(!eligible(p)){if(p!=null)setAttackTarget(null);waitTicks=-1;return;}
   if(retreatTicks>0){retreatTicks--;return;}
   getLookHelper().setLookPositionWithEntity(p,30f,25f);
@@ -146,6 +150,7 @@ public final class EntityRoyalHalberd extends EntityMob {
   if(waitTicks>0){waitTicks--;getNavigator().clearPath();return;}
   if(turn%3==0&&distance<INNER*INNER&&waitTicks==0&&stepBack(a)){waitTicks=-2;retreatTicks=8;return;}
   getNavigator().clearPath();
+  committed=p;
   dataManager.set(STYLE,turn++%3);dataManager.set(YAW,(float)Math.toDegrees(a));dataManager.set(TIME,1);
  }
  public void readEntityFromNBT(net.minecraft.nbt.NBTTagCompound tag){

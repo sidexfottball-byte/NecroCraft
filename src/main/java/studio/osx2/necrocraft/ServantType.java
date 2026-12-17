@@ -151,12 +151,20 @@ public enum ServantType {
     CATALOG_ROYAL_HERALD("necrocraft:royal_herald",50,1,1,EntityRoyalHerald::new),
     CATALOG_TRAIL_FANG("necrocraft:trail_fang",30,1,1,EntityTrailFang::new),
     CATALOG_BELL_MANE("necrocraft:bell_mane",40,1,1,EntityBellMane::new),
-    CATALOG_STONE_IDOL("necrocraft:stone_idol",30,1,1,EntityStoneIdol::new);
+    CATALOG_STONE_IDOL("necrocraft:stone_idol",30,1,1,EntityStoneIdol::new),
+    CATALOG_SEAL_LAMP("necrocraft:seal_lamp",30,1,1,EntitySealLamp::new),
+    CATALOG_SEAL_PRESS("necrocraft:seal_press",36,1,1,EntitySealPress::new),
+    CATALOG_SEAL_TRIPTYCH("necrocraft:seal_triptych",44,1,1,EntitySealTriptych::new),
+    STONE_WATCHER(new ResourceLocation(NecroCraft.ID,"stone_watcher"),Category.BOSS,105,1,1,false,EntityStoneWatcher::new,null),
+    FROST_ELF(new ResourceLocation(NecroCraft.ID,"frost_elf"),Category.BOSS,110,1,1,false,EntityFrostElf::new,null),
+    RAIL_ASP(new ResourceLocation(NecroCraft.ID,"rail_asp"),Category.BOSS,55,1,1,false,EntityRailAsp::new,null);
 
     static boolean catalogMob(ResourceLocation id) {
         ServantType type = id == null ? null : byId(id);
         return type == CATALOG_ROYAL_VANGUARD || type == CATALOG_ROYAL_HALBERD
-            || type == CATALOG_ROYAL_HERALD || type == CATALOG_TRAIL_FANG || type == CATALOG_BELL_MANE || type == CATALOG_STONE_IDOL;
+            || type == CATALOG_ROYAL_HERALD || type == CATALOG_TRAIL_FANG || type == CATALOG_BELL_MANE || type == CATALOG_STONE_IDOL
+            || type == CATALOG_SEAL_LAMP || type == CATALOG_SEAL_PRESS || type == CATALOG_SEAL_TRIPTYCH
+            || type == STONE_WATCHER || type == FROST_ELF || type == RAIL_ASP;
     }
 
     static boolean usesOwnCombat(ResourceLocation id) {

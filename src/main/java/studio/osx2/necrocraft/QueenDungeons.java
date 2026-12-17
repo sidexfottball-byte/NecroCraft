@@ -61,7 +61,8 @@ public final class QueenDungeons extends WorldSavedData {
     private static final String ROOM = "necrocraft.dungeon.room.";
     private static final String ABYSS_LIGHT = "necrocraft.abyss_light.";
     private static final String BOULDER = "necrocraft.abyss_boulder.";
-    private static final String ROOM_GATE = "NecroQueenDungeonRoomGate";
+    static final String ROOM_GATE = "NecroQueenDungeonRoomGate";
+    static final String RETALIATION_HATCH = "NecroQueenDungeonFixtureHatch";
     private static final int ROOM_COUNT = 4;
     private static final int RETRIES = 5;
     private static final RoomEncounter[] NO_ROOMS = new RoomEncounter[0];
@@ -642,6 +643,18 @@ public final class QueenDungeons extends WorldSavedData {
         get(world).markDirty();
     }
 
+    static boolean tracksVoidGuardian(WorldServer world, EntityVoidGuardian guardian) {
+        for (Site site : get(world).byHome.values())
+            if (site.voidWing != null && contains(site.bounds, guardian)
+                    && VoidGuardianEncounter.tracks(site.voidWing, guardian.getUniqueID())) return true;
+        return false;
+    }
+
+    static boolean tracksQueen(WorldServer world, BlockPos home, UUID id) {
+        Site site = get(world).byHome.get(home);
+        return site != null && !site.defeated && id.equals(site.queen);
+    }
+
     static void voidGuardianDead(WorldServer w,EntityVoidGuardian guardian){
         QueenDungeons data=get(w);
         for(Site site:data.byHome.values())
@@ -937,6 +950,38 @@ public final class QueenDungeons extends WorldSavedData {
     static BlockPos puzzleLamp(BlockPos gate,EnumFacing forward,boolean grand) {
         return gate.up(grand?SpiderGate.BOSS_HEIGHT:SpiderGate.HEIGHT)
                 .offset(forward.rotateY(),grand?3:1).offset(forward.getOpposite());
+    }
+
+    @Nullable
+    static java.util.function.Predicate<net.minecraft.entity.EntityLivingBase> retaliationRoom(EntityLiving mob) {
+        if (!(mob.world instanceof WorldServer) || Servants.ownerOf(mob) != null) return null;
+        WorldServer w=(WorldServer)mob.world;
+        QueenDungeons data = get(w);
+        if (mob.getEntityData().hasKey(RETALIATION_HATCH, Constants.NBT.TAG_LONG)) {
+            BlockPos origin=BlockPos.fromLong(mob.getEntityData().getLong(RETALIATION_HATCH));
+            Site site=data.byHome.get(origin);
+            if(site!=null) {
+                for(RoomEncounter piece:site.rooms) if(contains(piece.bounds,mob))
+                    return target->target.world==w && contains(piece.bounds,target);
+                if(contains(site.arena,mob))return target->target.world==w && contains(site.arena,target);
+            }
+            LairEntranceData lair=LairEntranceData.find(w);
+            if(lair!=null && origin.equals(lair.entrance)) {
+                for(SpiderLairLayout.Section piece:lair.layout.rooms) {
+                    AxisAlignedBB box=piece.bounds(lair);
+                    if(contains(box,mob))return target->target.world==w && contains(box,target);
+                }
+            }
+        }
+        PlagueSpiderWave wave = data.trackedWave(mob);
+        if (wave != null && wave.tracks(mob.getUniqueID()) && contains(wave.bounds, mob))
+            return target -> target.world == mob.world && contains(wave.bounds, target);
+        if (mob.getEntityData().hasKey(ROOM_GATE, Constants.NBT.TAG_LONG)) {
+            RoomEncounter room = data.encounter(mob);
+            if (room != null && !room.cleared && room.enemies.containsKey(mob.getUniqueID()) && contains(room.bounds, mob))
+                return target -> target.world == mob.world && contains(room.bounds, target);
+        }
+        return null;
     }
 
     private PlagueSpiderWave trackedWave(Entity mob) {
@@ -1670,7 +1715,13 @@ public final class QueenDungeons extends WorldSavedData {
                     enemy.missing = 0;
                     if (loaded && !contains(bounds, spider)) returnToRoom(world, spider);
                     if (enemy.follow(spider)) data.markDirty();
-                    EntityPlayer target = visitor == null ? null : nearestTarget(world, spider, visitor);
+                    net.minecraft.entity.EntityLivingBase target = visitor == null ? null : nearestTarget(world, spider, visitor);
+                    // This tick is not used by the running generator defense. The room lead
+                    // already refreshes vanilla AI; special spiders still own their attack locks.
+                    if (loaded && contains(bounds, spider)) {
+                        target = DungeonRetaliation.prefer(spider, target,
+                                candidate -> candidate.world == world && contains(bounds, candidate));
+                    }
                     if (spider.getAttackTarget() != target) spider.setAttackTarget(target);
                 } else if ((mob == null || mob.isDead) && loaded && world.isBlockLoaded(enemy.lastPosition, false)) {
                     // An absent UUID is not a kill. Recover only after repeated checks with its chunk and the room loaded.

@@ -72,6 +72,28 @@ public final class RunePuzzleRooms extends WorldSavedData {
             for(int z=(c.getZ()-6)>>4;z<=(c.getZ()+6)>>4;z++)
                 nearby.computeIfAbsent(net.minecraft.util.math.ChunkPos.asLong(x,z),k->new java.util.HashSet<>()).add(c);
     }
+    /** Reuse the existing registered rune block and its model without making a legacy room. */
+    static void templeAltar(WorldServer w,BlockPos p,int meta){
+        int style=type(meta);
+        if(style>=0)w.setBlockState(p,ALTAR.getStateFromMeta(style),2);
+    }
+
+    /** Known old shrines only, using their existing chunk index and never probing world chunks. */
+    static boolean nearLegacyTemple(WorldServer w,BlockPos at,int radius){
+        RunePuzzleRooms data=get(w);
+        int square=radius*radius;
+        for(int x=(at.getX()-radius)>>4;x<=(at.getX()+radius)>>4;x++)
+            for(int z=(at.getZ()-radius)>>4;z<=(at.getZ()+radius)>>4;z++){
+                long key=net.minecraft.util.math.ChunkPos.asLong(x,z);
+                java.util.Set<BlockPos> centers=data.nearby.get(key);
+                if(centers==null)continue;
+                for(BlockPos c:centers){
+                    int dx=c.getX()-at.getX(),dz=c.getZ()-at.getZ();
+                    if(dx*dx+dz*dz<square)return true;
+                }
+            }
+        return false;
+    }
     BlockPos find(BlockPos b){
         long chunk=net.minecraft.util.math.ChunkPos.asLong(b.getX()>>4,b.getZ()>>4);
         for(BlockPos c:nearby.getOrDefault(chunk,java.util.Collections.emptySet()))
@@ -92,7 +114,7 @@ public final class RunePuzzleRooms extends WorldSavedData {
     }
     private static boolean elemental(int m){return m==5||m==6||m==7||m==9;}
     public static void build(WorldServer w,BlockPos c,int m){
-        if(type(m)<0)return;
+        if(type(m)<0||RuneItem.decommissioned(m))return;
         RunePuzzleRooms d=get(w);
         NBTTagCompound n=new NBTTagCompound();
         n.setInteger("Meta",m);
@@ -132,8 +154,9 @@ public final class RunePuzzleRooms extends WorldSavedData {
         BlockPos c=d.find(b);
         if(c==null||!c.equals(d.find(p.getPosition()))||p.isSpectator()||!p.isEntityAlive())return;
         NBTTagCompound n=d.rooms.getCompoundTag(key(c));
-        if(n.getBoolean("Solved"))return;
         int m=n.getInteger("Meta");
+        if(RuneItem.decommissioned(m)){RuneSites.retiredSource(p);return;}
+        if(n.getBoolean("Solved"))return;
         boolean done=false;
         if(m==13){
             int state=p.isSneaking()?0:n.getInteger("Mask");
@@ -178,6 +201,7 @@ public final class RunePuzzleRooms extends WorldSavedData {
         if(c==null){session.removeTag("RuneRoomHere");return;}
         NBTTagCompound n=d.rooms.getCompoundTag(key(c));
         int m=n.getInteger("Meta");
+        if(RuneItem.decommissioned(m)){session.removeTag("RuneRoomHere");return;}
         if(n.getBoolean("Solved")){
             if(RuneSentinel.locked(n)){
                 if(p.ticksExisted%20==0){RuneSentinel.maintain(w,c,n,p);d.markDirty();}

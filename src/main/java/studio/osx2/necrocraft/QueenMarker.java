@@ -342,6 +342,7 @@ public final class QueenMarker extends Entity {
         net.minecraft.entity.EntityLiving spider = themedFixture && QueenDungeons.isGreyOrGreen(server,lootEntrance)
                 ? new EntityParasiteSpider(server) : caveHatchling() ? new EntityCaveSpider(server) : new EntitySpider(server);
         spider.setPosition(broodFloor.getX()+.5,broodFloor.getY(),broodFloor.getZ()+.5);
+        if (lootEntrance!=null)spider.getEntityData().setLong(QueenDungeons.RETALIATION_HATCH,lootEntrance.toLong());
         if (ServantAi.safeGround(server,broodFloor) && Servants.hasRoom(spider,server,spider.getEntityBoundingBox())
                 && server.spawnEntity(spider)) {
             playSound(SoundEvents.ENTITY_SPIDER_AMBIENT,.75F,1.32F);

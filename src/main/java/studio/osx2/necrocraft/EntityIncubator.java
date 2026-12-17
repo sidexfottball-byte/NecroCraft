@@ -60,6 +60,11 @@ public final class EntityIncubator extends EntityMob {
         phase=next;elapsed=0;dataManager.set(POSE,next<<8);
     }
     private PlagueGallery room() { return gallery==null?null:QueenDungeons.gallery((WorldServer)world,gallery); }
+    java.util.function.Predicate<EntityLivingBase> retaliationRoom() {
+        PlagueGallery current=world instanceof WorldServer && Servants.ownerOf(this)==null?room():null;
+        return current!=null && current.owns(getUniqueID()) && current.inside(this)
+                ?target->target.world==world && current.inside(target):null;
+    }
     private EntityLivingBase opponent(PlagueGallery room) {
         if (Servants.ownerOf(this)!=null) return targetable(getAttackTarget(),room)?getAttackTarget():null;
         return world.getEntitiesWithinAABB(EntityLivingBase.class,room==null?getEntityBoundingBox().grow(15,4,15):room.fightArea(),
@@ -67,7 +72,8 @@ public final class EntityIncubator extends EntityMob {
                 .stream().min(Comparator.comparingDouble(target->SpiderCombat.priority(this,target))).orElse(null);
     }
     private boolean targetable(EntityLivingBase p,PlagueGallery room) {
-        return SpiderCombat.targetable(this,p) && (room==null || room.inside(p));
+        return (SpiderCombat.targetable(this,p) || p!=null && p==aim && DungeonRetaliation.legal(this,p))
+                && (room==null || room.inside(p));
     }
     private void turn(float yaw) {
         rotationYaw=renderYawOffset=rotationYawHead=yaw;
@@ -99,6 +105,10 @@ public final class EntityIncubator extends EntityMob {
         EntityIncubatorCocoon egg=egg();
         if(cocoon!=null && egg==null) {if(++missingEgg>=100) cocoon=null;} else missingEgg=0;
         EntityLivingBase player=opponent(room);
+        EntityLivingBase recent=Servants.ownerOf(this)==null
+                ?DungeonRetaliation.recent(this,e->canEntityBeSeen(e)):null;
+        if(player==null && phase!=IDLE && targetable(aim,room))player=aim;
+        if(player==null)player=recent;
         if(player==null) {
             if (Servants.ownerOf(this)==null) getNavigator().clearPath();
             if(phase==LAY || phase==WINDUP || phase==LUNGE || phase==BITE) state(IDLE);
@@ -165,6 +175,7 @@ public final class EntityIncubator extends EntityMob {
             }
             return;
         }
+        if(egg==null && recent!=null) player=recent;
         if(egg!=null) {
             EntityLivingBase guard=world.getEntitiesWithinAABB(EntityLivingBase.class,egg.getEntityBoundingBox().grow(3.3,1.5,3.3),
                     p->targetable(p,room) && canEntityBeSeen(p))

@@ -121,4 +121,7 @@ public final class SmoothLines {
         return screen instanceof PetPanel || screen instanceof ExchangeScreen || screen instanceof RitualWheel
                 || screen instanceof SummonWheel;
     }
+    static boolean trackingConflict() {
+        return !text.isEmpty() && (System.nanoTime()-saidAt)*1.e-9F < hold()+FADE;
+    }
 }

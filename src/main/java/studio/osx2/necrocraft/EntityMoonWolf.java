@@ -73,7 +73,7 @@ public abstract class EntityMoonWolf extends EntityMob {
   UUID id=owner();
   if(id!=null)return !(p instanceof EntityPlayer)&&!id.equals(p.getUniqueID())&&!id.equals(Servants.ownerOf(p))&&ServantAi.isAttackable(p);
   if(p instanceof EntityPlayer)return !((EntityPlayer)p).isSpectator()&&!((EntityPlayer)p).isCreative();
-  return Servants.ownerOf(p)!=null||p==getAttackTarget()&&!(p instanceof EntityMoonWolf);
+  return Servants.ownerOf(p)!=null || p==locked && DungeonRetaliation.legal(this,p) || p==getAttackTarget()&&!(p instanceof EntityMoonWolf);
  }
  public boolean attackEntityAsMob(Entity e){return false;}
  private void hit(EntityLivingBase e){
@@ -186,7 +186,8 @@ public abstract class EntityMoonWolf extends EntityMob {
    dataManager.set(TIME,t);return;
   }
   if(waitTicks>0)waitTicks--;
-  EntityLivingBase p=getAttackTarget();
+  EntityLivingBase p=DungeonRetaliation.prefer(this,getAttackTarget(),p0->true);
+  if(p!=getAttackTarget())setAttackTarget(p);
   if(!eligible(p)){if(p!=null)setAttackTarget(null);samples=0;return;}
   remember(p);
   getLookHelper().setLookPositionWithEntity(p,30,20);

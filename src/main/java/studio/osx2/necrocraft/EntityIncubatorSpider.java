@@ -23,6 +23,11 @@ public final class EntityIncubatorSpider extends EntitySpider {
         if (loyal) for (net.minecraft.entity.ai.EntityAITasks.EntityAITaskEntry task : new java.util.ArrayList<>(targetTasks.taskEntries))
             targetTasks.removeTask(task.action);
     }
+    EntityIncubator retaliationParent() {
+        if(parent==null || !(world instanceof WorldServer))return null;
+        Entity e=((WorldServer)world).getEntityFromUuid(parent);
+        return e instanceof EntityIncubator && e.isEntityAlive()?(EntityIncubator)e:null;
+    }
     @Override protected void applyEntityAttributes() {
         super.applyEntityAttributes();getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(5);
         getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(2);
@@ -47,7 +52,9 @@ public final class EntityIncubatorSpider extends EntitySpider {
             EntityLivingBase rival=world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(12,4,12),
                     e->Servants.ownerOf(e)!=null && e.isEntityAlive() && canEntityBeSeen(e))
                     .stream().min(java.util.Comparator.comparingDouble(e->SpiderCombat.priority(this,e))).orElse(null);
-            if(rival!=null && (getAttackTarget()==null || rival==getRevengeTarget()
+            EntityLivingBase recent=DungeonRetaliation.recent(this,e->true);
+            if(recent!=null && !isSwingInProgress && !isHandActive())setAttackTarget(recent);
+            else if(rival!=null && (getAttackTarget()==null || rival==getRevengeTarget()
                     || getDistanceSq(rival)<getDistanceSq(getAttackTarget()))) setAttackTarget(rival);
         }
         if(parent!=null && ticksExisted%20==0) {

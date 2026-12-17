@@ -18,7 +18,8 @@ public final class NecromancerSounds {
             "armored", "beam_charge", "beam_fire", "beam_focus", "blink_in", "blink_out",
             "bolt_charge", "bolt_hit", "cast_burst", "cast_charge", "cleave", "cleave_finish",
             "cleave_windup", "death", "echo_burst", "echo_call", "flight_start", "flight_step",
-            "hurt", "landing", "ritual", "roar", "slam", "spin", "spin_windup", "step", "stun", "summon"
+            "hurt", "landing", "ritual", "roar", "slam", "spin", "spin_windup", "step", "stun", "summon",
+            "soul_drain_charge", "soul_drain_pulse", "soul_drain_break", "crown_lamp_call", "crown_lamp_break"
     };
     private static final Map<String, SoundEvent> SOUNDS = new LinkedHashMap<>();
 

@@ -24,7 +24,6 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.util.text.TextFormatting;
-import net.minecraft.util.text.event.ClickEvent;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -217,19 +216,21 @@ public final class MercenaryCompany {
     }
 
     static void talk(EntityPlayerMP player, EntityMercenary hunter) {
-        sayOne(player, hunter, hunter.wild() ? "necrocraft.merc.road" : "necrocraft.merc.offer", 3);
-        say(player, hunter, "necrocraft.merc.i_am." + hunter.kind().id());
-        TextComponentString line = new TextComponentString("  ");
-        line.appendSibling(button("necrocraft.merc.accept", "/necro_merc accept", TextFormatting.GREEN));
-        line.appendText("   ");
-        line.appendSibling(button("necrocraft.merc.refuse", "/necro_merc refuse", TextFormatting.RED));
-        player.sendMessage(line);
+        talk(player, hunter, false);
     }
 
-    private static TextComponentTranslation button(String key, String command, TextFormatting colour) {
-        TextComponentTranslation text = new TextComponentTranslation(key);
-        text.getStyle().setColor(colour).setBold(true).setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command));
-        return text;
+    static void talk(EntityPlayerMP player, EntityMercenary hunter, boolean interactive) {
+        sayOne(player, hunter, hunter.wild() ? "necrocraft.merc.road" : "necrocraft.merc.offer", 3);
+        say(player, hunter, "necrocraft.merc.i_am." + hunter.kind().id());
+        if (!canAnswerOffer(player) || !eligibleHunter(player, hunter)
+                || hunter.offerTicksLeft() == 0 || record(player) != null) return;
+        List<EntityMercenary> group = waitingForOffer(player, hunter.squad());
+        if (!group.contains(hunter)) return;
+        int left = 0;
+        for (EntityMercenary member : group) left = Math.max(left, member.offerTicksLeft());
+        int category = hunter.getEntityData().getBoolean("MercTavernOffer") ? 2 : hunter.wild() ? 1 : 0;
+        MercenaryOfferNetwork.offer(player, hunter.squad(), hunter.getName(), hunter.kind().id(),
+                group.size(), category, left, interactive);
     }
 
     private static void say(EntityPlayerMP player, EntityMercenary hunter, String key) {
@@ -247,16 +248,45 @@ public final class MercenaryCompany {
         say(player, hunter, key + player.getRNG().nextInt(ways));
     }
 
+    private static boolean eligibleHunter(EntityPlayerMP player, EntityMercenary hunter) {
+        return hunter.world == player.world && hunter.isEntityAlive()
+                && hunter.state() == EntityMercenary.WAITING && hunter.squad() != null
+                && player.getUniqueID().equals(hunter.leader());
+    }
+
     private static List<EntityMercenary> waiting(EntityPlayerMP player) {
         List<EntityMercenary> all = new ArrayList<>();
         for (EntityMercenary hunter : player.world.getEntitiesWithinAABB(EntityMercenary.class, player.getEntityBoundingBox().grow(24, 8, 24)))
-            if (hunter.isEntityAlive() && hunter.state() == EntityMercenary.WAITING && hunter.squad() != null
-                    && player.getUniqueID().equals(hunter.leader())) all.add(hunter);
+            if (eligibleHunter(player, hunter)) all.add(hunter);
         return all;
     }
 
-    private static void refuse(EntityPlayerMP player) {
+    private static List<EntityMercenary> waitingForOffer(EntityPlayerMP player, UUID group) {
         List<EntityMercenary> all = waiting(player);
+        all.removeIf(hunter -> !group.equals(hunter.squad()) || hunter.offerTicksLeft() == 0);
+        return all;
+    }
+
+    private static boolean canAnswerOffer(EntityPlayerMP player) {
+        return player != null && player.world != null && !player.world.isRemote
+                && player.isEntityAlive() && !player.isSpectator() && BestiaryProgress.get(player) != null;
+    }
+
+    /** The packet carries the specific server-issued group, not an order to hire everyone nearby. */
+    static boolean answerOffer(EntityPlayerMP player, UUID group, boolean hire) {
+        if (group == null || !canAnswerOffer(player) || (hire && record(player) != null)) return false;
+        List<EntityMercenary> all = waitingForOffer(player, group);
+        if (all.isEmpty()) return false;
+        if (hire) accept(player, all);
+        else refuse(player, all);
+        return true;
+    }
+
+    private static void refuse(EntityPlayerMP player) {
+        refuse(player, waiting(player));
+    }
+
+    private static void refuse(EntityPlayerMP player, List<EntityMercenary> all) {
         if (all.isEmpty()) return;
         EntityMercenary first = all.get(0);
         if (first.wild() && first.getEntityData().getBoolean("MercBad") && player.getRNG().nextInt(100) < 65) {
@@ -278,7 +308,10 @@ public final class MercenaryCompany {
     }
 
     private static void accept(EntityPlayerMP player) {
-        List<EntityMercenary> all = waiting(player);
+        accept(player, waiting(player));
+    }
+
+    private static void accept(EntityPlayerMP player, List<EntityMercenary> all) {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (all.isEmpty() || progress == null || record(player) != null) return;
         int rank = all.get(0).getEntityData().getInteger("MercRank");
@@ -422,7 +455,12 @@ public final class MercenaryCompany {
         int[] last = rooms[rooms.length - 1];
         // nobody dares it against a large army of shadows
         if (shadows(player) >= 4) return;
-        switch (squad.getInteger("Way")) {
+        int way = squad.getInteger("Way");
+        // Keep the betrayal in a Watcher instance, but use the existing post-victory ambush
+        // instead of trapping stragglers and attacking players during the statue's freeze.
+        if (way == ABANDON && gate.watcher != null && !gate.private_() && gate.rank == EntityStoneWatcher.B_RANK
+                && gate.stage == rooms.length - 1) way = AMBUSH;
+        switch (way) {
             case ABANDON:
                 if (!gate.cleared && gate.stage == rooms.length - 1 && gate.spawned && player.posZ > last[0] + 3) {
                     say(player, false_.get(0), "necrocraft.merc.abandon");

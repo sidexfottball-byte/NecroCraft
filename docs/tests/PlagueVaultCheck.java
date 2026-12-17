@@ -1944,10 +1944,6 @@ public final class PlagueVaultCheck {
         NecromancerTower old=new NecromancerTower("necrocraft_necromancer_towers");
         old.readFromNBT(oldSave);
         require(old.at(legacy.base).version==1 && old.at(legacy.base).built==Math.min(35,legacy.built));
-        {
-            java.util.Random shape=new java.util.Random(5);
-            require(SoulMeteor.crater(0,shape).getBlock()==Blocks.OBSIDIAN && SoulMeteor.crater(SoulMeteor.RADIUS+1,shape)==null && SoulMeteor.crater(2,shape)!=null && SoulMeteor.crater(3,shape)!=null);
-        }
         System.out.println("Tower: 400 solvable path boards, geometry and saved state verified.");
     }
     private static void checkNests() {

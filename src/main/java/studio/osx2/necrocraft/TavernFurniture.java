@@ -37,7 +37,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 /**
- * The 40 pieces of tavern furniture of the Copper Mug. The Blockbench models come from docs/art/tavern_furniture.js.
+ * The 80 pieces of tavern furniture of the Copper Mug. The Blockbench models come from docs/art/tavern_furniture.js.
  * Tables, benches and settles join end to end, lamps light and go out, cupboards open, you can sit on every seat.
  * Nothing here ticks, so a hall full of them costs nothing.
  */
@@ -50,9 +50,11 @@ public final class TavernFurniture {
     private static final java.util.Map<String, Block> BY_NAME = new java.util.LinkedHashMap<String, Block>();
 
     // name, kind, box in 1/16 (minX,minY,minZ,maxX,maxY,maxZ, facing north), seat height in 1/16 (0 = no seat), light when on, collides
+    static final PropertyBool GRAND=PropertyBool.create("grand");
+
     private static Block add(String name, Kind kind, double[] box, double seat, int light, boolean collides) {
         Def def = new Def(name, kind, box, seat, light, collides);
-        Block block = kind == Kind.LINK ? new Linked(def) : kind == Kind.PLAIN ? new Piece(def) : new Toggled(def);
+        Block block = kind == Kind.LINK ? new Linked(def) : kind == Kind.PLAIN ? (TavernFootprint.isLargeName(name) ? new Large(def) : new Piece(def)) : TavernFootprint.isLargeName(name) ? new LargeToggle(def) : new Toggled(def);
         BY_NAME.put(name, block);
         return block;
     }
@@ -132,8 +134,8 @@ public final class TavernFurniture {
     public static final Block WALL_MIRROR = add("tavern_wall_mirror", Kind.PLAIN, b(3,1,13.3,13,15,15), 0, 0, false);
     public static final Block CANDLE_STAND = add("tavern_candle_stand", Kind.LIGHT, b(4,0,4,12,16,12), 0, 12, true);
     public static final Block TORCH_BRACKET = add("tavern_torch_bracket", Kind.LIGHT, b(6,2,9,10,15.5,15), 0, 14, false);
-    public static final Block SHUTTERS = add("tavern_shutters", Kind.PLAIN, b(0,1,13,16,15,14.8), 0, 0, false);
-    public static final Block HEARTH = add("tavern_hearth", Kind.PLAIN, b(0,0,1,16,16,16), 0, 15, true);
+    public static final Block SHUTTERS = add("tavern_shutters", Kind.OPEN, b(0,1,13,16,15,14.8), 0, 0, false);
+    public static final Block HEARTH = add("tavern_hearth", Kind.LIGHT, b(0,0,1,16,16,16), 0, 15, true);
     public static final Block WASH_BASIN = add("tavern_wash_basin", Kind.PLAIN, b(2,0,2,14,15,14), 0, 0, true);
     public static final Block BATH_TUB = add("tavern_bath_tub", Kind.PLAIN, b(0,0,1.8,16,12,14.2), 0, 0, true);
     public static final Block HAY_BALE = add("tavern_hay_bale", Kind.PLAIN, b(1,0,2.8,15,14.5,13.2), 0, 0, true);
@@ -141,19 +143,76 @@ public final class TavernFurniture {
     public static final Block FIREWOOD_STACK = add("tavern_firewood_stack", Kind.PLAIN, b(0.6,0,2,15.4,14.4,14), 0, 0, true);
     public static final Block RUG = add("tavern_rug", Kind.PLAIN, b(0.5,0,1,15.5,1.4,15), 0, 0, false);
 
+    static final PropertyBool JAMB = PropertyBool.create("jamb"), RIGHT = PropertyBool.create("right");
+    static final Block HALL_HEARTH = new HallHearth();
+    static final Block EXTENSION = new TavernFootprint.Extension();
+
+    static IBlockState hallHearth(int index, boolean on) {
+        return HALL_HEARTH.getDefaultState().withProperty(JAMB,index==0||index==3)
+            .withProperty(RIGHT,index>=2).withProperty(ON,on);
+    }
+
+    /** Fixed-orientation internal structure part; not sold, crafted or exposed as a new furniture item. */
+    private static final class HallHearth extends Block {
+        HallHearth() {
+            super(Material.ROCK);
+            setRegistryName(NecroCraft.ID, "tavern_hall_hearth");
+            setHardness(2F);
+            setLightOpacity(0);
+            setSoundType(SoundType.STONE);
+            setDefaultState(blockState.getBaseState().withProperty(JAMB,false).withProperty(RIGHT,false).withProperty(ON,true));
+        }
+        @Override protected BlockStateContainer createBlockState(){return new BlockStateContainer(this,JAMB,RIGHT,ON);}
+        @Override public IBlockState getStateFromMeta(int m){return getDefaultState().withProperty(JAMB,(m&1)!=0).withProperty(RIGHT,(m&2)!=0).withProperty(ON,(m&4)!=0);}
+        @Override public int getMetaFromState(IBlockState s){return (s.getValue(JAMB)?1:0)|(s.getValue(RIGHT)?2:0)|(s.getValue(ON)?4:0);}
+        @Override public int getLightValue(IBlockState s){return s.getValue(ON)?15:0;}
+        @Override public boolean isOpaqueCube(IBlockState s){return false;}
+        @Override public boolean isFullCube(IBlockState s){return false;}
+        @Override public int quantityDropped(java.util.Random r){return 0;}
+        @Override public boolean hasTileEntity(IBlockState s){return true;}
+        @Override public net.minecraft.tileentity.TileEntity createTileEntity(World w,IBlockState s){return new TavernHearthTile();}
+        @Override public boolean onBlockActivated(World w,BlockPos p,IBlockState s,EntityPlayer a,EnumHand hand,EnumFacing side,float x,float y,float z){
+            if(hand!=EnumHand.MAIN_HAND || a.isSpectator() || a.isSneaking()) return false;
+            if(!w.isRemote){
+                boolean light=!s.getValue(ON);
+                for(int sign:new int[]{-1,1}) for(int i=1;i<=3;i++){
+                    BlockPos q=p.east(i*sign);
+                    if(!w.isBlockLoaded(q)) break;
+                    IBlockState b=w.getBlockState(q);
+                    if(b.getBlock()!=this) break;
+                    w.setBlockState(q,b.withProperty(ON,light),3);
+                }
+                w.setBlockState(p,s.withProperty(ON,light),3);
+            }
+            return true;
+        }
+    }
+
     private static final Block[] BLOCKS = BY_NAME.values().toArray(new Block[0]);
 
     private TavernFurniture() {}
+
+    // Only the two large wheels render beyond the anchor mesh.
+    // No update() or NBT payload: all persistent state remains in the original metadata.
+    public static final class Suspension extends net.minecraft.tileentity.TileEntity {
+        @Override public AxisAlignedBB getRenderBoundingBox() {
+            return new AxisAlignedBB(pos).grow(3.5, 1.5, 3.5);
+        }
+        @Override public double getMaxRenderDistanceSquared() { return 96 * 96; }
+        @Override public boolean shouldRefresh(World w, BlockPos p, IBlockState a, IBlockState b) {
+            return a.getBlock() != b.getBlock();
+        }
+    }
 
     /** The block of a piece by its short name, for the builders ("table", "chair"...). */
     public static Block named(String shortName) { return BY_NAME.get("tavern_" + shortName); }
 
     @SubscribeEvent
-    public static void blocks(RegistryEvent.Register<Block> event) { event.getRegistry().registerAll(BLOCKS); }
+    public static void blocks(RegistryEvent.Register<Block> event) { event.getRegistry().registerAll(BLOCKS); event.getRegistry().register(HALL_HEARTH); event.getRegistry().register(EXTENSION); }
 
     @SubscribeEvent
     public static void items(RegistryEvent.Register<Item> event) {
-        for (Block block : BLOCKS) event.getRegistry().register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
+        for (Block block : BLOCKS) event.getRegistry().register(new TavernFootprint.FurnitureItem(block).setRegistryName(block.getRegistryName()));
     }
 
     @Mod.EventBusSubscriber(modid = NecroCraft.ID, value = Side.CLIENT)
@@ -180,7 +239,7 @@ public final class TavernFurniture {
         return block instanceof Toggled ? state.withProperty(ON, on) : state;
     }
 
-    private static final class Def {
+    static final class Def {
         final String name;
         final Kind kind;
         final AxisAlignedBB box;
@@ -197,6 +256,11 @@ public final class TavernFurniture {
             this.collides = collides;
         }
 
+        // Keep the original block and item IDs so existing worlds still load.
+        boolean legacyOnly() {
+            return name.equals("tavern_cradle") || name.equals("tavern_wall_mirror");
+        }
+
         boolean wall() {
             return name.endsWith("sconce") || name.endsWith("shelf") || name.endsWith("sign_mug") || name.endsWith("sign_sword") || name.endsWith("antlers") || name.endsWith("clock")
                     || name.endsWith("quest_board") || name.endsWith("tapestry") || name.endsWith("wall_mirror") || name.endsWith("shield_wall")
@@ -204,9 +268,17 @@ public final class TavernFurniture {
         }
     }
 
+    public static boolean grandModel(IBlockState s,IBlockAccess w,BlockPos p){return TavernFootprint.grand(s,w,p);}
+
+    private static void queue(IBlockState s,IBlockAccess w,BlockPos p){
+        if(s.getBlock().hasTileEntity(s) && w instanceof net.minecraft.world.ChunkCache)
+            ((net.minecraft.world.ChunkCache)w).getTileEntity(p,net.minecraft.world.chunk.Chunk.EnumCreateEntityType.QUEUED);
+    }
+
     /** A piece with a facing only. */
-    private static class Piece extends Block {
+    static class Piece extends Block {
         final Def def;
+        String shortName(){return def.name.substring(7);}
 
         Piece(Def def) {
             super(Material.WOOD);
@@ -217,7 +289,7 @@ public final class TavernFurniture {
             setSoundType(def.name.contains("lantern") || def.name.contains("candel") || def.name.contains("brazier") || def.name.contains("chandelier")
                     || def.name.contains("sconce") || def.name.contains("lamp") ? SoundType.METAL : SoundType.WOOD);
             setLightOpacity(0);
-            setCreativeTab(CreativeTabs.DECORATIONS);
+            if (!def.legacyOnly()) setCreativeTab(CreativeTabs.DECORATIONS);
             setDefaultState(startState(blockState.getBaseState()));
         }
 
@@ -244,9 +316,15 @@ public final class TavernFurniture {
             return startState(getDefaultState()).withProperty(BlockHorizontal.FACING, face);
         }
 
+        @Override public IBlockState getActualState(IBlockState s,IBlockAccess w,BlockPos p){queue(s,w,p);return s;}
+        @Override public boolean hasTileEntity(IBlockState s){return TavernWorkshop.interactive(shortName());}
+        @Override public net.minecraft.tileentity.TileEntity createTileEntity(World w,IBlockState s){return TavernStorage.accepts(shortName())?new TavernStorage():hasTileEntity(s)?new TavernMotion():null;}
+
         AxisAlignedBB turned(IBlockState state) {
-            AxisAlignedBB s = def.box;
-            switch (state.getValue(BlockHorizontal.FACING)) {
+            return rotate(def.box,state.getValue(BlockHorizontal.FACING));
+        }
+        static AxisAlignedBB rotate(AxisAlignedBB s,EnumFacing face){
+            switch (face) {
                 case EAST: return new AxisAlignedBB(1 - s.maxZ, s.minY, s.minX, 1 - s.minZ, s.maxY, s.maxX);
                 case SOUTH: return new AxisAlignedBB(1 - s.maxX, s.minY, 1 - s.maxZ, 1 - s.minX, s.maxY, 1 - s.minZ);
                 case WEST: return new AxisAlignedBB(s.minZ, s.minY, 1 - s.maxX, s.maxZ, s.maxY, 1 - s.minX);
@@ -254,10 +332,32 @@ public final class TavernFurniture {
             }
         }
 
-        @Override public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) { return turned(state); }
+        @Override public AxisAlignedBB getBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
+            AxisAlignedBB grand=TavernFootprint.bounds(state,world,pos);
+            return grand==null?turned(state):grand;
+        }
+
+        @Override public void breakBlock(World w,BlockPos p,IBlockState s){
+            if(!w.isRemote){
+                TavernFootprint.clear(w,p,s);
+                net.minecraft.tileentity.TileEntity te=w.getTileEntity(p);
+                if(te instanceof TavernStorage) net.minecraft.inventory.InventoryHelper.dropInventoryItems(w,p,(TavernStorage)te);
+            }
+            super.breakBlock(w,p,s);
+        }
+        @Override public net.minecraft.util.math.RayTraceResult collisionRayTrace(IBlockState s,World w,BlockPos p,net.minecraft.util.math.Vec3d start,net.minecraft.util.math.Vec3d end){
+            AxisAlignedBB b=getBoundingBox(s,w,p);
+            if(b!=null && TavernFootprint.grand(s,w,p)) return rayTrace(p,start,end,TavernFootprint.clip(b));
+            return super.collisionRayTrace(s,w,p,start,end);
+        }
+        @Override public AxisAlignedBB getSelectedBoundingBox(IBlockState s,World w,BlockPos p){return getBoundingBox(s,w,p).offset(p);}
+        @Override public void onBlockAdded(World w,BlockPos p,IBlockState s){super.onBlockAdded(w,p,s);}
+
 
         @Override public AxisAlignedBB getCollisionBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {
-            return def.collides ? turned(state) : NULL_AABB;
+                        if(!def.collides)return NULL_AABB;
+            if(this==THRONE && TavernFootprint.grand(state,world,pos)) return turned(state);
+            return TavernFootprint.clip(getBoundingBox(state,world,pos));
         }
 
         @Override public boolean isOpaqueCube(IBlockState state) { return false; }
@@ -272,7 +372,7 @@ public final class TavernFurniture {
         @Override public int getLightValue(IBlockState state) { return def.light; }
 
         @Override public void onBlockClicked(World world, BlockPos pos, EntityPlayer player) {
-            if (def.name.endsWith("training_dummy")) TavernUses.hitDummy(world, pos, player);
+            if (def.name.endsWith("training_dummy")) {TavernUses.hitDummy(world, pos, player);if(!world.isRemote) TavernWorkshop.trigger(world,pos,1);}
         }
 
         @Override public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player, EnumHand hand,
@@ -282,8 +382,12 @@ public final class TavernFurniture {
         }
 
         boolean use(World world, BlockPos pos, IBlockState state, EntityPlayer player) {
+            if (def.legacyOnly()) return false;
             if (def.seat > 0) return sit(world, pos, player);
             String n = def.name.substring("tavern_".length());
+            if((this==TABLE||this==ROUND_TABLE||this==SIDE_TABLE||this==BAR_COUNTER||this==DESK) && !player.getHeldItemMainhand().isEmpty())
+                return false;
+            if (TavernWorkshop.use(n,world,pos,state,player)) return true;
             if (TavernUses.use(n, world, pos, state, player)) return true;
             if (n.equals("bookshelf") || n.equals("menu_board") || n.equals("sign_mug") || n.equals("sign_sword")) return talk(world, player, "necrocraft.tavern.rumor." + world.rand.nextInt(8), null);
             if (n.equals("wall_clock")) {
@@ -332,6 +436,7 @@ public final class TavernFurniture {
             EntityTavernSeat seat = new EntityTavernSeat(world, pos, pos.getX() + .5, pos.getY() + def.seat - .1, pos.getZ() + .5);
             world.spawnEntity(seat);
             player.startRiding(seat, true);
+            TavernWorkshop.sound(world,pos,"cloth");
             return true;
         }
     }
@@ -355,25 +460,71 @@ public final class TavernFurniture {
         }
     }
 
+    private static final class Large extends Piece {
+        Large(Def def){super(def);}
+        @Override IBlockState startState(IBlockState s){return super.startState(s).withProperty(GRAND,false);}
+        @Override protected BlockStateContainer createBlockState(){return new BlockStateContainer(this,BlockHorizontal.FACING,GRAND);}
+        @Override public IBlockState getActualState(IBlockState s,IBlockAccess w,BlockPos p){return super.getActualState(s,w,p).withProperty(GRAND,TavernFootprint.grand(s,w,p));}
+    }
+    private static final class LargeToggle extends Toggled {
+        LargeToggle(Def def){super(def);}
+        @Override IBlockState startState(IBlockState s){return super.startState(s).withProperty(GRAND,false);}
+        @Override protected BlockStateContainer createBlockState(){return new BlockStateContainer(this,BlockHorizontal.FACING,ON,GRAND);}
+        @Override public IBlockState getActualState(IBlockState s,IBlockAccess w,BlockPos p){return super.getActualState(s,w,p).withProperty(GRAND,TavernFootprint.grand(s,w,p));}
+    }
+
     /** A piece with two looks: a lamp lit or out, a cupboard open or shut, a mug full or empty. */
-    private static final class Toggled extends Piece {
+    private static class Toggled extends Piece {
         Toggled(Def def) { super(def); }
 
         @Override IBlockState startState(IBlockState base) {
-            return base.withProperty(BlockHorizontal.FACING, EnumFacing.NORTH).withProperty(ON, def.kind != Kind.OPEN);
+            return base.withProperty(BlockHorizontal.FACING, EnumFacing.NORTH).withProperty(ON, def.kind != Kind.OPEN && def.kind != Kind.FULL);
         }
 
         @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, new IProperty[]{BlockHorizontal.FACING, ON}); }
 
         @Override public IBlockState getStateFromMeta(int meta) {
-            return getDefaultState().withProperty(BlockHorizontal.FACING, EnumFacing.getHorizontal(meta & 3)).withProperty(ON, (meta & 4) != 0);
+            return getDefaultState().withProperty(BlockHorizontal.FACING, EnumFacing.getHorizontal(meta & 3)).withProperty(ON, this==HEARTH ? (meta&8)==0 : (meta&4)!=0);
         }
 
-        @Override public int getMetaFromState(IBlockState state) { return state.getValue(BlockHorizontal.FACING).getHorizontalIndex() | (state.getValue(ON) ? 4 : 0); }
+        @Override public int getMetaFromState(IBlockState state) { return state.getValue(BlockHorizontal.FACING).getHorizontalIndex() | (this==HEARTH ? state.getValue(ON)?0:8 : state.getValue(ON)?4:0); }
 
-        @Override public int getLightValue(IBlockState state) { return def.kind == Kind.LIGHT && state.getValue(ON) ? def.light : 0; }
+        @Override public IBlockState getActualState(IBlockState state, IBlockAccess world, BlockPos pos) {
+            // Legacy chunks contain only metadata, without our new visual tile.
+            // Queue creation through the normal chunk queue on the client main thread;
+            // never mutate a world from a render worker or scan all sections on load.
+            if (hasTileEntity(state) && world instanceof net.minecraft.world.ChunkCache)
+                ((net.minecraft.world.ChunkCache) world).getTileEntity(pos,
+                        net.minecraft.world.chunk.Chunk.EnumCreateEntityType.QUEUED);
+            return state;
+        }
+
+        @Override public boolean hasTileEntity(IBlockState state) {
+            return this == CHANDELIER || this == IRON_CHANDELIER || this == HEARTH || this == SHUTTERS || super.hasTileEntity(state);
+        }
+
+        @Override public net.minecraft.tileentity.TileEntity createTileEntity(World w, IBlockState state) {
+            return this == HEARTH ? new TavernHearthTile() : this==SHUTTERS ? new TavernMotion() : this==CHANDELIER||this==IRON_CHANDELIER ? new Suspension() : super.createTileEntity(w,state);
+        }
+
+        @Override public int getLightValue(IBlockState state) { return def.light > 0 && state.getValue(ON) ? def.light : 0; }
 
         @Override boolean use(World world, BlockPos pos, IBlockState state, EntityPlayer player) {
+            if(TavernStorage.accepts(shortName())) return TavernWorkshop.use(shortName(),world,pos,state,player);
+            if(this==SHUTTERS){
+                if(!world.isRemote){
+                    boolean opening=!state.getValue(ON);
+                    world.setBlockState(pos,state.withProperty(ON,opening),3);
+                    net.minecraft.tileentity.TileEntity te=world.getTileEntity(pos);
+                    if(te instanceof TavernMotion)((TavernMotion)te).retarget(opening?1:0);
+                }
+                return true;
+            }
+            if(this==HEARTH){
+                if(!player.getHeldItemMainhand().isEmpty()) return state.getValue(ON) && TavernUses.use("hearth",world,pos,state,player);
+                if(!world.isRemote) world.setBlockState(pos,state.cycleProperty(ON),3);
+                return true;
+            }
             boolean on = state.getValue(ON);
             SoundEvent sound;
             float pitch;
@@ -389,7 +540,8 @@ public final class TavernFurniture {
             }
             if (world.isRemote) return true;
             world.setBlockState(pos, state.withProperty(ON, !on), 3);
-            world.playSound(null, pos, sound, SoundCategory.BLOCKS, .6F, pitch);
+            if(def.kind==Kind.LIGHT) TavernWorkshop.sound(world,pos,on?"flame":"iron",pitch);
+            else world.playSound(null, pos, sound, SoundCategory.BLOCKS, .6F, pitch);
             return true;
         }
     }

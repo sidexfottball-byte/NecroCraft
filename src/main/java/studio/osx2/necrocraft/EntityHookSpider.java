@@ -83,7 +83,12 @@ public final class EntityHookSpider extends EntitySpider {
     }
 
     /** A wild spider fights players and servants; a servant only the monster it was sent after. */
-    private boolean foe(EntityLivingBase target) {return SpiderCombat.targetable(this,target);}
+    private EntityLivingBase responseVictim;
+
+    private boolean foe(EntityLivingBase next) {
+        return SpiderCombat.targetable(this,next) || (next==target && phase()!=IDLE || next==responseVictim && phase()==IDLE)
+                && DungeonRetaliation.legal(this,next);
+    }
 
     public int phase() {return dataManager.get(PHASE);}
     public int phaseAge() {return Math.max(0,(int)world.getTotalWorldTime()-dataManager.get(START));}
@@ -111,8 +116,13 @@ public final class EntityHookSpider extends EntitySpider {
             if (rest>0) rest--;
             EntityLivingBase next=getAttackTarget();
             if (ticksExisted%8==0 && Servants.ownerOf(this)==null) next=noticeServants(next);
-            // The tether is for hunting players; a servant only bites.
-            if (Servants.ownerOf(this)==null && rest==0 && hookRest==0 && onGround && foe(next)
+            EntityLivingBase reply=DungeonRetaliation.recent(this,e->true);
+            if(reply==null && next==responseVictim && !SpiderCombat.targetable(this,next))next=null;
+            responseVictim=reply;
+            if(reply!=null)next=reply;
+            if(next!=getAttackTarget()) setAttackTarget(next);
+            // Preserve tether eligibility. Other legal retaliators enter the existing melee task.
+            if (Servants.ownerOf(this)==null && rest==0 && hookRest==0 && onGround && SpiderCombat.targetable(this,next)
                     && validShotRange(getDistanceSq(next),next.posY-posY) && canEntityBeSeen(next)) {
                 lock(next,AIM);
                 playSound(SoundEvents.BLOCK_CLOTH_PLACE,.85F,.72F);

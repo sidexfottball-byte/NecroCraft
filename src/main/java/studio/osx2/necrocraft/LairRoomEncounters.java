@@ -920,6 +920,18 @@ public final class LairRoomEncounters {
         }
     }
 
+    @Nullable
+    static java.util.function.Predicate<net.minecraft.entity.EntityLivingBase> retaliationRoom(net.minecraft.entity.EntityLiving mob) {
+        if (!(mob.world instanceof WorldServer) || Servants.ownerOf(mob) != null) return null;
+        LairEntranceData data = LairEntranceData.get((WorldServer) mob.world);
+        int room = mob.getEntityData().getInteger(ROOM);
+        if (data.entrance == null || room < 1 || room > data.layout.rooms.length
+                || !occupants(data, room).contains(mob.getUniqueID())) return null;
+        AxisAlignedBB bounds = data.layout.rooms[room - 1].bounds(data);
+        return bounds.contains(mob.getPositionVector())
+                ? target -> target.world == mob.world && bounds.contains(target.getPositionVector()) : null;
+    }
+
     @SubscribeEvent
     public static void onSpiderTick(LivingUpdateEvent event) {
         Entity mob = event.getEntity();
@@ -934,7 +946,8 @@ public final class LairRoomEncounters {
         EntityPlayer target = mob.world.getEntitiesWithinAABB(EntityPlayer.class, area,
                 p -> p.isEntityAlive() && !p.isCreative() && !p.isSpectator())
                 .stream().min(Comparator.comparingDouble(mob::getDistanceSq)).orElse(null);
-        ((EntitySpider) mob).setAttackTarget(target);
+        ((EntitySpider) mob).setAttackTarget(DungeonRetaliation.prefer((EntitySpider) mob, target,
+                candidate -> candidate.world == mob.world && area.contains(candidate.getPositionVector())));
     }
 
     @SubscribeEvent

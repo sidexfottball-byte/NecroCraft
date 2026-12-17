@@ -54,6 +54,8 @@ public class EntityIgris extends EntityWitherSkeleton {
     private static final DataParameter<Boolean> SERVES = EntityDataManager.createKey(EntityIgris.class, DataSerializers.BOOLEAN);
     /** In service: the one lifted by the throat, and how he chooses whom to fight. */
     private EntityLivingBase prey;
+    /** Only attacks begun against a recorded retaliator pin an additional victim. */
+    private EntityLivingBase retaliationVictim;
     private final ShadowHunt hunt = new ShadowHunt();
     private int stance;
 
@@ -143,7 +145,10 @@ public class EntityIgris extends EntityWitherSkeleton {
 
     /** Struck where he sits, he rises at once. */
     @Override public boolean attackEntityFrom(DamageSource source, float amount) {
+        float before = getHealth() + getAbsorptionAmount();
         boolean hurt = super.attackEntityFrom(source, amount);
+        if (!world.isRemote && !serves() && hurt && getHealth() + getAbsorptionAmount() < before)
+            DungeonRetaliation.remember(this, source);
         if (hurt && !world.isRemote && enthroned())
             rise(source.getTrueSource() instanceof EntityPlayer ? (EntityPlayer) source.getTrueSource() : null);
         return hurt;
@@ -176,7 +181,17 @@ public class EntityIgris extends EntityWitherSkeleton {
             return;
         }
         if (serves() && ticksExisted % 5 == 0 && move() != REACH) hunt.look(this);
-        EntityLivingBase target = getAttackTarget();
+        EntityLivingBase target = getAttackTarget(), selected = null;
+        if (!serves() && move() == NONE) {
+            retaliationVictim = null;
+            boolean gateBoss = dimension == GateSystem.ID && getEntityData().getInteger(GateDungeon.TAG) > 0
+                    && getEntityData().getBoolean("NecroCraftGateBoss");
+            selected = DungeonRetaliation.recent(this, e -> gateBoss || !(e instanceof EntityPlayer));
+            if (selected != null) target = selected;
+        } else if (retaliationVictim != null) {
+            // Lost/friendly/removed target: finish the animation, never aim this blow at somebody else.
+            target = DungeonRetaliation.legal(this, retaliationVictim) ? retaliationVictim : null;
+        }
         if (target == null || !target.isEntityAlive()) {
             if (move() != NONE && ++moveTicks >= LASTS[move()]) play(NONE);
             return;
@@ -188,6 +203,7 @@ public class EntityIgris extends EntityWitherSkeleton {
             return;
         }
         pursue(target);
+        if (selected != null && move() != NONE) retaliationVictim = selected;
     }
 
     // ------------------------------------------------------------------------------------------------ hands or steel

@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "kind=0": {
+      "model": "necrocraft:spire/slate_tile"
+    },
+    "kind=1": {
+      "model": "necrocraft:spire/slate_chipped"
+    },
+    "kind=2": {
+      "model": "necrocraft:spire/bronze_beam"
+    },
+    "kind=3": {
+      "model": "necrocraft:spire/slate_rune"
+    }
+  }
+}

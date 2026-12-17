@@ -206,6 +206,46 @@ public final class EntityGoblinKing extends EntityGoblin {
         tasks.addTask(4, new Hold());
     }
 
+    private EntityLivingBase responseAim;
+    private EntityLivingBase pendingResponse;
+
+    private boolean mayRespond() {
+        return !world.isRemote && dimension == GateSystem.ID && getEntityData().getInteger(GateDungeon.TAG)>0
+                && Servants.ownerOf(this)==null && !busy() && !mineIntroActive() && !seated() && !held()
+                && !crownless() && !forkless() && coinSpot==null && thrownCage==null && caged.isEmpty()
+                && feastAt==0 && meal==EMPTY;
+    }
+
+    private boolean responseFoe(EntityLivingBase target) {
+        return !(target instanceof EntityGoblin && Servants.ownerOf(target)==null)
+                && !truce(target) && !GoblinBrews.hidesFrom(this,target);
+    }
+
+    @Override protected void updateAITasks() {
+        if (mayRespond()) {
+            pendingResponse = DungeonRetaliation.recent(this,this::responseFoe);
+            if (pendingResponse!=null && pendingResponse!=getAttackTarget()) setAttackTarget(pendingResponse);
+        } else pendingResponse=null;
+        super.updateAITasks();
+    }
+
+    @Override void perform(int move) {
+        // Only ordinary aimed attacks commit a retaliation target. Do not bind scripted holds.
+        boolean aimed=move==ATTACK || move==SWEEP || move==KICK || move==STOMP
+                || move==SLAM || move==BELCH || move==FORK_THROW || move==CURL;
+        if (move!=ROLL) {
+            responseAim=aimed && pendingResponse!=null && pendingResponse==getAttackTarget() && mayRespond()
+                    && DungeonRetaliation.legal(this,pendingResponse) && responseFoe(pendingResponse)
+                    ? pendingResponse : null;
+        }
+        super.perform(move);
+    }
+
+    private EntityLivingBase actionAim() {
+        if (responseAim==null) return getAttackTarget();
+        return DungeonRetaliation.legal(this,responseAim) && responseFoe(responseAim) ? responseAim : null;
+    }
+
     /** Below half health the king goes wild: everything comes round twice as often. */
     private boolean wild() { return getHealth() < getMaxHealth() / 2; }
 
@@ -389,12 +429,12 @@ public final class EntityGoblinKing extends EntityGoblin {
     /** Lands in front of the king again, frightened out of its wits. */
     private void spit() { letGo(2.4, .4).frighten(160); }
     @Override void during(int move, int tick) {
-        EntityLivingBase target = getAttackTarget();
+        EntityLivingBase target = actionAim();
         if (move == ATTACK && tick == 10) strike(target, 4.6, 1F);
         else if (move == SWEEP) sweeping(tick, target);
         else if (move == KICK) kicking(tick, target);
         else if (move == CLUB) clubbing(tick, target);
-        else if (move == STOMP) stomping(tick);
+        else if (move == STOMP) stomping(tick, target);
         else if (move == SMACK) {
             if (tick == 11) bully(victim, 1.1F, 4);
         }
@@ -411,7 +451,7 @@ public final class EntityGoblinKing extends EntityGoblin {
                 perform(ROLL);
             }
         } else if (move == ROLL) rolling(tick);
-        else if (move == BELCH) belching(tick);
+        else if (move == BELCH) belching(tick, target);
         else if (move == FORK_THROW) forking(tick, target);
         else if (move == CAGE_DROP) caging(tick, target);
         else if (move == COINS) {
@@ -552,8 +592,7 @@ public final class EntityGoblinKing extends EntityGoblin {
     }
 
     /** The foot comes down at STOMP_HITS: the ground shakes round him and whoever stands on it loses his footing. */
-    private void stomping(int tick) {
-        EntityLivingBase target = getAttackTarget();
+    private void stomping(int tick, EntityLivingBase target) {
         if (tick < STOMP_HITS && target != null) faceEntity(target, 20, 20);
         if (tick != STOMP_HITS) return;
         playSound(SoundEvents.ENTITY_GENERIC_EXPLODE, 1.3F, .45F);
@@ -611,10 +650,10 @@ public final class EntityGoblinKing extends EntityGoblin {
         }
     }
 
-    private void belching(int tick) {
+    private void belching(int tick, EntityLivingBase target) {
         if (tick == 1) playSound(SoundEvents.ENTITY_HORSE_BREATHE, 2F, .5F);
         if (tick < 18) {
-            if (getAttackTarget() != null) faceEntity(getAttackTarget(), 20, 20);
+            if (target != null) faceEntity(target, 20, 20);
             return;
         }
         if (tick > 28) return;

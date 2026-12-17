@@ -19,6 +19,7 @@ public final class EntityRoyalHerald extends EntityMob {
  private static final DataParameter<Float> AX=EntityDataManager.createKey(EntityRoyalHerald.class,DataSerializers.FLOAT);
  private static final DataParameter<Float> AZ=EntityDataManager.createKey(EntityRoyalHerald.class,DataSerializers.FLOAT);
  private int shotWait=52,navWait;
+ private EntityLivingBase committed;
  public int shot(){return dataManager.get(BOLT);}
  public float dx(){return dataManager.get(AX);}
  public float dz(){return dataManager.get(AZ);}
@@ -75,7 +76,7 @@ public final class EntityRoyalHerald extends EntityMob {
  }
  private void fire(EntityLivingBase p){
   double x=dx(),z=dz(),len=Math.hypot(x,z);
-  if(len<.1||!validPlayer(p)||isOnSameTeam(p)||!canEntityBeSeen(p))return;
+  if(len<.1||!validFocus(p)||isOnSameTeam(p)||!canEntityBeSeen(p))return;
   double a=p.posX-posX,b=p.posZ-posZ,u=(a*x+b*z)/len;
   if(u>=4&&u<=len+.5&&Math.abs(a*z-b*x)<=.88*len&&Math.abs(p.posY-posY)<2.1)
    p.attackEntityFrom(DamageSource.causeIndirectMagicDamage(this,this),4f);
@@ -88,6 +89,8 @@ public final class EntityRoyalHerald extends EntityMob {
    }
   int s=shot();
   if(s>0){
+   if(committed==null || !validFocus(committed)){dataManager.set(BOLT,0);shotWait=24;return;}
+   p=committed;
    if(getDistanceSq(p)<16){dataManager.set(BOLT,0);shotWait=24;relocate(p);return;}
    if(s==18)fire(p);
    if(++s>24){s=0;shotWait=64;}
@@ -96,6 +99,7 @@ public final class EntityRoyalHerald extends EntityMob {
   relocate(p);
   if(shotWait>0)shotWait--;
   if(shotWait>0||age()!=0||cooldown<=25||!covered(p)||!canEntityBeSeen(p)||getDistanceSq(p)>18*18)return;
+  committed=p;
   dataManager.set(AX,(float)(p.posX-posX));dataManager.set(AZ,(float)(p.posZ-posZ));dataManager.set(BOLT,1);
  }
 
@@ -194,8 +198,11 @@ public final class EntityRoyalHerald extends EntityMob {
   BlockPos center=GateDungeon.at(getEntityData().getInteger(GATE),0,65,room[0]);
   return p.posZ>=room[0]&&p.posZ<=room[1]+1&&Math.abs(p.posX-center.getX())<=room[2]+1&&Math.abs(p.posY-65)<16;
  }
+ private boolean validFocus(EntityLivingBase p){
+  return validPlayer(p) || p!=null && !(p instanceof EntityPlayer) && DungeonRetaliation.legal(this,p);
+ }
  private void summon(EntityLivingBase target){
-  if(!hostile()||!validPlayer(target)||!isEntityAlive())return;
+  if(!hostile()||!validFocus(target)||!isEntityAlive())return;
   int i=reserve();if(i<0)return;
   NBTTagCompound n=getEntityData();
   int gate=n.getInteger(GATE),turn=n.getInteger(TURN);
@@ -310,10 +317,15 @@ public final class EntityRoyalHerald extends EntityMob {
   boolean enemy=hostile();
   dataManager.set(VEIL,enemy);
   EntityLivingBase focus=getAttackTarget();
-  if(enemy&&(!validPlayer(focus)||ticksExisted%8==0)){
-   focus=null;
-   for(EntityPlayer p:world.playerEntities)if(validPlayer(p)&&(focus==null||getDistanceSq(p)<getDistanceSq(focus)))focus=p;
-   setAttackTarget(focus);
+  if(enemy){
+   if(age()>0||shot()>0) {
+    focus=validFocus(committed)?committed:null;
+   } else if(!validPlayer(focus)||ticksExisted%8==0) {
+    EntityLivingBase fallback=null;
+    for(EntityPlayer p:world.playerEntities)if(validPlayer(p)&&(fallback==null||getDistanceSq(p)<getDistanceSq(fallback)))fallback=p;
+    focus=DungeonRetaliation.prefer(this,fallback,p->!(p instanceof EntityPlayer) || validPlayer(p));
+    if(getAttackTarget()!=focus)setAttackTarget(focus);
+   }
   }
   if(enemy&&focus!=null)tactical(focus);
   else {if(shot()!=0)dataManager.set(BOLT,0);if(enemy)getNavigator().clearPath();}
@@ -325,7 +337,7 @@ public final class EntityRoyalHerald extends EntityMob {
    if(t==26){if(enemy)summon(focus);else {reinforce();aid();}}
    if(++t>44){t=0;cooldown=enemy?85+rand.nextInt(20):100;}
   }else if(--cooldown<=0){
-   if(enemy?reserve()>=0:needsCast())t=1;
+   if(enemy?reserve()>=0:needsCast()){t=1;if(enemy)committed=focus;}
    else cooldown=enemy?30:5;
   }
   dataManager.set(TIME,t);

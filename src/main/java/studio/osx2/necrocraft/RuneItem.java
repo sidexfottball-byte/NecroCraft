@@ -12,12 +12,8 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.effect.EntityLightningBolt;
 import net.minecraft.entity.item.EntityItem;
-import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.init.Items;
-import net.minecraft.init.MobEffects;
-import net.minecraft.init.SoundEvents;
-import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.DamageSource;
 import net.minecraft.world.WorldServer;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
@@ -38,7 +34,6 @@ import net.minecraft.util.text.TextFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.living.LivingExperienceDropEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -68,11 +63,7 @@ public final class RuneItem extends Item {
     private static final String RUNES = "Runes";
     private static final int MIGHT = 0, LIFE = 1, WIND = 2, GUARD = 3, BLOOD = 4, MANA = 5,
             THUNDER = 6, FROST = 7, FLAME = 8, THORNS = 9, LEAP = 10, NIGHT = 11, PHOENIX = 12, GREED = 13, RECOVERY = 14, SHADOW = 15;
-    private static final String BLOWS = "NecroCraftRuneBlows", REBORN = "RunePhoenixAt";
-    /** The phoenix needs five minutes to gather itself again. */
-    private static final long REBIRTH = 6000;
-    /** True while a rune itself deals damage, so that runes do not feed on one another. */
-    private static boolean echo;
+    private static final String BLOWS = "NecroCraftRuneBlows", LEGACY_RETURNS = "RuneLegacyReturns";
     private static SimpleNetworkWrapper channel;
 
     private RuneItem() {
@@ -84,7 +75,12 @@ public final class RuneItem extends Item {
     }
 
     public static boolean active(int kind) {
-        return kind >= BLOOD && kind <= THORNS || kind >= PHOENIX && kind <= SHADOW;
+        return kind == BLOOD || (kind >= THUNDER && kind <= THORNS) || (kind >= GREED && kind <= SHADOW);
+    }
+
+    /** These two known items deliberately remain readable and movable, but no longer have powers/sources. */
+    public static boolean decommissioned(int kind) {
+        return kind == MANA || kind == PHOENIX;
     }
 
     public static int kind(ItemStack stack) {
@@ -102,17 +98,20 @@ public final class RuneItem extends Item {
     @SideOnly(Side.CLIENT)
     @Override public void addInformation(ItemStack stack, @Nullable World world, List<String> tooltip, ITooltipFlag flag) {
         if (!active(kind(stack))) {
-            tooltip.add(TextFormatting.GRAY + I18n.format("necrocraft.rune.retired"));
+            tooltip.add(TextFormatting.GRAY + I18n.format(decommissioned(kind(stack))
+                    ? "necrocraft.rune.legacy" : "necrocraft.rune.retired"));
             return;
         }
         tooltip.add(TextFormatting.LIGHT_PURPLE + I18n.format("necrocraft.rune." + KINDS[kind(stack)]));
+        if(FrostSocketStorage.installed(stack))tooltip.add(TextFormatting.AQUA + I18n.format("necrocraft.frost_socket.installed"));
+        if(ThornsSocketStorage.installed(stack))tooltip.add(TextFormatting.AQUA + I18n.format("necrocraft.thorns_socket.installed"));
         tooltip.add(TextFormatting.GRAY + I18n.format("necrocraft.rune.how"));
     }
 
     /** A right click sets the rune into the first free slot: the only way in creative, a quick one elsewhere. */
     @Override public ActionResult<ItemStack> onItemRightClick(World world, EntityPlayer player, EnumHand hand) {
         ItemStack stack = player.getHeldItem(hand);
-        if (!active(kind(stack))) return new ActionResult<>(EnumActionResult.FAIL, stack);
+        if (!active(kind(stack)) || kind(stack)==FROST && !FrostSocketStorage.isFrost(stack) || kind(stack)==THORNS && !ThornsSocketStorage.isThorns(stack)) return new ActionResult<>(EnumActionResult.FAIL, stack);
         if (!(player instanceof EntityPlayerMP)) return new ActionResult<>(EnumActionResult.SUCCESS, stack);
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null) return new ActionResult<>(EnumActionResult.FAIL, stack);
@@ -130,6 +129,8 @@ public final class RuneItem extends Item {
             return new ActionResult<>(EnumActionResult.FAIL, stack);
         }
         worn[free] = kind;
+        FrostSocketStorage.remember(progress,free,stack);
+        ThornsSocketStorage.remember(progress,free,stack);
         stack.shrink(1);
         keep((EntityPlayerMP) player, progress, worn);
         return new ActionResult<>(EnumActionResult.SUCCESS, stack);
@@ -145,6 +146,13 @@ public final class RuneItem extends Item {
     }
 
     private static void keep(EntityPlayerMP player, BestiaryProgress progress, int[] worn) {
+        // An action can beat the scheduled migration on login. Queue the raw legacy slots first.
+        // Do not fill physical inventory here: Forge may still replace the hand with the action result.
+        int[] pending = legacyReturns(progress);
+        if (enqueueLegacy(progress.system.getIntArray(RUNES),pending)) {
+            saveLegacyReturns(progress,pending);
+            player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune.legacy_unworn"),true);
+        }
         int[] saved = new int[SLOTS];
         for (int i = 0; i < SLOTS; i++) saved[i] = worn[i] + 1;
         progress.system.setIntArray(RUNES, saved);
@@ -184,42 +192,78 @@ public final class RuneItem extends Item {
         int[] worn = worn(progress);
         apply(player, worn);
         if (has(worn, RECOVERY) && RuneRules.recover(player.getHealth(), player.getMaxHealth()))
-            RestorationCircle.cast(player);
-        for (int kind : worn)
-            if (kind == MANA && progress.mana() < progress.maxMana()) {
-                progress.changeMana(2);
-                BestiaryProgressNetwork.sendProgress(player);
-            }
+            RestorationCircle.castRune(player);
+    }
+
+    private static int[] legacyReturns(BestiaryProgress progress) {
+        int[] saved = progress.system.getIntArray(LEGACY_RETURNS), pending = new int[2];
+        for (int i = 0; i < pending.length && i < saved.length; i++)
+            pending[i] = Math.max(0,saved[i]);
+        return pending;
+    }
+
+    private static boolean enqueueLegacy(int[] raw,int[] pending) {
+        boolean any=false;
+        for (int i = 0; i < raw.length; i++) {
+            if (raw[i] <= 0 || !decommissioned(raw[i]-1)) continue;
+            int index=raw[i]-1==MANA?0:1;
+            if (i<SLOTS && pending[index]<Integer.MAX_VALUE) pending[index]++;
+            raw[i]=0;
+            any=true;
+        }
+        return any;
+    }
+
+    private static void saveLegacyReturns(BestiaryProgress progress,int[] pending) {
+        if (pending[0]>0 || pending[1]>0) progress.system.setIntArray(LEGACY_RETURNS,pending);
+        else if (progress.system.hasKey(LEGACY_RETURNS)) progress.system.removeTag(LEGACY_RETURNS);
     }
 
     /**
-     * Retired runes (might, life, wind, guard, leap, night) are gone for good: out of the slots, and out of the pockets.
-     * Their metadata stays reserved so that nothing else takes its number.
+     * Preserve Mana/Phoenix as inert items. Pending returns and inventory share the same player save.
+     * Unlike the previously purged types, clearing a slot never destroys one of these items.
      */
     private static void purge(EntityPlayerMP player, BestiaryProgress progress) {
-        int[] raw = progress.system.getIntArray(RUNES);
-        boolean gone = false;
-        for (int i = 0; i < raw.length; i++)
-            if (raw[i] > 0 && (raw[i] > KINDS.length || !active(raw[i] - 1))) { raw[i] = 0; gone = true; }
-        if (gone) {
-            progress.system.setIntArray(RUNES, raw);
-            send(player, worn(progress));
+        int[] raw = progress.system.getIntArray(RUNES), pending = legacyReturns(progress);
+        boolean newLegacy=enqueueLegacy(raw,pending);
+        boolean slotsChanged = newLegacy, cleanOther = false, returned = false;
+        for (int i = 0; i < raw.length; i++) {
+            if (raw[i] <= 0 || active(raw[i]-1)) continue;
+            cleanOther=true;
+            raw[i]=0;
+            slotsChanged=true;
         }
+        if (slotsChanged) {
+            progress.system.setIntArray(RUNES,raw);
+            send(player,worn(progress));
+        }
+        for (int i = 0; i < pending.length; i++) {
+            while (pending[i] > 0) {
+                int free = player.inventory.getFirstEmptyStack();
+                if (free < 0) break;
+                player.inventory.mainInventory.set(free,new ItemStack(ITEM,1,i == 0 ? MANA : PHOENIX));
+                pending[i]--;
+                returned=true;
+            }
+        }
+        saveLegacyReturns(progress,pending);
         java.util.List<NonNullList<ItemStack>> bags = java.util.Arrays.asList(player.inventory.mainInventory, player.inventory.offHandInventory);
-        for (NonNullList<ItemStack> bag : bags)
-            for (int i = 0; i < bag.size(); i++)
-                if (bag.get(i).getItem() == ITEM && !active(kind(bag.get(i)))) { bag.set(i, ItemStack.EMPTY); gone = true; }
-        if (gone) player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune.purged"), true);
-    }
-
-    /** The rune of blood gives back a part of every wound its wearer deals. */
-    @SubscribeEvent
-    public static void drink(LivingDamageEvent event) {
-        if (!(event.getSource().getTrueSource() instanceof EntityPlayerMP) || event.getSource().getTrueSource() == event.getEntity()) return;
-        EntityPlayerMP player = (EntityPlayerMP) event.getSource().getTrueSource();
-        BestiaryProgress progress = BestiaryProgress.get(player);
-        if (progress == null || !player.isEntityAlive()) return;
-        for (int kind : worn(progress)) if (kind == BLOOD) player.heal(Math.min(4F, event.getAmount() * .15F));
+        for (NonNullList<ItemStack> bag : bags) {
+            for (int i = 0; i < bag.size(); i++) {
+                ItemStack stack=bag.get(i);
+                int kind=kind(stack);
+                if (stack.getItem()==ITEM && !active(kind) && !decommissioned(kind)) {
+                    bag.set(i,ItemStack.EMPTY);
+                    cleanOther=true;
+                }
+            }
+        }
+        if (returned || cleanOther) {
+            player.inventory.markDirty();
+            if (player.openContainer != null) player.openContainer.detectAndSendChanges();
+        }
+        if (newLegacy) player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune.legacy_unworn"),true);
+        else if (cleanOther) player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune.purged"),true);
     }
 
     private static boolean has(int[] worn, int kind) {
@@ -239,47 +283,25 @@ public final class RuneItem extends Item {
                     -1, 16, Math.min(1.6F,.55F+at.width*.5F), 0);
     }
 
-    /** What a blow of the wearer does, and what a blow on the wearer brings back to whoever dealt it. */
+    /** The existing fourth-hit Thunder bonus. */
     @SubscribeEvent
     public static void blows(LivingHurtEvent event) {
-        EntityLivingBase hurt = event.getEntityLiving();
-        Entity from = event.getSource().getTrueSource();
-        if (echo || hurt.world.isRemote || from == null || from == hurt) return;
-        // only what the wearer strikes with the own hand, not arrows of fire or powers of weapons
-        if (from == event.getSource().getImmediateSource()) {
-            int[] mine = worn((Object) from);
-            if (has(mine, FROST)) {
-                hurt.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 60, 2, false, false));
-                sparks(hurt, PersonalSkill.STEP);
+        EntityLivingBase hurt=event.getEntityLiving();
+        Entity from=event.getSource().getTrueSource();
+        if (hurt.world.isRemote || from==null || from==hurt || RuneCombatEffects.ownDamage(event.getSource())) return;
+        if (from==event.getSource().getImmediateSource() && has(worn((Object) from),THUNDER)) {
+            int blows=from.getEntityData().getInteger(BLOWS)+1;
+            from.getEntityData().setInteger(BLOWS,blows%4);
+            if (blows>=4) {
+                // The existing strike is augmented; the weather bolt is visual/sound only.
+                hurt.world.addWeatherEffect(new EntityLightningBolt(hurt.world,hurt.posX,hurt.posY,hurt.posZ,true));
+                event.setAmount(event.getAmount()+7);
+                sparks(hurt,PersonalSkill.EXCHANGE);
             }
-            if (has(mine, FLAME)) {
-                hurt.setFire(4);
-                sparks(hurt, PersonalSkill.DOMAIN);
-            }
-            if (has(mine, THUNDER)) {
-                int blows = from.getEntityData().getInteger(BLOWS) + 1;
-                from.getEntityData().setInteger(BLOWS, blows % 4);
-                if (blows >= 4) {
-                    // the bolt is only light and noise; the wound is added to this blow
-                    hurt.world.addWeatherEffect(new EntityLightningBolt(hurt.world, hurt.posX, hurt.posY, hurt.posZ, true));
-                    event.setAmount(event.getAmount() + 7);
-                    sparks(hurt, PersonalSkill.EXCHANGE);
-                }
-            }
-        }
-        if (from instanceof EntityLivingBase && has(worn((Object) hurt), THORNS)) {
-            echo = true;
-            try {
-                from.attackEntityFrom(DamageSource.causeThornsDamage(hurt), Math.max(1F, event.getAmount() * .4F));
-            } finally {
-                echo = false;
-            }
-            sparks((EntityLivingBase) from, PersonalSkill.SLASH);
         }
     }
 
-    // Forge fires LivingDamageEvent after armor, enchantments and absorption.
-    // Cancel here, before LivingDeathEvent, so Phoenix remains available on a successful escape.
+    // Keep Shadow's pre-death escape timing and transport unchanged.
     @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.LOWEST)
     public static void escape(LivingDamageEvent event) {
         if (!(event.getEntityLiving() instanceof EntityPlayerMP) || event.isCanceled()
@@ -318,31 +340,6 @@ public final class RuneItem extends Item {
         sparks(player, PersonalSkill.EXCHANGE);
     }
 
-    /** The phoenix: a death turned back, once in five minutes. Not from the void, nor from commands. */
-    @SubscribeEvent
-    public static void reborn(LivingDeathEvent event) {
-        if (!(event.getEntityLiving() instanceof EntityPlayerMP) || event.getSource().canHarmInCreative()) return;
-        EntityPlayerMP player = (EntityPlayerMP) event.getEntityLiving();
-        BestiaryProgress progress = BestiaryProgress.get(player);
-        if (progress == null || !has(worn(progress), PHOENIX)) return;
-        long now = player.world.getTotalWorldTime();
-        if (progress.system.hasKey(REBORN) && now - progress.system.getLong(REBORN) < REBIRTH) return;
-        progress.system.setLong(REBORN, now);
-        event.setCanceled(true);
-        player.setHealth(player.getMaxHealth() * .5F);
-        player.extinguish();
-        player.addPotionEffect(new PotionEffect(MobEffects.FIRE_RESISTANCE, 200, 0, false, false));
-        player.addPotionEffect(new PotionEffect(MobEffects.RESISTANCE, 60, 3, false, false));
-        for (EntityMob mob : player.world.getEntitiesWithinAABB(EntityMob.class, player.getEntityBoundingBox().grow(5))) {
-            mob.setFire(5);
-            mob.knockBack(player, 1.4F, player.posX - mob.posX, player.posZ - mob.posZ);
-        }
-        sparks(player, PersonalSkill.DOMAIN);
-        sparks(player, PersonalSkill.BLOOD);
-        player.world.playSound(null, player.getPosition(), SoundEvents.ENTITY_BLAZE_DEATH, SoundCategory.PLAYERS, 1.4F, 1.4F);
-        player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune.reborn"), true);
-    }
-
     /** Greed: monsters give twice the experience, and now and then an emerald. */
     @SubscribeEvent
     public static void greed(LivingDropsEvent event) {
@@ -368,6 +365,8 @@ public final class RuneItem extends Item {
         channel.registerMessage(Ask.Handler.class, Ask.class, 0, Side.SERVER);
         channel.registerMessage(StateHandler.class, State.class, 1, Side.CLIENT);
         channel.registerMessage(FoundHandler.class, Found.class, 2, Side.CLIENT);
+        RuneCombatFx.register();
+        RestorationDomeFx.register();
     }
 
     static void acquired(EntityPlayerMP p,int meta) {
@@ -419,7 +418,10 @@ public final class RuneItem extends Item {
                 return;
             }
         if (kind < 0 && worn[slot] < 0) return;
-        player.inventory.setItemStack(worn[slot] < 0 ? ItemStack.EMPTY : new ItemStack(ITEM, 1, worn[slot]));
+        ItemStack outgoing=worn[slot]==THORNS ? ThornsSocketStorage.extract(progress,slot,worn[slot]) : FrostSocketStorage.extract(progress,slot,worn[slot]);
+        FrostSocketStorage.remember(progress,slot,cursor);
+        ThornsSocketStorage.remember(progress,slot,cursor);
+        player.inventory.setItemStack(outgoing);
         player.updateHeldItem();
         worn[slot] = kind;
         keep(player, progress, worn);

@@ -105,11 +105,16 @@ public final class NecromancerTower extends WorldSavedData {
         final BlockPos base;
         final EnumFacing facing;
         final int version;
+        NBTTagCompound spire = new NBTTagCompound();
         final TowerPath path;
         final TowerLevers levers;
         int built;
         boolean decorated, pathSolved, hourglassSolved, tributeSolved, wavesCleared, bossDead;
         int wave, missing;
+        int crownStage, crownProgress;
+        boolean crownVictory;
+        long crownStart;
+        NBTTagCompound crownSoul = new NBTTagCompound();
         final int[] given = new int[3];
         long nextTribute;
         final Set<UUID> mobs = new LinkedHashSet<>();
@@ -143,12 +148,17 @@ public final class NecromancerTower extends WorldSavedData {
         boolean big() { return version >= 3; }
         /** Whether the boss hall is the wide crown (four) or the same shaft as the other chambers. */
         boolean wide() { return version >= 4; }
-        int bossHeight() { return wide() ? BOSS_HEIGHT : CHAMBER; }
+        boolean sky() { return version >= NecromancerCrown.VERSION; }
+        boolean spire() { return version >= SpireLayout.VERSION; }
+        boolean vestibule() { return version >= SpireVestibule.VERSION; }
+        int bossHeight() { return sky() ? NecromancerCrownPlan.TOP : wide() ? BOSS_HEIGHT : CHAMBER; }
+        int crownFloor() { return spire() ? SpireLayout.HEIGHT[SpireLayout.BOSS] : bossChamber() * CHAMBER; }
+        BlockPos entry() { return pos(0, 0, spire() ? -SpireLayout.ENTRY_OFFSET : -17); }
         double inner() { return big() ? BIG_INNER : INNER; }
         double outer() { return big() ? BIG_OUTER : OUTER; }
         double disc() { return big() ? BIG_OUTER + .4 : DISC; }
         /** Cells around the middle that the builder visits on each layer. */
-        int reach() { return wide() ? 19 : big() ? 13 : 9; }
+        int reach() { return spire() ? SpireLayout.RANGE : sky() ? 22 : wide() ? 19 : big() ? 13 : 9; }
         int hole() { return big() ? 10 : 6; }
         int[][] leverSpots() { return big() ? TowerLevers.BIG_POSITIONS : TowerLevers.POSITIONS; }
         int[][] altarSpots() { return big() ? BIG_ALTARS : ALTARS; }
@@ -158,10 +168,10 @@ public final class NecromancerTower extends WorldSavedData {
 
         Chamber[] kinds() { return version >= 2 ? FULL : LEGACY; }
         int chambers() { return kinds().length; }
-        int lastLayer() { return CHAMBER * (chambers() - 1) + bossHeight(); }
+        int lastLayer() { return crownFloor() + bossHeight(); }
         int layers() { return lastLayer() - FIRST_LAYER + 1; }
         int bossChamber() { return chambers() - 1; }
-        BlockPos bossPos() { return pos(0, bossChamber() * CHAMBER, 2); }
+        BlockPos bossPos() { return pos(0, crownFloor(), 2); }
 
         int indexOf(Chamber kind) {
             Chamber[] kinds = kinds();
@@ -189,8 +199,12 @@ public final class NecromancerTower extends WorldSavedData {
         int chamberOf(net.minecraft.entity.Entity entity) {
             Vec3d p = entity.getPositionVector();
             double lx = localX(p), lz = localZ(p), dy = entity.posY - base.getY();
+            if (spire()) {
+                if (Math.abs(lx)>SpireLayout.RANGE || Math.abs(lz)>SpireLayout.RANGE || dy<-.5 || dy>=lastLayer()+1) return -1;
+                return dy>=crownFloor()-.3 ? bossChamber() : 0;
+            }
             boolean crown = wide() && dy >= (chambers() - 1) * CHAMBER;
-            double radius = crown ? BOSS_INNER : inner();
+            double radius = crown ? (sky() ? NecromancerCrownPlan.INNER : BOSS_INNER) : inner();
             if (lx * lx + lz * lz > (radius + .4) * (radius + .4) || dy < -0.5 || dy >= lastLayer()) return -1;
             return Math.min(chambers() - 1, Math.max(0, (int) Math.floor(dy / CHAMBER)));
         }
@@ -240,6 +254,57 @@ public final class NecromancerTower extends WorldSavedData {
         return data;
     }
 
+    /** Null denotes an unregistered/owned entity, never a global tower match. */
+    @Nullable
+    static java.util.function.Predicate<net.minecraft.entity.EntityLivingBase> retaliationRoom(EntityLiving mob) {
+        if (!(mob.world instanceof WorldServer) || Servants.ownerOf(mob) != null) return null;
+        if (mob instanceof EntitySealWarden) {
+            java.util.function.Predicate<net.minecraft.entity.EntityLivingBase> floor = SpireSealWaves.retaliationRoom((EntitySealWarden) mob);
+            return floor != null || !(mob instanceof EntitySealLamp) ? floor : NecromancerCrownSoul.retaliationRoom((EntitySealLamp) mob);
+        }
+        WorldServer w = (WorldServer) mob.world;
+        NBTTagCompound tags = mob.getEntityData();
+        String kind = tags.hasKey(BOSS_TAG,4) ? BOSS_TAG : tags.hasKey(MOB_TAG,4) ? MOB_TAG : tags.hasKey(TRIBUTE_TAG,4) ? TRIBUTE_TAG : null;
+        if (kind == null && !tags.hasKey(EntityNecromancer.MINION_TAG,8)) return null;
+        NecromancerTower data = get(w);
+        Tower tower;
+        if (kind != null) tower = data.at(BlockPos.fromLong(tags.getLong(kind)));
+        else if (tags.hasKey(EntityNecromancer.MINION_TAG,8)) {
+            try {
+                net.minecraft.entity.Entity lord = w.getEntityFromUuid(UUID.fromString(tags.getString(EntityNecromancer.MINION_TAG)));
+                tower = lord instanceof EntityNecromancer && lord.getEntityData().hasKey(BOSS_TAG,4)
+                        ? data.at(BlockPos.fromLong(lord.getEntityData().getLong(BOSS_TAG))) : null;
+                kind = BOSS_TAG;
+            } catch (IllegalArgumentException ex) { return e -> false; }
+        } else return null;
+        if (tower == null) return e -> false;
+        int chamber = tower.indexOf(BOSS_TAG.equals(kind) ? Chamber.BOSS : MOB_TAG.equals(kind) ? Chamber.WAVES : Chamber.TRIBUTE);
+        final boolean bossRoom = BOSS_TAG.equals(kind);
+        return other -> {
+            if (other.world != w || tower.bossDead || tower.chamberOf(other) != chamber || chamber < 0
+                    || (other!=mob && !outsideTowerRoster(other))) return false;
+            if (!bossRoom) return true;
+            if (tower.sky() && tower.crownStage == NecromancerCrown.DUEL)
+                return NecromancerCrown.upstairs(tower,other.getPositionVector(),0);
+            if (tower.sky() && tower.crownStage != 0) return false;
+            if (!tower.spire()) return !tower.sky()
+                    || other.posY < tower.base.getY() + tower.crownFloor() + NecromancerCrownPlan.ROOF;
+            Vec3d at = other.getPositionVector();
+            int x = (int)Math.round(tower.localX(at)), z = (int)Math.round(tower.localZ(at));
+            return !SpireLayout.clipped(x,z,SpireLayout.WIDTH[SpireLayout.BOSS])
+                    && at.y < tower.base.getY() + tower.crownFloor() + NecromancerCrownPlan.ROOF;
+        };
+    }
+
+    /** Unrecruited members of the tower's own roster are allies, never retaliation targets. */
+    static boolean outsideTowerRoster(net.minecraft.entity.EntityLivingBase actor) {
+        if (Servants.ownerOf(actor) != null) return true;
+        NBTTagCompound tag = actor.getEntityData();
+        return !tag.hasKey(BOSS_TAG,4) && !tag.hasKey(MOB_TAG,4) && !tag.hasKey(TRIBUTE_TAG,4)
+                && !tag.hasKey(EntityNecromancer.MINION_TAG,8) && !SpireSealWaves.tagged(actor)
+                && !(actor instanceof EntitySealLamp && NecromancerCrownSoul.bound((EntitySealLamp) actor));
+    }
+
     boolean tooClose(BlockPos pos) {
         for (Tower tower : towers) {
             double dx = tower.base.getX() - pos.getX(), dz = tower.base.getZ() - pos.getZ();
@@ -252,7 +317,7 @@ public final class NecromancerTower extends WorldSavedData {
     Tower around(BlockPos pos) {
         for (Tower tower : towers) {
             double dx = tower.base.getX() - pos.getX(), dz = tower.base.getZ() - pos.getZ();
-            if (dx * dx + dz * dz <= tower.reach() * tower.reach() && pos.getY() >= tower.base.getY() - 4 && pos.getY() <= tower.base.getY() + tower.lastLayer() + 1) return tower;
+            if ((tower.spire() ? NecromancerSpire.within(tower,pos) : dx * dx + dz * dz <= tower.reach() * tower.reach()) && pos.getY() >= tower.base.getY() - 4 && pos.getY() <= tower.base.getY() + tower.lastLayer() + 1) return tower;
         }
         return null;
     }
@@ -274,12 +339,20 @@ public final class NecromancerTower extends WorldSavedData {
             int version = row.hasKey("Version") ? row.getInteger("Version") : 1;
             Tower tower = new Tower(BlockPos.fromLong(row.getLong("Base")), EnumFacing.getHorizontal(row.getInteger("Facing")), version);
             tower.built = Math.max(0, Math.min(tower.layers(), row.getInteger("Built")));
+            if (tower.spire()) tower.spire = row.getCompoundTag("Spire");
             tower.decorated = row.getBoolean("Decorated");
             tower.pathSolved = row.getBoolean("PathSolved");
             tower.hourglassSolved = row.getBoolean("HourglassSolved");
             tower.tributeSolved = row.getBoolean("TributeSolved");
             tower.wavesCleared = row.getBoolean("WavesCleared");
             tower.bossDead = row.getBoolean("BossDead");
+            if (tower.sky()) {
+                tower.crownStage = Math.max(0, Math.min(NecromancerCrown.DUEL, row.getInteger("CrownStage")));
+                tower.crownStart = row.getLong("CrownStart");
+                tower.crownVictory = row.getBoolean("CrownVictory");
+                tower.crownSoul = row.getCompoundTag("CrownSoul");
+                tower.crownProgress = Math.max(0, Math.min(NecromancerCrownPlan.LANDINGS.length + NecromancerCrown.deckRows(tower), row.getInteger("CrownProgress")));
+            }
             tower.wave = Math.max(0, Math.min(WAVES, row.getInteger("Wave")));
             tower.path.restore(row.getInteger("Visited"));
             int[] given = row.getIntArray("Given");
@@ -304,12 +377,20 @@ public final class NecromancerTower extends WorldSavedData {
             row.setInteger("Facing", tower.facing.getHorizontalIndex());
             row.setInteger("Version", tower.version);
             row.setInteger("Built", tower.built);
+            if (tower.spire()) row.setTag("Spire",tower.spire);
             row.setBoolean("Decorated", tower.decorated);
             row.setBoolean("PathSolved", tower.pathSolved);
             row.setBoolean("HourglassSolved", tower.hourglassSolved);
             row.setBoolean("TributeSolved", tower.tributeSolved);
             row.setBoolean("WavesCleared", tower.wavesCleared);
             row.setBoolean("BossDead", tower.bossDead);
+            if (tower.sky()) {
+                row.setInteger("CrownStage", tower.crownStage);
+                row.setLong("CrownStart", tower.crownStart);
+                row.setBoolean("CrownVictory", tower.crownVictory);
+                if (!tower.crownSoul.hasNoTags()) row.setTag("CrownSoul",tower.crownSoul);
+                row.setInteger("CrownProgress", tower.crownProgress);
+            }
             row.setInteger("Wave", tower.wave);
             row.setInteger("Visited", tower.path.visited());
             row.setIntArray("Given", tower.given.clone());
@@ -362,7 +443,7 @@ public final class NecromancerTower extends WorldSavedData {
      * The tower of the world of the lairs: a round plateau of earth is raised in the dark and the tower is marked on it
      * (it rises when a player comes near). Returns the spot in front of its door, where the portal leads.
      */
-    static NaturalLairRoutes.Route lairSite(WorldServer world, BlockPos top) {
+    static NaturalLairRoutes.Route lairSite(WorldServer world, BlockPos top, int version) {
         int radius = 34;
         IBlockState dirt = Blocks.DIRT.getDefaultState(), grass = Blocks.GRASS.getDefaultState();
         for (int dx = -radius; dx <= radius; dx++) {
@@ -375,11 +456,11 @@ public final class NecromancerTower extends WorldSavedData {
         NecromancerTower data = get(world);
         Tower tower = data.at(top);
         if (tower == null) {
-            tower = new Tower(top, EnumFacing.SOUTH);
+            tower = new Tower(top, EnumFacing.SOUTH, version);
             data.towers.add(tower);
             data.markDirty();
         }
-        return new NaturalLairRoutes.Route(tower.pos(0, 0, -17), tower.facing);
+        return new NaturalLairRoutes.Route(tower.entry(), tower.facing);
     }
 
     /** A swamp tower stands on a patch of solid ground, away from the Heart of the swamp. */
@@ -466,9 +547,9 @@ public final class NecromancerTower extends WorldSavedData {
         int last = tower.chambers() - 1;
         // The crown of a wide tower starts one layer lower, with the floor that carries it.
         if (tower.wide() && rel >= last * CHAMBER - 1) {
-            inner = BOSS_INNER;
-            outer = BOSS_OUTER;
-            disc = BOSS_OUTER + .4;
+            inner = tower.sky() ? NecromancerCrownPlan.INNER : BOSS_INNER;
+            outer = tower.sky() ? NecromancerCrownPlan.OUTER : BOSS_OUTER;
+            disc = outer + .4;
         }
         if (d2 > disc * disc) return null;
         BlockPos pos = tower.pos(lx, rel, lz);
@@ -480,7 +561,12 @@ public final class NecromancerTower extends WorldSavedData {
             return ring ? brick(pos.getX(), pos.getY(), pos.getZ()) : Blocks.AIR.getDefaultState();
         }
         if (rel > tower.lastLayer()) return null;
-        if (ry == height - 1) {
+        if (tower.sky() && chamber == last) {
+            if (ry == NecromancerCrownPlan.ROOF && NecromancerCrownPlan.hatch(lx,lz)) return NecromancerCrown.roofPanel(lx,lz);
+            if (ry == NecromancerCrownPlan.ROOF && d2 <= outer * outer) return brick(pos.getX(), pos.getY(), pos.getZ());
+            if (ry >= NecromancerCrownPlan.TOP - 2 && d2 > inner*inner && ((lx + lz) & 1) == 1) return Blocks.AIR.getDefaultState();
+        }
+        if (ry == height - 1 && (!tower.sky() || chamber != last)) {
             boolean hole = chamber < tower.chambers() - 1 && lx == 0 && lz == tower.holeZ(chamber);
             return hole ? Blocks.IRON_BARS.getDefaultState() : brick(pos.getX(), pos.getY(), pos.getZ());
         }
@@ -580,7 +666,19 @@ public final class NecromancerTower extends WorldSavedData {
             }
             decorateOutside(world, tower);
         }
-        if (tower.wide()) {
+        if (tower.sky()) {
+            int floor = tower.crownFloor();
+            // The active lane and hatch are free, the existing fitted lights mark the outer wall.
+            for (int a = 0; a < 12; ++a) {
+                double theta = Math.PI * a / 6;
+                int x = (int)Math.round(Math.cos(theta) * 17);
+                int z = (int)Math.round(Math.sin(theta) * 17);
+                for (int h : new int[]{0,1,6,7,12,13})
+                    put(world, tower.pos(x, floor+h, z), LairDecor.NECRO_PILLAR.getDefaultState());
+                put(world, tower.pos(x, floor+2, z), LairDecor.NECRO_BRAZIER.getDefaultState());
+            }
+            put(world, tower.pos(1, floor+NecromancerCrownPlan.ROOF-1, 2), LairDecor.NECRO_CHANDELIER.getDefaultState());
+        } else if (tower.wide()) {
             // The crown: eight lit niches in the wall, eight braziers on the floor, four pillars and a great chandelier.
             int floor = tower.bossChamber() * CHAMBER;
             for (int a = 0; a < 8; a++) {
@@ -598,7 +696,7 @@ public final class NecromancerTower extends WorldSavedData {
         for (int a = 0; a < 8; a++) {
             double angle = a * Math.PI / 4;
             BlockPos pos = tower.pos((int) Math.round(Math.cos(angle) * tower.ring()), tower.bossChamber() * CHAMBER, (int) Math.round(Math.sin(angle) * tower.ring()) + 2);
-            put(world, pos, LairDecor.BONES.getDefaultState());
+            if (!tower.sky()) put(world, pos, LairDecor.BONES.getDefaultState());
         }
     }
 
@@ -700,11 +798,14 @@ public final class NecromancerTower extends WorldSavedData {
     @SubscribeEvent
     public static void tick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)
-                || event.world.provider.getDimension() != 0 && !LairWorld.is(event.world) || event.world.getTotalWorldTime() % 5 != 0
+                || event.world.provider.getDimension() != 0 && !LairWorld.is(event.world)
                 || event.world.playerEntities.isEmpty()) return;
         WorldServer world = (WorldServer) event.world;
         NecromancerTower data = get(world);
-        for (Tower tower : data.towers) update(world, data, tower);
+        for (Tower tower : data.towers) {
+            if (tower.spire()) NecromancerSpire.update(world,data,tower);
+            else if(world.getTotalWorldTime()%5==0) update(world,data,tower);
+        }
     }
 
     private static void update(WorldServer world, NecromancerTower data, Tower tower) {
@@ -728,6 +829,8 @@ public final class NecromancerTower extends WorldSavedData {
             data.markDirty();
         }
         List<EntityPlayer>[] chambers = chamberPlayers(tower, near);
+        if (tower.crownVictory && !chambers[tower.bossChamber()].isEmpty())
+            NecromancerCrown.ensureExit(world, tower, false);
         boolean changed = false;
         changed |= path(world, tower, chambers[0]);
         apply(world, tower, chambers[0]);
@@ -1023,7 +1126,7 @@ public final class NecromancerTower extends WorldSavedData {
 
     // ------------------------------------------------------------------------------------------------ the boss
 
-    private static boolean boss(WorldServer world, Tower tower, List<EntityPlayer> players) {
+    static boolean boss(WorldServer world, Tower tower, List<EntityPlayer> players) {
         if (world.getDifficulty() == EnumDifficulty.PEACEFUL) return false;
         net.minecraft.entity.Entity existing = tower.boss == null ? null : world.getEntityFromUuid(tower.boss);
         if (existing != null && existing.isEntityAlive()) return false;
@@ -1038,17 +1141,18 @@ public final class NecromancerTower extends WorldSavedData {
         return true;
     }
 
-    /** Called when the Necromancer of a tower falls: opens the treasure chest in the boss chamber. */
-    static void bossKilled(WorldServer world, long base) {
+    /** Records exactly one paid victory for a registered boss; a crown victory pays and exits upstairs. */
+    static boolean bossKilled(WorldServer world, long base, UUID defeated) {
         NecromancerTower data = get(world);
         Tower tower = data.at(BlockPos.fromLong(base));
-        if (tower == null || tower.bossDead) return;
+        if (tower == null || tower.bossDead || tower.boss != null && !tower.boss.equals(defeated)) return false;
         tower.bossDead = true;
+        tower.crownVictory = tower.sky() && tower.crownStage == NecromancerCrown.DUEL;
         tower.boss = null;
         // The tower is a gate of rank B: those who stand with the Necromancer's fall are paid for it.
         for (EntityPlayer player : world.playerEntities)
             if (player instanceof net.minecraft.entity.player.EntityPlayerMP && tower.chamberOf(player) >= 0) GateSystem.lairCleared((net.minecraft.entity.player.EntityPlayerMP) player, LairPortalKind.NECROMANCER.rank());
-        BlockPos chest = tower.bossPos();
+        BlockPos chest = tower.crownVictory ? NecromancerCrown.rewardChest(tower) : tower.bossPos();
         world.setBlockState(chest, Blocks.CHEST.getDefaultState().withProperty(BlockChest.FACING, tower.facing.getOpposite()), 2);
         TileEntity tile = world.getTileEntity(chest);
         if (tile instanceof TileEntityChest) {
@@ -1062,7 +1166,9 @@ public final class NecromancerTower extends WorldSavedData {
             loot.add(new ItemStack(Items.GOLDEN_APPLE, 1 + random.nextInt(2), 1));
             for (int i = 0; i < loot.size(); i++) box.setInventorySlotContents(13 - loot.size() / 2 + i, loot.get(i));
         }
+        if (tower.crownVictory) NecromancerCrown.ensureExit(world, tower, true);
         data.markDirty();
+        return true;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -1081,7 +1187,7 @@ public final class NecromancerTower extends WorldSavedData {
                 || event.getWorld().getBlockState(event.getPos()).getBlock() != AbyssPuzzleFixtures.RUNE) return;
         NecromancerTower data = get(event.getWorld());
         Tower tower = data.around(event.getPos());
-        if (tower == null || !tower.resetPlate().equals(event.getPos())) return;
+        if (tower == null || tower.spire() || !tower.resetPlate().equals(event.getPos())) return;
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
         if (tower.pathSolved) {

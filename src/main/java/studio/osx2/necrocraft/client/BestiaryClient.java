@@ -82,6 +82,7 @@ public final class BestiaryClient {
     }
 
     public static void registerEntityRenderers() {
+        net.minecraftforge.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.SpireProjection.class, SpireProjectionRender::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityWeaponSkill.class, WeaponSkillRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(net.minecraft.entity.monster.EntitySpider.class, FluidSpiderRenderers.Normal::new);
         RenderingRegistry.registerEntityRenderingHandler(net.minecraft.entity.monster.EntityCaveSpider.class, FluidSpiderRenderers.Cave::new);
@@ -90,6 +91,9 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntitySandWorm.class, SandWormRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityWormGrowth.class, WormGrowthRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityNecromancer.class, NecromancerRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityStoneWatcher.class, StoneWatcherRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityFrostElf.class, FrostElfRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityRailAsp.class, RailAspRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMercenary.class, MercenaryRenderers.Hunter::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMercFx.class, MercenaryRenderers.Effect::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityGoblinGatherer.class, manager -> new GoblinRenderer<>(manager, "goblin_gatherer"));
@@ -134,6 +138,10 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.QueenWebShot.class,
                 manager -> new RenderSnowball<>(manager, net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.WEB),
                         Minecraft.getMinecraft().getRenderItem()));
+        ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.TavernFurniture.Suspension.class, new TavernChandelier());
+        ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.TavernHearthTile.class, new TavernHearthRenderer());
+        ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.TavernMotion.class,new TavernMotionRenderer());
+        ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.TavernStorage.class,new TavernStockRenderer());
         ClientRegistry.bindTileEntitySpecialRenderer(SpiderGateTile.class, new SpiderGateRenderer());
         ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.PumpValveTile.class, new PumpValveRenderer());
         ClientRegistry.bindTileEntitySpecialRenderer(studio.osx2.necrocraft.LairDecor.Remains.class, new SkeletonRemainsRenderer());
@@ -150,6 +158,7 @@ public final class BestiaryClient {
     }
 
     public static void registerKey() {
+        MercenaryOfferClient.registerKey();
         ClientRegistry.registerKeyBinding(SquadClient.KEY);
         ClientRegistry.registerKeyBinding(MiniMap.KEY);
         ClientRegistry.registerKeyBinding(OPEN);

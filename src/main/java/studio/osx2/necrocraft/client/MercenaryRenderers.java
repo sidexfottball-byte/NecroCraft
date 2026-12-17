@@ -26,10 +26,26 @@ final class MercenaryRenderers {
     static final class Hunter extends RenderLiving<EntityMercenary> {
         private static final BlockbenchModel[] MODELS = new BlockbenchModel[EntityMercenary.Kind.values().length];
         private static final ResourceLocation[] TEXTURES = new ResourceLocation[EntityMercenary.Kind.values().length];
+        private static final ResourceLocation HOST_TEXTURE = new ResourceLocation(NecroCraft.ID, "textures/entity/tavern_host.png");
+        private static final ResourceLocation HOST_FILE = new ResourceLocation(NecroCraft.ID, "models/entity/tavern_host.bbmodel");
+        private static BlockbenchModel hostModel;
+        private static final ResourceLocation BARD_TEXTURE = new ResourceLocation(NecroCraft.ID, "textures/entity/tavern_lorn.png");
+        private static final ResourceLocation BARD_FILE = new ResourceLocation(NecroCraft.ID, "models/entity/tavern_lorn.bbmodel");
+        private static BlockbenchModel bardModel;
+
+        private static boolean isBard(EntityMercenary hunter) {
+            return hunter instanceof EntityMercenary.Berserk && ((EntityMercenary.Berserk) hunter).tavernBardAppearance();
+        }
+
+        private static boolean isHost(EntityMercenary hunter) {
+            return hunter instanceof EntityMercenary.Guard && ((EntityMercenary.Guard) hunter).tavernHostAppearance();
+        }
 
         Hunter(RenderManager manager) { super(manager, new Pose(), .45F); }
 
         @Override protected ResourceLocation getEntityTexture(EntityMercenary hunter) {
+            if (isHost(hunter)) return HOST_TEXTURE;
+            if (isBard(hunter)) return BARD_TEXTURE;
             int i = hunter.kind().ordinal();
             if (TEXTURES[i] == null) TEXTURES[i] = new ResourceLocation(NecroCraft.ID, "textures/entity/" + hunter.kind().id() + ".png");
             return TEXTURES[i];
@@ -40,6 +56,16 @@ final class MercenaryRenderers {
             if (MODELS[i] == null)
                 MODELS[i] = BlockbenchModel.load(new ResourceLocation(NecroCraft.ID, "models/entity/" + kind.id() + ".bbmodel"), true);
             return MODELS[i];
+        }
+
+        private static BlockbenchModel model(EntityMercenary hunter) {
+            if (isBard(hunter)) {
+                if (bardModel == null) bardModel = BlockbenchModel.load(BARD_FILE, true);
+                return bardModel;
+            }
+            if (!isHost(hunter)) return model(hunter.kind());
+            if (hostModel == null) hostModel = BlockbenchModel.load(HOST_FILE, true);
+            return hostModel;
         }
 
         /** What one hunter was playing, so the next clip can be faded in over it. */
@@ -55,7 +81,7 @@ final class MercenaryRenderers {
 
             @Override public void render(Entity entity, float step, float speed, float age, float yaw, float pitch, float scale) {
                 EntityMercenary hunter = (EntityMercenary) entity;
-                BlockbenchModel data = model(hunter.kind());
+                BlockbenchModel data = model(hunter);
                 if (data == null) return;
                 float partial = Math.max(0, Math.min(1, age - hunter.ticksExisted));
                 Playing now = playing.computeIfAbsent(entity, key -> new Playing());
@@ -91,6 +117,15 @@ final class MercenaryRenderers {
                     time = step * ("run".equals(name) ? .0625 : .103);
                 } else {
                     now.running = false;
+                    if (isBard(hunter) && (hunter.onGround ||
+                            hunter.getRidingEntity() instanceof studio.osx2.necrocraft.EntityTavernSeat)
+                            && hunter.hurtTime == 0 && hunter.isSwingInProgress) {
+                        BlockbenchModel.Animation strum = data.animation("strum");
+                        if (strum != null && strum.length() > 0) {
+                            name = "strum";
+                            time = Math.max(0, Math.min(.999, hunter.getSwingProgress(partial))) * strum.length();
+                        }
+                    }
                 }
                 if (!name.equals(now.name)) {
                     now.from = now.name;
@@ -101,7 +136,7 @@ final class MercenaryRenderers {
                 now.time = time;
                 // A four-tick transition would swallow the berserker's five-tick slam.
                 double fadeTicks = name.startsWith("attack") ? 1.65 : "hurt".equals(name) ? 1.15
-                        : "jump".equals(name) ? 2 : 3.2;
+                        : "jump".equals(name) ? 2 : "strum".equals(name) || "strum".equals(now.from) ? 1.25 : 3.2;
                 double mix = now.from == null ? 1 : Math.max(0, Math.min(1, (age - now.changedAt) / fadeTicks));
                 mix = mix * mix * (3 - 2 * mix);
                 BlockbenchModel.Animation from = now.from == null || mix >= 1 ? null : data.animation(now.from);

@@ -77,14 +77,6 @@ public final class NecroCraftConfig {
         public boolean lairsNeedRank = true;
     }
 
-    @Config.Name("soulStars")
-    public static final Meteors METEORS = new Meteors();
-
-    public static final class Meteors {
-        @Config.Comment("Percent chance per night that a star of souls falls near a player. Zero disables the event.")
-        @Config.RangeInt(min = 0, max = 100) public int nightChance = 20;
-    }
-
     @Config.Name("spiderNests")
     public static final Nests NESTS = new Nests();
 

@@ -14,6 +14,7 @@ final class TavernStockRenderer extends TileEntitySpecialRenderer<TavernStorage>
     private final TavernMotionRenderer cabinet = new TavernMotionRenderer();
     @Override public void render(TavernStorage t,double x,double y,double z,float partial,int damage,float alpha){
         IBlockState s=t.getWorld().getBlockState(t.getPos());
+        if(!studio.osx2.necrocraft.TavernFurniture.isFurniture(s.getBlock()))return; // block replaced, tile entity not removed yet
         String key=s.getBlock().getRegistryName().getResourcePath().substring(7);
         if(key.equals("chest")||key.equals("wardrobe")||key.equals("cupboard")){
             GlStateManager.pushMatrix();GlStateManager.translate(x+.5,y,z+.5);

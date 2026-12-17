@@ -22,18 +22,18 @@ import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class TavernDrinkEffects {
-    static final int PEAR=0, MANA=1, SERVANT=2;
+    static final int PEAR=0, MANA=1, SERVANT=2, ROYAL=3;
     private static final String KEY="TavernDrinkEffect", CHAN="necrocraft.tavern.drink.effect.";
     private static final int PARTNER_RANGE_SQ=8*8;
     private TavernDrinkEffects() {}
-    static int durationSeconds(int kind) { return kind==PEAR?90:20; }
+    static int durationSeconds(int kind) { return kind==PEAR?90:kind==ROYAL?120:20; }
     private static long now(EntityPlayerMP p) { return Servants.worldTime(p); }
     private static NBTTagCompound state(BestiaryProgress b) { return b.system.getCompoundTag(KEY); }
     private static int active(NBTTagCompound s,long n) {
         if(!s.hasKey("Kind",99)||!s.hasKey("Until",4))return -1;
         int k=s.getInteger("Kind");
         long until=s.getLong("Until");
-        return k>=PEAR&&k<=SERVANT&&until>n&&until-n<=20L*durationSeconds(k)?k:-1;
+        return k>=PEAR&&k<=ROYAL&&until>n&&until-n<=20L*durationSeconds(k)?k:-1;
     }
     static int activeKind(EntityPlayerMP p) {
         BestiaryProgress b=BestiaryProgress.get(p);
@@ -57,13 +57,17 @@ public final class TavernDrinkEffects {
         return best;
     }
     static boolean canDrink(EntityPlayerMP p,int k) {
-        if(k<PEAR||k>SERVANT||p.isSpectator()||!p.isEntityAlive()||BestiaryProgress.get(p)==null)return false;
+        if(k<PEAR||k>ROYAL||p.isSpectator()||!p.isEntityAlive()||BestiaryProgress.get(p)==null)return false;
         if(k==PEAR&&partner(p,false)==null){say(p,"pear_no_partner");return false;}
         return true;
     }
     static void drank(EntityPlayerMP p,int k) {
         BestiaryProgress b=BestiaryProgress.get(p);
-        if(b==null||k<PEAR||k>SERVANT)return;
+        if(b==null||k<PEAR||k>ROYAL)return;
+        if(k==ROYAL){
+            p.addPotionEffect(new net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.STRENGTH,20*durationSeconds(k),0));
+            p.addPotionEffect(new net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.RESISTANCE,20*durationSeconds(k),0));
+        }
         long n=now(p);
         int previous=active(state(b),n);
         NBTTagCompound s=new NBTTagCompound();

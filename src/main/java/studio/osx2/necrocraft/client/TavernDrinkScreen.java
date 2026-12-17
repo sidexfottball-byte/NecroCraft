@@ -52,7 +52,7 @@ public final class TavernDrinkScreen extends GuiScreen {
             }
             screen.token=fresh;screen.coins=coins;screen.wait=false;
             screen.notice=code==TavernDrinkShop.BOUGHT?I18n.format(LANG+"bought",I18n.format(TavernDrinkItem.nameKey(kind)))
-                :I18n.format(LANG+(code==TavernDrinkShop.POOR?"poor":code==TavernDrinkShop.WAIT?"already":"full"));
+                :I18n.format(LANG+(code==TavernDrinkShop.POOR?"poor":code==TavernDrinkShop.WAIT?"already":code==TavernDrinkShop.LOCKED?"locked":"full"));
             screen.noticeColor=code==TavernDrinkShop.BOUGHT?0xffa2f3cd:0xffffc3a4;
             screen.initGui();
         });
@@ -121,7 +121,7 @@ public final class TavernDrinkScreen extends GuiScreen {
             for(int k=0;k<TavernDrinkItem.kindCount();k++){
                 int y=rowTop[k],h=rowHeight[k];
                 drawRect(cardX+11,y,cardX+cardW-11,y+h,0x8a14272b);
-                drawRect(cardX+12,y+1,cardX+13,y+h-1,k==0?0xffd5a565:k==1?0xff83bed9:0xffc69293);
+                drawRect(cardX+12,y+1,cardX+13,y+h-1,k==0?0xffd5a565:k==1?0xff83bed9:k==2?0xffc69293:0xffffd24a);
                 icon(TavernDrinkItem.mug(k),cardX+18,y+(h-22)/2,1.38F);
                 drawString(fontRenderer,I18n.format(TavernDrinkItem.nameKey(k)),cardX+49,y+6,0xfff4ecd2);
                 int l=y+17;

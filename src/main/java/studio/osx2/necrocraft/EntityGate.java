@@ -13,6 +13,7 @@ import net.minecraft.world.World;
 public final class EntityGate extends Entity {
     private static final DataParameter<Integer> RANK = EntityDataManager.createKey(EntityGate.class, DataSerializers.VARINT);
     private static final DataParameter<Boolean> EXIT = EntityDataManager.createKey(EntityGate.class, DataSerializers.BOOLEAN);
+    private static final DataParameter<Boolean> RED = EntityDataManager.createKey(EntityGate.class, DataSerializers.BOOLEAN);
     int gateId;
 
     public EntityGate(World world) {
@@ -27,6 +28,10 @@ public final class EntityGate extends Entity {
         dataManager.set(RANK, rank);
         dataManager.set(EXIT, exit);
     }
+
+    void red(boolean red) { dataManager.set(RED, red); }
+
+    public boolean red() { return dataManager.get(RED); }
 
     public int rank() { return GateRules.clamp(dataManager.get(RANK)); }
 
@@ -59,6 +64,7 @@ public final class EntityGate extends Entity {
     @Override protected void entityInit() {
         dataManager.register(RANK, 0);
         dataManager.register(EXIT, false);
+        dataManager.register(RED, false);
     }
 
     @Override protected void readEntityFromNBT(NBTTagCompound nbt) {}

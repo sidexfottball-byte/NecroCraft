@@ -150,11 +150,6 @@ final class AbyssWiring {
         return result;
     }
 
-    static Cell gapCell(int gap) {
-        for (Cell cell : CELLS) if (cell.gap == gap) return cell;
-        return null;
-    }
-
     private static boolean conducts(Cell cell, int bridged) {
         switch (cell.kind) {
             case SCORCH: return false;

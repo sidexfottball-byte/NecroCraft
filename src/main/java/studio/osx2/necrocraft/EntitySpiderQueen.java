@@ -1801,15 +1801,6 @@ public final class EntitySpiderQueen extends EntitySpider {
         return false;
     }
 
-    private void clearWallHelpers(WorldServer world) {
-        brood.keySet().removeIf(id -> {
-            Entity helper = world.getEntityFromUuid(id);
-            if (helper == null || !helper.getEntityData().getBoolean(PlagueArena.WALL_BROOD)) return false;
-            helper.setDead();
-            return true;
-        });
-    }
-
     void variantBroodDied(EntityLivingBase helper) {
         if (variantCombat != null && variant() == QueenVariant.PLAGUE && fighting() && canFightAt(helper)) {
             variantCombat.broodPool((WorldServer) world, helper.getPositionVector());

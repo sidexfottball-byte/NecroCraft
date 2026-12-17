@@ -103,29 +103,4 @@ final class BoulderSpiderRenderer extends RenderLiving<EntityBoulderSpider> {
         }
     }
 
-    static void drawEyes(float separation,float width,float height,float glow) {
-        float oldX=OpenGlHelper.lastBrightnessX,oldY=OpenGlHelper.lastBrightnessY;
-        GlStateManager.disableLighting();
-        GlStateManager.disableTexture2D();
-        try {
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,240,240);
-            Tessellator renderer=Tessellator.getInstance();
-            BufferBuilder buffer=renderer.getBuffer();
-            buffer.begin(GL11.GL_QUADS,DefaultVertexFormats.POSITION_COLOR);
-            eye(buffer,-separation,width,height,glow);
-            eye(buffer,separation,width,height,glow);
-            renderer.draw();
-        } finally {
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,oldX,oldY);
-            GlStateManager.enableTexture2D();
-            GlStateManager.enableLighting();
-        }
-    }
-
-    private static void eye(BufferBuilder buffer,float x,float width,float height,float glow) {
-        buffer.pos(x-width/2,-height/2,0).color(glow*.83F,glow*.89F,glow,1).endVertex();
-        buffer.pos(x-width/2,height/2,0).color(glow,glow,glow,1).endVertex();
-        buffer.pos(x+width/2,height/2,0).color(glow,glow,glow,1).endVertex();
-        buffer.pos(x+width/2,-height/2,0).color(glow*.83F,glow*.89F,glow,1).endVertex();
-    }
 }

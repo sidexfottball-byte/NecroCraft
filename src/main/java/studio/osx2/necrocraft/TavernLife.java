@@ -39,7 +39,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
  */
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class TavernLife {
-    private static final int CHATS = 12, TIPS = 5, HIRE_COST = 8;
+    private static final int CHATS = 12, TIPS = 5;
 
     private TavernLife() {}
 
@@ -185,6 +185,7 @@ public final class TavernLife {
         EntityMercenary m = (EntityMercenary) e.getTarget();
         int id = m.getEntityId();
         p.sendMessage(new TextComponentString("<" + m.getCustomNameTag() + ">").setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true)));
+        if (TavernRep.rank(p) > 0) p.sendMessage(new TextComponentTranslation("necrocraft.rep.hello." + TavernRep.rank(p), p.getName()).setStyle(new Style().setColor(TextFormatting.AQUA)));
         ITextComponent menu = option("necrocraft.tavern.talk.chat", "/necro_talk " + id + " talk", TextFormatting.AQUA);
         menu.appendText("  ");
         menu.appendSibling(option("necrocraft.tavern.talk.treat", "/necro_talk " + id + " treat", TextFormatting.GREEN));
@@ -219,9 +220,9 @@ public final class TavernLife {
             switch (args[1]) {
                 case "talk": say(player, name, new TextComponentTranslation("necrocraft.tavern.rumor." + player.getRNG().nextInt(8))); break;
                 case "hire": {
-                    int result = MercenaryCompany.hireResident(player, m, HIRE_COST);
+                    int result = MercenaryCompany.hireResident(player, m, TavernRep.hireCost(player));
                     say(player, name, new TextComponentTranslation(result == 0 ? "necrocraft.tavern.hire.done" : result == 1 ? "necrocraft.tavern.hire.have"
-                            : result == 2 ? "necrocraft.tavern.hire.pending" : "necrocraft.tavern.hire.poor", HIRE_COST));
+                            : result == 2 ? "necrocraft.tavern.hire.pending" : "necrocraft.tavern.hire.poor", TavernRep.hireCost(player)));
                     break;
                 }
                 case "work":
@@ -254,5 +255,4 @@ public final class TavernLife {
         }
     }
 
-    static EnumFacing unused() { return EnumFacing.NORTH; }
 }

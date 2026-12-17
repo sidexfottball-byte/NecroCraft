@@ -90,7 +90,6 @@ public final class EntityNecromancer extends EntityCreature {
     /** A move that follows the current one at once, which makes the combos. */
     private int queued = IDLE;
     private final List<Vec3d> beamLines = new ArrayList<>();
-    private Vec3d beamAim = new Vec3d(0, 0, 1);
     private final List<Vec3d> marks = new ArrayList<>();
     private int ritual, ward, minionCount, lastPhase = 1;
     /** Where each fighter stood every second tick, newest last. */

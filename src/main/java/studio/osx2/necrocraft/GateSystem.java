@@ -111,6 +111,14 @@ public final class GateSystem {
             gate.frostFinal = true;
             data.markDirty();
         }
+        if (gate.rank == GateRules.COUNT - 1 && world.rand.nextInt(100) < 40) {
+            gate.elven = true;
+            data.markDirty();
+        }
+        if (world.rand.nextInt(100) < 12) {
+            gate.red = true;
+            data.markDirty();
+        }
         for (EntityPlayerMP player : world.getMinecraftServer().getPlayerList().getPlayers()) {
             if (player.dimension != 0 || player.getDistanceSq(pos) > 200 * 200) continue;
             PenaltySystem.announceOpening(player, world, pos, "necrocraft.gate.opened",
@@ -197,7 +205,8 @@ public final class GateSystem {
         }
         if (gate.broken) {
             // A trial that was not taken simply closes; it never lets anything out.
-            if (gate.private_()) close(data, gate);
+            if (gate.rescue) { TavernRescue.lost(overworld, gate); close(data, gate); }
+            else if (gate.private_()) close(data, gate);
             else if (overworld.isBlockLoaded(gate.pos)) {
                 breakOut(server, overworld, data, gate);
                 close(data, gate);
@@ -214,6 +223,7 @@ public final class GateSystem {
             return;
         }
         WorldServer world = server.getWorld(ID);
+        if (gate.rescue && gate.built && !gate.cleared) TavernRescue.inside(world, data, gate, gate.rooms());
         if (gate.metro && !gate.metroLit) MetroGateLayout.relightActive(world, data, gate);
         tear(world, "in" + gate.id, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, 1), gate, true);
         int[][] rooms = gate.rooms();
@@ -262,9 +272,13 @@ public final class GateSystem {
     private static void tear(WorldServer world, String key, BlockPos pos, GateData.Gate gate, boolean exit) {
         if (!world.isBlockLoaded(pos)) return;
         EntityGate tear = TEARS.get(key);
-        if (tear != null && !tear.isDead && tear.world == world && world.getEntityByID(tear.getEntityId()) == tear) return;
+        if (tear != null && !tear.isDead && tear.world == world && world.getEntityByID(tear.getEntityId()) == tear) {
+            if (tear.red() != (gate.red && !gate.cleared)) tear.red(gate.red && !gate.cleared);
+            return;
+        }
         tear = new EntityGate(world);
         tear.prepare(gate.id, gate.rank, exit);
+        tear.red(gate.red && !gate.cleared);
         tear.setPosition(pos.getX() + .5, pos.getY(), pos.getZ() + .5);
         if (world.spawnEntity(tear)) TEARS.put(key, tear);
     }
@@ -364,6 +378,7 @@ public final class GateSystem {
                                 : gate.marshal ? new TextComponentTranslation("necrocraft.bellion.name")
                                 : gate.trial ? new TextComponentTranslation("necrocraft.monarch.keeper")
                                 : gate.goblin() ? new TextComponentTranslation("entity.goblin_king.name")
+                                : gate.elven ? new TextComponentTranslation("entity.necrocraft.elf_king.name")
                                 : EntityMoonWolf.hunt(gate.rank, gate) ? new TextComponentTranslation("entity.hollow_moon.name")
                                 : new TextComponentTranslation("necrocraft.gate.boss", GateRules.LETTERS[gate.rank]),
                         barColour(gate), BossInfo.Overlay.NOTCHED_10));
@@ -451,12 +466,15 @@ public final class GateSystem {
         reopenLastHall(world, gate, rooms);
         hideBar(gate.id);
         GateDungeon.reward(world, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, (room[0] + room[1]) / 2), gate.rank);
+        if (gate.red) GateDungeon.reward(world, GateDungeon.at(gate.id, 3, GateRules.FLOOR + 1, (room[0] + room[1]) / 2), gate.rank);
+        if (gate.rescue) TavernRescue.cleared(world, gate);
         for (EntityPlayerMP player : players) {
             if (gate.marshal) {
                 reward(player, gate.rank);
                 if (player.getUniqueID().equals(gate.owner)) ShadowMonarch.beaten(player);
             } else if (!gate.trial) {
                 reward(player, gate.rank);
+                if (gate.red) redBonus(player, gate.rank);
                 if (gate.rank == GateRules.COUNT - 1) RuneSites.award(player, 13);
                 NamedShadows.offer(player, gate.rank, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, room[1] - 5));
             } else if (player.getUniqueID().equals(gate.owner)) ShadowMonarch.crown(player);
@@ -793,7 +811,8 @@ public final class GateSystem {
         for (int i = 0; i < count; i++) {
             boolean chief = boss && i == 0;
             boolean starter = !boss && gate.rank==0 && gate.stage==1 && !gate.private_() && !gate.trial && !gate.marshal;
-            EntityLiving mob = metroFinal(gate,boss) ? new EntityRailAsp(world)
+            EntityLiving elf = EntityElf.slot(world, gate, boss, chief, i);
+            EntityLiving mob = elf != null ? elf : metroFinal(gate,boss) ? new EntityRailAsp(world)
                     : gate.metro && !boss ? gate.waiting==0 && i==0 ? new EntityStoneIdol(world) : new EntityTrailFang(world)
                     : chief && watcherFinal(gate,boss) ? new EntityStoneWatcher(world)
                     : chief && frostFinal(gate,boss) ? new EntityFrostElf(world)
@@ -896,6 +915,16 @@ public final class GateSystem {
         book.removeTag("GateEnteredAt");
         PenaltySystem.announce(player, "necrocraft.gate.cleared", GateRules.LETTERS[rank], GateRules.EXPERIENCE[rank]);
         player.world.playSound(null, player.getPosition(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 1F, 1F);
+        BestiaryProgressNetwork.sendProgress(player);
+    }
+
+    /** The second half of a red gate's pay. */
+    private static void redBonus(EntityPlayerMP player, int rank) {
+        BestiaryProgress progress = BestiaryProgress.get(player);
+        if (progress == null) return;
+        progress.gainPlayerExperience(GateRules.EXPERIENCE[rank]);
+        SystemShop.earn(player, SystemShop.GATE * (rank + 1));
+        player.sendMessage(new TextComponentTranslation("necrocraft.gate.red.paid"));
         BestiaryProgressNetwork.sendProgress(player);
     }
 
@@ -1046,6 +1075,11 @@ public final class GateSystem {
         if (player.getEntityData().getLong(COOLDOWN) > now) return;
         player.getEntityData().setLong(COOLDOWN, now + 60);
         if (tear.exit()) {
+            GateData.Gate held = GateData.get(player.getServer().getWorld(0)).gates.get(tear.gateId);
+            if (held != null && held.red && !held.cleared && !player.isCreative()) {
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.gate.red.locked"), true);
+                return;
+            }
             leave(player);
             return;
         }
@@ -1086,6 +1120,7 @@ public final class GateSystem {
         player.connection.setPlayerLocation(player.posX, player.posY, player.posZ, 0, 0);
         PenaltySystem.announce(player, "necrocraft.gate.entered", GateRules.LETTERS[gate.rank]);
         if (gate.goblin()) player.sendMessage(new TextComponentTranslation("necrocraft.gate.goblins"));
+        if (gate.red && !gate.cleared) PenaltySystem.announce(player, "necrocraft.gate.red.shut");
         if(gate.metro) player.sendMessage(new TextComponentTranslation(gate.metroWorks?"necrocraft.metro.works.enter":"necrocraft.metro.enter"));
     }
 

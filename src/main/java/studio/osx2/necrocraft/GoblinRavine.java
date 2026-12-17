@@ -20,7 +20,6 @@ final class GoblinRavine {
     private GoblinRavine() {}
     static int centerX(int x) { return GRID * Math.floorDiv(x + GRID/2, GRID); }
     static int centerZ(int z) { return ANCHOR_Z + GRID * Math.floorDiv(z-ANCHOR_Z+GRID/2, GRID); }
-    static boolean central(int x,int z) { return Math.abs(x-centerX(x))<=HX && Math.abs(z-centerZ(z))<=HZ; }
     static double blend(double a) { a=Math.max(0,Math.min(1,a)); return a*a*(3-2*a); }
     static double along(long seed,int x,int z) {
         double wander=blend((Math.abs(z-centerZ(z))-51)/12.0);

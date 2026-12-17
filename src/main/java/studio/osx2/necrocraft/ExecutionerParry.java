@@ -108,9 +108,6 @@ public final class ExecutionerParry {
         return age<=peak?ExecutionerMotion.smooth((age-start)/(peak-start))
                 :1-ExecutionerMotion.smooth((age-peak)/(end-peak));
     }
-    public static double armRelease(int phase,double age) {
-        return phase==HOLD?0:ExecutionerMotion.smooth(age/(phase==RECOIL?5:3.0));
-    }
     public static double poseBlend(int phase,double age){
         return phase==HOLD?flow(age/2.5):1;
     }

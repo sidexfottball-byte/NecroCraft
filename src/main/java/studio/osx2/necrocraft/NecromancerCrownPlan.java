@@ -41,9 +41,5 @@ final class NecromancerCrownPlan {
         return x >= DECK_MIN_X && x <= DECK_MAX_X && Math.abs(z) <= DECK_Z;
     }
 
-    static boolean handoff(int x, int z) {
-        return x == DECK_MIN_X && Math.abs(z) <= 1;
-    }
-
     private NecromancerCrownPlan() {}
 }

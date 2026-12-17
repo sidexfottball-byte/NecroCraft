@@ -77,10 +77,6 @@ public final class BestiaryClient {
         return new KeyBinding("key.necrocraft." + action, keyCode, "key.categories.necrocraft");
     }
 
-    private static KeyBinding mobKey(ServantType type, String action, int keyCode) {
-        return new KeyBinding("key.necrocraft." + action, keyCode, "key.categories.necrocraft." + type.id.getResourcePath());
-    }
-
     public static void registerEntityRenderers() {
         net.minecraftforge.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.SpireProjection.class, SpireProjectionRender::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityWeaponSkill.class, WeaponSkillRenderer::new);
@@ -93,6 +89,9 @@ public final class BestiaryClient {
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityNecromancer.class, NecromancerRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityStoneWatcher.class, StoneWatcherRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityFrostElf.class, FrostElfRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityElf.Archer.class, ElfRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityElf.Dark.class, ElfRenderer::new);
+        RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityElf.King.class, ElfRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityRailAsp.class, RailAspRenderer::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMercenary.class, MercenaryRenderers.Hunter::new);
         RenderingRegistry.registerEntityRenderingHandler(studio.osx2.necrocraft.EntityMercFx.class, MercenaryRenderers.Effect::new);

@@ -27,9 +27,9 @@ import java.util.List;
 
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class TavernDrinkItem extends Item {
-    private static final String[] IDS={"tavern_drink_pear","tavern_drink_mana","tavern_drink_servant"};
-    private static final int[] PRICE={1,2,3};
-    private static final TavernDrinkItem[] ITEMS={new TavernDrinkItem(0),new TavernDrinkItem(1),new TavernDrinkItem(2)};
+    private static final String[] IDS={"tavern_drink_pear","tavern_drink_mana","tavern_drink_servant","tavern_drink_royal"};
+    private static final int[] PRICE={1,2,3,5};
+    private static final TavernDrinkItem[] ITEMS={new TavernDrinkItem(0),new TavernDrinkItem(1),new TavernDrinkItem(2),new TavernDrinkItem(3)};
     private static final String LANG="necrocraft.tavern.drink.";
     private final int kind;
     private TavernDrinkItem(int kind) {

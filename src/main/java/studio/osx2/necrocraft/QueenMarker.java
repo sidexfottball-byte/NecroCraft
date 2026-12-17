@@ -72,12 +72,6 @@ public final class QueenMarker extends Entity {
         return marker;
     }
 
-    static QueenMarker wallEgg(EntitySpiderQueen queen,BlockPos pos,int duration) {
-        QueenMarker marker=cocoon(queen,pos,duration,false);
-        marker.wallBrood=true;
-        return marker;
-    }
-
     @Nullable
     static QueenMarker lootCocoon(WorldServer world, BlockPos entrance, BlockPos pos, double desiredLift) {
         return fixture(world,entrance,pos,desiredLift,false,true,false);

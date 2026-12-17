@@ -392,6 +392,7 @@ public final class NaturalTavern {
         for(BlockPos P:large)TavernFootprint.grow(w,P,w.getBlockState(P));
         lights();
         approach();
+        TavernArena.build(w,new BlockPos(ox,oy,oz));
       }
       boolean loaded(int x,int z){return w.getChunkProvider().getLoadedChunk((ox+x)>>4,(oz+z)>>4)!=null;}
       /** The road to the door: a worn path, lamps along it and two signposts, so the hall is seen from afar. */
@@ -434,6 +435,11 @@ public final class NaturalTavern {
             }
           }
         }
+        // The back gallery is only two blocks deep and the grid never lands on it: a row of lamps along its wall.
+        for(int x:new int[]{-10,-5,0,4,11})
+          if(w.isAirBlock(p(x,6,10))&&w.isAirBlock(p(x,7,10))&&w.getBlockState(p(x,5,10)).isTopSolid())furn("floor_lamp",x,6,10,EnumFacing.NORTH);
+        // Behind the bar the counter and the gallery shade the host's place.
+        if(w.isAirBlock(p(-6,4,9)))furn("hanging_lantern",-6,4,9,EnumFacing.NORTH);
       }
       void residents(String key){
         int[][] pos={{-6,1,9},{-9,1,-1},{9,1,2},{-10,1,3},{11,1,-1},{-13,6,3},{17,6,3},{8,1,4}};

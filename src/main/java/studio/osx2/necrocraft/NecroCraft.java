@@ -141,6 +141,9 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"seal_triptych"),EntitySealTriptych.class,"seal_triptych",186,this,96,1,true,0x25282d,0x76ce92);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"stone_watcher"),EntityStoneWatcher.class,"stone_watcher",187,this,112,1,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"frost_elf"),EntityFrostElf.class,"frost_elf",188,this,112,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"elf_archer"),EntityElf.Archer.class,"elf_archer",192,this,96,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"dark_elf"),EntityElf.Dark.class,"dark_elf",193,this,96,1,true);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID,"elf_king"),EntityElf.King.class,"elf_king",194,this,112,1,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"rail_asp"),EntityRailAsp.class,"rail_asp",189,this,112,1,true,0x263e56,0xabcfa4);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"metro_clicker"),EntityMetroClicker.class,"metro_clicker",190,this,80,1,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"metro_coupler"),EntityMetroCoupler.class,"metro_coupler",191,this,96,1,true);
@@ -187,6 +190,7 @@ public final class NecroCraft {
         CocoonVisibility.network();
         ItemVenomDagger.register();
         TavernDrinkShop.register();
+        TavernBoardNet.register();
         FrostSocketMenu.register();
         ThornsSocketMenu.register();
         if (event.getSide() == Side.CLIENT) {
@@ -199,6 +203,7 @@ public final class NecroCraft {
     public void serverStarting(FMLServerStartingEvent event) {
         event.registerServerCommand(new TavernCommand());
         event.registerServerCommand(new TavernJobs.JobCommand());
+        event.registerServerCommand(new TavernArena.ArenaCommand());
         event.registerServerCommand(new TavernLife.TalkCommand());
         event.registerServerCommand(new SpiderLairCommand());
         event.registerServerCommand(new LairPortalCommand());

@@ -37,11 +37,6 @@ public final class RailAspStation {
         return echoCut(world,x,z,tx,tz)+.02<Math.hypot(tx-x,tz-z);
     }
 
-    public static boolean lineBlocked(World w,double x,double start,double z) {
-        return w.rayTraceBlocks(new Vec3d(x,FLOOR+.32,start),new Vec3d(x,FLOOR+.32,z),
-                false,true,false)!=null;
-    }
-
     /** Mostly y=65 in the track bed; the outside passenger platforms are a block higher. */
     public static double deck(World w,double x,double z) {
         BlockPos at=new BlockPos(x,FLOOR,z);

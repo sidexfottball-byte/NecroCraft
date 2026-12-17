@@ -1211,15 +1211,6 @@ final class QueenDungeonBuilder {
         return SpiderLairLayout.at(origin, forward, x, y, z - start);
     }
 
-    private void locate(int index, BlockPos.MutableBlockPos pos) {
-        int x = index % width - halfWidth;
-        int row = index / width;
-        int y = row % (height + 1);
-        int z = row / (height + 1);
-        pos.setPos(origin.getX() + x * right.getFrontOffsetX() + z * forward.getFrontOffsetX(), origin.getY() + y,
-                origin.getZ() + x * right.getFrontOffsetZ() + z * forward.getFrontOffsetZ());
-    }
-
     private AxisAlignedBB volume(int front) {
         return volume(-halfWidth, 0, front, halfWidth, height, back);
     }
@@ -1482,7 +1473,4 @@ final class QueenDungeonBuilder {
         return Blocks.STAINED_HARDENED_CLAY.getDefaultState().withProperty(BlockColored.COLOR, color);
     }
 
-    private static IBlockState glass(EnumDyeColor color) {
-        return Blocks.STAINED_GLASS.getDefaultState().withProperty(BlockStainedGlass.COLOR, color);
-    }
 }

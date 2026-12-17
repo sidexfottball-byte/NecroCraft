@@ -21,6 +21,12 @@ public final class GateData extends WorldSavedData {
         int stage = 1;
         long raceStart; // Overworld tick + 1; zero until lobby bars open.
         boolean built, spawned, cleared, broken, runeWing;
+        /** A red gate shuts behind the hunters: the only way out is over its boss, and it pays twice. */
+        boolean red;
+        /** The gate of a rescue job from the tavern board. */
+        boolean rescue, rescueSpawned;
+        /** An S gate of the forest elves instead of Igris's court. */
+        boolean elven;
         /** Monsters of the hall being fought that have not come out yet. */
         int waiting;
         /** The trial of the class change: one room, one keeper, for the player who asked for it. */
@@ -52,7 +58,7 @@ public final class GateData extends WorldSavedData {
         boolean private_() { return trial || marshal; }
 
         /** The last room of an S gate, and of the trial, is Igris's throne hall. */
-        boolean royal() { return private_() || rank == GateRules.COUNT - 1; }
+        boolean royal() { return private_() || rank == GateRules.COUNT - 1 && !elven; }
 
         /** The whole dungeon of this rank is the goblins'. */
         boolean goblin() { return !private_() && rank == GateRules.GOBLIN; }
@@ -125,6 +131,10 @@ public final class GateData extends WorldSavedData {
             gate.stage = Math.max(1, tag.getInteger("Stage"));
             gate.built = tag.getBoolean("Built");
             gate.runeWing = tag.getBoolean("RuneWing");
+            gate.red = tag.getBoolean("Red");
+            gate.rescue = tag.getBoolean("Rescue");
+            gate.elven = tag.getBoolean("Elven");
+            gate.rescueSpawned = tag.getBoolean("RescueSpawned");
             gate.raceStart=tag.getLong("RaceStart");
             gate.spawned = tag.getBoolean("Spawned");
             gate.waiting = Math.max(0, tag.getInteger("Waiting"));
@@ -177,6 +187,9 @@ public final class GateData extends WorldSavedData {
             tag.setInteger("Stage", gate.stage);
             tag.setBoolean("Built", gate.built);
             tag.setBoolean("RuneWing", gate.runeWing);
+            if (gate.red) tag.setBoolean("Red", true);
+            if (gate.elven) tag.setBoolean("Elven", true);
+            if (gate.rescue) { tag.setBoolean("Rescue", true); tag.setBoolean("RescueSpawned", gate.rescueSpawned); }
             tag.setInteger("Plan", PLAN);
             tag.setLong("RaceStart",gate.raceStart);
             tag.setBoolean("Spawned", gate.spawned);

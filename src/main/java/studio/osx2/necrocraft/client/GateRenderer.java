@@ -22,7 +22,7 @@ final class GateRenderer extends Render<EntityGate> {
 
     @Override public void doRender(EntityGate gate, double x, double y, double z, float yaw, float partialTicks) {
         if (gate.penalty()) paint(renderManager, x, y, z, gate.ticksExisted + partialTicks, GateRules.COLORS[GateRules.COUNT - 1], 1.35F, null);
-        else paint(renderManager, x, y, z, gate.ticksExisted + partialTicks, gate.exit() ? 0xd8f4ff : GateRules.COLORS[gate.rank()],
+        else paint(renderManager, x, y, z, gate.ticksExisted + partialTicks, gate.red() ? 0xff1414 : gate.exit() ? 0xd8f4ff : GateRules.COLORS[gate.rank()],
                 gate.exit() ? .8F : 1 + gate.rank() * .09F, gate.exit() ? null : GateRules.LETTERS[gate.rank()],
                 gate.exit() ? 1F : RunePortalRitualFx.openingScale(gate, partialTicks));
     }

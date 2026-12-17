@@ -121,16 +121,6 @@ final class NestSites {
         return null;
     }
 
-    /** For the operator command when the mineshaft data finds nothing: a chamber carved from where the player stands. */
-    static NestSites mineHere(WorldServer world,BlockPos here,EnumFacing look) {
-        EnumFacing[] order={look,look.rotateY(),look.rotateYCCW(),look.getOpposite()};
-        for(EnumFacing side:order) {
-            NestSites site=mineChamber(world,here,side,"manual@"+here.getX()+","+here.getY()+","+here.getZ(),true);
-            if(site!=null) return site;
-        }
-        return null;
-    }
-
     /** A chamber hidden in solid rock, away from any mineshaft; {@code null} when the spot is not clean rock. */
     static NestSites buried(WorldServer world,BlockPos floor,EnumFacing entrance) {
         if(floor.getY()<8 || !world.isAreaLoaded(floor.add(-5,-1,-5),floor.add(5,5,5),false)) return null;

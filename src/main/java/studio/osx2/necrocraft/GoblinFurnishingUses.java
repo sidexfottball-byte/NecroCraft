@@ -16,12 +16,10 @@ import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraft.world.World;
 import net.minecraft.world.storage.MapData;
 import net.minecraft.world.storage.MapDecoration;
-import net.minecraftforge.common.util.Constants;
 
 /** Server-only uses for the lighter-weight camp furnishings. */
 final class GoblinFurnishingUses {
     static final String KEY = "goblin.prop.";
-    private static final String BANNER_KEY = "NecroGoblinBanner";
 
     private GoblinFurnishingUses() {}
 
@@ -37,21 +35,14 @@ final class GoblinFurnishingUses {
         if (!player.inventory.addItemStackToInventory(stack) && !stack.isEmpty()) player.dropItem(stack, false);
     }
 
-    /** Preserve the old, ordinary local map and banner lookup as explicit Shift shortcuts. */
+    /** Shift with an empty map: an ordinary local map. */
     static boolean mapTableShortcut(EntityGoblinProp table, EntityPlayer player) {
         ItemStack held = player.getHeldItemMainhand();
-        if (held.getItem() == Items.MAP) {
-            ItemStack map = ItemMap.setupNewMap(table.world, table.posX, table.posZ, (byte) 0, true, false);
-            if (!player.isCreative()) held.shrink(1);
-            giveOrDrop(player, map);
-            message(player, "map.created");
-            return true;
-        }
-        if (!held.isEmpty()) return false;
-        NBTTagCompound marker = player.getEntityData().getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG)
-                .getCompoundTag(BANNER_KEY);
-        if (!marker.hasKey("Pos", Constants.NBT.TAG_LONG) || marker.getInteger("Dim") != player.dimension) return false;
-        coordinates(player, "map.rally", BlockPos.fromLong(marker.getLong("Pos")));
+        if (held.getItem() != Items.MAP) return false;
+        ItemStack map = ItemMap.setupNewMap(table.world, table.posX, table.posZ, (byte) 0, true, false);
+        if (!player.isCreative()) held.shrink(1);
+        giveOrDrop(player, map);
+        message(player, "map.created");
         return true;
     }
 
@@ -67,18 +58,6 @@ final class GoblinFurnishingUses {
         ItemMap.renderBiomePreviewMap(table.world, map);
         MapData.addTargetDecoration(map, target, "necrocraft_goblin_wilds", MapDecoration.Type.TARGET_X);
         return map.setTranslatableName(KEY + "map.ravine.name");
-    }
-
-    static void markBanner(EntityGoblinProp banner, EntityPlayer player) {
-        NBTTagCompound entity = player.getEntityData();
-        NBTTagCompound saved = entity.getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
-        BlockPos pos = banner.getPosition();
-        NBTTagCompound marker = new NBTTagCompound();
-        marker.setLong("Pos", pos.toLong());
-        marker.setInteger("Dim", player.dimension);
-        saved.setTag(BANNER_KEY, marker);
-        entity.setTag(EntityPlayer.PERSISTED_NBT_TAG, saved);
-        coordinates(player, "banner.set", pos);
     }
 
     static void touchRunes(EntityPlayer player, net.minecraft.entity.Entity stone) {

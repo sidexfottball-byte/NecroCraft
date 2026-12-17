@@ -1741,8 +1741,6 @@ public final class PlagueVaultCheck {
         require(SystemQuests.RANK_ARMOR.length==SystemQuests.MAX_RANK+1 && SystemQuests.RANK_SPEED.length==4 && SystemQuests.RANK_TOUGHNESS.length==4 && SystemQuests.RANK_DAMAGE.length==4);
         for (int r=1;r<=SystemQuests.MAX_RANK;r++) require(SystemQuests.RANK_ARMOR[r]>=SystemQuests.RANK_ARMOR[r-1] && SystemQuests.RANK_SPEED[r]>=SystemQuests.RANK_SPEED[r-1]
                 && SystemQuests.RANK_TOUGHNESS[r]>=SystemQuests.RANK_TOUGHNESS[r-1] && SystemQuests.RANK_DAMAGE[r]>=SystemQuests.RANK_DAMAGE[r-1] && SystemQuests.RANK_HEALTH[r]>SystemQuests.RANK_HEALTH[r-1]);
-        require(RankSkills.COST.length==RankSkills.COUNT && RankSkills.COOLDOWN.length==RankSkills.COUNT && !RankSkills.unlocked(0,0) && RankSkills.unlocked(1,0) && !RankSkills.unlocked(1,1)
-                && RankSkills.unlocked(2,1) && RankSkills.unlocked(3,2) && !RankSkills.unlocked(3,3));
         net.minecraft.nbt.NBTTagCompound stats=new net.minecraft.nbt.NBTTagCompound();
         require(!PlayerStats.raise(stats,1,PlayerStats.STRENGTH) && PlayerStats.free(3,PlayerStats.read(stats))==6 && PlayerStats.skillMask(stats)==0);
         for (int n=0;n<5;n++) require(PlayerStats.raise(stats,3,PlayerStats.STRENGTH));

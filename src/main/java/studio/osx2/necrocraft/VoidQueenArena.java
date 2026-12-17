@@ -67,12 +67,6 @@ public final class VoidQueenArena {
             default:return 0;
         }
     }
-    static BlockPos firstRib(EntitySpiderQueen q){
-        State s=fights.get(q);return s==null||s.ribs.isEmpty()?null:s.ribs.get(0);
-    }
-    static BlockPos firstStep(EntitySpiderQueen q){
-        State s=fights.get(q);return s==null||s.move!=RING||s.blocks.isEmpty()?null:s.blocks.get(0);
-    }
     static boolean choose(EntitySpiderQueen q,WorldServer w,EntityPlayerMP target,List<EntityPlayerMP> players,int phase,long now){
         if(target==null||!q.combatant(target)||q.variant()!=QueenVariant.VOID)return false;
         State s=fights.computeIfAbsent(q,key->new State(key,w));

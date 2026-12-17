@@ -251,6 +251,87 @@ final class MercenaryRenderers {
                         GlStateManager.popMatrix();
                     }
                     break;
+                case EntityMercFx.QUAKE: {
+                    float front = .8F + Math.min(age, 18) * .48F, fade = Math.min(1, (22 - age) / 6F);
+                    if (fade <= 0) break;
+                    GlStateManager.translate(0, .1, 0);
+                    sealBand(b, front, .55F, 0, 360, .72F, 1F, .36F, .75F * fade);
+                    sealBand(b, front * .8F, .22F, 0, 360, .5F, .85F, .25F, .4F * fade);
+                    for (int i = 0; i < 18; i++) {
+                        GlStateManager.pushMatrix();
+                        double a = i * Math.PI / 9;
+                        GlStateManager.translate(Math.sin(a) * front, .35 * fade, Math.cos(a) * front);
+                        GlStateManager.rotate((float) Math.toDegrees(a), 0, 1, 0);
+                        GlStateManager.scale(1, 2.4, 1);
+                        crystal(b, (.17F + i % 3 * .04F) * fade, .62F, .95F, .28F, .9F * fade);
+                        GlStateManager.popMatrix();
+                    }
+                    break;
+                }
+                case EntityMercFx.RAIN: {
+                    float t = age - fx.delay();
+                    if (t < 0) break;
+                    GlStateManager.translate(0, .08, 0);
+                    float fade = Math.min(1, (36 - t) / 10F);
+                    if (fade <= 0) break;
+                    if (t < 22) {
+                        sealBand(b, 1.35F, .12F, 0, 360, 1F, .85F, .35F, .3F + t / 22F * .65F);
+                        sealBand(b, .15F + 1.15F * t / 22F, .1F, 0, 360, 1F, .95F, .6F, .8F);
+                    } else sealBand(b, 1.35F, .22F, 0, 360, 1F, .85F, .35F, .65F * fade);
+                    if (t > 16) for (int i = 0; i < 7; i++) {
+                        float fall = Math.min(1, (t - 16 - i % 3) / 6F);
+                        if (fall < 0) continue;
+                        GlStateManager.pushMatrix();
+                        double a = i * 2.4;
+                        float out = i == 0 ? 0 : .3F + i % 3 * .38F;
+                        GlStateManager.translate(Math.sin(a) * out, .55 + (1 - fall * fall) * 9, Math.cos(a) * out);
+                        GlStateManager.scale(1, fall < 1 ? 7 : 3.2, 1);
+                        crystal(b, .085F, 1F, .93F, .6F, .95F * fade);
+                        GlStateManager.popMatrix();
+                    }
+                    break;
+                }
+                case EntityMercFx.KNIFE: {
+                    float along = (float) Math.toDegrees(Math.atan2(fx.motionX, fx.motionZ));
+                    float down = (float) -Math.toDegrees(Math.atan2(fx.motionY, Math.sqrt(fx.motionX * fx.motionX + fx.motionZ * fx.motionZ)));
+                    GlStateManager.rotate(along, 0, 1, 0);
+                    GlStateManager.rotate(down, 1, 0, 0);
+                    for (int i = 0; i < 6; i++) {
+                        GlStateManager.pushMatrix();
+                        GlStateManager.translate(0, 0, .3 - i * .17);
+                        GlStateManager.rotate(90, 1, 0, 0);
+                        crystal(b, i == 0 ? .11F : .055F - i * .007F, .82F, .48F, 1F, i == 0 ? 1F : .75F - i * .11F);
+                        GlStateManager.popMatrix();
+                    }
+                    break;
+                }
+                case EntityMercFx.ROOT: {
+                    float rootAge = age - fx.delay();
+                    if (rootAge < 0) break;
+                    GlStateManager.translate(0, .08, 0);
+                    if (rootAge < 20) {
+                        float t = rootAge / 20F;
+                        sealBand(b, 1.35F, .12F, 0, 360, .55F, 1F, .3F, .35F + t * .6F);
+                        sealBand(b, .15F + 1.15F * t, .1F, 0, 360, .85F, 1F, .45F, .8F);
+                    } else {
+                        float up = Math.min(1, (rootAge - 20) / 4F), fade = Math.min(1, (42 - rootAge) / 10F);
+                        if (fade <= 0) break;
+                        up = 1 - (1 - up) * (1 - up);
+                        sealBand(b, 1.35F, .2F, 0, 360, .55F, 1F, .3F, .6F * fade);
+                        for (int i = 0; i < 9; i++) {
+                            GlStateManager.pushMatrix();
+                            double a = i * 2.4;
+                            float out = i == 0 ? 0 : .35F + i % 3 * .38F, tall = (2.6F - out * 1.1F) * up * fade;
+                            GlStateManager.translate(Math.sin(a) * out, tall * .5, Math.cos(a) * out);
+                            GlStateManager.rotate((float) Math.toDegrees(a), 0, 1, 0);
+                            GlStateManager.rotate(out * 22, 1, 0, 0);
+                            GlStateManager.scale(1, Math.max(.05F, tall / .42F), 1);
+                            crystal(b, .14F, i % 2 == 0 ? .62F : .42F, i % 2 == 0 ? .95F : .7F, .2F, .9F * fade);
+                            GlStateManager.popMatrix();
+                        }
+                    }
+                    break;
+                }
                 case EntityMercFx.MEND:
                 case EntityMercFx.GROVE:
                 case EntityMercFx.VEIL:

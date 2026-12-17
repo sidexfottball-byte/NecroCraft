@@ -133,7 +133,6 @@ public final class LairSoundscape {
         return SCENES[Scene.GREEN_ENTRY.ordinal() + 2 * zone + (zone != 5 && battle ? 1 : 0)];
     }
 
-    private static final Scene[] ROOM_SCENES = {Scene.MOSS, Scene.VENOM, Scene.NEST, Scene.GUARD};
     private static final SoundEvent[] ROOM_SOUNDS = {DRIP, ACID_BUBBLES, SILK_RUSTLE, GUARD_STEPS, ARENA_ECHO};
     private static final Map<EntityPlayerMP, Scene> LAST_SCENE = new WeakHashMap<>();
 

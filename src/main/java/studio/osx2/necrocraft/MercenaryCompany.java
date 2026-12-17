@@ -131,7 +131,7 @@ public final class MercenaryCompany {
         for (EntityGate tear : player.world.getEntitiesWithinAABB(EntityGate.class, player.getEntityBoundingBox().grow(20, 8, 20))) {
             if (tear.exit() || tear.penalty() || progress.system.getInteger(ASKED) == tear.gateId + 1) continue;
             GateData.Gate gate = GateData.get(player.getServer().getWorld(0)).gates.get(tear.gateId);
-            if (gate == null || gate.cleared || gate.private_() || gate.marshal) continue;
+            if (gate == null || gate.cleared || gate.private_() || gate.marshal || gate.rescue) continue;
             progress.system.setInteger(ASKED, tear.gateId + 1);
             if (player.getRNG().nextInt(100) < 45) gather(player, tear.getPosition(), gate.rank);
         }
@@ -182,6 +182,27 @@ public final class MercenaryCompany {
         player.world.spawnEntity(hand);
         accept(player);
         return 0;
+    }
+
+    /** A squad brought out of a gate signs on for nothing. False if the player already leads or is being offered another. */
+    static boolean rescued(EntityPlayerMP player, String[] names) {
+        if (record(player) != null || !waiting(player).isEmpty()) return false;
+        UUID squad = UUID.randomUUID();
+        for (int i = 0; i < names.length; i++) {
+            EntityMercenary hand = EntityMercenary.create(player.world, i * 2);
+            double angle = Math.toRadians(player.rotationYaw) + (i - 1) * .9;
+            hand.setLocationAndAngles(player.posX - Math.sin(angle) * 2, player.posY, player.posZ + Math.cos(angle) * 2, player.rotationYaw + 180, 0);
+            hand.renderYawOffset = hand.rotationYawHead = hand.rotationYaw;
+            hand.enablePersistence();
+            hand.setCustomNameTag(names[i]);
+            hand.waitAt(squad, player.getUniqueID(), i);
+            hand.getEntityData().setInteger("MercRank", 0);
+            hand.getEntityData().setBoolean("MercTavernOffer", true);
+            hand.getEntityData().setBoolean("MercBad", false);
+            player.world.spawnEntity(hand);
+        }
+        accept(player);
+        return record(player) != null;
     }
 
     private static void muster(EntityPlayerMP player, BlockPos at, int rank, int count, boolean wild, boolean bad) {

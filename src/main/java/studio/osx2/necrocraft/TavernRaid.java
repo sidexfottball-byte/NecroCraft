@@ -291,6 +291,7 @@ public final class TavernRaid extends WorldSavedData {
 
     /** The host's thanks: always some emeralds, and a rune or a piece of rare armour. */
     private static void thank(EntityPlayerMP p, EntityLivingBase host) {
+        TavernRep.add(p, TavernRep.RAID);
         List<ItemStack> gifts = new ArrayList<ItemStack>();
         gifts.add(new ItemStack(Items.EMERALD, 6 + p.getRNG().nextInt(7)));
         ItemStack rare = ItemStack.EMPTY;

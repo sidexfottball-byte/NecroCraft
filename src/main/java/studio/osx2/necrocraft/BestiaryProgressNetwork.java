@@ -39,16 +39,10 @@ public final class BestiaryProgressNetwork {
         CHANNEL.registerMessage(ProgressHandler.class, Progress.class, 1, Side.CLIENT);
         CHANNEL.registerMessage(ArmyActionHandler.class, ArmyAction.class, 2, Side.SERVER);
         CHANNEL.registerMessage(RankUpgradeHandler.class, RankUpgrade.class, 3, Side.SERVER);
-        CHANNEL.registerMessage(RopeArrowRequestHandler.class, RopeArrowRequest.class, 8, Side.SERVER);
-        CHANNEL.registerMessage(ZombieCommandHandler.class, ZombieCommand.class, 9, Side.SERVER);
-        CHANNEL.registerMessage(SpiderCommandHandler.class, SpiderCommand.class, 10, Side.SERVER);
-        CHANNEL.registerMessage(CreeperCommandHandler.class, CreeperCommand.class, 16, Side.SERVER);
         CHANNEL.registerMessage(ArmyMenuQueryHandler.class, ArmyMenuQuery.class, 17, Side.SERVER);
         CHANNEL.registerMessage(ArmyMenuResultHandler.class, ArmyMenuResult.class, 18, Side.CLIENT);
-        CHANNEL.registerMessage(RecallOneHandler.class, RecallOne.class, 19, Side.SERVER);
         CHANNEL.registerMessage(TameQueenHandler.class, TameQueen.class, 20, Side.SERVER);
         CHANNEL.registerMessage(LairSceneHandler.class, LairSceneMessage.class, 22, Side.CLIENT);
-        CHANNEL.registerMessage(CaveCommandHandler.class, CaveCommand.class, 23, Side.SERVER);
         CHANNEL.registerMessage(ParrotCommandHandler.class, ParrotCommand.class, 24, Side.SERVER);
         CHANNEL.registerMessage(ParrotScoutHandler.class, ParrotScout.class, 25, Side.CLIENT);
         CHANNEL.registerMessage(QueenGripHandler.class, QueenGrip.class, 26, Side.CLIENT);
@@ -519,10 +513,6 @@ public final class BestiaryProgressNetwork {
         CHANNEL.sendToServer(new SystemAction(action, quest));
     }
 
-    public static void requestSummon(ServantType type) {
-        CHANNEL.sendToServer(new ArmyAction(false, type));
-    }
-
     private static boolean canAssign(BestiaryProgress p,ServantType type) {
         return type.isEnabled() && p.hasUnlocked(type.id) && (!type.isQueen() || p.hasTamedQueen(type.queenVariant));
     }
@@ -815,9 +805,6 @@ public final class BestiaryProgressNetwork {
     public static void requestQueenTaming(QueenVariant variant) { CHANNEL.sendToServer(new TameQueen(variant)); }
 
     public static void requestPersonalSkill(PersonalSkill skill, int movement) { CHANNEL.sendToServer(new CastRitual(skill.ordinal(), -1 - (movement & 15))); }
-    public static void requestKnifeTrial(boolean offer) { CHANNEL.sendToServer(new CastRitual(PersonalSkill.KNIFE.ordinal(), offer ? 101 : 100)); }
-    public static void requestSkillSlot(PersonalSkill skill, int slot) { CHANNEL.sendToServer(new CastRitual(skill.ordinal(), slot)); }
-    public static void clearSkillSlot(int slot) { CHANNEL.sendToServer(new CastRitual(255, slot)); }
 
     public static final class CastRitual implements IMessage {
         private int id, slot;
@@ -853,35 +840,6 @@ public final class BestiaryProgressNetwork {
 
     public static void requestRecall() {
         CHANNEL.sendToServer(new ArmyAction(true, null));
-    }
-
-    public static void requestRecallOne(UUID id) {
-        CHANNEL.sendToServer(new RecallOne(id));
-    }
-
-    public static final class RecallOne implements IMessage {
-        private UUID servant;
-
-        public RecallOne() {}
-
-        private RecallOne(UUID servant) { this.servant = servant; }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) { servant = new UUID(buffer.readLong(), buffer.readLong()); }
-
-        @Override
-        public void toBytes(ByteBuf buffer) {
-            buffer.writeLong(servant.getMostSignificantBits());
-            buffer.writeLong(servant.getLeastSignificantBits());
-        }
-    }
-
-    public static final class RecallOneHandler implements IMessageHandler<RecallOne, IMessage> {
-        @Override
-        public IMessage onMessage(RecallOne message, MessageContext context) {
-            onServer(context, player -> Servants.recallOne(player, message.servant));
-            return null;
-        }
     }
 
     public static void requestArmyMenu(int requestId, int entityId) {
@@ -970,76 +928,6 @@ public final class BestiaryProgressNetwork {
 
     public static void requestRank(ResourceLocation mob, int skill) {
         CHANNEL.sendToServer(new RankUpgrade(mob, skill));
-    }
-
-    public static void requestRopeArrow() {
-        CHANNEL.sendToServer(new RopeArrowRequest());
-    }
-
-    public static void requestZombieSkill(int slot) {
-        CHANNEL.sendToServer(new ZombieCommand(slot));
-    }
-
-    public static void requestCreeperSkill(int slot, boolean alternate) {
-        CHANNEL.sendToServer(new CreeperCommand(slot, alternate));
-    }
-
-    public static final class CreeperCommand implements IMessage {
-        private int slot;
-        private boolean alternate;
-
-        public CreeperCommand() {}
-
-        private CreeperCommand(int slot, boolean alternate) {
-            this.slot = slot;
-            this.alternate = alternate;
-        }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) {
-            slot = buffer.readUnsignedByte();
-            alternate = buffer.readBoolean();
-        }
-
-        @Override
-        public void toBytes(ByteBuf buffer) {
-            buffer.writeByte(slot);
-            buffer.writeBoolean(alternate);
-        }
-    }
-
-    public static final class CreeperCommandHandler implements IMessageHandler<CreeperCommand, IMessage> {
-        @Override
-        public IMessage onMessage(CreeperCommand message, MessageContext context) {
-            onServer(context, player -> CreeperSkills.command(player, message.slot, message.alternate));
-            return null;
-        }
-    }
-
-    public static void requestSpiderSkill(int slot) {
-        CHANNEL.sendToServer(new SpiderCommand(slot));
-    }
-
-    public static final class SpiderCommand implements IMessage {
-        private int slot;
-
-        public SpiderCommand() {}
-
-        private SpiderCommand(int slot) { this.slot = slot; }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
-
-        @Override
-        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
-    }
-
-    public static final class SpiderCommandHandler implements IMessageHandler<SpiderCommand, IMessage> {
-        @Override
-        public IMessage onMessage(SpiderCommand message, MessageContext context) {
-            onServer(context, player -> SpiderSkills.command(player, message.slot));
-            return null;
-        }
     }
 
     static void sendQueenGrip(EntityPlayerMP player, long gripId, int progress, int ticksLeft, boolean steady) {
@@ -1173,54 +1061,6 @@ public final class BestiaryProgressNetwork {
         @Override
         public IMessage onMessage(ParrotScout message, MessageContext context) {
             ParrotScoutCamera.receive(message.entityId, message.ticks);
-            return null;
-        }
-    }
-
-    public static void requestCaveSkill(int slot) {
-        CHANNEL.sendToServer(new CaveCommand(slot));
-    }
-
-    public static final class CaveCommand implements IMessage {
-        private int slot;
-
-        public CaveCommand() {}
-
-        private CaveCommand(int slot) { this.slot = slot; }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
-
-        @Override
-        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
-    }
-
-    public static final class CaveCommandHandler implements IMessageHandler<CaveCommand, IMessage> {
-        @Override
-        public IMessage onMessage(CaveCommand message, MessageContext context) {
-            onServer(context, player -> CaveSpiderSkills.command(player, message.slot));
-            return null;
-        }
-    }
-
-    public static final class ZombieCommand implements IMessage {
-        private int slot;
-
-        public ZombieCommand() {}
-
-        private ZombieCommand(int slot) { this.slot = slot; }
-
-        @Override
-        public void fromBytes(ByteBuf buffer) { slot = buffer.readUnsignedByte(); }
-
-        @Override
-        public void toBytes(ByteBuf buffer) { buffer.writeByte(slot); }
-    }
-
-    public static final class ZombieCommandHandler implements IMessageHandler<ZombieCommand, IMessage> {
-        @Override
-        public IMessage onMessage(ZombieCommand message, MessageContext context) {
-            onServer(context, player -> ZombieSkills.command(player, message.slot));
             return null;
         }
     }
@@ -1364,22 +1204,6 @@ public final class BestiaryProgressNetwork {
     public static final class ModeRequestHandler implements IMessageHandler<ModeRequest, IMessage> {
         @Override public IMessage onMessage(ModeRequest message, MessageContext context) {
             onServer(context, AutoSkills::cycleMode);
-            return null;
-        }
-    }
-
-    public static final class RopeArrowRequest implements IMessage {
-        @Override
-        public void fromBytes(ByteBuf buffer) {}
-
-        @Override
-        public void toBytes(ByteBuf buffer) {}
-    }
-
-    public static final class RopeArrowRequestHandler implements IMessageHandler<RopeArrowRequest, IMessage> {
-        @Override
-        public IMessage onMessage(RopeArrowRequest message, MessageContext context) {
-            onServer(context, SkeletonArrowSkills::activateRope);
             return null;
         }
     }

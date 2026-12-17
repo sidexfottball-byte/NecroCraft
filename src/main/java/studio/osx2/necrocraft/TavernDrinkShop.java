@@ -23,8 +23,9 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /** The client selects a drink, never its price, owner, contents or amount. */
 public final class TavernDrinkShop {
-    public static final int OPEN=0, BOUGHT=1, POOR=2, FULL=3, CLOSED=4, WAIT=5;
-    public static final int HIRE=3, LEAVE=4;
+    public static final int OPEN=0, BOUGHT=1, POOR=2, FULL=3, CLOSED=4, WAIT=5, LOCKED=6;
+    public static final int HIRE=20, LEAVE=21;
+    private static boolean known(int action){return action==HIRE||action==LEAVE||action>=0&&action<TavernDrinkItem.kindCount();}
     private static final Map<EntityPlayerMP,Offer> OFFERS=new WeakHashMap<>();
     private static final SimpleNetworkWrapper NET=NetworkRegistry.INSTANCE.newSimpleChannel("necro_tav_drinks");
     private static final long SESSION_TICKS=1200L;
@@ -63,7 +64,7 @@ public final class TavernDrinkShop {
         NET.sendTo(new Update(code,p.dimension,previous,token,kind,count),p);
     }
     public static void choose(long token,int action){
-        if(registered&&token!=0L&&action>=0&&action<=LEAVE)NET.sendToServer(new Request(token,action));
+        if(registered&&token!=0L&&known(action))NET.sendToServer(new Request(token,action));
     }
     private static void handle(EntityPlayerMP p,Request in){
         Offer o=OFFERS.get(p);
@@ -83,7 +84,7 @@ public final class TavernDrinkShop {
         }
         // Replays of the same click are rejected, including two packets processed in the same server tick.
         o.renew(now);
-        int code=now<o.buyAfter?WAIT:exchange(p.inventory,in.action);
+        int code=now<o.buyAfter?WAIT:in.action==TavernDrinkEffects.ROYAL&&TavernRep.rank(p)<2?LOCKED:exchange(p.inventory,in.action);
         if(code==BOUGHT){
             o.buyAfter=now+10L; // deliberate physical double clicks cannot buy twice, even after an ACK
             p.inventoryContainer.detectAndSendChanges();
@@ -134,7 +135,7 @@ public final class TavernDrinkShop {
             token=b.readLong();action=b.readUnsignedByte();
         }
         @Override public void toBytes(ByteBuf b){b.writeLong(token).writeByte(action);}
-        boolean valid(){return token!=0L&&action>=0&&action<=LEAVE;}
+        boolean valid(){return token!=0L&&known(action);}
     }
     public static final class RequestHandler implements IMessageHandler<Request,IMessage>{
         @Override public IMessage onMessage(Request input,MessageContext context){
@@ -167,7 +168,7 @@ public final class TavernDrinkShop {
             if(count<0||count>4096)return false;
             if(code==OPEN)return previous==0L&&token!=0L&&kind==-1;
             if(code==CLOSED)return previous!=0L&&token==0L&&kind==-1;
-            return (code>=BOUGHT&&code<=FULL||code==WAIT)&&previous!=0L&&token!=0L&&kind>=0&&kind<TavernDrinkItem.kindCount();
+            return (code>=BOUGHT&&code<=FULL||code==WAIT||code==LOCKED)&&previous!=0L&&token!=0L&&kind>=0&&kind<TavernDrinkItem.kindCount();
         }
     }
     public static final class UpdateHandler implements IMessageHandler<Update,IMessage>{

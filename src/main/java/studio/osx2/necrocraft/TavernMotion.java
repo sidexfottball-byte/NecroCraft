@@ -39,7 +39,7 @@ public class TavernMotion extends TileEntity{
         p=p*p*(3-2*p);
         return from+(to-from)*p;
     }
-    @Override public AxisAlignedBB getRenderBoundingBox(){return new AxisAlignedBB(pos).grow(1.5,2.1,1.5);}
+    @Override public AxisAlignedBB getRenderBoundingBox(){return new AxisAlignedBB(pos).grow(getBlockType()==TavernFurniture.QUEST_BOARD?3.3:1.5,getBlockType()==TavernFurniture.QUEST_BOARD?3.3:2.1,getBlockType()==TavernFurniture.QUEST_BOARD?3.3:1.5);}
     @Override public boolean shouldRefresh(World w,BlockPos p,IBlockState a,IBlockState b){return a.getBlock()!=b.getBlock();}
     @Override public NBTTagCompound writeToNBT(NBTTagCompound n){super.writeToNBT(n);n.setLong("Active",activity);n.setFloat("Signal",signal);n.setLong("Since",began);n.setFloat("From",from);n.setFloat("To",to);return n;}
     @Override public void readFromNBT(NBTTagCompound n){super.readFromNBT(n);activity=n.hasKey("Active")?n.getLong("Active"):-100;signal=n.getFloat("Signal");began=n.getLong("Since");from=n.getFloat("From");to=n.getFloat("To");}

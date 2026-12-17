@@ -43,8 +43,6 @@ public final class SwampLanternLight {
     private static final int REFRESH = 120;
     private static final int GRID = 2;
     private static final int MAX_FACES = 150;
-    private static final float HALO_RADIUS = 2.6F;
-    private static final int HALO_SEGMENTS = 18;
     private static final Map<BlockPos, Light> LAMPS = new HashMap<>();
     private static final List<Light> NEAREST = new ArrayList<>();
     private static WorldClient world;
@@ -227,36 +225,6 @@ public final class SwampLanternLight {
     private static float flicker(Light light, float partial) {
         double phase = (ticks + partial) * .21 + light.pos.getX() * .8 + light.pos.getZ() * .4;
         return .92F + .045F * (float) Math.sin(phase) + .03F * (float) Math.sin(phase * 2.7 + 1);
-    }
-
-    /** A soft sphere of green haze around the lantern: rings turned towards the viewer, smooth from core to rim. */
-    private static void halo(double dx, double dy, double dz, float opacity) {
-        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (length < .6) return;
-        double fx = dx / length, fy = dy / length, fz = dz / length;
-        double rx = fz, rz = -fx;
-        double rl = Math.sqrt(rx * rx + rz * rz);
-        if (rl < 1e-4) { rx = 1; rz = 0; rl = 1; }
-        rx /= rl; rz /= rl;
-        double ux = fy * rz, uy = fz * rx - fx * rz, uz = -fy * rx;
-        // Hide the haze as the viewer comes close, so it never covers the screen.
-        float near = MathHelper.clamp((float) (length - .6) / 1.8F, 0, 1);
-        float[] radius = {0, .35F, .7F, 1F};
-        float[] alpha = {1F, .55F, .16F, 0F};
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buffer = tess.getBuffer();
-        for (int ring = 0; ring < radius.length - 1; ring++) {
-            buffer.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION_COLOR);
-            for (int i = 0; i <= HALO_SEGMENTS; i++) {
-                double angle = i * Math.PI * 2 / HALO_SEGMENTS, c = Math.cos(angle), s = Math.sin(angle);
-                for (int edge = 0; edge < 2; edge++) {
-                    double r = radius[ring + edge] * HALO_RADIUS;
-                    buffer.pos(dx + (rx * c + ux * s) * r, dy + (uy * s) * r, dz + (rz * c + uz * s) * r)
-                            .color(.22F, .95F, .38F, alpha[ring + edge] * opacity * near).endVertex();
-                }
-            }
-            tess.draw();
-        }
     }
 
     private static final class Light {

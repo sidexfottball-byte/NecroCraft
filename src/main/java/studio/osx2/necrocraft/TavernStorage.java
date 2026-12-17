@@ -43,7 +43,8 @@ public final class TavernStorage extends TileEntity implements net.minecraft.inv
         default:return false;
         }
     }
-    private String station(){return getBlockType().getRegistryName().getResourcePath().substring(7);}
+    // The block may already be gone when we are asked (breakBlock runs after the new state is set), so "air" is a valid answer.
+    private String station(){String id=getBlockType().getRegistryName().getResourcePath();return id.startsWith("tavern_")?id.substring(7):"";}
     private void initialize(){
         if(!contents.isEmpty())return;
         int n;

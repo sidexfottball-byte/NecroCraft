@@ -39,7 +39,7 @@ put("throne",new AxisAlignedBB(0.0,0.0,0.09375,1.0,1.90625,0.90625),"U");
         put("sign_sword",new AxisAlignedBB(0.3125,0.0,-0.8125,0.6875,1.4375,1.0),"N U NU");
         put("menu_board",new AxisAlignedBB(-0.3125,0.0,0.125,1.3125,1.5,0.9375),"L R U LU RU");
         put("shield_wall",new AxisAlignedBB(-0.625,0.0625,0.6875,1.625,1.4375,1.0),"L R U LU RU");
-        put("quest_board",new AxisAlignedBB(-0.625,0.0,0.75,1.625,1.5,1.0),"L R U LU RU");
+        put("quest_board",new AxisAlignedBB(-2.0,0.0,0.8125,3.0,3.0,1.0),"-2:0 -1:0 1:0 2:0 -2:1 -1:1 0:1 1:1 2:1 -2:2 -1:2 0:2 1:2 2:2");
         put("tapestry",new AxisAlignedBB(0.01875,-1.8125,0.75,0.98125,1.0,0.975),"D DD");
         put("shutters",new AxisAlignedBB(0.0,0.0,0.058,2.0,1.98125,1.0),"U R RU");
         put("wardrobe",new AxisAlignedBB(0.0,0.0,0.0625,2.0,1.925,0.875),"U R RU");
@@ -52,6 +52,8 @@ put("throne",new AxisAlignedBB(0.0,0.0,0.09375,1.0,1.90625,0.90625),"U");
             cells=new BlockPos[a.length];
             for(int i=0;i<cells.length;i++){
                 String s=a[i];
+                int colon=s.indexOf(':');
+                if(colon>0){cells[i]=new BlockPos(Integer.parseInt(s.substring(0,colon)),Integer.parseInt(s.substring(colon+1)),0);continue;}
                 cells[i]=new BlockPos(s.contains("L")?-1:s.contains("R")?1:0,s.equals("DD")?-2:s.contains("D")?-1:s.contains("U")?1:0,s.contains("N")?-1:0);
             }
         }

@@ -42,6 +42,7 @@ final class TavernMotionRenderer extends TileEntitySpecialRenderer<TavernMotion>
     @Override public void render(TavernMotion tile,double x,double y,double z,float partial,int damage,float alpha){
         IBlockState s=tile.getWorld().getBlockState(tile.getPos());
         Block block=s.getBlock();
+        if(!TavernFurniture.isFurniture(block))return; // block replaced, tile entity not removed yet
         double now=tile.getWorld().getTotalWorldTime()+partial;
         boolean grand=TavernFurniture.grandModel(s,tile.getWorld(),tile.getPos());
         GlStateManager.pushMatrix();
@@ -50,6 +51,7 @@ final class TavernMotionRenderer extends TileEntitySpecialRenderer<TavernMotion>
         GlStateManager.translate(-.5,0,-.5);
         GlStateManager.disableLighting();
         try{
+            if(block==TavernFurniture.QUEST_BOARD && grand){bigBoard(tile);return;}
             if(block==TavernFurniture.SHUTTERS){
                 double h=grand?1.87:.89;
                 float angle=tile.progress(now)*104F;
@@ -86,6 +88,44 @@ final class TavernMotionRenderer extends TileEntitySpecialRenderer<TavernMotion>
             }
             if(block!=TavernFurniture.SHUTTERS)detail(tile,s,grand,now);
         }finally{GlStateManager.enableLighting();GlStateManager.popMatrix();}
+    }
+
+    private static final int[] NOTICE={0x6e8f3d,0xb0802a,0xa23b2c,0x6b3a8f,0x2f6f8f};
+    /** The great board: five blocks by three, every notice readable from the hall. Drawn for a north-facing block. */
+    private void bigBoard(TavernMotion tile){
+        box(tx("walnut"),-2,0.04,.90,3,2.98,1);
+        box(tx("oak"),-1.88,.16,.875,2.88,2.86,.905);
+        box(tx("brass"),-2,2.90,.855,3,2.98,.905);box(tx("brass"),-2,.04,.855,3,.12,.905);
+        box(tx("brass"),-2,.04,.855,-1.92,2.98,.905);box(tx("brass"),2.92,.04,.855,3,2.98,.905);
+        box(tx("walnut"),-1.55,2.44,.84,2.55,2.82,.88);
+        long day=tile.getWorld().getTotalWorldTime()/24000;
+        net.minecraft.client.gui.FontRenderer font=getFontRenderer();
+        write(font,net.minecraft.client.resources.I18n.format("necrocraft.board.title"),.5,2.76,.835,.031,0xffd27a,130,true,3);
+        int slots=studio.osx2.necrocraft.TavernJobs.SLOTS;
+        for(int slot=0;slot<slots;slot++){
+            // seen from the front, the first notice is on the left, which is the far +x side
+            double right=-1.82+(slots-1-slot)*.935, left=right+.875, mid=(left+right)/2;
+            double tilt=slot%2==0?0:.035;
+            box(tx("parchment"),right,.25+tilt,.855,left,2.34+tilt,.88);
+            box(tx("claret"),mid-.035,2.25+tilt,.835,mid+.035,2.32+tilt,.858);
+            write(font,net.minecraft.client.resources.I18n.format("necrocraft.board.slot."+slot),mid,2.21+tilt,.85,.0105,NOTICE[slot],80,true,2);
+            int used=write(font,studio.osx2.necrocraft.TavernJobs.cardTitle(tile.getPos(),day,slot),mid,1.93+tilt,.85,.0094,0x2b1a10,88,true,8);
+            write(font,studio.osx2.necrocraft.TavernJobs.cardPay(tile.getPos(),day,slot),mid,1.93+tilt-(used+1)*.094,.85,.0088,0x1f6b3a,92,true,7);
+        }
+    }
+    /** Writes wrapped text on a face looking north; returns the number of lines. */
+    private int write(net.minecraft.client.gui.FontRenderer font,String text,double midX,double topY,double z,double scale,int color,int wrap,boolean centred,int maxLines){
+        java.util.List<String> lines=font.listFormattedStringToWidth(text,wrap);
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(midX,topY,z);
+        GlStateManager.rotate(180,0,1,0);
+        GlStateManager.scale(scale,-scale,scale);
+        GlStateManager.enableBlend();
+        int n=Math.min(maxLines,lines.size());
+        for(int i=0;i<n;i++){String line=lines.get(i);font.drawString(line,centred?-font.getStringWidth(line)/2:0,i*10,color);}
+        GlStateManager.color(1,1,1,1);
+        GlStateManager.popMatrix();
+        return n;
     }
 
     void stock(TavernStorage t,IBlockState s,double now){

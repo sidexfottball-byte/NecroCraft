@@ -50,6 +50,31 @@ public final class TavernJobs {
 
     private TavernJobs() {}
 
+    /** Notices on the board: four jobs and the rescue of a lost squad. */
+    public static final int SLOTS = 5;
+
+    public static String cardTitle(BlockPos board, long day, int slot) {
+        if (slot == 4) return new TextComponentTranslation("necrocraft.tavern.job.rescue").getUnformattedText();
+        return offer(board, day, slot).title().getUnformattedText();
+    }
+
+    public static String cardPay(BlockPos board, long day, int slot) {
+        if (slot == 4) return new TextComponentTranslation("necrocraft.tavern.job.rescue.pay", TavernRescue.PAY, TavernRep.RESCUE).getUnformattedText();
+        Job job = offer(board, day, slot);
+        String text = new TextComponentTranslation("necrocraft.board.pay", job.emeralds, job.levels, repFor(slot)).getUnformattedText();
+        return job.rune ? text + " " + new TextComponentTranslation("necrocraft.tavern.job.rune").getUnformattedText() : text;
+    }
+
+    static int repFor(int slot) { return slot == 3 ? TavernRep.QUEEN_JOB : slot == 2 ? TavernRep.HARD_JOB : TavernRep.JOB; }
+
+    /** The job in hand, as one line for the board screen. */
+    public static String activeLine(NBTTagCompound a, EntityPlayer player) {
+        if (a.getBoolean("Rescue")) return new TextComponentTranslation("necrocraft.tavern.job.rescue").getUnformattedText();
+        Job job = jobOf(a);
+        int have = job.hunt ? a.getInteger("Have") : count(player, GOODS[job.what]);
+        return job.title().getUnformattedText() + " (" + Math.min(have, job.need) + "/" + job.need + ")";
+    }
+
     /** One offer on the board. */
     static final class Job {
         final boolean hunt;
@@ -109,34 +134,14 @@ public final class TavernJobs {
     static void board(World world, BlockPos pos, EntityPlayer player) {
         if (world.isRemote) return;
         NBTTagCompound a = active(player);
-        if (a != null) {
+        if (a != null && !a.getBoolean("Rescue")) {
             Job job = jobOf(a);
             if (job.hunt ? a.getInteger("Have") >= job.need : count(player, GOODS[job.what]) >= job.need) {
                 finish(world, pos, player, a, job);
                 return;
             }
-            int have = job.hunt ? a.getInteger("Have") : count(player, GOODS[job.what]);
-            player.sendMessage(new TextComponentTranslation("necrocraft.tavern.job.active", job.title(), have, job.need).setStyle(new Style().setColor(TextFormatting.YELLOW)));
-            player.sendMessage(button("necrocraft.tavern.job.abandon", "/necro_job abandon", TextFormatting.RED));
-            return;
         }
-        long day = world.getTotalWorldTime() / 24000;
-        player.sendMessage(new TextComponentTranslation("necrocraft.tavern.job.header").setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true)));
-        if (TavernFestival.on(world)) player.sendMessage(new TextComponentTranslation("necrocraft.tavern.fest.board").setStyle(new Style().setColor(TextFormatting.LIGHT_PURPLE)));
-        for (int slot = 0; slot < 4; slot++) {
-            Job job = offer(pos, day, slot);
-            ITextComponent line = new TextComponentString((slot == 3 ? "\u2605 " : (slot + 1) + ". "));
-            line.appendSibling(job.title());
-            line.appendSibling(new TextComponentTranslation("necrocraft.tavern.job.pay", job.emeralds, job.levels));
-            if (job.rune) line.appendSibling(new TextComponentTranslation("necrocraft.tavern.job.rune"));
-            line.appendText(" ");
-            line.appendSibling(button("necrocraft.tavern.job.take", "/necro_job accept " + slot + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ(), TextFormatting.GREEN));
-            player.sendMessage(line);
-        }
-    }
-
-    private static ITextComponent button(String key, String command, TextFormatting color) {
-        return new TextComponentTranslation(key).setStyle(new Style().setColor(color).setBold(true).setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command)));
+        TavernBoardNet.open(player, pos, a);
     }
 
     private static int count(EntityPlayer player, Item item) {
@@ -156,6 +161,7 @@ public final class TavernJobs {
             }
         }
         book(player).removeTag(KEY);
+        TavernRep.add(player, a.getInteger("Rep"));
         int emeralds = job.emeralds * (TavernFestival.on(world) ? 2 : 1);
         ItemStack pay = new ItemStack(Items.EMERALD, emeralds);
         if (!player.inventory.addItemStackToInventory(pay)) player.dropItem(pay, false);
@@ -192,17 +198,26 @@ public final class TavernJobs {
             EntityPlayerMP player = getCommandSenderAsPlayer(sender);
             if (args.length == 1 && args[0].equals("abandon")) {
                 book(player).removeTag(KEY);
+                TavernRescue.forget(player);
                 player.sendMessage(new TextComponentTranslation("necrocraft.tavern.job.dropped"));
                 return;
             }
             if (args.length != 5 || !args[0].equals("accept")) throw new CommandException("commands.generic.usage", getUsage(sender));
             if (active(player) != null) throw new CommandException("necrocraft.tavern.job.busy");
-            int slot = parseInt(args[1], 0, 3);
+            int slot = parseInt(args[1], 0, SLOTS - 1);
             BlockPos at = new BlockPos(parseInt(args[2]), parseInt(args[3]), parseInt(args[4]));
             if (player.getDistanceSq(at) > 12 * 12 || !(player.world.getBlockState(at).getBlock() == TavernFurniture.QUEST_BOARD))
                 throw new CommandException("necrocraft.tavern.job.far");
+            if (slot == 4) {
+                if (!TavernRescue.take(player, at)) throw new CommandException("necrocraft.tavern.job.rescue.no");
+                NBTTagCompound r = new NBTTagCompound();
+                r.setBoolean("Rescue", true);
+                book(player).setTag(KEY, r);
+                return;
+            }
             Job job = offer(at, player.world.getTotalWorldTime() / 24000, slot);
             NBTTagCompound a = new NBTTagCompound();
+            a.setInteger("Rep", repFor(slot));
             a.setBoolean("Hunt", job.hunt);
             a.setInteger("What", job.what);
             a.setInteger("Need", job.need);
@@ -215,10 +230,16 @@ public final class TavernJobs {
         }
     }
 
+    /** Called by the rescue when it is over, one way or the other. */
+    static void rescueOver(EntityPlayer player) {
+        NBTTagCompound a = active(player);
+        if (a != null && a.getBoolean("Rescue")) book(player).removeTag(KEY);
+    }
+
     /** Counts the kills of a hunt job, by the player or by a servant of theirs. */
     @SubscribeEvent
     public static void kills(LivingDeathEvent event) {
-        if (event.getEntity().world.isRemote || !(event.getEntityLiving() instanceof EntityLiving)) return;
+        if (event.getEntity().world.isRemote || !(event.getEntityLiving() instanceof EntityLiving) || event.getEntity().getEntityData().getBoolean(TavernArena.FOE)) return;
         Entity source = event.getSource().getTrueSource();
         EntityPlayerMP player = null;
         if (source instanceof EntityPlayerMP) player = (EntityPlayerMP) source;

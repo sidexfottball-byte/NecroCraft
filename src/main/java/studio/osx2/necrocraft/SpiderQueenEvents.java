@@ -138,10 +138,6 @@ public final class SpiderQueenEvents {
         }
     }
 
-    private static void tell(EntityPlayerMP player, String message, boolean actionBar) {
-        player.sendStatusMessage(new TextComponentTranslation("necrocraft.queen.rematch." + message), actionBar);
-    }
-
     private static boolean installArenaGate(WorldServer world, LairEntranceData data) {
         EnumFacing forward = data.forward;
         EnumFacing right = forward.rotateY();
@@ -200,8 +196,6 @@ public final class SpiderQueenEvents {
         }
         return false;
     }
-
-    static void explainRematch(EntityPlayerMP player) { tell(player, "hint", false); }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void capPhaseDamage(LivingDamageEvent event) {

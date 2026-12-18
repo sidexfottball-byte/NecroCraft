@@ -65,7 +65,7 @@ public final class ServantOwnerTags {
     @SubscribeEvent
     public static void draw(RenderWorldLastEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.world == null || mc.gameSettings.hideGUI || ServantTags.SHOWN.isEmpty()) return;
+        if (mc.world == null || mc.gameSettings.hideGUI || !ServantTags.company || ServantTags.SHOWN.isEmpty()) return;
         RenderManager manager = mc.getRenderManager();
         if (manager.options == null) return;
         float partial = event.getPartialTicks();

@@ -40,6 +40,9 @@ public final class ServantTags {
     /** Client side, by entity number. */
     public static final java.util.Map<Integer, Tag> SHOWN = new ConcurrentHashMap<>();
 
+    /** Client side: another player is on the server, so the signs over servants are worth showing. */
+    public static volatile boolean company;
+
     private ServantTags() {}
 
     public static void register() {
@@ -49,15 +52,16 @@ public final class ServantTags {
 
     @SubscribeEvent
     public static void tick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof EntityPlayerMP) || event.player.ticksExisted % 20 != 0) return;
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof EntityPlayerMP) || event.player.ticksExisted % 10 != 0) return;
         EntityPlayerMP player = (EntityPlayerMP) event.player;
-        // Alone there is nothing to mix up.
-        if (player.getServer() == null || player.getServer().getCurrentPlayerCount() < 2) return;
+        if (player.getServer() == null) return;
         send(player);
     }
 
     static void send(EntityPlayerMP player) {
         Tags message = new Tags();
+        // Alone there is nothing to mix up, so the signs stay off; the shadow tint is for everyone.
+        message.company = player.getServer().getCurrentPlayerCount() >= 2;
         for (EntityLiving pet : player.world.getEntitiesWithinAABB(EntityLiving.class, player.getEntityBoundingBox().grow(REACH))) {
             UUID owner = Servants.ownerOf(pet);
             if (owner == null || message.ids.size() >= MOST) continue;
@@ -71,11 +75,13 @@ public final class ServantTags {
     }
 
     public static final class Tags implements IMessage {
+        private boolean company;
         private final List<Integer> ids = new ArrayList<>();
         private final List<Boolean> mine = new ArrayList<>();
         private final List<String> owners = new ArrayList<>();
 
         @Override public void toBytes(ByteBuf buffer) {
+            buffer.writeBoolean(company);
             buffer.writeByte(ids.size());
             for (int i = 0; i < ids.size(); i++) {
                 buffer.writeInt(ids.get(i));
@@ -85,6 +91,7 @@ public final class ServantTags {
         }
 
         @Override public void fromBytes(ByteBuf buffer) {
+            company = buffer.readBoolean();
             int count = Math.min(MOST, buffer.readUnsignedByte());
             for (int i = 0; i < count; i++) {
                 ids.add(buffer.readInt());
@@ -97,6 +104,7 @@ public final class ServantTags {
     public static final class Handler implements IMessageHandler<Tags, IMessage> {
         @Override public IMessage onMessage(Tags message, MessageContext context) {
             long now = System.currentTimeMillis();
+            company = message.company;
             SHOWN.values().removeIf(tag -> tag.until < now);
             for (int i = 0; i < message.ids.size(); i++)
                 SHOWN.put(message.ids.get(i), new Tag(message.mine.get(i), message.owners.get(i)));

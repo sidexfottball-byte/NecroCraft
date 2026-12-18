@@ -84,6 +84,10 @@ final class MercenaryRenderers {
                 BlockbenchModel data = model(hunter);
                 if (data == null) return;
                 float partial = Math.max(0, Math.min(1, age - hunter.ticksExisted));
+                if (isBard(hunter)) {
+                    LornMotion.draw(hunter, data, speed, age, partial);
+                    return;
+                }
                 Playing now = playing.computeIfAbsent(entity, key -> new Playing());
                 String name = "idle";
                 double time = (age + hunter.getEntityId() * 7) / 20.0;
@@ -117,15 +121,6 @@ final class MercenaryRenderers {
                     time = step * ("run".equals(name) ? .0625 : .103);
                 } else {
                     now.running = false;
-                    if (isBard(hunter) && (hunter.onGround ||
-                            hunter.getRidingEntity() instanceof studio.osx2.necrocraft.EntityTavernSeat)
-                            && hunter.hurtTime == 0 && hunter.isSwingInProgress) {
-                        BlockbenchModel.Animation strum = data.animation("strum");
-                        if (strum != null && strum.length() > 0) {
-                            name = "strum";
-                            time = Math.max(0, Math.min(.999, hunter.getSwingProgress(partial))) * strum.length();
-                        }
-                    }
                 }
                 if (!name.equals(now.name)) {
                     now.from = now.name;

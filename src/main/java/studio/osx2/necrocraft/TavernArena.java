@@ -74,7 +74,7 @@ public final class TavernArena {
         }
     }
 
-    /** Digs the arena under a hall whose floor origin is {@code o}, with a stair down from beside the door. */
+    /** Digs the arena under a hall whose floor origin is {@code o}, with a stair down in the east corner under the gallery. */
     static void build(WorldServer w, BlockPos o) {
         net.minecraft.block.state.IBlockState brick = Blocks.STONEBRICK.getDefaultState();
         for (int x = -11; x <= 11; x++) for (int z = -5; z <= 11; z++) for (int y = -8; y <= -1; y++) {
@@ -94,14 +94,37 @@ public final class TavernArena {
         w.setBlockState(o.add(0, -8, -2), Blocks.EMERALD_BLOCK.getDefaultState(), 2);
         w.setBlockState(o.add(0, -7, -2), Blocks.LAPIS_BLOCK.getDefaultState(), 2);
         w.setBlockState(o.add(0, -6, -2), Blocks.GOLD_BLOCK.getDefaultState(), 2);
-        // the stair: it starts in the hall floor by the front wall and comes out in the arena
+        // the stair: it starts in the east corner of the hall, under the gallery, away from the aisle, runs west and comes out
+        // in the arena through its east wall
         net.minecraft.block.state.IBlockState step = Blocks.STONE_BRICK_STAIRS.getDefaultState()
-                .withProperty(net.minecraft.block.BlockStairs.FACING, net.minecraft.util.EnumFacing.NORTH);
-        for (int x = 6; x <= 7; x++) for (int i = 0; i <= 6; i++) {
-            int z = -8 + i, y = -i;
-            for (int up = y + 1; up <= Math.min(1, y + 3); up++) w.setBlockState(o.add(x, up, z), Blocks.AIR.getDefaultState(), 2);
+                .withProperty(net.minecraft.block.BlockStairs.FACING, net.minecraft.util.EnumFacing.EAST);
+        for (int z = 4; z <= 5; z++) for (int i = 0; i <= 6; i++) {
+            int x = 16 - i, y = -i;
+            for (int up = y + 1; up <= y + 3; up++) w.setBlockState(o.add(x, up, z), Blocks.AIR.getDefaultState(), 2);
             w.setBlockState(o.add(x, y, z), step, 2);
             for (int down = y - 1; down >= -7; down--) w.setBlockState(o.add(x, down, z), brick, 2);
+        }
+        gate(w, o, brick);
+    }
+
+    /**
+     * The mouth of the stair in the hall floor: paving, two posts with a lintel and two lanterns under it, and a rail along
+     * both sides of the opening, so that the way down reads as a doorway and not as a hole.
+     */
+    private static void gate(WorldServer w, BlockPos o, net.minecraft.block.state.IBlockState brick) {
+        net.minecraft.block.state.IBlockState fence = Blocks.DARK_OAK_FENCE.getDefaultState();
+        net.minecraft.block.state.IBlockState dark = Blocks.STONEBRICK.getStateFromMeta(1); // mossy
+        // paving in front of the top of the stair
+        for (int x = 16; x <= 18; x++) for (int z = 3; z <= 6; z++) if (!(x == 16 && (z == 4 || z == 5))) w.setBlockState(o.add(x, 0, z), brick, 2);
+        // the doorway at the head of the stair: clear what the hall put there, then posts and a lintel
+        for (int z = 3; z <= 6; z++) for (int y = 1; y <= 4; y++) w.setBlockState(o.add(16, y, z), Blocks.AIR.getDefaultState(), 2);
+        for (int y = 1; y <= 3; y++) { w.setBlockState(o.add(16, y, 3), dark, 2); w.setBlockState(o.add(16, y, 6), dark, 2); }
+        for (int z = 3; z <= 6; z++) w.setBlockState(o.add(16, 4, z), brick, 2);
+        for (int z : new int[]{4, 5}) w.setBlockState(o.add(16, 3, z), TavernFurniture.place("hanging_lantern", net.minecraft.util.EnumFacing.NORTH, true), 2);
+        // the opening in the floor is fenced along both long sides
+        for (int x = 13; x <= 15; x++) for (int z : new int[]{3, 6}) {
+            w.setBlockState(o.add(x, 1, z), fence, 2);
+            w.setBlockState(o.add(x, 0, z), brick, 2);
         }
     }
 

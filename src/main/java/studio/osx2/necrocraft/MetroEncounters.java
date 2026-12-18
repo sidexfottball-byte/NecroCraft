@@ -31,9 +31,18 @@ public final class MetroEncounters {
     private static final int[][] CLICKER_PADS={{-3,66,11},{2,66,11},{-4,65,13},{4,65,13},{0,65,14}};
     private MetroEncounters(){}
 
+    /** Players and the hired company together set the size of the wave: the more hands, the more of them. */
     static int headCount(int stage,int wave,int party){
-        if(stage==0)return 1+Math.max(1,Math.min(4,party));
-        return wave==0&&party>=3?2:1;
+        int p=Math.max(1,Math.min(6,party));
+        if(stage==0)return 1+Math.min(5,p);
+        if(wave==0)return (p>=2?2:1)+Math.min(3,Math.max(0,p-2));
+        return p>=5?3:p>=3?2:1; // idols: alone for one or two, then a thrower, then a guardian
+    }
+    /** The part a body plays in the wave: 1 the quick small one (for a coupler the hook), 2 the big one who drives the rest. */
+    static int roleOf(int stage,int wave,int i,int size){
+        if(stage==0)return size>=4&&i==size-1?2:i%3==2?1:0;
+        if(wave==0)return i==1?1:i==0&&size>=4?2:i>=2?(i==size-1&&size>=6?2:1):0;
+        return i==1?2:i==2?1:0;
     }
     static void resetWave(GateData.Gate gate){
         gate.metroWave=0;gate.metroRoster=0;gate.metroDone=0;
@@ -91,6 +100,9 @@ public final class MetroEncounters {
             g.spawned=true;
             data.markDirty();
             notifyRoom(w,g,g.stage==0?"vestibule":"platform");
+            int first=headCount(g.stage,g.metroWave,party);
+            if(first>=3||g.stage==1&&g.metroWave==0&&first>=2)
+                for(EntityPlayer p:w.playerEntities)if(playerOkay(p,g))p.sendMessage(new TextComponentTranslation("necrocraft.metro.works.roles"));
         }
         int size=headCount(g.stage,g.metroWave,party);
         if(g.metroRoster<size){
@@ -118,7 +130,7 @@ public final class MetroEncounters {
         }
         for(int i=0;i<live.length;i++){
             if(live[i]!=null||(g.metroDone&(1<<i))!=0)continue;
-            live[i]=spawn(w,g,i);
+            live[i]=spawn(w,g,i,party);
         }
         props(w,g,live);
         int all=(1<<g.metroRoster)-1;
@@ -133,14 +145,25 @@ public final class MetroEncounters {
             g.metroWave=1; // one unescorted idol, regardless of party size
             data.markDirty();
             notifyRoom(w,g,"idol");
+            if(headCount(1,1,party)>=2)
+                for(EntityPlayer p:w.playerEntities)if(playerOkay(p,g))p.sendMessage(new TextComponentTranslation("necrocraft.metro.works.idols"));
             props(w,g,new EntityLiving[0]);
             return false;
         }
         return true;
     }
 
-    private static EntityLiving spawn(WorldServer w,GateData.Gate g,int i){
-        EntityLiving mob=g.stage==0?new EntityMetroClicker(w):g.metroWave==0?new EntityMetroCoupler(w):new EntityStoneIdol(w);
+    private static EntityLiving spawn(WorldServer w,GateData.Gate g,int i,int party){
+        EntityLiving mob=g.stage==0?new EntityMetroClicker(w):g.metroWave==0?(i<2?new EntityMetroCoupler(w):new EntityMetroClicker(w)):new EntityStoneIdol(w);
+        int role=roleOf(g.stage,g.metroWave,i,g.metroRoster);
+        if(mob instanceof EntityMetroClicker)((EntityMetroClicker)mob).setRole(role,true);
+        else if(mob instanceof EntityMetroCoupler)((EntityMetroCoupler)mob).setRole(role,true);
+        else{
+            ((EntityStoneIdol)mob).setRole(role,true);
+            // the idol is tougher for every extra pair of hands in the hall
+            mob.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH).setBaseValue(mob.getMaxHealth()*(1+.25F*Math.min(3,Math.max(0,party-1))));
+            mob.setHealth(mob.getMaxHealth());
+        }
         mob.getEntityData().setInteger(GateDungeon.TAG,g.id);
         mob.getEntityData().setInteger(SLOT,i+1);
         mob.getEntityData().setInteger(STAGE,g.stage);
@@ -158,8 +181,11 @@ public final class MetroEncounters {
         if(g.stage==0){
             int[] p=CLICKER_PADS[i%CLICKER_PADS.length];
             mob.setLocationAndAngles(base(g.id)+p[0]+.5,p[1],p[2]+.5,180,0);
-        }else if(g.metroWave==0)mob.setLocationAndAngles(base(g.id)+15.5,66,chainZ(i)+1.55,180,0);
-        else mob.setLocationAndAngles(base(g.id)+.5,65,46.5,180,0);
+        }else if(g.metroWave==0){
+            if(i<2)mob.setLocationAndAngles(base(g.id)+15.5,66,chainZ(i)+1.55,180,0);
+            else mob.setLocationAndAngles(base(g.id)+.5+((i-2)%3-1)*3.0,65,40.5,180,0);
+        }
+        else mob.setLocationAndAngles(base(g.id)+.5+(i%2==1?-3.5:3.5)*((i+1)/2),65,46.5,180,0);
     }
 
     private static void done(EntityLiving actor,GateData.Gate gate){
@@ -284,6 +310,8 @@ public final class MetroEncounters {
         AxisAlignedBB area=new AxisAlignedBB(base(id)+from,65.8,9.85,base(id)+from+2,68.64,11.15);
         for(EntityLivingBase e:c.world.getEntitiesWithinAABB(EntityLivingBase.class,area))
             if(targetOkay(c,e))e.attackEntityFrom(DamageSource.causeMobDamage(c),2);
+            else if(e!=c&&e.isEntityAlive()&&(e instanceof EntityMetroClicker||e instanceof EntityMetroCoupler))
+                e.attackEntityFrom(DamageSource.causeMobDamage(c),5); // the rails do not tell their own from strangers
     }
     static boolean canCouple(EntityMetroCoupler self,GateData.Gate g,EntityLivingBase target){
         for(EntityMetroCoupler c:self.world.getEntitiesWithinAABB(EntityMetroCoupler.class,self.getEntityBoundingBox().grow(22,9,24)))

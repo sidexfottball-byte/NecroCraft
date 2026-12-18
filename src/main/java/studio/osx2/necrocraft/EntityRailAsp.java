@@ -58,6 +58,36 @@ public final class EntityRailAsp extends EntityMob {
     private static final DataParameter<Boolean> GIANT=EntityDataManager.createKey(EntityRailAsp.class,DataSerializers.BOOLEAN);
     private static final float HEAD_WIDTH=4.48F, HEAD_HEIGHT=5.1F;
     public boolean giant(){return dataManager.get(GIANT);}
+    private static final DataParameter<Integer> ROLE=EntityDataManager.createKey(EntityRailAsp.class,DataSerializers.VARINT);
+    /** The station master's young: 1 a scout (quick, brittle), 2 a bruiser (heavy, strikes with the tail first). */
+    public int role(){return dataManager.get(ROLE);}
+    private boolean escort(){return getEntityData().getBoolean("MetroEscort");}
+    void makeEscort(int r){
+        getEntityData().setBoolean("MetroEscort",true);
+        greeted=true;shownHints=0xFFFF;
+        setRole(r,true);
+        RoleSounds.play(this,r==1?RoleSounds.SCOUT:RoleSounds.BRUISER,1F,1F);
+    }
+    void setRole(int r,boolean heal){
+        dataManager.set(ROLE,r);
+        if(r==1){
+            getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(60);
+            getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.38);
+        }else if(r==2){
+            getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(150);
+            getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.22);
+            getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+            experienceValue=24;
+        }
+        if(heal)setHealth(getMaxHealth());
+    }
+    private boolean escortOver(){
+        if(!(world instanceof WorldServer)||world.getMinecraftServer()==null)return false;
+        WorldServer overworld=world.getMinecraftServer().getWorld(0);
+        if(overworld==null)return false;
+        GateData.Gate g=GateData.get(overworld).gates.get(instance());
+        return g==null||g.metroDefeated||g.cleared||g.broken;
+    }
     public double biteRadius(){return giant()?4.4:SNAP_RADIUS;}
     public double chargeHalfWidth(){return giant()?1.82:CHARGE_HALF_WIDTH;}
     public double snout(){return giant()?2.20:0;}
@@ -74,8 +104,9 @@ public final class EntityRailAsp extends EntityMob {
     public int poseStamp(){return dataManager.get(AT);}
     public int carrier(int slot){return dataManager.get(slot==0?TETHER_TAIL:slot<0?TETHER_LEFT:TETHER_RIGHT);}
     public float presentationYaw(double age){
-        if(pose()!=DAZED || age>=8)return attackYaw();
-        return dataManager.get(FROM_YAW)+(float)RailAspPose.smooth(age/8)
+        int span=pose()==DAZED?8:5;
+        if(pose()==EYE_RIDE || pose()==DEATH || age>=span)return attackYaw();
+        return dataManager.get(FROM_YAW)+(float)RailAspPose.smooth(age/span)
                 *MathHelper.wrapDegrees(attackYaw()-dataManager.get(FROM_YAW));
     }
     public int eyeRunAt(){return dataManager.get(EYE_RUN_AT);}
@@ -129,6 +160,7 @@ public final class EntityRailAsp extends EntityMob {
     @Override protected void entityInit() {
         super.entityInit();
         dataManager.register(GIANT,false);
+        dataManager.register(ROLE,0);
         dataManager.register(MODE,IDLE);
         dataManager.register(AT,0);
         dataManager.register(YAW,0F);
@@ -210,11 +242,11 @@ public final class EntityRailAsp extends EntityMob {
 
     @Nullable GateData.Gate activeGate(){
         if(!(world instanceof WorldServer) || world.provider.getDimension()!=GateSystem.ID || instance()<=0
-                || master()!=null || !getEntityData().getBoolean("NecroCraftGateBoss") || world.getMinecraftServer()==null)return null;
+                || master()!=null || !(getEntityData().getBoolean("NecroCraftGateBoss") || escort()) || world.getMinecraftServer()==null)return null;
         WorldServer overworld=world.getMinecraftServer().getWorld(0);
         if(overworld==null)return null;
         GateData.Gate gate=GateData.get(overworld).gates.get(instance());
-        return gate!=null && gate.rank==0 && !gate.private_() && gate.metro && !gate.metroDefeated && getUniqueID().equals(gate.metroBoss)
+        return gate!=null && gate.rank==0 && !gate.private_() && gate.metro && !gate.metroDefeated && (escort() || getUniqueID().equals(gate.metroBoss))
                 && gate.built && gate.spawned && !gate.broken && !gate.cleared
                 && gate.stage==gate.rooms().length-1 && inRoom(gate,posX,posY,posZ)
                 ? gate : null;
@@ -271,6 +303,8 @@ public final class EntityRailAsp extends EntityMob {
         dataManager.set(LENGTH,(float)length);
         dataManager.set(SIDE,side);
         dataManager.set(MODE,state);
+        if(role()!=0&&(state==CHARGE||state==SNAP||state==TAIL||state==TAIL_SLAM))
+            RoleSounds.play(this,role()==1?RoleSounds.SCOUT:RoleSounds.BRUISER,.7F,1F);
         crossed.clear();
         advanced=0;
         interrupted=false;
@@ -375,13 +409,63 @@ public final class EntityRailAsp extends EntityMob {
     private void finish(){
         int old=pose();
         rest=old==INTRO?9:old==CHARGE?18:old==TAIL?16:13;
+        if(role()==1)rest=rest*3/5;
         locked=null;
         state(IDLE,rotationYaw,0,0);
+    }
+
+    /** The owner's own summoned asp (never a gate boss or escort) can be ridden. */
+    @Nullable private EntityPlayerMP rider(){
+        if(world.isRemote || giant() || escort() || getPassengers().isEmpty() || !(getPassengers().get(0) instanceof EntityPlayerMP))return null;
+        EntityPlayerMP p=(EntityPlayerMP)getPassengers().get(0);
+        return p.getUniqueID().equals(Servants.ownerOf(this))?p:null;
+    }
+
+    @Override public boolean processInteract(EntityPlayer player,net.minecraft.util.EnumHand hand){
+        if(hand==net.minecraft.util.EnumHand.MAIN_HAND && !giant() && !escort() && !player.isSneaking() && isEntityAlive()
+                && player.getUniqueID().equals(Servants.ownerOf(this)) && !isBeingRidden() && !player.isRiding()){
+            if(!world.isRemote){
+                getNavigator().clearPath();setAttackTarget(null);
+                if(pose()!=IDLE)finish();
+                player.startRiding(this);
+            }
+            return true;
+        }
+        return super.processInteract(player,hand);
+    }
+
+    @Override public double getMountedYOffset(){return height*.75+.18;}
+    @Override public boolean shouldDismountInWater(Entity rider){return false;}
+
+    /** Steering: the rider's look is the heading, W/S/A/D the walk; climbs one block at a time and takes falls softly. */
+    private void steer(EntityPlayerMP p){
+        getNavigator().clearPath();
+        rotationYaw=prevRotationYaw=p.rotationYaw;renderYawOffset=rotationYawHead=p.rotationYaw;
+        rotationPitch=0;
+        stepHeight=1.05F;
+        fallDistance=0;p.fallDistance=0;
+        Vec3d look=p.getLook(1);
+        Vec3d fwd=new Vec3d(look.x,0,look.z).normalize(),side=new Vec3d(fwd.z,0,-fwd.x);
+        Vec3d dir=fwd.scale(p.moveForward).add(side.scale(p.moveStrafing));
+        motionX=motionZ=0;
+        if(dir.lengthSquared()<.001)return;
+        double speed=.34*Math.min(1,dir.lengthVector());
+        Vec3d mv=dir.normalize().scale(speed);
+        move(MoverType.SELF,mv.x,0,mv.z);
     }
 
     @Override protected void updateAITasks(){
         super.updateAITasks();
         if(world.isRemote || !isEntityAlive())return;
+        EntityPlayerMP riding=rider();
+        if(riding!=null){
+            if(pose()!=IDLE)finish();
+            if(getAttackTarget()!=null)setAttackTarget(null);
+            steer(riding);
+            return;
+        }
+        stepHeight=.6F;
+        if(escort() && ticksExisted>60 && ticksExisted%20==0 && escortOver()){setDead();return;}
         UUID owner=master();
         GateData.Gate gate=owner==null?activeGate():null;
         if(owner==null && gate==null) {
@@ -419,7 +503,7 @@ public final class EntityRailAsp extends EntityMob {
             double bite=biteRadius(),far=CHARGE_LIMIT+(giant()?snout():.45);
             if(ds>=(bite+.05)*(bite+.05) && ds<=far*far && startCharge(target,yaw,gate,owner))return;
             if(ds<=bite*bite) {
-                if(gate!=null && last!=TAIL && ds>=.55*.55 && (last==SNAP || getHealth()<getMaxHealth()*.5F))
+                if(gate!=null && last!=TAIL && ds>=.55*.55 && (last==SNAP || role()==2 || getHealth()<getMaxHealth()*.5F))
                     startTail(target,yaw,gate);
                 else startSnap(target,yaw,gate);
                 return;
@@ -516,6 +600,8 @@ public final class EntityRailAsp extends EntityMob {
             double x=side(rel,d)*tailSide(),z=forward(rel,d);
             if(x>=TAIL_SIDE_MIN && x<=sweepOuter() && z>=sweepBack() && z<=sweepFront())hit(e,5.5F);
         }
+        // a young bruiser's tail also cracks the sleepers: the floor round him erupts a moment after
+        if(escort() && role()==2)RailAspFight.ring(this,1);
     }
 
     private AxisAlignedBB area(double radius){
@@ -523,7 +609,7 @@ public final class EntityRailAsp extends EntityMob {
     }
 
     private void hit(EntityLivingBase target,float amount){
-        target.attackEntityFrom(DamageSource.causeMobDamage(this),amount);
+        target.attackEntityFrom(DamageSource.causeMobDamage(this),amount+(role()==2?2F:0F));
     }
 
     @Override public boolean attackEntityFrom(DamageSource source,float amount) {
@@ -575,6 +661,7 @@ public final class EntityRailAsp extends EntityMob {
         n.setBoolean("MetroAspGreeted",greeted);
         n.setInteger("MetroAspHints",shownHints);
         n.setInteger("MetroAspEyeScars",fight.scars());
+        n.setInteger("MetroAspRole",role());
     }
 
     @Override public void readEntityFromNBT(NBTTagCompound n) {
@@ -586,5 +673,6 @@ public final class EntityRailAsp extends EntityMob {
         fight.restore(n.getInteger("MetroAspEyeScars"));
         state(IDLE,rotationYaw,0,0);
         rest=14;
+        if(n.getInteger("MetroAspRole")!=0)setRole(n.getInteger("MetroAspRole"),false);
     }
 }

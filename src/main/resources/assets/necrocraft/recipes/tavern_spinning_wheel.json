@@ -1,1 +1,0 @@
-{"type":"minecraft:crafting_shaped","pattern":["SPS","P P","N N"],"key":{"S":{"item":"minecraft:stick"},"P":{"item":"minecraft:planks","data":32767},"N":{"item":"minecraft:string"}},"result":{"item":"necrocraft:tavern_spinning_wheel"}}

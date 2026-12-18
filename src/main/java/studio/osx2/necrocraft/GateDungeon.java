@@ -79,15 +79,21 @@ final class GateDungeon {
     static EntityLiving minion(World world, int rank, boolean idol) {
         EntityLiving mob;
         int pick = world.rand.nextInt(3);
-        // Goblins have moved in behind the gates: all of those of their own rank, half in the other lower ones, a quarter higher up.
-        if (rank == GateRules.GOBLIN || world.rand.nextInt(rank < 3 ? 2 : 4) == 0) mob = goblin(world);
+        // E and D have packs of their own (the station idols and hounds, the hunt wolves): no goblins, spiders, zombies or skeletons there.
+        // Goblins hold all of their own rank and a quarter of the ranks above it.
+        if (rank == 0) mob = idol || pick == 0 ? new EntityStoneIdol(world) : new EntityTrailFang(world);
+        else if (rank == 1) mob = new EntityTrailFang(world);
+        else if (rank == GateRules.GOBLIN || world.rand.nextInt(4) == 0) mob = goblin(world);
         else switch (rank) {
-            case 0: mob = pick == 0 ? new EntitySpider(world) : idol ? new EntityStoneIdol(world) : new EntityZombie(world); break;
-            case 1: mob = pick == 0 ? new EntitySkeleton(world) : pick == 1 ? new EntitySpider(world) : new EntityHusk(world); break;
             case 3: mob = pick == 0 ? new EntityWitherSkeleton(world) : pick == 1 ? new EntityVindicator(world) : new EntityAcidSpider(world); break;
             case 4: mob = pick == 0 ? new EntityWitherSkeleton(world) : pick == 1 ? new EntityShieldbearerSpider(world) : new EntityScorpionSpider(world); break;
             default: mob = pick == 0 ? new EntityVindicator(world) : pick == 1 ? new EntityHammerSpider(world) : new EntityScorpionSpider(world);
         }
+        return prepare(mob, rank);
+    }
+
+    /** Weapons and the strength of a gate of this rank. */
+    static EntityLiving prepare(EntityLiving mob, int rank) {
         arm(mob);
         scale(mob, SharedMonsterAttributes.FOLLOW_RANGE, 3);
         double power = 1 + rank * .35;
@@ -95,6 +101,26 @@ final class GateDungeon {
         scale(mob, SharedMonsterAttributes.ATTACK_DAMAGE, 1 + rank * .15);
         mob.setHealth(mob.getMaxHealth());
         return mob;
+    }
+
+    /**
+     * The tribe behind a C gate, by hall, the way the elves are laid out: spears and trappers at the door, defenders in the
+     * later halls, a shaman closing the last hall, and the king's guard of shield, spear and shaman around his throne.
+     */
+    static EntityLiving goblinSlot(World world, GateData.Gate gate, boolean boss, int index) {
+        int last = gate.rooms().length - 1;
+        EntityLiving mob;
+        if (boss) {
+            int k = Math.max(0, index - 1) % 3;
+            mob = k == 0 ? new EntityGoblinDefender(world) : k == 1 ? new EntityGoblinWarrior(world) : new EntityGoblinShaman(world);
+        } else if (gate.stage == last - 1 && gate.waiting == 0 && index == 0) mob = new EntityGoblinShaman(world);
+        else if (gate.stage == Math.max(1, last / 2) && gate.waiting == 0 && index == 0) mob = new EntityGoblinDefender(world);
+        else if (gate.stage <= 1) mob = index % 2 == 0 ? new EntityGoblinWarrior(world) : new EntityGoblinTrapper(world);
+        else {
+            int k = index % 3;
+            mob = k == 0 ? new EntityGoblinWarrior(world) : k == 1 ? new EntityGoblinDefender(world) : new EntityGoblinTrapper(world);
+        }
+        return prepare(mob, gate.rank);
     }
 
     private static EntityLiving goblin(World world) {
@@ -107,8 +133,8 @@ final class GateDungeon {
     static EntityLiving boss(World world, int rank) {
         EntityLiving mob;
         switch (rank) {
-            case 0: mob = new EntityHusk(world); break;
-            case 1: mob = new EntitySkeleton(world); break;
+            case 0: mob = new EntityThreshold(world); break;
+            case 1: mob = new EntityBellMane(world); break;
             case GateRules.GOBLIN: mob = new EntityGoblinKing(world); break;
             case 3: mob = new EntityWitherSkeleton(world); break;
             case 4: mob = new EntityHammerSpider(world); break;
@@ -193,6 +219,18 @@ final class GateDungeon {
             if (world.getBlockState(above).getBlock() != EntityHollowMoon.COPPER) break;
             world.setBlockToAir(above);
         }
+    }
+
+    /** A bigger company brings more home: a little extra in the chest for every other hand that fought. */
+    static void partyBonus(World world, BlockPos pos, int extra) {
+        if (extra <= 0) return;
+        TileEntity tile = world.getTileEntity(pos);
+        if (!(tile instanceof TileEntityChest)) return;
+        TileEntityChest chest = (TileEntityChest) tile;
+        int n = Math.min(5, extra);
+        chest.setInventorySlotContents(18, new ItemStack(Items.EMERALD, 4 * n));
+        chest.setInventorySlotContents(19, new ItemStack(Items.GOLD_INGOT, 2 * n));
+        chest.setInventorySlotContents(20, new ItemStack(Items.EXPERIENCE_BOTTLE, 2 * n));
     }
 
     static void reward(World world, BlockPos pos, int rank) {

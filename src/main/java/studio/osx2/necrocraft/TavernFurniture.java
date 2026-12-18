@@ -91,7 +91,6 @@ public final class TavernFurniture {
     public static final Block CANDELABRA = add("tavern_candelabra", Kind.LIGHT, b(2.6, 0, 4.5, 13.4, 14, 11.5), 0, 13, false);
     public static final Block SCONCE = add("tavern_sconce", Kind.LIGHT, b(5, 5, 8.8, 11, 14, 15), 0, 13, false);
     public static final Block CANDLE_PLATE = add("tavern_candle_plate", Kind.LIGHT, b(4, 0, 4, 12, 6, 12), 0, 10, false);
-    public static final Block BRAZIER = add("tavern_brazier", Kind.LIGHT, b(1.5, 0, 1.5, 14.5, 15.5, 14.5), 0, 15, true);
     public static final Block SIGN_MUG = add("tavern_sign_mug", Kind.PLAIN, b(2.6, 3.6, 1.5, 13.4, 14.8, 16), 0, 0, false);
     public static final Block SIGN_SWORD = add("tavern_sign_sword", Kind.PLAIN, b(2.6, 3.6, 1.5, 13.4, 14.8, 16), 0, 0, false);
     public static final Block MENU_BOARD = add("tavern_menu_board", Kind.PLAIN, b(1.4, 0, 5, 14.6, 16, 11), 0, 0, true);
@@ -105,40 +104,19 @@ public final class TavernFurniture {
     public static final Block BED = add("tavern_bed", Kind.PLAIN, b(1,0,1,15,12,15), 0, 0, true);
     public static final Block HAY_BED = add("tavern_hay_bed", Kind.PLAIN, b(1,0,1.2,15,5,14.8), 0, 0, true);
     public static final Block CRADLE = add("tavern_cradle", Kind.PLAIN, b(1.5,0,3.5,14.5,8,12.5), 0, 0, true);
-    public static final Block COOKING_POT = add("tavern_cooking_pot", Kind.PLAIN, b(3,0,3,13,14.2,13), 0, 12, true);
-    public static final Block SPIT_ROAST = add("tavern_spit_roast", Kind.PLAIN, b(1,0,5.5,16,13,10.5), 0, 13, true);
-    public static final Block BREAD_OVEN = add("tavern_bread_oven", Kind.PLAIN, b(1,0,2.2,15,16,15), 0, 12, true);
-    public static final Block BUTCHER_BLOCK = add("tavern_butcher_block", Kind.PLAIN, b(2.5,0,2.5,13.5,14.5,13.5), 0, 0, true);
-    public static final Block MEAT_RACK = add("tavern_meat_rack", Kind.PLAIN, b(1,0,6,15,16,10), 0, 0, true);
     public static final Block HERB_BUNDLE = add("tavern_herb_bundle", Kind.PLAIN, b(4.6,3,4.6,11.4,16,11.4), 0, 0, false);
     public static final Block APPLE_BASKET = add("tavern_apple_basket", Kind.PLAIN, b(2.6,0,2.6,13.4,12,13.4), 0, 0, true);
-    public static final Block FORGE = add("tavern_forge", Kind.PLAIN, b(0,0,3,16,16,15), 0, 13, true);
-    public static final Block ANVIL = add("tavern_anvil", Kind.PLAIN, b(0,0,4,15.5,11.4,12), 0, 0, true);
-    public static final Block GRINDSTONE = add("tavern_grindstone", Kind.PLAIN, b(1.5,0,3,16,11,13), 0, 0, true);
-    public static final Block SPINNING_WHEEL = add("tavern_spinning_wheel", Kind.PLAIN, b(2,0,3,14.5,11.5,13), 0, 0, true);
-    public static final Block LOOM = add("tavern_loom", Kind.PLAIN, b(1,0,2.4,15,16,5), 0, 0, true);
-    public static final Block ALCHEMY_TABLE = add("tavern_alchemy_table", Kind.PLAIN, b(1,0,3,15,16,13), 0, 0, true);
     public static final Block MORTAR = add("tavern_mortar", Kind.PLAIN, b(5,0,5,11,9.8,11), 0, 0, false);
     public static final Block SCALES = add("tavern_scales", Kind.PLAIN, b(1,0,5,15,10,11), 0, 0, false);
     public static final Block QUEST_BOARD = add("tavern_quest_board", Kind.PLAIN, b(0.5,0.5,12.6,15.5,15.5,14.8), 0, 0, false);
-    public static final Block MAP_TABLE = add("tavern_map_table", Kind.PLAIN, b(0,0,0,16,16,16), 0, 0, true);
-    public static final Block GLOBE = add("tavern_globe", Kind.PLAIN, b(3.8,0,3.8,12.2,13.4,12.2), 0, 0, false);
-    public static final Block LECTERN = add("tavern_lectern", Kind.PLAIN, b(2,0,2,14,13.5,13), 0, 0, true);
-    public static final Block CHESS_TABLE = add("tavern_chess_table", Kind.PLAIN, b(1,0,1,15,15,15), 0, 0, true);
-    public static final Block TRAINING_DUMMY = add("tavern_training_dummy", Kind.PLAIN, b(1,0,3,15,16,13), 0, 0, true);
     public static final Block WEAPON_RACK = add("tavern_weapon_rack", Kind.PLAIN, b(0.5,0,11.6,15.5,14,14.5), 0, 0, true);
     public static final Block ARMOR_STAND = add("tavern_armor_stand", Kind.PLAIN, b(2,0,3,14,16,13), 0, 0, true);
-    public static final Block SHIELD_WALL = add("tavern_shield_wall", Kind.PLAIN, b(1,3,12.3,15,13,14), 0, 0, false);
-    public static final Block BANNER_POLE = add("tavern_banner_pole", Kind.PLAIN, b(2,0,4,14,16,12), 0, 0, true);
     public static final Block TAPESTRY = add("tavern_tapestry", Kind.PLAIN, b(0,1,13,16,16,14.8), 0, 0, false);
     public static final Block WALL_MIRROR = add("tavern_wall_mirror", Kind.PLAIN, b(3,1,13.3,13,15,15), 0, 0, false);
     public static final Block CANDLE_STAND = add("tavern_candle_stand", Kind.LIGHT, b(4,0,4,12,16,12), 0, 12, true);
     public static final Block TORCH_BRACKET = add("tavern_torch_bracket", Kind.LIGHT, b(6,2,9,10,15.5,15), 0, 14, false);
     public static final Block SHUTTERS = add("tavern_shutters", Kind.OPEN, b(0,1,13,16,15,14.8), 0, 0, false);
-    public static final Block HEARTH = add("tavern_hearth", Kind.LIGHT, b(0,0,1,16,16,16), 0, 15, true);
     public static final Block WASH_BASIN = add("tavern_wash_basin", Kind.PLAIN, b(2,0,2,14,15,14), 0, 0, true);
-    public static final Block BATH_TUB = add("tavern_bath_tub", Kind.PLAIN, b(0,0,1.8,16,12,14.2), 0, 0, true);
-    public static final Block HAY_BALE = add("tavern_hay_bale", Kind.PLAIN, b(1,0,2.8,15,14.5,13.2), 0, 0, true);
     public static final Block SACK_PILE = add("tavern_sack_pile", Kind.PLAIN, b(1,0,2,15,10.6,15), 0, 0, true);
     public static final Block FIREWOOD_STACK = add("tavern_firewood_stack", Kind.PLAIN, b(0.6,0,2,15.4,14.4,14), 0, 0, true);
     public static final Block RUG = add("tavern_rug", Kind.PLAIN, b(0.5,0,1,15.5,1.4,15), 0, 0, false);
@@ -209,6 +187,25 @@ public final class TavernFurniture {
 
     @SubscribeEvent
     public static void blocks(RegistryEvent.Register<Block> event) { event.getRegistry().registerAll(BLOCKS); event.getRegistry().register(HALL_HEARTH); event.getRegistry().register(EXTENSION); }
+
+    /** Pieces taken out of the mod: old worlds and chests that still hold them simply lose them instead of failing to load. */
+    private static final java.util.Set<String> GONE = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "tavern_spit_roast", "tavern_lectern", "tavern_training_dummy", "tavern_banner_pole",
+            "tavern_shield_wall", "tavern_brazier", "tavern_forge", "tavern_anvil", "tavern_grindstone", "tavern_loom", "tavern_spinning_wheel",
+            "tavern_alchemy_table", "tavern_hearth", "tavern_bread_oven", "tavern_cooking_pot", "tavern_hay_bale", "tavern_butcher_block",
+            "tavern_meat_rack", "tavern_bath_tub", "tavern_map_table", "tavern_globe", "tavern_chess_table"));
+
+    @SubscribeEvent
+    public static void goneBlocks(RegistryEvent.MissingMappings<Block> event) {
+        for (RegistryEvent.MissingMappings.Mapping<Block> m : event.getMappings())
+            if (NecroCraft.ID.equals(m.key.getResourceDomain()) && GONE.contains(m.key.getResourcePath())) m.ignore();
+    }
+
+    @SubscribeEvent
+    public static void goneItems(RegistryEvent.MissingMappings<Item> event) {
+        for (RegistryEvent.MissingMappings.Mapping<Item> m : event.getMappings())
+            if (NecroCraft.ID.equals(m.key.getResourceDomain()) && GONE.contains(m.key.getResourcePath())) m.ignore();
+    }
 
     @SubscribeEvent
     public static void items(RegistryEvent.Register<Item> event) {
@@ -371,10 +368,6 @@ public final class TavernFurniture {
 
         @Override public int getLightValue(IBlockState state) { return def.light; }
 
-        @Override public void onBlockClicked(World world, BlockPos pos, EntityPlayer player) {
-            if (def.name.endsWith("training_dummy")) {TavernUses.hitDummy(world, pos, player);if(!world.isRemote) TavernWorkshop.trigger(world,pos,1);}
-        }
-
         @Override public boolean onBlockActivated(World world, BlockPos pos, IBlockState state, EntityPlayer player, EnumHand hand,
                 EnumFacing side, float hx, float hy, float hz) {
             if (hand != EnumHand.MAIN_HAND || player.isSneaking() || player.isSpectator()) return false;
@@ -484,10 +477,10 @@ public final class TavernFurniture {
         @Override protected BlockStateContainer createBlockState() { return new BlockStateContainer(this, new IProperty[]{BlockHorizontal.FACING, ON}); }
 
         @Override public IBlockState getStateFromMeta(int meta) {
-            return getDefaultState().withProperty(BlockHorizontal.FACING, EnumFacing.getHorizontal(meta & 3)).withProperty(ON, this==HEARTH ? (meta&8)==0 : (meta&4)!=0);
+            return getDefaultState().withProperty(BlockHorizontal.FACING, EnumFacing.getHorizontal(meta & 3)).withProperty(ON, (meta&4)!=0);
         }
 
-        @Override public int getMetaFromState(IBlockState state) { return state.getValue(BlockHorizontal.FACING).getHorizontalIndex() | (this==HEARTH ? state.getValue(ON)?0:8 : state.getValue(ON)?4:0); }
+        @Override public int getMetaFromState(IBlockState state) { return state.getValue(BlockHorizontal.FACING).getHorizontalIndex() | (state.getValue(ON)?4:0); }
 
         @Override public IBlockState getActualState(IBlockState state, IBlockAccess world, BlockPos pos) {
             // Legacy chunks contain only metadata, without our new visual tile.
@@ -500,16 +493,18 @@ public final class TavernFurniture {
         }
 
         @Override public boolean hasTileEntity(IBlockState state) {
-            return this == CHANDELIER || this == IRON_CHANDELIER || this == HEARTH || this == SHUTTERS || super.hasTileEntity(state);
+            return this == CHANDELIER || this == IRON_CHANDELIER || this == SHUTTERS || super.hasTileEntity(state);
         }
 
         @Override public net.minecraft.tileentity.TileEntity createTileEntity(World w, IBlockState state) {
-            return this == HEARTH ? new TavernHearthTile() : this==SHUTTERS ? new TavernMotion() : this==CHANDELIER||this==IRON_CHANDELIER ? new Suspension() : super.createTileEntity(w,state);
+            return this==SHUTTERS ? new TavernMotion() : this==CHANDELIER||this==IRON_CHANDELIER ? new Suspension() : super.createTileEntity(w,state);
         }
 
         @Override public int getLightValue(IBlockState state) { return def.light > 0 && state.getValue(ON) ? def.light : 0; }
 
         @Override boolean use(World world, BlockPos pos, IBlockState state, EntityPlayer player) {
+            // the wheels hang from the rafters and burn all the time: a click on one neither douses it nor makes it flare
+            if(this==CHANDELIER||this==IRON_CHANDELIER) return false;
             if(TavernStorage.accepts(shortName())) return TavernWorkshop.use(shortName(),world,pos,state,player);
             if(this==SHUTTERS){
                 if(!world.isRemote){
@@ -518,11 +513,6 @@ public final class TavernFurniture {
                     net.minecraft.tileentity.TileEntity te=world.getTileEntity(pos);
                     if(te instanceof TavernMotion)((TavernMotion)te).retarget(opening?1:0);
                 }
-                return true;
-            }
-            if(this==HEARTH){
-                if(!player.getHeldItemMainhand().isEmpty()) return state.getValue(ON) && TavernUses.use("hearth",world,pos,state,player);
-                if(!world.isRemote) world.setBlockState(pos,state.cycleProperty(ON),3);
                 return true;
             }
             boolean on = state.getValue(ON);

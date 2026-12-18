@@ -129,6 +129,15 @@ public final class RuneTempleIndex extends WorldSavedData {
         return best;
     }
 
+    Site wideSite(int cellX,int cellZ) { return wideByCell.get(ChunkPos.asLong(cellX,cellZ)); }
+    /** Test command: treat every chunk of this footprint as freshly seen, so the normal builder may start. */
+    void force(int cx,int cz,int meta) {
+        long key=ChunkPos.asLong(cx,cz);
+        if(sites.containsKey(key)||building.containsKey(key))return;
+        surveys.put(key,WIDE_MASK);
+        if(meta==8)freshFlameSurveys.put(key,WIDE_MASK);
+        markDirty();
+    }
     int surveyed(int cx, int cz) { return surveys.getOrDefault(ChunkPos.asLong(cx,cz),0); }
     boolean freshFlameFootprint(int cx,int cz) {
         return freshFlameSurveys.getOrDefault(ChunkPos.asLong(cx,cz),0)==WIDE_MASK;

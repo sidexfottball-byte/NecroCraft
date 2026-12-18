@@ -157,14 +157,18 @@ public enum ServantType {
     CATALOG_SEAL_TRIPTYCH("necrocraft:seal_triptych",44,1,1,EntitySealTriptych::new),
     STONE_WATCHER(new ResourceLocation(NecroCraft.ID,"stone_watcher"),Category.BOSS,105,1,1,false,EntityStoneWatcher::new,null),
     FROST_ELF(new ResourceLocation(NecroCraft.ID,"frost_elf"),Category.BOSS,110,1,1,false,EntityFrostElf::new,null),
-    RAIL_ASP(new ResourceLocation(NecroCraft.ID,"rail_asp"),Category.BOSS,55,1,1,false,EntityRailAsp::new,null);
+    RAIL_ASP(new ResourceLocation(NecroCraft.ID,"rail_asp"),Category.BOSS,55,1,1,false,EntityRailAsp::new,null),
+    // The elves of the A gates: raised like any other mob once one has been killed.
+    ELF_ARCHER(new ResourceLocation(NecroCraft.ID,"elf_archer"),Category.MONSTER,60,1,1,false,EntityElf.Archer::new,null),
+    DARK_ELF(new ResourceLocation(NecroCraft.ID,"dark_elf"),Category.BOSS,130,1,1,false,EntityElf.Dark::new,null),
+    ELF_KING(new ResourceLocation(NecroCraft.ID,"elf_king"),Category.BOSS,160,1,1,false,EntityElf.King::new,null);
 
     static boolean catalogMob(ResourceLocation id) {
         ServantType type = id == null ? null : byId(id);
         return type == CATALOG_ROYAL_VANGUARD || type == CATALOG_ROYAL_HALBERD
             || type == CATALOG_ROYAL_HERALD || type == CATALOG_TRAIL_FANG || type == CATALOG_BELL_MANE || type == CATALOG_STONE_IDOL
             || type == CATALOG_SEAL_LAMP || type == CATALOG_SEAL_PRESS || type == CATALOG_SEAL_TRIPTYCH
-            || type == STONE_WATCHER || type == FROST_ELF || type == RAIL_ASP;
+            || type == STONE_WATCHER || type == FROST_ELF || type == RAIL_ASP || type == ELF_ARCHER || type == DARK_ELF || type == ELF_KING;
     }
 
     static boolean usesOwnCombat(ResourceLocation id) {

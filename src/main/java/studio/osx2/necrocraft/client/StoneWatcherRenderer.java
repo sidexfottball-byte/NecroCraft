@@ -107,7 +107,7 @@ final class StoneWatcherRenderer extends RenderLiving<EntityStoneWatcher> {
                 ResourceLocation tint = warn ? WARNING : opens(watcher,partial) ? EMBERS
                         : pose == EntityStoneWatcher.COUNT ? BELLS[beat] : pose == EntityStoneWatcher.EXPOSE ? BELLS[3] : MINT;
                 float alpha = warn ? .95F : pose == EntityStoneWatcher.EXPOSE ? 1F
-                        : .78F + .15F * MathHelper.sin(age * .19F);
+                        : .86F + .08F * MathHelper.sin(age * .12F);
                 if (dying) alpha *= MathHelper.clamp(1.0F - (watcher.deathTime + partial) / 15F, 0,1);
                 if (alpha > .01F) addLight(rig,clip,t,tint,alpha);
             } finally {

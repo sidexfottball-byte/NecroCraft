@@ -70,6 +70,11 @@ final class AnimatedSpiderMesh {
         BufferBuilder buffer=tess.getBuffer();
         buffer.begin(GL11.GL_TRIANGLES,DefaultVertexFormats.POSITION_TEX_NORMAL);
         for (int p:triangles) {
+            // Plates, armour and eyes sit on the faces of the cubes under them, in exactly the same plane, and the depth
+            // buffer cannot tell them apart: they flicker against each other. Every quad is lifted a hair off its plane,
+            // by a different amount from its neighbours, and the glowing eyes a little more than any of them.
+            int quad=p/18;
+            float lift=eyes?.0065F:((quad*2654435761L>>>11)%6)*.0008F;
             float ax=pos[p+6]-pos[p], ay=pos[p+1]-pos[p+7], az=pos[p+8]-pos[p+2];
             float bx=pos[p+3]-pos[p], by=pos[p+1]-pos[p+4], bz=pos[p+5]-pos[p+2];
             float x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;
@@ -78,7 +83,7 @@ final class AnimatedSpiderMesh {
             float nx=x/n,ny=y/n,nz=z/n;
             for (int corner:WINDING) {
                 int v=p+corner*3;
-                buffer.pos(pos[v]*scale,(base-pos[v+1])*scale,pos[v+2]*scale)
+                buffer.pos(pos[v]*scale+nx*lift,(base-pos[v+1])*scale+ny*lift,pos[v+2]*scale+nz*lift)
                         .tex(uv[v],uv[v+1]) .normal(nx,ny,nz).endVertex();
             }
         }

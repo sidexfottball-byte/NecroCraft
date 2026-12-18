@@ -1,1 +1,0 @@
-{"type":"minecraft:crafting_shaped","pattern":["CBC","PPP","S S"],"key":{"C":{"item":"minecraft:cobblestone"},"B":{"item":"minecraft:brick"},"P":{"item":"minecraft:planks","data":32767},"S":{"item":"minecraft:stick"}},"result":{"item":"necrocraft:tavern_chess_table"}}

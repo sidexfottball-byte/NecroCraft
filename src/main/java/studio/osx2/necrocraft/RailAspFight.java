@@ -36,8 +36,52 @@ final class RailAspFight {
     private int rest=10, rounds, scars;
     private float stagger;
     private boolean train, settle;
-    private boolean engaged;
+    private boolean engaged, volley, ring;
+    private long volleyAfter, ringAfter;
     RailAspFight(EntityRailAsp asp){this.asp=asp;}
+
+    private boolean rage(){return asp.getHealth()<asp.getMaxHealth()*.5F;}
+
+    /** Fans of spikes break out of the sleepers from the tail towards the prey and past it. */
+    private void spikes(){
+        if(focus==null)return;
+        double centre=RailAspStation.centre(asp.posX);
+        double dx=focus.posX-asp.posX,dz=focus.posZ-asp.posZ,far=Math.max(.1,Math.hypot(dx,dz));
+        double base=Math.atan2(dz,dx);
+        int lines=rage()?5:3;
+        for(int l=0;l<lines;l++){
+            double a=base+(l-(lines-1)/2.0)*Math.toRadians(17);
+            int step=0;
+            for(double along=2.6;along<Math.min(far+3.5,14.5);along+=2.0,step++){
+                double x=asp.posX+Math.cos(a)*along,z=asp.posZ+Math.sin(a)*along;
+                if(Math.abs(x-centre)>8.2||z<61.5||z>106)continue;
+                EntityMercFx.root(asp,x,asp.posY,z,5F,step*2);
+            }
+        }
+        asp.playSound(net.minecraft.init.SoundEvents.EVOCATION_FANGS_ATTACK,1.6F,.7F);
+    }
+
+    /** Rings of eruptions spread out from the asp, each with one safe lane to run through, the next ring a breath later. */
+    static void ring(EntityRailAsp asp,int rings){
+        double centre=RailAspStation.centre(asp.posX);
+        double gap=asp.getRNG().nextDouble()*Math.PI*2;
+        int[] n={8,12,16};double[] r={3.4,6.2,9.0};
+        for(int k=0;k<Math.min(3,rings);k++)for(int i=0;i<n[k];i++){
+            double a=i*Math.PI*2/n[k];
+            if(Math.abs(MathHelper.wrapDegrees((float)Math.toDegrees(a-gap)))<26)continue;
+            double x=asp.posX+Math.cos(a)*r[k],z=asp.posZ+Math.sin(a)*r[k];
+            if(Math.abs(x-centre)>8.2||z<61.5||z>106)continue;
+            EntityMercFx.root(asp,x,asp.posY,z,5F,4+k*6);
+        }
+        asp.playSound(net.minecraft.init.SoundEvents.EVOCATION_FANGS_ATTACK,1.5F,.6F);
+    }
+
+    /** The rails shake under the prey: three marked patches that erupt a second later, so standing still is not an answer. */
+    private void shake(EntityLivingBase t,float yaw){
+        Vec3d side=EntityRailAsp.direction(yaw+90);
+        EntityMercFx.root(asp,t.posX,asp.posY,t.posZ,5F,6);
+        for(int s=-1;s<=1;s+=2)EntityMercFx.root(asp,t.posX+side.x*s*2.2,asp.posY,t.posZ+side.z*s*2.2,5F,10);
+    }
 
     void tick(GateData.Gate gate){
         int pose=asp.pose(), t=asp.poseAge();
@@ -89,6 +133,28 @@ final class RailAspFight {
             boolean coil=next instanceof EntityPlayerMP && flat>=1.15 && flat<=6.35
                     && RailAspGrip.available((EntityPlayerMP)next,asp)
                     && (flat<4.9 || rounds%2==1);
+            if(next instanceof EntityPlayerMP && rounds>=2 && flat>6.7 && flat<=MAX_DASH && sight
+                    && asp.world.getTotalWorldTime()>=volleyAfter && Math.abs(next.posX-centre)<=8.45){
+                resetCourse(next);
+                volleyAfter=asp.world.getTotalWorldTime()+(rage()?200:300)+asp.getRNG().nextInt(80);
+                volley=true;
+                asp.state(EntityRailAsp.TAIL_SLAM,yaw,RailAspPose.SLAM_END,next.posX<centre?-1:1);
+                asp.setGripMark(next.getPositionVector());
+                asp.cue("tail_warn",1.24F);
+                asp.showOnce(gate,4096,"fight_slam");
+                return;
+            }
+            if(next instanceof EntityPlayerMP && rounds>=1 && flat<=6.2 && asp.world.getTotalWorldTime()>=ringAfter
+                    && Math.abs(next.posX-centre)<=8.45){
+                // the tail strikes the sleepers and the floor erupts in rings around the head
+                resetCourse(next);
+                ringAfter=asp.world.getTotalWorldTime()+(rage()?220:320)+asp.getRNG().nextInt(80);
+                ring=true;
+                asp.state(EntityRailAsp.TAIL_SLAM,yaw,RailAspPose.SLAM_END,next.posX<centre?-1:1);
+                asp.setGripMark(next.getPositionVector());
+                asp.cue("tail_warn",1.24F);
+                return;
+            }
             if(coil){
                 resetCourse(next);
                 asp.state(EntityRailAsp.COIL_WIND,yaw,RailAspPose.TAIL_AT,0);
@@ -129,7 +195,7 @@ final class RailAspFight {
         focus=next;previous=next.getUniqueID();rounds++;
         asp.stationVX=asp.stationVZ=0;
         asp.getNavigator().clearPath();
-        start=asp.getPositionVector();distance=0;train=false;settle=false;
+        start=asp.getPositionVector();distance=0;train=false;settle=false;volley=false;ring=false;
     }
 
     private boolean startDash(GateData.Gate gate,EntityLivingBase next,float yaw,double flat){
@@ -140,6 +206,7 @@ final class RailAspFight {
         resetCourse(next);
         if(intended-length>.12)train=wagon(asp.getPositionVector().add(dir.scale(length+.47)));
         asp.state(EntityRailAsp.LUNGE,yaw,length,train?1:0);
+        if(rage()||rounds%3==2)shake(next,yaw);
         asp.cue("charge_warn",1.14F);
         asp.showOnce(gate,1024,"fight_lunge");
         return true;
@@ -199,7 +266,16 @@ final class RailAspFight {
     private void slam(GateData.Gate gate,int age){
         if(age==RailAspPose.SLAM_HIT){
             asp.cue("tail_hit",1.35F);
-            if(focus instanceof EntityPlayerMP && eligible(focus,gate)){
+            if(ring)ring(asp,rage()?3:2);
+            else if(volley)spikes();
+            else if(rage()){
+                Vec3d mark=asp.gripMark();
+                for(int i=0;i<4;i++){
+                    double a=i*Math.PI/2+.4;
+                    EntityMercFx.root(asp,mark.x+Math.cos(a)*2.8,asp.posY,mark.z+Math.sin(a)*2.8,5F,8);
+                }
+            }
+            if(!ring && focus instanceof EntityPlayerMP && eligible(focus,gate)){
                 EntityPlayerMP p=(EntityPlayerMP)focus;
                 Vec3d mark=asp.gripMark();
                 if(Math.hypot(p.posX-mark.x,p.posZ-mark.z)<=SLAM_RADIUS && Math.abs(p.posY-mark.y)<.86
@@ -211,6 +287,7 @@ final class RailAspFight {
             }
         }
         if(age>=RailAspPose.SLAM_END){
+            volley=false;ring=false;
             if(settle&&scars!=3)stun(gate,false);
             else recoil(0);
         }
@@ -441,7 +518,7 @@ final class RailAspFight {
         asp.stationVX=asp.stationVZ=0;
     }
     private void end(int cooldown){
-        asp.state(EntityRailAsp.IDLE,asp.rotationYaw,0,0);rest=cooldown;focus=null;asp.stationVX=asp.stationVZ=0;
+        asp.state(EntityRailAsp.IDLE,asp.rotationYaw,0,0);rest=rage()?Math.max(3,cooldown*2/3):cooldown;focus=null;asp.stationVX=asp.stationVZ=0;
     }
 
     void hurt(float damage,DamageSource source){

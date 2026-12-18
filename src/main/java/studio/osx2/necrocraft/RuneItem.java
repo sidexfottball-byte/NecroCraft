@@ -105,6 +105,8 @@ public final class RuneItem extends Item {
         tooltip.add(TextFormatting.LIGHT_PURPLE + I18n.format("necrocraft.rune." + KINDS[kind(stack)]));
         if(FrostSocketStorage.installed(stack))tooltip.add(TextFormatting.AQUA + I18n.format("necrocraft.frost_socket.installed"));
         if(ThornsSocketStorage.installed(stack))tooltip.add(TextFormatting.AQUA + I18n.format("necrocraft.thorns_socket.installed"));
+        if(RuneInserts.installed(stack))tooltip.add(TextFormatting.AQUA + I18n.format("necrocraft.rune_insert.installed",
+                I18n.format("necrocraft.rune_insert."+RuneInserts.NAMES[RuneInserts.index(kind(stack))]+".name")));
         tooltip.add(TextFormatting.GRAY + I18n.format("necrocraft.rune.how"));
     }
 
@@ -131,6 +133,7 @@ public final class RuneItem extends Item {
         worn[free] = kind;
         FrostSocketStorage.remember(progress,free,stack);
         ThornsSocketStorage.remember(progress,free,stack);
+        RuneInserts.remember(progress,free,stack);
         stack.shrink(1);
         keep((EntityPlayerMP) player, progress, worn);
         return new ActionResult<>(EnumActionResult.SUCCESS, stack);
@@ -191,7 +194,7 @@ public final class RuneItem extends Item {
         purge(player, progress);
         int[] worn = worn(progress);
         apply(player, worn);
-        if (has(worn, RECOVERY) && RuneRules.recover(player.getHealth(), player.getMaxHealth()))
+        if (has(worn, RECOVERY) && RuneRules.recover(player.getHealth(), player.getMaxHealth(), RuneInserts.isWorn(progress, RECOVERY)))
             RestorationCircle.castRune(player);
     }
 
@@ -290,9 +293,10 @@ public final class RuneItem extends Item {
         Entity from=event.getSource().getTrueSource();
         if (hurt.world.isRemote || from==null || from==hurt || RuneCombatEffects.ownDamage(event.getSource())) return;
         if (from==event.getSource().getImmediateSource() && has(worn((Object) from),THUNDER)) {
+            int every=from instanceof EntityPlayerMP && RuneInserts.isWorn(BestiaryProgress.get((EntityPlayerMP)from),THUNDER) ? 3 : 4;
             int blows=from.getEntityData().getInteger(BLOWS)+1;
-            from.getEntityData().setInteger(BLOWS,blows%4);
-            if (blows>=4) {
+            from.getEntityData().setInteger(BLOWS,blows%every);
+            if (blows>=every) {
                 // The existing strike is augmented; the weather bolt is visual/sound only.
                 hurt.world.addWeatherEffect(new EntityLightningBolt(hurt.world,hurt.posX,hurt.posY,hurt.posZ,true));
                 event.setAmount(event.getAmount()+7);
@@ -330,7 +334,7 @@ public final class RuneItem extends Item {
         }
         if (best == null) return;
         event.setCanceled(true);
-        progress.system.setLong("RuneEscapeReady",now+RuneRules.SHADOW_CD);
+        progress.system.setLong("RuneEscapeReady",now+(RuneInserts.isWorn(progress,SHADOW)?RuneRules.SHADOW_CD_INSERT:RuneRules.SHADOW_CD));
         sparks(player, PersonalSkill.STEP);
         player.connection.setPlayerLocation(best.posX,best.posY,best.posZ,player.rotationYaw,player.rotationPitch);
         player.fallDistance=0;
@@ -345,7 +349,9 @@ public final class RuneItem extends Item {
     public static void greed(LivingDropsEvent event) {
         Entity from = event.getSource().getTrueSource();
         EntityLivingBase dead = event.getEntityLiving();
-        if (dead.world.isRemote || !(dead instanceof IMob) || !has(worn((Object) from), GREED) || dead.world.rand.nextInt(4) != 0) return;
+        if (dead.world.isRemote || !(dead instanceof IMob) || !has(worn((Object) from), GREED)) return;
+        boolean rich = from instanceof EntityPlayerMP && RuneInserts.isWorn(BestiaryProgress.get((EntityPlayerMP) from), GREED);
+        if (dead.world.rand.nextInt(rich ? 2 : 4) != 0) return;
         event.getDrops().add(new EntityItem(dead.world, dead.posX, dead.posY + .5, dead.posZ, new ItemStack(Items.EMERALD)));
     }
 
@@ -418,9 +424,11 @@ public final class RuneItem extends Item {
                 return;
             }
         if (kind < 0 && worn[slot] < 0) return;
-        ItemStack outgoing=worn[slot]==THORNS ? ThornsSocketStorage.extract(progress,slot,worn[slot]) : FrostSocketStorage.extract(progress,slot,worn[slot]);
+        ItemStack outgoing=RuneInserts.handles(worn[slot]) ? RuneInserts.extract(progress,slot,worn[slot])
+                : worn[slot]==THORNS ? ThornsSocketStorage.extract(progress,slot,worn[slot]) : FrostSocketStorage.extract(progress,slot,worn[slot]);
         FrostSocketStorage.remember(progress,slot,cursor);
         ThornsSocketStorage.remember(progress,slot,cursor);
+        RuneInserts.remember(progress,slot,cursor);
         player.inventory.setItemStack(outgoing);
         player.updateHeldItem();
         worn[slot] = kind;

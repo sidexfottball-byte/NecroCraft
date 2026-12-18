@@ -25,7 +25,7 @@ public final class QuestNoticeOverlay {
     private static final long SLIDE = 430_000_000L;
     private static final int BLUE=0x87dafa, GREEN=0x8fe2ac, RED=0xfa7886;
     private static final int PALE=0xf2edf6, MUTED=0xb4c5d5;
-    private static final float TITLE_SCALE=1.10F, BODY_SCALE=1F;
+    private static final float TITLE_SCALE=1.0F, BODY_SCALE=.92F;
     private static final int TITLE_STEP=12, BODY_STEP=11;
     private static final Deque<Notice> queue=new ArrayDeque<>();
     private static Notice active;

@@ -31,7 +31,6 @@ put("throne",new AxisAlignedBB(0.0,0.0,0.09375,1.0,1.90625,0.90625),"U");
         put("bed",new AxisAlignedBB(0.0625,0.0,-0.8125,0.9375,0.75,0.9375),"N");
         put("hay_bed",new AxisAlignedBB(0.0625,0.0,-0.75,0.9375,0.3125,0.925),"N");
         put("armor_stand",new AxisAlignedBB(0.125,0.0,0.1875,0.875,1.96875,0.8125),"U");
-        put("training_dummy",new AxisAlignedBB(0.0625,0.0,0.1875,0.9375,1.96875,0.8125),"U");
         put("rug",new AxisAlignedBB(-0.9375,0.0,-0.9375,1.9375,0.065,1.0),"L R N LN RN");
         put("antlers",new AxisAlignedBB(-0.5625,0.0,0.3125,1.5625,1.53125,1.0),"L R U LU RU");
         put("wall_clock",new AxisAlignedBB(0.0625,0.0,0.6875,0.9375,1.5,1.0),"U");

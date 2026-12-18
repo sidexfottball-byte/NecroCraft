@@ -34,7 +34,7 @@ public final class EncounterHealthOverlay extends Gui {
         A(0xff9358, 0xa82d21), IGRIS(0xf16d83, 0x6e274f), KEEPER(0xe4cceb, 0x7d638e),
         BELLION(0xc7b5ff, 0x6249a3), NECROMANCER(0xbc8bf2, 0x623993), WORM(0xffd66f, 0xae572a),
         EXECUTIONER(0xff796f, 0x9d293d), HUNTER(0xc59cff, 0x493183),
-        WATCHER(0xbde2d1, 0x407567), FROST_ELF(0x9fe5fa, 0x345892), RAIL_ASP(0x91ead2, 0x295a72);
+        WATCHER(0xbde2d1, 0x407567), FROST_ELF(0x9fe5fa, 0x345892), RAIL_ASP(0x91ead2, 0x295a72), DARK_ELF(0xdf94f2, 0x5b2070);
         final int light, dark;
         Style(int light, int dark) { this.light = light; this.dark = dark; }
     }
@@ -64,6 +64,7 @@ public final class EncounterHealthOverlay extends Gui {
             case "entity.necrocraft.stone_watcher.name": return Style.WATCHER;
             case "entity.necrocraft.frost_elf.name": return Style.FROST_ELF;
             case "entity.necrocraft.rail_asp.name": return Style.RAIL_ASP;
+            case "entity.necrocraft.dark_elf.name": return Style.DARK_ELF;
             default: return null;
         }
     }
@@ -129,6 +130,7 @@ public final class EncounterHealthOverlay extends Gui {
             if(style==Style.WATCHER) watcherFrame(x,y,width,bright);
             else if(style==Style.FROST_ELF) frostFrame(x,y,width,bright);
             else if(style==Style.RAIL_ASP) aspFrame(x,y,width,bright);
+            else if(style==Style.DARK_ELF) darkElfFrame(x,y,width,bright);
             else {
                 client.getTextureManager().bindTexture(ATLAS);
                 segment(x, y, 0, row, LEFT, LEFT);
@@ -209,6 +211,26 @@ public final class EncounterHealthOverlay extends Gui {
         for(int i=0;i<3;i++) {
             drawRect(end-23+i*5,y+20+i%2,end-20+i*5,y+24+i%2,i==1?light:0xff708bab);
         }
+    }
+
+    /** Night-purple plate, a carved crescent moon and three drops of violet light for the dark elf. */
+    private static void darkElfFrame(int x,int y,int width,int light) {
+        int end=x+width;
+        drawRect(x+14,y+3,end-7,y+28,0xff1a1022);
+        drawRect(x+19,y+6,end-5,y+26,0xff2b1838);
+        drawRect(x+23,y+8,end-11,y+25,0xff120a1a);
+        drawRect(x+25,y+5,end-12,y+7,0xff7a4f96);
+        drawRect(x+27,y+26,end-10,y+28,0xff52346a);
+        drawRect(x+37,y+19,end-28,y+26,0xff08040d);
+        for(int i=0;i<7;i++) {
+            int edge=Math.abs(3-i)*3;
+            drawRect(x+3+edge,y+3+i*3,x+35-edge,y+6+i*3,0xff6c4a86);
+            drawRect(x+6+edge,y+4+i*3,x+32-edge,y+6+i*3,0xff1d1029);
+        }
+        drawRect(x+10,y+8,x+27,y+22,light);
+        drawRect(x+8,y+7,x+14,y+23,0xff1d1029);
+        drawRect(x+16,y+6,x+31,y+20,0xff1d1029);
+        for(int i=0;i<3;i++) drawRect(end-23+i*5,y+20+i%2,end-20+i*5,y+24+i%2,i==1?light:0xff7a5a96);
     }
 
     /** Dark station sign, warm signal bolts and the asp's narrow split eye. */

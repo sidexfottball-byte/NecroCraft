@@ -29,8 +29,15 @@ final class RailAspRenderer extends RenderLiving<EntityRailAsp> {
 
     RailAspRenderer(RenderManager manager) {super(manager,new AspPose(),.62F);}
 
-    @Override protected ResourceLocation getEntityTexture(EntityRailAsp entity) {return entity.giant()?STATION_TEXTURE:TEXTURE;}
+    @Override protected ResourceLocation getEntityTexture(EntityRailAsp entity) {return entity.giant()?STATION_TEXTURE:entity.role()==1?SCOUT:entity.role()==2?BRUISER:TEXTURE;}
+    private static final ResourceLocation SCOUT=new ResourceLocation(NecroCraft.ID,"textures/entity/rail_asp_scout.png");
+    private static final ResourceLocation BRUISER=new ResourceLocation(NecroCraft.ID,"textures/entity/rail_asp_bruiser.png");
     @Override protected float getDeathMaxRotation(EntityRailAsp entity) {return 0;}
+    @Override protected void preRenderCallback(EntityRailAsp e,float partial) {
+        if(e.giant())return;
+        float s=e.role()==1?.85F:e.role()==2?1.25F:1F;
+        GlStateManager.scale(s,s,s);
+    }
 
     private static float facing(EntityRailAsp e,float partial) {
         float heading=e.prevRotationYaw+MathHelper.wrapDegrees(e.rotationYaw-e.prevRotationYaw)*partial;

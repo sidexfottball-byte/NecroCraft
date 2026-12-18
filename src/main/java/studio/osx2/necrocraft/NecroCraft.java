@@ -182,6 +182,7 @@ public final class NecroCraft {
         RunePortals.register();
         RuneItem.register();
         ServantTags.register();
+        TavernTalk.register();
         SquadCombat.register();
         NecroSounds.network();
         NecromancerFx.network();
@@ -193,6 +194,7 @@ public final class NecroCraft {
         TavernBoardNet.register();
         FrostSocketMenu.register();
         ThornsSocketMenu.register();
+        RuneInserts.register();
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerKey();
             studio.osx2.necrocraft.client.RailAspQteClient.register();
@@ -205,6 +207,7 @@ public final class NecroCraft {
         event.registerServerCommand(new TavernJobs.JobCommand());
         event.registerServerCommand(new TavernArena.ArenaCommand());
         event.registerServerCommand(new TavernLife.TalkCommand());
+        event.registerServerCommand(new RuneTempleLocator.Command());
         event.registerServerCommand(new SpiderLairCommand());
         event.registerServerCommand(new LairPortalCommand());
         event.registerServerCommand(new QueenDungeonCommand());

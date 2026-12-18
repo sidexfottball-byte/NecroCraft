@@ -412,6 +412,11 @@ public abstract class EntityGoblin extends EntityMob {
             }
         }
         if(this instanceof EntityGoblinKing&&((EntityGoblinKing)this).mineIntroActive())return;
+        // Behind a gate the tribe fights as one: when one has seen the hunter, all of them have (the king waits on his throne).
+        if (dimension == GateSystem.ID && getAttackTarget() instanceof EntityPlayer && (ticksExisted + getEntityId()) % 20 == 0 && Servants.ownerOf(this) == null)
+            for (EntityGoblin kin : world.getEntitiesWithinAABB(EntityGoblin.class, getEntityBoundingBox().grow(20, 8, 20)))
+                if (kin != this && kin.getAttackTarget() == null && Servants.ownerOf(kin) == null
+                        && !(kin instanceof EntityGoblinKing) && !(kin instanceof EntityGoblinTrader)) kin.setAttackTarget(getAttackTarget());
         if (rest > 0) rest--;
         if (getAttackTarget() != null && (truce(getAttackTarget())||GoblinBrews.hidesFrom(this,getAttackTarget()))) {
             setAttackTarget(null);

@@ -169,10 +169,7 @@ final class TavernMotionRenderer extends TileEntitySpecialRenderer<TavernMotion>
             case "spinning_wheel":turn(.3506,.388,.5,(float)(360*Math.min(3,phase/16)),0,0,1);break;
             case "loom":GlStateManager.translate(.29*oscillate,-.235*Math.abs(oscillate),0);break;
             case "butcher_block": turn(.756,.754,.5,(float)(65*Math.abs(oscillate)),0,0,1);break;
-            case "spit_roast":turn(.5,.59,.5,(float)(360*Math.min(3,phase/18)),1,0,0);break;
             case "globe":turn(.5,.52,.5,(float)(360*Math.min(1,phase/36)),0,1,0);break;
-            case "training_dummy":turn(.5,.07,.5,(float)(oscillate*18),1,0,0);break;
-            case "banner_pole":turn(.60,.9,.5,(float)(2.1*Math.sin(now*.05)+oscillate*15),1,0,0);break;
             case "herb_bundle":turn(.5,.63,.5,(float)(2.7*Math.sin(now*.053)+oscillate*12),1,0,0);break;
             case "sign_mug":case "sign_sword":turn(.5,grand?1.038:.75,grand?.43:.5,(float)(2*Math.sin(now*.05)+19*oscillate),0,0,1);break;
             default:break;

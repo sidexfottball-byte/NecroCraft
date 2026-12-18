@@ -14,7 +14,10 @@ import studio.osx2.necrocraft.TavernRep;
 
 /** The job board up close: five notices side by side, the job in hand and the player's standing with the tavern. */
 public final class TavernBoardScreen extends GuiScreen {
-    private static final int[] ACCENT = {0xff6e8f3d, 0xffb0802a, 0xffa23b2c, 0xff6b3a8f, 0xff2f6f8f};
+    private static final int[] ACCENT = {0xff6e8f3d, 0xffb0802a, 0xffa23b2c, 0xff6b3a8f, 0xff2f6f8f,
+            0xff4d7f5a, 0xff8f6a2f, 0xff7a3a6a, 0xff9a5a2a, 0xff8a2a3f};
+    private static final int PAGE = 5;
+    private int page;
     private final NBTTagCompound data;
     private final BlockPos pos;
     private int left, top, cardW, cardH, width5;
@@ -40,17 +43,27 @@ public final class TavernBoardScreen extends GuiScreen {
         left = (width - width5) / 2;
         top = Math.max(34, (height - cardH) / 2);
         boolean busy = data.hasKey("Active");
-        for (int slot = 0; slot < TavernJobs.SLOTS; slot++) {
-            GuiButton b = new GuiButton(slot, left + slot * (cardW + gap) + 5, top + cardH - 25, cardW - 10, 20,
+        for (int i = 0; i < PAGE; i++) {
+            int slot = page * PAGE + i;
+            GuiButton b = new GuiButton(slot, left + i * (cardW + gap) + 5, top + cardH - 25, cardW - 10, 20,
                     I18n.format(busy ? "necrocraft.board.busy" : "necrocraft.board.take"));
             b.enabled = !busy;
             buttonList.add(b);
         }
+        buttonList.add(new GuiButton(90, left, top + cardH + 8, 24, 20, "<"));
+        buttonList.add(new GuiButton(91, left + 28, top + cardH + 8, 24, 20, ">"));
+        buttonList.get(buttonList.size() - 2).enabled = page > 0;
+        buttonList.get(buttonList.size() - 1).enabled = (page + 1) * PAGE < TavernJobs.SLOTS;
         if (busy) buttonList.add(new GuiButton(99, left + width5 - 110, top + cardH + 8, 110, 20, I18n.format("necrocraft.board.drop")));
     }
 
     @Override protected void actionPerformed(GuiButton button) throws IOException {
         if (!button.enabled) return;
+        if (button.id == 90 || button.id == 91) {
+            page += button.id == 90 ? -1 : 1;
+            initGui();
+            return;
+        }
         if (button.id == 99) mc.player.sendChatMessage("/necro_job abandon");
         else mc.player.sendChatMessage("/necro_job accept " + button.id + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         mc.displayGuiScreen(null);
@@ -65,8 +78,9 @@ public final class TavernBoardScreen extends GuiScreen {
         String rep = I18n.format("necrocraft.rep." + rank) + "  " + points + (rank + 1 < TavernRep.AT.length ? " / " + TavernRep.AT[rank + 1] : "");
         drawCenteredString(fontRenderer, rep, width / 2, top - 11, 0xff8fe3e0);
         long day = mc.world.getTotalWorldTime() / 24000;
-        for (int slot = 0; slot < TavernJobs.SLOTS; slot++) {
-            int x = left + slot * (cardW + 4);
+        for (int i = 0; i < PAGE; i++) {
+            int slot = page * PAGE + i;
+            int x = left + i * (cardW + 4);
             Gui.drawRect(x + 2, top + 3, x + cardW + 2, top + cardH + 3, 0x70000000);
             Gui.drawRect(x, top, x + cardW, top + cardH, 0xfff1e2bd);
             Gui.drawRect(x, top, x + cardW, top + 17, ACCENT[slot]);
@@ -77,9 +91,9 @@ public final class TavernBoardScreen extends GuiScreen {
             text(TavernJobs.cardPay(pos, day, slot), x, y + 2, 0xff1f6b3a);
         }
         if (data.hasKey("Active"))
-            fontRenderer.drawStringWithShadow(I18n.format("necrocraft.board.now", TavernJobs.activeLine(data.getCompoundTag("Active"), mc.player)), left, top + cardH + 14, 0xffffe08a);
+            fontRenderer.drawStringWithShadow(I18n.format("necrocraft.board.now", TavernJobs.activeLine(data.getCompoundTag("Active"), mc.player)), left + 60, top + cardH + 14, 0xffffe08a);
         else if (data.getBoolean("Festival"))
-            fontRenderer.drawStringWithShadow(I18n.format("necrocraft.tavern.fest.board"), left, top + cardH + 14, 0xffe58cff);
+            fontRenderer.drawStringWithShadow(I18n.format("necrocraft.tavern.fest.board"), left + 60, top + cardH + 14, 0xffe58cff);
         super.drawScreen(mouseX, mouseY, partial);
     }
 

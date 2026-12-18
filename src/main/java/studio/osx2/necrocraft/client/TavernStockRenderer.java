@@ -38,7 +38,6 @@ final class TavernStockRenderer extends TileEntitySpecialRenderer<TavernStorage>
         case "keg":case "keg_stack":case "barrel_open":if(!t.opened()&&t.getWorld().getTotalWorldTime()+partial-t.lastOpen()>23)return;yy=.91;zz=-.23;scale=.32;break;
         case "armor_stand":yy=1.28;zz=.08;scale=.64;break;
         case "meat_rack":yy=.71;zz=-.22;scale=.33;break;
-        case "lectern": yy=.83;zz=-.16;scale=.58;flat=true;break;
         case "shield_wall": yy=.68;zz=.01;scale=.69;break;
         case "hay_bale":case "sack_pile":case "firewood_stack":if(!t.opened())return;yy=.97;zz=.04;scale=.3;break;
         default:break;

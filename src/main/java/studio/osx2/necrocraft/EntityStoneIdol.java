@@ -17,11 +17,62 @@ public final class EntityStoneIdol extends EntityMob {
     private static final DataParameter<Integer> CLOCK=EntityDataManager.createKey(EntityStoneIdol.class,DataSerializers.VARINT);
     private final Set<UUID> crossed=new HashSet<>();
     private int rest=12;
+    private boolean combo, comboUsed;
+    private boolean rage(){return getHealth()<getMaxHealth()*.5F;}
+    private boolean wild(){return Servants.ownerOf(this)==null&&!getEntityData().hasUniqueId("necrocraft.owner");}
+    /** Splinters of the floor jump up behind the wave: whoever hops the crest and lands on them is hit a moment later. */
+    private void shards(){
+        if(!wild())return;
+        int n=rage()?6:4;
+        double start=rand.nextDouble()*Math.PI*2;
+        for(int ring=0;ring<2;ring++)for(int i=0;i<n;i++){
+            double a=start+i*Math.PI*2/n+ring*Math.PI/n, r=ring==0?3.2:6.0;
+            EntityMercFx.root(this,cx+Math.sin(a)*r,cy,cz+Math.cos(a)*r,3F,6+ring*5+i%3);
+        }
+    }
     private double cx,cy,cz;
     public EntityStoneIdol(World w){super(w);setSize(.94f,1.96f);experienceValue=5;}
     public static EntityStoneIdol create(World w){return new EntityStoneIdol(w);}
-    protected void entityInit(){super.entityInit();dataManager.register(CLOCK,0);dataManager.register(MOVE,0);dataManager.register(DIR,0f);dataManager.register(RISE,0f);dataManager.register(STOP,false);}
+    protected void entityInit(){super.entityInit();dataManager.register(CLOCK,0);dataManager.register(MOVE,0);dataManager.register(DIR,0f);dataManager.register(RISE,0f);dataManager.register(STOP,false);dataManager.register(ROLE,0);}
+    private static final DataParameter<Integer> ROLE=EntityDataManager.createKey(EntityStoneIdol.class,DataSerializers.VARINT);
+    /** 0 a plain idol, 1 a guardian (big, slow, covers the others), 2 a thrower (keeps away, hurls rubble). */
+    public int role(){return dataManager.get(ROLE);}
+    void setRole(int r,boolean heal){
+        dataManager.set(ROLE,r);
+        if(r==1){
+            setSize(1.15F,2.35F);
+            getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(44);
+            getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.19);
+            getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(4);
+            getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).setBaseValue(.7);
+            experienceValue=10;
+        }else if(r==2){
+            setSize(.85F,1.8F);
+            getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).setBaseValue(16);
+            getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.24);
+            experienceValue=7;
+        }
+        if(heal)setHealth(getMaxHealth());
+    }
+    @Override public void writeEntityToNBT(net.minecraft.nbt.NBTTagCompound n){super.writeEntityToNBT(n);n.setInteger("IdolRole",role());}
+    @Override public void readEntityFromNBT(net.minecraft.nbt.NBTTagCompound n){super.readEntityFromNBT(n);if(n.getInteger("IdolRole")!=0)setRole(n.getInteger("IdolRole"),false);}
+    /** The guardian stands in front: every gate monster close to him is shielded. */
+    private void cover(){
+        if(ticksExisted%100==0)RoleSounds.play(this,RoleSounds.GUARD,.9F,1F);
+        for(EntityLivingBase e:world.getEntitiesWithinAABB(EntityLivingBase.class,getEntityBoundingBox().grow(8,3,8))){
+            if(e==this||!e.isEntityAlive())continue;
+            if(e instanceof EntityMetroClicker||e instanceof EntityMetroCoupler||e instanceof EntityStoneIdol)
+                e.addPotionEffect(new net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.RESISTANCE,50,0,false,true));
+        }
+    }
+    private void retreat(EntityLivingBase t){
+        double dx=posX-t.posX,dz=posZ-t.posZ,len=Math.max(.1,Math.hypot(dx,dz));
+        getNavigator().tryMoveToXYZ(posX+dx/len*4,posY,posZ+dz/len*4,1.1);
+    }
     public int age(){return dataManager.get(CLOCK);}
+    private final ClientClock clock=new ClientClock();
+    /** The attack time as the client draws it: smooth, never stalling on a late packet. */
+    public float visAge(){return clock.value();}
     protected void applyEntityAttributes(){
         super.applyEntityAttributes();
         getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(.226);
@@ -116,7 +167,11 @@ public final class EntityStoneIdol extends EntityMob {
         if(isEntityAlive())for(EntityStoneIdol o:nearby())if(partner(o)){
             o.blockedUntil=world.getTotalWorldTime()+40;o.priority++;
         }
-        rest=41;priority=0;locked=null;dataManager.set(CLOCK,0);dataManager.set(MOVE,0);
+        int ended=moveKind();
+        // wounded, the idol does not wait: the same blow comes twice
+        boolean again=rage()&&!comboUsed&&isEntityAlive()&&(ended==0||ended==1||ended==3||role()==2&&ended==2);
+        comboUsed=again;combo=again;
+        rest=again?5:rage()?20:41;priority=0;locked=null;dataManager.set(CLOCK,0);dataManager.set(MOVE,0);
     }
     @Override protected void updateAITasks(){
         super.updateAITasks();
@@ -129,12 +184,24 @@ public final class EntityStoneIdol extends EntityMob {
             if(!enemy(target))return;
             getLookHelper().setLookPositionWithEntity(target,25,20);
             double d=getDistanceSq(target);
-            if(d>144||!onGround||!canEntityBeSeen(target)||rest>0){
-                if(d>12.25&&ticksExisted%6==0)getNavigator().tryMoveToEntityLiving(target,1);
+            if(role()==1&&ticksExisted%20==0)cover();
+            if(role()==2&&d<20&&rest>0&&ticksExisted%6==0)retreat(target);
+            if(d>144||!onGround||!canEntityBeSeen(target)||rest>0||role()==1&&d>23){
+                if(d>(role()==2?64:12.25)&&ticksExisted%6==0)getNavigator().tryMoveToEntityLiving(target,1);
                 return;
             }
             if(!myTurn())return;
+            // turn on the spot to the prey first, a step at a time: the move itself pins the body to its aim and must not snap it
+            float off=MathHelper.wrapDegrees((float)Math.toDegrees(Math.atan2(-(target.posX-posX),target.posZ-posZ))-renderYawOffset);
+            if(Math.abs(off)>6){
+                getNavigator().clearPath();
+                rotationYaw=renderYawOffset=rotationYawHead=renderYawOffset+MathHelper.clamp(off,-22f,22f);
+                return;
+            }
             int k=d<=5.76?(last==1?0:1):d<=12.25?0:d<=36?3:2;
+            if(role()==1)k=d<=5.76?(last==1?0:1):0;
+            else if(role()==2)k=d<=5.76&&rand.nextInt(3)>0?(last==1?0:1):2;
+            if(combo){if(last==0||last==3||last==1&&d<=5.76||last==2&&role()==2)k=last;combo=false;}
             last=k;locked=target;aim(target);crossed.clear();cx=posX;cy=posY;cz=posZ;
             dataManager.set(MOVE,k);dataManager.set(STOP,false);
         }
@@ -143,8 +210,9 @@ public final class EntityStoneIdol extends EntityMob {
         getNavigator().clearPath();moveForward=moveStrafing=0;motionX=motionZ=0;
         ++t;
         if(k==2&&t<=13)aim(locked);
+        if(k==2&&t==20&&role()==2&&wild()&&locked!=null){EntityMercFx.root(this,locked.posX,locked.posY,locked.posZ,4F,4);RoleSounds.play(this,RoleSounds.THROW,1F,1F);} // a lump of rubble drops where the prey stands
         if(k==0){
-            if(t==IMPACT){cx=posX;cy=posY;cz=posZ;}
+            if(t==IMPACT){cx=posX;cy=posY;cz=posZ;shards();}
             if(t>IMPACT&&t<=IMPACT+WAVE)wave(t-IMPACT);
         }else if(k==1&&t==18)clap();
         else if(k==2&&t>20&&t<=40&&!stopped())bolt(t-20);
@@ -154,7 +222,12 @@ public final class EntityStoneIdol extends EntityMob {
     }
     @Override public void onUpdate(){
         super.onUpdate();
-        if(age()>0)renderYawOffset=rotationYawHead=rotationYaw=direction();
+        if(world.isRemote)clock.tick(moveKind(),age());
+        if(age()>0){
+            // the body follows the aim a few degrees a tick instead of snapping to it
+            float cur=renderYawOffset,off=MathHelper.wrapDegrees(direction()-cur);
+            renderYawOffset=rotationYawHead=rotationYaw=cur+MathHelper.clamp(off,-30f,30f);
+        }
     }
     @Override public boolean canBePushed(){return age()==0&&super.canBePushed();}
     @Override public void knockBack(Entity e,float power,double x,double z){

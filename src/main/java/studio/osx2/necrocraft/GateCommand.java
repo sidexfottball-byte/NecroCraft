@@ -22,7 +22,7 @@ final class GateCommand extends CommandBase {
     @Override public int getRequiredPermissionLevel() { return 2; }
 
     @Override public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, BlockPos pos) {
-        return args.length == 1 ? getListOfStringsMatchingLastWord(args, "E", "D", "C", "B", "A", "S", "elf", "red", "break", "trial") : new ArrayList<>();
+        return args.length == 1 ? getListOfStringsMatchingLastWord(args, "E", "D", "C", "B", "A", "S", "red", "break", "trial") : new ArrayList<>();
     }
 
     @Override public void execute(MinecraftServer server, ICommandSender sender, String[] args) throws CommandException {
@@ -30,8 +30,6 @@ final class GateCommand extends CommandBase {
         boolean red = args.length > 0 && args[args.length - 1].equalsIgnoreCase("red");
         if (red) args = args.length == 1 ? new String[]{"C"} : Arrays.copyOf(args, args.length - 1);
         if (args.length != 1 || player.dimension != 0) throw new WrongUsageException(getUsage(sender));
-        boolean elf = args[0].equalsIgnoreCase("elf");
-        if (elf) args = new String[]{"S"};
         if (args[0].equalsIgnoreCase("trial")) {
             ShadowMonarch.begin(player, true);
             return;
@@ -55,7 +53,6 @@ final class GateCommand extends CommandBase {
         else {
             GateData.Gate opened = GateSystem.open(player.getServerWorld(), pos, rank);
             opened.red = red;
-            opened.elven = elf;
             GateData.get(server.getWorld(0)).markDirty();
         }
     }

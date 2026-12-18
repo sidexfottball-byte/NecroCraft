@@ -45,9 +45,9 @@ public final class TavernWorkshop {
     static boolean hasMotion(String n){
         switch(n){
         case "scales":case "mortar":case "loom":case "grindstone":case "spinning_wheel":case "butcher_block":case "alchemy_table":case "anvil":case "forge":
-        case "spit_roast":case "cooking_pot":case "bread_oven":case "wall_mirror":case "wall_clock":case "globe":case "map_table":case "menu_board":
-        case "sign_mug":case "sign_sword":case "dice_board":case "chess_table":case "training_dummy":case "quest_board":case "lute":case "antlers":
-        case "bath_tub":case "wash_basin":case "bed":case "hay_bed":case "rug":case "tapestry":case "banner_pole":case "herb_bundle":return true;
+        case "cooking_pot":case "bread_oven":case "wall_mirror":case "wall_clock":case "globe":case "map_table":case "menu_board":
+        case "sign_mug":case "sign_sword":case "dice_board":case "chess_table":case "quest_board":case "lute":case "antlers":
+        case "bath_tub":case "wash_basin":case "bed":case "hay_bed":case "rug":case "tapestry":case "herb_bundle":return true;
         default:return false;
         }
     }
@@ -115,7 +115,7 @@ public final class TavernWorkshop {
                 if(item==Items.BONE)trigger(w,p,1);
                 return TavernUses.use(n,w,p,s,a);
             }
-            case "spit_roast":case "bread_oven":case "forge":case "cooking_pot":{
+            case "bread_oven":case "forge":case "cooking_pot":{
                 int count=held.getCount();
                 boolean r=TavernUses.use(n,w,p,s,a);
                 if(held.getCount()<count){trigger(w,p,1);sound(w,p,"flame");}
@@ -146,7 +146,6 @@ public final class TavernWorkshop {
             case "globe":
                 trigger(w,p,1);EnumFacing f=a.getHorizontalFacing();hint(a,"globe",new TextComponentTranslation("necrocraft.mug.dir."+f.getName()),p.getX(),p.getZ());sound(w,p,"wood");return true;
             case "tapestry":
-            case "banner_pole":
                 trigger(w,p,1);sound(w,p,"cloth");return true;
             case "rug":
                 if(a.isBurning())a.extinguish();
@@ -170,8 +169,6 @@ public final class TavernWorkshop {
                 int index=Math.abs((int)a.rotationYaw/25)%6;
                 trigger(w,p,index+1);hint(a,"chess",Character.toString((char)('b'+index)));sound(w,p,"wood");return true;
             }
-            case "training_dummy":
-                hint(a,"dummy");return true;
             case "quest_board":case "bath_tub":case "wash_basin":case "bed":case "hay_bed":
                 trigger(w,p,1);return TavernUses.use(n,w,p,s,a);
             default:return false;

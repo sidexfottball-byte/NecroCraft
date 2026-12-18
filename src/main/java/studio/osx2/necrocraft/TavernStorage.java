@@ -39,7 +39,7 @@ public final class TavernStorage extends TileEntity implements net.minecraft.inv
         case "serving_cart":case "keg":case "keg_stack":case "barrel_open":case "crate":case "wine_rack":
         case "cupboard":case "wardrobe":case "chest":case "shelf":case "bookshelf":case "apple_basket":
         case "mug":case "plate":case "meat_rack":case "armor_stand":case "weapon_rack":case "shield_wall":
-        case "firewood_stack":case "sack_pile":case "hay_bale":case "lectern":return true;
+        case "firewood_stack":case "sack_pile":case "hay_bale":return true;
         default:return false;
         }
     }
@@ -49,7 +49,7 @@ public final class TavernStorage extends TileEntity implements net.minecraft.inv
         if(!contents.isEmpty())return;
         int n;
         switch(station()){
-            case "mug":case "plate":case "lectern":n=1;break;
+            case "mug":case "plate":n=1;break;
             case "chest":case "wardrobe":case "keg_stack":n=27;break;
             default:n=9;
         }
@@ -77,7 +77,7 @@ public final class TavernStorage extends TileEntity implements net.minecraft.inv
         switch(station()){
         case "table":case "round_table":case "side_table":case "bar_counter":case "serving_cart":case "plate":return s.getItem() instanceof ItemFood;
         case "mug":case "shelf":case "wine_rack":case "keg":case "keg_stack":return s.getItem()==Items.POTIONITEM||s.getItem()==Items.GLASS_BOTTLE;
-        case "bookshelf":case "lectern":return s.getItem()==Items.BOOK||s.getItem()==Items.WRITABLE_BOOK||s.getItem()==Items.WRITTEN_BOOK||s.getItem()==Items.ENCHANTED_BOOK;
+        case "bookshelf":return s.getItem()==Items.BOOK||s.getItem()==Items.WRITABLE_BOOK||s.getItem()==Items.WRITTEN_BOOK||s.getItem()==Items.ENCHANTED_BOOK;
         case "armor_stand":return s.getItem() instanceof ItemArmor;
         case "weapon_rack":return s.getItem() instanceof ItemSword||s.getItem()==Items.BOW||s.getItem()==Items.SHIELD;
         case "shield_wall":return s.getItem()==Items.SHIELD;
@@ -133,7 +133,7 @@ public final class TavernStorage extends TileEntity implements net.minecraft.inv
             return true;
         }
         if(!isUsableByPlayer(p)){TavernWorkshop.hint(p,"locked");return true;}
-        if(n.equals("mug")||n.equals("plate")||n.equals("lectern")){
+        if(n.equals("mug")||n.equals("plate")){
             ItemStack have=getStackInSlot(0);
             if(!held.isEmpty()&&have.isEmpty()&&valid(held)){
                 ItemStack put=held.copy();put.setCount(1);setInventorySlotContents(0,put);

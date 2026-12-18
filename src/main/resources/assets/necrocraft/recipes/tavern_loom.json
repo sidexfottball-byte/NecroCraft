@@ -1,1 +1,0 @@
-{"type":"minecraft:crafting_shaped","pattern":["PPP","NNN","L L"],"key":{"P":{"item":"minecraft:planks","data":32767},"N":{"item":"minecraft:string"},"L":{"item":"minecraft:log","data":32767}},"result":{"item":"necrocraft:tavern_loom"}}

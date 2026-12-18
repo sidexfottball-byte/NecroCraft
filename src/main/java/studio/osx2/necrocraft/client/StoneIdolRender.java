@@ -11,10 +11,19 @@ public final class StoneIdolRender extends RenderLiving<EntityStoneIdol>{
     public static void register(){net.minecraftforge.fml.client.registry.RenderingRegistry.registerEntityRenderingHandler(EntityStoneIdol.class,StoneIdolRender::new);}
     private static final ResourceLocation SKIN=new ResourceLocation("necrocraft","textures/entity/stone_idol.png");
     public StoneIdolRender(RenderManager rm){super(rm,new Rig(),.48f);}
-    protected ResourceLocation getEntityTexture(EntityStoneIdol e){return SKIN;}
+    protected ResourceLocation getEntityTexture(EntityStoneIdol e){return e.role()==1?GUARDIAN:e.role()==2?THROWER:SKIN;}
+    private static final ResourceLocation GUARDIAN=new ResourceLocation("necrocraft","textures/entity/stone_idol_guardian.png");
+    private static final ResourceLocation THROWER=new ResourceLocation("necrocraft","textures/entity/stone_idol_thrower.png");
+    @Override protected void preRenderCallback(EntityStoneIdol e,float partial){
+        float s=e.role()==1?1.25F:e.role()==2?.9F:1F;scale(s,s,s);
+    }
     private static class Rig extends ModelBase {
+        private int grown;
         private ModelRenderer box(int u,int v,int x,int y,int z){
-            ModelRenderer b=new ModelRenderer(this,u,v);b.addBox(-x*.5f,-y*.5f,-z*.5f,x,y,z);return b;
+            ModelRenderer b=new ModelRenderer(this,u,v);
+            // no two boxes may share a face plane: every wide box is swelled by its own tiny amount
+            float g=x>1&&y>1&&z>1?(grown++%12)*.02f:0;
+            b.addBox(-x*.5f-g,-y*.5f-g,-z*.5f-g,x,y,z,g);return b;
         }
         final ModelRenderer torso,shoulder,crown,chin,head,block,plate,palm,finger,rock,ember,seal,eye,edge,tip,ray,chip,collar;
         Rig(){
@@ -36,7 +45,7 @@ public final class StoneIdolRender extends RenderLiving<EntityStoneIdol>{
         static void restore(float x,float y){OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit,x,y);}
         public void render(Entity obj,float limb,float amt,float time,float yaw,float pitch,float unit){
             EntityStoneIdol e=(EntityStoneIdol)obj;
-            float t=e.age()==0?0:e.age()+time-e.ticksExisted;
+            float t=e.visAge()<=0?0:e.visAge()+time-e.ticksExisted;
             float lift=ease(0,17,t)-ease(19,24,t),down=ease(19,24,t)-ease(43,58,t);
             float bob=(float)Math.sin(time*.135)*(.9f-.88f*down);
             float pull=(float)Math.sin(time*1.1)*.52f*(ease(33,39,t)-ease(49,56,t));

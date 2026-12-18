@@ -99,6 +99,24 @@ public final class TavernRaid extends WorldSavedData {
         return false;
     }
 
+    /** Whether the point lies inside the hall or the arena of a tavern built by this version (the floor lamps are gone). */
+    static boolean insideAny(WorldServer w, double x, double y, double z) {
+        TavernRaid d = get(w);
+        for (int i = 0; i < d.taverns.tagCount(); i++) {
+            NBTTagCompound t = d.taverns.getCompoundTagAt(i);
+            double dx = x - t.getInteger("X"), dy = y - t.getInteger("Y"), dz = z - t.getInteger("Z");
+            if (Math.abs(dx) <= 21 && dz >= -11 && dz <= 13 && dy >= -10 && dy <= 14) return true;
+        }
+        return false;
+    }
+
+    /** No hostile mob spawns on its own inside a tavern: the hall is lit from above, not from the floor. */
+    @SubscribeEvent
+    public static void noSpawnInside(net.minecraftforge.event.entity.living.LivingSpawnEvent.CheckSpawn e) {
+        if (e.isSpawner() || !(e.getWorld() instanceof WorldServer) || !(e.getEntityLiving() instanceof net.minecraft.entity.monster.IMob)) return;
+        if (insideAny((WorldServer) e.getWorld(), e.getX(), e.getY(), e.getZ())) e.setResult(net.minecraftforge.fml.common.eventhandler.Event.Result.DENY);
+    }
+
     /** Whether this host's tavern is being raided right now. */
     static boolean underRaid(World w, Entity host) { return host.getEntityData().getBoolean("TavernUnderRaid"); }
 

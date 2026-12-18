@@ -1462,5 +1462,13 @@
   "gate_stone_open": {"sounds": ["necrocraft:gate_stone_open"]},
   "hud_glass_click": {"sounds": ["necrocraft:hud_glass_click"]},
   "gate_race_warn": {"sounds": ["necrocraft:gate_race_warn"]},
-  "gate_race_tick": {"sounds": ["necrocraft:gate_race_tick"]}
+  "gate_race_tick": {"sounds": ["necrocraft:gate_race_tick"]},
+  "role_runner_skitter": {"sounds":["necrocraft:roles/runner_skitter"]},
+  "role_elder_rally": {"sounds":["necrocraft:roles/elder_rally"]},
+  "role_hook_throw": {"sounds":["necrocraft:roles/hook_throw"]},
+  "role_foreman_rally": {"sounds":["necrocraft:roles/foreman_rally"]},
+  "role_idol_guard": {"sounds":["necrocraft:roles/idol_guard"]},
+  "role_idol_throw": {"sounds":["necrocraft:roles/idol_throw"]},
+  "role_asp_scout": {"sounds":["necrocraft:roles/asp_scout"]},
+  "role_asp_bruiser": {"sounds":["necrocraft:roles/asp_bruiser"]}
 }

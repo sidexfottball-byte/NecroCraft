@@ -119,28 +119,28 @@ public final class PuzzleNotice {
         FontRenderer font=SmoothFont.get();
         ScaledResolution screen=event.getResolution();
         int w=screen.getScaledWidth();
-        int width=MathHelper.ceil(Math.min(Math.min(224,w-20),Math.max(148,
-                Math.max(GlassNotice.width(font,title,1.30F)+39,GlassNotice.width(font,hint,1.10F)+22))));
+        int width=MathHelper.ceil(Math.min(Math.min(190,w-20),Math.max(130,
+                Math.max(GlassNotice.width(font,title,1.02F)+34,GlassNotice.width(font,hint,.86F)+20))));
         if (width<98) return;
-        java.util.List<String> heads=font.listFormattedStringToWidth("§l"+title,(int)((width-38)/1.30F));
-        java.util.List<String> lines=font.listFormattedStringToWidth(hint,(int)((width-22)/1.10F));
-        int h=34+Math.max(0,heads.size()-1)*14+lines.size()*12;
+        java.util.List<String> heads=font.listFormattedStringToWidth("§l"+title,(int)((width-34)/1.02F));
+        java.util.List<String> lines=font.listFormattedStringToWidth(hint,(int)((width-20)/.86F));
+        int h=28+Math.max(0,heads.size()-1)*12+lines.size()*10;
         int left=(w-width)/2;
         int top=SystemNotice.reserveTop(mc,screen,left,width), limit=screen.getScaledHeight()-h-43;
         top+=Math.min(pose.dy,Math.max(0,limit-top));
         top=SystemNotice.avoidGlass(left,width,top,h,limit);
         if(!sounded&&mc.currentScreen==null&&!mc.gameSettings.hideGUI) {sounded=true; NoticeAudioClient.popup();}
         GlassNotice.popup(left,top,width,h,accent,pose);
-        GlassNotice.glyph("stage",left+20,top+19,accent,alpha);
-        int row=top+10;
+        GlassNotice.glyph("stage",left+17,top+15,accent,alpha);
+        int row=top+8;
         for(String line:heads){
-            GlassNotice.label(font,line,left+34,row,1.30F,0xfff7eb,alpha);
-            row+=14;
-        }
-        row+=3;
-        for(String line:lines){
-            GlassNotice.label(font,line,left+11,row,1.10F,0xf5eddf,alpha);
+            GlassNotice.label(font,line,left+29,row,1.02F,0xfff7eb,alpha);
             row+=12;
+        }
+        row+=2;
+        for(String line:lines){
+            GlassNotice.label(font,line,left+10,row,.86F,0xf5eddf,alpha);
+            row+=10;
         }
         Gui.drawRect(left+12,top+h-5,left+12+Math.round((width-24)*(1-age/DURATION)),top+h-4,
                 GlassNotice.ink(accent,alpha*.50F));

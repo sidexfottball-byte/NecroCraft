@@ -66,6 +66,12 @@ public abstract class EntityElf extends EntityMob {
         int last = gate.rooms().length - 1;
         boolean closing = !boss && gate.stage == last - 1 && gate.waiting == 0 && index == 0;
         if (gate.elven) return chief ? new King(world) : closing ? new Dark(world) : new Archer(world);
+        if (gate.rank == 4) {
+            // A gate: the King at the end, archers in every hall, one Dark Elf in the middle one (with the last of its waves)
+            if (chief) return new King(world);
+            boolean middle = !boss && gate.stage == Math.max(1, last / 2) && gate.waiting == 0 && index == 0;
+            return middle ? new Dark(world) : new Archer(world);
+        }
         if (chief) return null;
         if (closing && gate.rank == 3) return new Dark(world);
         if ((gate.rank == 3 || gate.rank == 4) && world.rand.nextInt(3) == 0) return new Archer(world);
@@ -135,7 +141,7 @@ public abstract class EntityElf extends EntityMob {
             // one of them has seen you: all of them have
             if ((ticksExisted + getEntityId()) % 20 == 0)
                 for (EntityElf kin : world.getEntitiesWithinAABB(EntityElf.class, getEntityBoundingBox().grow(20, 8, 20)))
-                    if (kin != this && kin.getAttackTarget() == null) kin.setAttackTarget(target);
+                    if (kin != this && kin.getAttackTarget() == null && java.util.Objects.equals(Servants.ownerOf(kin), Servants.ownerOf(this))) kin.setAttackTarget(target);
         }
         think(target);
     }
@@ -159,7 +165,12 @@ public abstract class EntityElf extends EntityMob {
     }
 
     boolean foe(EntityLivingBase one) {
-        if (one == this || one instanceof EntityElf || !one.isEntityAlive()) return false;
+        if (one == this || !one.isEntityAlive()) return false;
+        UUID master = Servants.ownerOf(this);
+        // raised as a shadow: it fights what its master fights, never the master, their squad or their friends
+        if (master != null) return !(one instanceof EntityPlayer) && !master.equals(one.getUniqueID()) && !master.equals(Servants.ownerOf(one))
+                && ServantAi.isAttackable(one) && (one == getAttackTarget() || one instanceof net.minecraft.entity.monster.IMob);
+        if (one instanceof EntityElf) return false;
         if (one instanceof EntityPlayer) return !((EntityPlayer) one).isCreative() && !((EntityPlayer) one).isSpectator();
         if (one == getAttackTarget()) return true;
         return one instanceof EntityLiving && (Servants.ownerOf((EntityLiving) one) != null || ((EntityLiving) one).getAttackTarget() == this);
@@ -272,10 +283,14 @@ public abstract class EntityElf extends EntityMob {
 
     // -------------------------------------------------------------------------------------------- the archer
     /** Circles at bowshot, leads its arrows, rolls out of the way, and rains on whoever hides. */
+    @SummonableMob(id="elf_archer",mana=60,slots=1,level=1)
     public static final class Archer extends EntityElf {
         static final int SHOT = 1, FAN = 2, HOP = 3, KICK = 4, RAIN = 5, DODGE_L = 6, DODGE_R = 7;
         private static final String[] CLIPS = {null, "shot", "fan", "hop", "kick", "rain", "dodge_l", "dodge_r"};
         private int shoot = 15, fan = 70, hop, kick, rain = 120, dodge, side = 1;
+        /** Every second volley goes wide: how far to the side it is aimed, 0 for the one that is aimed true. */
+        private int volleys;
+        private double wide;
 
         public Archer(World world) {
             super(world);
@@ -306,16 +321,25 @@ public abstract class EntityElf extends EntityMob {
             switch (act()) {
                 case SHOT:
                     if (age < 10) face(target);
-                    if (age == 10) loose(target, 9, 0, 1.7);
+                    if (age == 10) {
+                        volley(2.4);
+                        loose(target, 9, 0, 1.7);
+                    }
                     return;
                 case FAN:
                     if (age < 13) face(target);
-                    if (age == 13) for (int i = -2; i <= 2; i++) loose(target, 6, i * 12, 1.45);
+                    if (age == 13) {
+                        volley(5.5);
+                        for (int i = -2; i <= 2; i++) loose(target, 6, i * 12, 1.45);
+                    }
                     return;
                 case HOP:
                     if (age < 10) face(target);
                     if (age == 3) springBack(target);
-                    if (age == 10) loose(target, 9, 0, 1.8);
+                    if (age == 10) {
+                        volley(2.4);
+                        loose(target, 9, 0, 1.8);
+                    }
                     return;
                 case KICK:
                     if (age < 5) face(target);
@@ -383,8 +407,18 @@ public abstract class EntityElf extends EntityMob {
             if (!safe(x, posY, z) || !getNavigator().tryMoveToXYZ(x, posY, z, d < 6 ? 1.4 : 1.1)) side = -side;
         }
 
+        /** One volley in two is aimed true, the other sails past to one side. */
+        private void volley(double reach) {
+            wide = (volleys++ & 1) == 1 ? (rand.nextBoolean() ? 1 : -1) * (reach + rand.nextDouble() * 1.1) : 0;
+        }
+
         private void loose(EntityLivingBase target, float damage, float turn, double speed) {
-            EntityMercFx.aimed(this, target, EntityMercFx.ARROW, damage, ahead(target, getDistance(target) / speed), turn, speed);
+            Vec3d aim = ahead(target, getDistance(target) / speed);
+            if (wide != 0) {
+                double dx = target.posX - posX, dz = target.posZ - posZ, n = Math.max(.1, Math.sqrt(dx * dx + dz * dz));
+                aim = aim.addVector(-dz / n * wide, 0, dx / n * wide);
+            }
+            EntityMercFx.aimed(this, target, EntityMercFx.ARROW, damage, aim, turn, speed);
         }
 
         private void springBack(EntityLivingBase target) {
@@ -422,6 +456,7 @@ public abstract class EntityElf extends EntityMob {
 
     // -------------------------------------------------------------------------------- the dark one, a mini-boss
     /** Cuts in threes, parries a swing and answers it, and picks the moment you eat or raise a shield. */
+    @SummonableMob(id="dark_elf",mana=130,slots=1,level=1)
     public static final class Dark extends EntityElf {
         static final int COMBO = 1, VANISH = 2, SPLIT = 3, DASH = 4, GUARD = 5, RIPOSTE = 6, KNIVES = 7, SPIN = 8, DODGE_L = 9, DODGE_R = 10;
         private static final String[] CLIPS = {null, "combo", "vanish", "split", "dash", "guard", "riposte", "knives", "spin", "dodge_l", "dodge_r"};
@@ -680,6 +715,11 @@ public abstract class EntityElf extends EntityMob {
                 copy.setHealth(copy.getMaxHealth() * Math.max(.05F, getHealth() / getMaxHealth()));
                 copy.experienceValue = 0;
                 if (getEntityData().hasKey(GateDungeon.TAG)) copy.getEntityData().setInteger(GateDungeon.TAG, getEntityData().getInteger(GateDungeon.TAG));
+                UUID master = Servants.ownerOf(this);
+                if (master != null) {
+                    copy.getEntityData().setUniqueId(BestiaryKills.SERVANT_OWNER_TAG, master);
+                    copy.targetTasks.taskEntries.clear();
+                }
                 copy.setAttackTarget(target);
                 copy.face(target);
                 world.spawnEntity(copy);
@@ -736,7 +776,7 @@ public abstract class EntityElf extends EntityMob {
 
         @Override public void addTrackingPlayer(EntityPlayerMP player) {
             super.addTrackingPlayer(player);
-            if (!clone_() && !getEntityData().getBoolean("NecroCraftGateBoss")) bar.addPlayer(player);
+            if (!clone_() && Servants.ownerOf(this) == null && !getEntityData().getBoolean("NecroCraftGateBoss")) bar.addPlayer(player);
         }
 
         @Override public void removeTrackingPlayer(EntityPlayerMP player) {
@@ -753,6 +793,7 @@ public abstract class EntityElf extends EntityMob {
 
     // ------------------------------------------------------------------------- the forest king, an S-gate master
     /** Watches where you stand: antlers in front, the staff at his side, hooves behind, and a leap if you run. */
+    @SummonableMob(id="elf_king",mana=160,slots=1,level=1)
     public static final class King extends EntityElf {
         static final int ANTLERS = 1, CHARGE = 2, ROOTS = 3, CALL = 4, KICK = 5, STOMP = 6, SWEEP = 7, LEAP = 8, ROAR = 9;
         private static final String[] CLIPS = {null, "antlers", "charge", "roots", "call", "kick", "stomp", "sweep", "leap", "roar"};
@@ -814,7 +855,10 @@ public abstract class EntityElf extends EntityMob {
                     if (age == 12) raiseRoots(target, d);
                     return;
                 case CALL:
-                    if (age == 15) callArchers(target, angry() ? 3 : 2);
+                    if (age == 15) {
+                        if (Servants.ownerOf(this) != null) grove();
+                        else callArchers(target, angry() ? 3 : 2);
+                    }
                     return;
                 case KICK:
                     if (age == 7) {
@@ -848,7 +892,7 @@ public abstract class EntityElf extends EntityMob {
                         playSound(SoundEvents.ENTITY_ENDERDRAGON_GROWL, 2.5F, 1.2F);
                         for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(12, 4, 12)))
                             if (foe(one)) shove(one, 2);
-                        callArchers(target, 3);
+                        if (Servants.ownerOf(this) == null) callArchers(target, 3);
                     }
                     return;
                 default:
@@ -891,9 +935,9 @@ public abstract class EntityElf extends EntityMob {
             } else if (roots == 0 && d < 28) {
                 begin(ROOTS, 34);
                 roots = angry() ? 105 : 155;
-            } else if (call == 0 && archers() < 4) {
+            } else if (call == 0 && (Servants.ownerOf(this) != null ? wounded() : archers() < 4)) {
                 begin(CALL, 30);
-                call = 460;
+                call = Servants.ownerOf(this) != null ? 360 : 460;
                 playSound(SoundEvents.EVOCATION_ILLAGER_PREPARE_SUMMON, 2F, 1F);
             } else if (charge == 0 && d > 6 && d < 26 && sees) {
                 face(target);
@@ -984,6 +1028,30 @@ public abstract class EntityElf extends EntityMob {
             EntityMercFx.root(this, x, at.getY(), z, 11, delay);
         }
 
+        /** A raised king calls no guards. His own gift: the grove heals and quickens his master and the whole squad around him. */
+        private boolean wounded() {
+            UUID master = Servants.ownerOf(this);
+            for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(14, 5, 14)))
+                if (one.isEntityAlive() && (one == this || ally(one, master)) && one.getHealth() < one.getMaxHealth() * .75F) return true;
+            return false;
+        }
+
+        private boolean ally(EntityLivingBase one, UUID master) {
+            return master != null && (master.equals(one.getUniqueID()) || master.equals(Servants.ownerOf(one)));
+        }
+
+        private void grove() {
+            UUID master = Servants.ownerOf(this);
+            for (EntityLivingBase one : world.getEntitiesWithinAABB(EntityLivingBase.class, getEntityBoundingBox().grow(14, 5, 14))) {
+                if (!one.isEntityAlive() || one != this && !ally(one, master)) continue;
+                one.addPotionEffect(new net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.REGENERATION, 160, 1));
+                one.addPotionEffect(new net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.SPEED, 160, 0));
+                one.addPotionEffect(new net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.RESISTANCE, 160, 0));
+                EntityMercFx.show(world, EntityMercFx.HEAL, one);
+            }
+            playSound(SoundEvents.ENTITY_PLAYER_LEVELUP, 2F, .6F);
+        }
+
         private int archers() {
             return world.getEntitiesWithinAABB(Archer.class, getEntityBoundingBox().grow(30), e -> e.isEntityAlive()).size();
         }
@@ -1017,7 +1085,7 @@ public abstract class EntityElf extends EntityMob {
 
         @Override public void addTrackingPlayer(EntityPlayerMP player) {
             super.addTrackingPlayer(player);
-            if (!getEntityData().getBoolean("NecroCraftGateBoss")) bar.addPlayer(player);
+            if (Servants.ownerOf(this) == null && !getEntityData().getBoolean("NecroCraftGateBoss")) bar.addPlayer(player);
         }
 
         @Override public void removeTrackingPlayer(EntityPlayerMP player) {

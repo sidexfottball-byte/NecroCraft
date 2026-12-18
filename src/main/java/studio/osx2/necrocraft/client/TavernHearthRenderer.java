@@ -9,7 +9,6 @@ import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.EnumFacing;
 import org.lwjgl.opengl.GL11;
-import studio.osx2.necrocraft.TavernFurniture;
 import studio.osx2.necrocraft.TavernHearthTile;
 
 /** Sculpted flame silhouettes and rising sparks. Visual only, no vanilla fire or block updates. */
@@ -17,7 +16,7 @@ final class TavernHearthRenderer extends TileEntitySpecialRenderer<TavernHearthT
     @Override public void render(TavernHearthTile tile,double x,double y,double z,float partial,int damage,float alpha){
         IBlockState s=tile.getWorld().getBlockState(tile.getPos());
         if(!tile.lit(s)) return;
-        boolean small=s.getBlock()==TavernFurniture.HEARTH;
+        boolean small=false; // only the big hall hearth is left
         double t=(tile.getWorld().getTotalWorldTime()%4800+partial)/20D;
         long seed=tile.getPos().toLong()*0xAFE31L;
         GlStateManager.pushMatrix();

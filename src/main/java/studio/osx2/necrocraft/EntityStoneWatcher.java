@@ -72,7 +72,8 @@ public final class EntityStoneWatcher extends EntityMob {
     private final Set<UUID> punished=new HashSet<>();
     private final Set<UUID> strikes=new HashSet<>();
     private boolean shadowReady, jawsRevealed, partyLocked, partyMeasured;
-    private int pursuitTurns, attacksSinceJaws, largestParty=1, traceRotation;
+    private int pursuitTurns, attacksSinceJaws, largestParty=1, traceRotation, lastMove, sameMove;
+    private boolean hasted(){return phaseTwo() && getHealth()<=getMaxHealth()*.4F;}
     private long nextAttack, approachUntil;
     @Nullable private UUID shadowTarget, pursuitTarget, telegraphedTarget;
 
@@ -774,7 +775,7 @@ public final class EntityStoneWatcher extends EntityMob {
                 if(!shadow && committedRetaliation!=null && retaliationAllowed(committedRetaliation))
                     strike(committedRetaliation,mode,false);
             }
-            if(age>=(mode==SWEEP?SWEEP_TIME:QUAKE_TIME)) { state(HUNT); nextAttack=now+24; }
+            if(age>=(mode==SWEEP?SWEEP_TIME:QUAKE_TIME)) { state(HUNT); nextAttack=now+(hasted()?13:24); }
             return;
         }
         if(mode!=HUNT)state(HUNT);
@@ -801,8 +802,11 @@ public final class EntityStoneWatcher extends EntityMob {
                 return;
             }
         }
-        int move=(pursuitTurns++&1)==0?SWEEP:QUAKE;
-        if(move==SWEEP && d>4.7*4.7) {pursuitTurns--;return;}
+        // no fixed rhythm: the blow is chosen by how far the prey stands, never the same one three times running
+        int move=d>4.7*4.7 ? QUAKE : d<2.6*2.6 && rand.nextInt(3)>0 ? QUAKE : rand.nextInt(100)<55 ? SWEEP : QUAKE;
+        if(move==lastMove) { if(++sameMove>=3) { move=move==SWEEP?QUAKE:SWEEP; sameMove=1; } } else sameMove=1;
+        lastMove=move;
+        pursuitTurns++;
         if(!shadow) {
             attacksSinceJaws=Math.min(2,attacksSinceJaws+1);
             commitAttack(t,people,now);

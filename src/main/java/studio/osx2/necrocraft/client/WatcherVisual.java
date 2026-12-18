@@ -82,7 +82,7 @@ final class WatcherVisual {
     }
 
     private static void exposed(BufferBuilder b,double yaw,double age) {
-        double flare = .72+.26*Math.sin(age*.33);
+        double flare = .84+.12*Math.sin(age*.18);
         ring(b,.91,1.20,.071,0,TAU,35,MINT,.86*flare);
         ring(b,1.23,1.26,.072,0,TAU,35,PALE,.75);
         Vec3d center = local(yaw,0,1.66,-.83);
@@ -102,7 +102,7 @@ final class WatcherVisual {
     private static void warning(BufferBuilder b,double yaw,double age) {
         double k = clamp(age/24.0);
         double edge = 1.13 + .48*k;
-        double f = .73+.26*Math.sin(age*.69);
+        double f = .82+.16*Math.sin(age*.4);
         ring(b,edge-.16,edge,.068,0,TAU,32,k>.5?SCARLET:AMBER,.94*f);
         for (int i=0;i<8;i++) {
             double a=i*TAU/8;
@@ -119,7 +119,7 @@ final class WatcherVisual {
     }
 
     private static void watch(BufferBuilder b,double yaw,double age,double time) {
-        double f=.68+.25*Math.sin(time*.26);
+        double f=.80+.13*Math.sin(time*.26);
         ring(b,.95,1.04,.066,.15,TAU,24,SCARLET,.66*f);
         for(int i=0;i<4;i++){
             double a=.25+i*TAU/4;

@@ -162,6 +162,19 @@ function clips(kind) {
     idle: [3, true, [[0, f()], [1.5, f(breathe)], [3, f()]]],
     walk: [0.9, true, [[0, f(step(1, -18))], [0.225, f(pass(1))], [0.45, f(step(-1, -18))], [0.675, f(pass(-1))], [0.9, f(step(1, -18))]]],
   };
+  // on a chair or bench: thighs forward, knees bent, hips dropped onto the seat (tavern residents ride a seat entity)
+  const seated = extra => {
+    const base = stance[kind], out = {};
+    const target = { leg_r: [88, 0, 5], leg_l: [88, 0, -5], shin_r: [-84, 0, 0], shin_l: [-84, 0, 0], torso: [0, 0, 0], head: [0, 0, 0] };
+    for (const [b, v] of Object.entries(target)) out[b] = v.map((x, i) => x - (base[b] || [0, 0, 0])[i]);
+    out.arm_r = [24, 0, 0]; out.arm_l = [24, 0, 0];
+    if (base.fore_r) out.fore_r = [36, 0, 0];
+    if (base.fore_l) out.fore_l = [36, 0, 0];
+    out.root = { p: [0, -8.6 - (base.root ? base.root.p[1] : 0), 0] };
+    for (const [b, v] of Object.entries(extra || {})) out[b] = add(out[b], v);
+    return f(out);
+  };
+  all.sit = [3, true, [[0, seated()], [1.5, seated({ torso: [1.4, 0, 0], head: [-1.2, 0, 0] })], [3, seated()]]];
   const lunge = (d, deep) => ({ leg_r: [-22 * d, 0, 0], leg_l: [30 * d, 0, 0], shin_l: [-26 * d, 0, 0], shin_r: [-10 * d, 0, 0], root: { p: [0, -deep, 0] } });
   if (kind === 'guard') {
     // the shield rush: it sinks behind the shield, then drives the whole body through it

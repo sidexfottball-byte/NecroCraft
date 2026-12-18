@@ -51,7 +51,12 @@ public final class FrostSocketTable extends Block {
         if(!w.isRemote&&p instanceof EntityPlayerMP){
             EntityPlayerMP user=(EntityPlayerMP)p;
             ItemStack rune=p.getHeldItemMainhand();
-            if(ThornsSocketStorage.isThorns(rune))ThornsSocketMenu.open(user,pos);
+            RuneInserts.cancelFor(user);
+            if(RuneInserts.eligible(rune)){
+                ThornsSocketMenu.cancelFor(user);
+                RuneInserts.open(user,pos);
+            }
+            else if(ThornsSocketStorage.isThorns(rune))ThornsSocketMenu.open(user,pos);
             else {
                 ThornsSocketMenu.cancelFor(user);
                 if(FrostSocketStorage.isFrost(rune))FrostSocketMenu.open(user,pos);

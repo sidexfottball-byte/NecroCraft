@@ -1,1 +1,0 @@
-{"type":"minecraft:crafting_shaped","pattern":["PPP"," K "," S "],"key":{"P":{"item":"minecraft:planks","data":32767},"K":{"item":"minecraft:book"},"S":{"item":"minecraft:stick"}},"result":{"item":"necrocraft:tavern_lectern"}}

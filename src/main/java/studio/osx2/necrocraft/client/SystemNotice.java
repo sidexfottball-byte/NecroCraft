@@ -28,8 +28,8 @@ public final class SystemNotice {
     private static final int[] TONE = {0x9bdce9, 0xffaaa8, 0xb5e7cc, 0xd7bdf3};
     private static final int DANGER = 1, ROYAL = 3, LONG = 130;
     private static final float OPEN = .5F, CLOSE = .4F, LETTERS = 38F;
-    private static final float HEAD = 1.48F, COPY = 1.12F, META = .86F;
-    private static final int PAD = 12, STEP = 13;
+    private static final float HEAD = 1.08F, COPY = .86F, META = .68F;
+    private static final int PAD = 10, STEP = 10, HEAD_STEP = 13, BASE = 33;
     private static final ArrayDeque<Notice> QUEUE = new ArrayDeque<>();
     private static Notice current;
     private static long lastBurstArrival;
@@ -228,18 +228,18 @@ public final class SystemNotice {
 
     private static void measure(Notice d, FontRenderer f, int w) {
         // Stage cards can live beside play. Long notices have a wider alternative rather than shrinking text.
-        int max = d.stage ? (w >= 500 ? 246 : Math.max(134, w / 2 - 20)) : (d.gate ? 250 : 308);
-        if (d.copy.length() > 162) max = Math.min(w - 26, Math.max(max, 308));
-        int preferred = MathHelper.ceil(Math.max(GlassNotice.width(f, "§l" + d.visualTitle, HEAD) + 47,
+        int max = d.stage ? 196 : (d.gate ? 204 : 224);
+        if (d.copy.length() > 162) max = Math.min(w - 26, Math.max(max, 250));
+        int preferred = MathHelper.ceil(Math.max(GlassNotice.width(f, "§l" + d.visualTitle, HEAD) + 38,
                 Math.max(GlassNotice.width(f, d.copy, COPY) + PAD * 2,
                         GlassNotice.width(f, d.coordinates, COPY) + PAD * 2 + 12)));
-        int floor = d.gate ? 184 : d.stage ? 150 : 154;
+        int floor = d.gate ? 150 : d.stage ? 130 : 130;
         d.width = Math.min(Math.min(max, w - 24), Math.max(floor, preferred));
-        d.heads = wrap(f, "§l" + d.visualTitle, d.width - 47, HEAD);
+        d.heads = wrap(f, "§l" + d.visualTitle, d.width - 38, HEAD);
         d.lines = wrap(f, d.copy, d.width - PAD * 2, COPY);
         d.places = wrap(f, d.coordinates, d.width - PAD * 2 - 12, COPY);
-        d.height = 43 + 17 * Math.max(0, d.heads.size() - 1) + STEP * d.lines.size()
-                + (d.places.isEmpty() ? 0 : 7 + STEP * d.places.size());
+        d.height = BASE + HEAD_STEP * Math.max(0, d.heads.size() - 1) + STEP * d.lines.size()
+                + (d.places.isEmpty() ? 0 : 6 + STEP * d.places.size());
         d.builtFor = w;
     }
 
@@ -249,8 +249,8 @@ public final class SystemNotice {
         int w = screen.getScaledWidth();
         if (d.builtFor != w) measure(d, f, w);
         if (d.width < 102) return;
-        boolean side = d.stage && (w >= 500 || d.width <= w / 2 - 20);
-        int x = side ? 12 : (w - d.width) / 2;
+        boolean side = false; // always in the middle of the screen, never down a side
+        int x = (w - d.width) / 2;
         int bottomLimit = screen.getScaledHeight() - 42 - d.height;
         int anchor = reserveTop(mc, screen, x, d.width);
         if (side && anchor > bottomLimit) {
@@ -275,16 +275,16 @@ public final class SystemNotice {
                 NoticeAudioClient.popup(silent);
             }
             GlassNotice.popup(x, y, d.width, d.height, accent, pose);
-            int badgeX = x + 23, badgeY = y + 22;
-            Gui.drawRect(badgeX - 1, badgeY - 13, badgeX + 1, badgeY + 13, GlassNotice.ink(accent, alpha * .13F));
+            int badgeX = x + 19, badgeY = y + 17;
+            Gui.drawRect(badgeX - 1, badgeY - 10, badgeX + 1, badgeY + 10, GlassNotice.ink(accent, alpha * .13F));
             GlassNotice.glyph(d.gate ? "gate" : d.stage ? "stage" : "hint", badgeX, badgeY, accent, alpha);
-            int contentY = y + 23;
-            GlassNotice.label(f, d.caption, x + 38, y + 10, META, accent, alpha);
+            int contentY = y + 18;
+            GlassNotice.label(f, d.caption, x + 31, y + 7, META, accent, alpha);
             for (String line : d.heads) {
-                GlassNotice.label(f, line, x + 37, contentY, HEAD, 0xfffaff, alpha);
-                contentY += 17;
+                GlassNotice.label(f, line, x + 30, contentY, HEAD, 0xfffaff, alpha);
+                contentY += HEAD_STEP;
             }
-            contentY += 3;
+            contentY += 2;
             if (!d.places.isEmpty()) {
                 Gui.drawRect(x + PAD, contentY - 3, x + d.width - PAD, contentY + STEP * d.places.size() + 1,
                         GlassNotice.ink(0x263e50, alpha * .64F));
@@ -292,7 +292,7 @@ public final class SystemNotice {
                     GlassNotice.label(f, coords, x + PAD + 6, contentY - 1, COPY, 0xf1fbff, alpha);
                     contentY += STEP;
                 }
-                contentY += 7;
+                contentY += 6;
             }
             for (String line : d.lines) {
                 GlassNotice.label(f, line, x + PAD, contentY, COPY, 0xe7f0ff, alpha);

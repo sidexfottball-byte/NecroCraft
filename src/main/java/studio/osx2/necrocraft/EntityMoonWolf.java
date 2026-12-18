@@ -36,10 +36,10 @@ public abstract class EntityMoonWolf extends EntityMob {
  private static final DataParameter<Float> YAW=f(),X1=f(),Z1=f(),X2=f(),Z2=f(),X3=f(),Z3=f();
  private static DataParameter<Float> f(){return EntityDataManager.createKey(EntityMoonWolf.class,DataSerializers.FLOAT);}
  private final double[] hx=new double[13],hz=new double[13];
- private int samples,waitTicks,leg;
+ private int samples,waitTicks,leg,stalk;
  private EntityLivingBase locked;
  private final Set<UUID> touched=new HashSet<>();
- public EntityMoonWolf(World w){super(w);experienceValue=4;waitTicks=7+rand.nextInt(12);}
+ public EntityMoonWolf(World w){super(w);experienceValue=4;waitTicks=7+rand.nextInt(12);stalk=rand.nextInt(40);}
  protected void entityInit(){
   super.entityInit();dataManager.register(TIME,0);dataManager.register(YAW,0f);
   dataManager.register(X1,0f);dataManager.register(Z1,0f);dataManager.register(X2,0f);dataManager.register(Z2,0f);dataManager.register(X3,0f);dataManager.register(Z3,0f);
@@ -93,7 +93,13 @@ public abstract class EntityMoonWolf extends EntityMob {
   dataManager.set(TIME,1);
  }
  private void orient(double x,double z){dataManager.set(YAW,(float)Math.toDegrees(Math.atan2(posX-x,z-posZ)));}
- private void finish(){waitTicks=10+rand.nextInt(11);samples=0;locked=null;dataManager.set(TIME,0);}
+ private void finish(){waitTicks=10+rand.nextInt(11);samples=0;locked=null;stalk=25+rand.nextInt(35);dataManager.set(TIME,0);}
+ /** The pack does not stand in a line: each hound slips round to its own side of the prey before it springs. */
+ private void circle(EntityLivingBase p){
+  double a=Math.atan2(posZ-p.posZ,posX-p.posX)+((getEntityId()&1)==0?.7:-.7);
+  double r=3.8+(getEntityId()%3)*.6;
+  getNavigator().tryMoveToXYZ(p.posX+Math.cos(a)*r,p.posY,p.posZ+Math.sin(a)*r,1.2);
+ }
  private int leap(int t){
   while(leg<3&&Math.hypot(trailX(leg)-posX,trailZ(leg)-posZ)<.16)leg++;
   if(leg>=3){if(eligible(locked)&&getDistanceSq(locked)<1.15)hit(locked);return 37;}
@@ -186,6 +192,10 @@ public abstract class EntityMoonWolf extends EntityMob {
    dataManager.set(TIME,t);return;
   }
   if(waitTicks>0)waitTicks--;
+  // one of the pack has seen the prey: all of them have (the master of the hunt waits for his own hall)
+  if(owner()==null&&getAttackTarget()!=null&&(ticksExisted+getEntityId())%20==0)
+   for(EntityMoonWolf kin:world.getEntitiesWithinAABB(EntityMoonWolf.class,getEntityBoundingBox().grow(24,8,24)))
+    if(kin!=this&&kin.kind()!=2&&kin.getAttackTarget()==null&&kin.owner()==null)kin.setAttackTarget(getAttackTarget());
   EntityLivingBase p=DungeonRetaliation.prefer(this,getAttackTarget(),p0->true);
   if(p!=getAttackTarget())setAttackTarget(p);
   if(!eligible(p)){if(p!=null)setAttackTarget(null);samples=0;return;}
@@ -194,14 +204,16 @@ public abstract class EntityMoonWolf extends EntityMob {
   if(getDistanceSq(p)>(kind()==2?324:81)||!canEntityBeSeen(p)||Math.abs(p.posY-posY)>1.65){
    if(ticksExisted%5==0)getNavigator().tryMoveToEntityLiving(p,1.11);return;
   }
-  getNavigator().clearPath();
+  if(kind()==0&&stalk>0)stalk--;
+  if(kind()==0&&owner()==null&&(waitTicks>0||stalk>0)&&getDistanceSq(p)>9){if(ticksExisted%8==0)circle(p);}
+  else getNavigator().clearPath();
   if(waitTicks==0&&samples>=5&&pawCooldown==0&&!needsSignature&&inPaw(p,false)){
    orient(p.posX,p.posZ);
    touched.clear();locked=p;
    needsSignature=true;pawCooldown=kind()==0?33:kind()==1?54:68;
    dataManager.set(TIME,131);return;
   }
-  if(waitTicks==0&&samples>=13){needsSignature=false;begin(p);}
+  if(waitTicks==0&&stalk==0&&samples>=13){needsSignature=false;begin(p);}
  }
  // Per-entity samples, never stored on a renderer (which is shared by the whole pack).
  // Only the client uses these. Facing, collision and damage stay server-authoritative.

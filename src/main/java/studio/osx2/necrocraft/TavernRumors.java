@@ -106,7 +106,7 @@ final class TavernRumors {
         return time>=0&&now>=time&&now-time<window;
     }
 
-    private static int knownRunes(EntityPlayerMP player,BestiaryProgress progress) {
+    static int knownRunes(EntityPlayerMP player,BestiaryProgress progress) {
         int known=RuneSites.earnedMask(progress);
         for(int kind:RuneItem.worn(progress))if(kind>=0)known|=1<<kind;
         // Other sources (e.g. tavern jobs) can give a rune without marking a temple discovery.
@@ -119,7 +119,7 @@ final class TavernRumors {
         return known;
     }
 
-    private static boolean available(WorldServer world,RuneTempleIndex.Site site) {
+    static boolean available(WorldServer world,RuneTempleIndex.Site site) {
         if(site.layout!=2||!RuneItem.active(site.meta))return false;
         RuneTempleArchitecture.Plan plan=site.plan();
         if(!world.getWorldBorder().contains(site.at(plan.entry)))return false;

@@ -35,6 +35,8 @@ final class BlockbenchModel {
 
     private static final class Cube {
         double[] from, to, origin, rotation;
+        /** Pixels: each cube is swollen a hair, differently from the next, so that faces lying in one plane do not flicker. */
+        double lift;
         final double[][] uv = new double[6][];
     }
 
@@ -86,10 +88,12 @@ final class BlockbenchModel {
         textureWidth = resolution == null ? 64 : resolution.get("width").getAsDouble();
         textureHeight = resolution == null ? 64 : resolution.get("height").getAsDouble();
         Map<String, Cube> cubes = new HashMap<>();
+        int cubeCount = 0;
         for (JsonElement element : json.getAsJsonArray("elements")) {
             JsonObject object = element.getAsJsonObject();
             if (object.has("type") && !"cube".equals(object.get("type").getAsString())) continue;
             Cube cube = new Cube();
+            cube.lift = ((cubeCount++ * 5) % 6) * .012;
             cube.from = vector(object.get("from"), 0);
             cube.to = vector(object.get("to"), 0);
             cube.origin = object.has("origin") ? vector(object.get("origin"), 0) : new double[]{
@@ -419,8 +423,8 @@ final class BlockbenchModel {
             if (cube.rotation[0] != 0) GlStateManager.rotate((float) cube.rotation[0], 1, 0, 0);
             GlStateManager.translate(-cube.origin[0] / 16, -cube.origin[1] / 16, -cube.origin[2] / 16);
         }
-        double x1 = cube.from[0] / 16, y1 = cube.from[1] / 16, z1 = cube.from[2] / 16;
-        double x2 = cube.to[0] / 16, y2 = cube.to[1] / 16, z2 = cube.to[2] / 16;
+        double x1 = (cube.from[0] - cube.lift) / 16, y1 = (cube.from[1] - cube.lift) / 16, z1 = (cube.from[2] - cube.lift) / 16;
+        double x2 = (cube.to[0] + cube.lift) / 16, y2 = (cube.to[1] + cube.lift) / 16, z2 = (cube.to[2] + cube.lift) / 16;
         BufferBuilder buffer = Tessellator.getInstance().getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_NORMAL);
         for (int i = 0; i < FACES.length; i++) {

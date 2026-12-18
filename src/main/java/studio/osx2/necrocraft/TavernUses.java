@@ -140,7 +140,7 @@ final class TavernUses {
                     return true;
                 }
                 return cook(world, pos, player, true);
-            case "spit_roast": case "bread_oven": case "hearth": return cook(world, pos, player, true);
+            case "bread_oven": case "hearth": return cook(world, pos, player, true);
             case "forge": return cook(world, pos, player, false);
             case "apple_basket":
                 if (world.isRemote) return true;
@@ -189,29 +189,16 @@ final class TavernUses {
             case "map_table":
                 say(world, player, "necrocraft.tavern.map", pos.getX(), pos.getY(), pos.getZ());
                 return true;
-            case "lectern": case "tapestry": case "shield_wall":
+            case "tapestry": case "shield_wall":
                 say(world, player, "necrocraft.tavern.rumor." + world.rand.nextInt(8));
                 return true;
             case "chess_table":
                 say(world, player, "necrocraft.tavern.chess." + world.rand.nextInt(4));
                 sound(world, pos, SoundEvents.BLOCK_WOOD_PLACE, .8F, 1.4F);
                 return true;
-            case "training_dummy": say(world, player, "necrocraft.tavern.dummy.hint"); return true;
             case "wall_mirror": say(world, player, "necrocraft.tavern.mirror"); return true;
             default: return false;
         }
     }
 
-    /** A blow at the straw dummy tells the player how hard it was. */
-    static void hitDummy(World world, BlockPos pos, EntityPlayer player) {
-        if (world.isRemote) return;
-        float charge = player.getCooledAttackStrength(.5F);
-        double damage = player.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).getAttributeValue();
-        damage += EnchantmentHelper.getModifierForCreature(player.getHeldItemMainhand(), EnumCreatureAttribute.UNDEFINED) * charge;
-        damage *= .2 + charge * charge * .8;
-        player.resetCooldown();
-        player.swingArm(net.minecraft.util.EnumHand.MAIN_HAND);
-        world.playSound(null, pos, SoundEvents.BLOCK_GRASS_HIT, SoundCategory.BLOCKS, .9F, .9F + world.rand.nextFloat() * .3F);
-        player.sendStatusMessage(new TextComponentTranslation("necrocraft.tavern.dummy.hit", String.format("%.1f", damage), Math.round(charge * 100)), true);
-    }
 }

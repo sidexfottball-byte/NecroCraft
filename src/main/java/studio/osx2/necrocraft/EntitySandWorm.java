@@ -42,7 +42,7 @@ public final class EntitySandWorm extends EntityLiving implements IEntityMultiPa
     private static final String[] ANIMS = {"idle", "idle", "emerge", "grab", "dive", "spit", "slam", "stalk", "death", "inhale", "roar"};
     /** How far ahead of its hole the worm strikes: the place of the victim in the Blockbench scene. */
     static final double REACH = 223 / 16D;
-    private static final float HEALTH = 750;
+    private static final float HEALTH = 1300;
 
     private static final DataParameter<Integer> STATE = EntityDataManager.createKey(EntitySandWorm.class, DataSerializers.VARINT);
     private static final DataParameter<Float> TIME = EntityDataManager.createKey(EntitySandWorm.class, DataSerializers.FLOAT);
@@ -251,7 +251,7 @@ public final class EntitySandWorm extends EntityLiving implements IEntityMultiPa
         Vec3d mouth = mouth();
         Vec3d ahead = SandWormRig.turned(new Vec3d(0, 0, -16), rotationYaw);
         int sand = Block.getStateId(Blocks.SAND.getStateFromMeta(1));
-        for (int i = 0; i < 24; i++) {
+        for (int i = 0; i < 12; i++) {
             double far = 2 + rand.nextDouble() * 18, wide = .6 + far * .17;
             double x = mouth.x + ahead.x * far + (rand.nextDouble() - .5) * wide * 2;
             double y = Math.max(posY + .1, mouth.y + (rand.nextDouble() - .6) * wide);
@@ -365,9 +365,9 @@ public final class EntitySandWorm extends EntityLiving implements IEntityMultiPa
         int state = state();
         if (state == EMERGE) {
             if (passed(.95F, 1)) {
-                sandBurst(getPositionVector(), 260, 3);
+                sandBurst(getPositionVector(), 150, 3);
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 2F, .5F);
-                if (flat(prey, getPositionVector()) < 4) bite(prey, 6, 1, getPositionVector());
+                if (flat(prey, getPositionVector()) < 4) bite(prey, 9, 1, getPositionVector());
             }
             if (time() < 1) sandBurst(getPositionVector(), 12, 2.5);
             face(prey, 3);
@@ -397,10 +397,10 @@ public final class EntitySandWorm extends EntityLiving implements IEntityMultiPa
             }
         } else if (state == STALK) {
             if (passed(3.3F, 1)) {
-                sandBurst(mark, 300, 2.5);
+                sandBurst(mark, 170, 2.5);
                 sound(SoundEvents.ENTITY_ENDERDRAGON_GROWL, 3F, .7F);
                 if (flat(prey, mark) < 4) {
-                    bite(prey, 5, 1.35, mark);
+                    bite(prey, 8, 1.35, mark);
                     prey.motionX *= .1;
                     prey.motionZ *= .1;
                     launched = true;
@@ -422,12 +422,12 @@ public final class EntitySandWorm extends EntityLiving implements IEntityMultiPa
                 Vec3d line = spot.subtract(getPositionVector());
                 for (double f = .35; f < 1; f += .13) {
                     Vec3d along = getPositionVector().add(line.scale(f));
-                    sandBurst(along, 90, 2);
+                    sandBurst(along, 50, 2);
                     struck |= flat(prey, along) < 3.5;
                 }
-                sandBurst(spot, 220, 4);
+                sandBurst(spot, 130, 4);
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 3F, .5F);
-                if (struck && prey.posY < spot.y + 4) bite(prey, 10, .9, getPositionVector());
+                if (struck && prey.posY < spot.y + 4) bite(prey, 15, .9, getPositionVector());
                 // It lies on the sand: the time to strike back.
                 clock(2.4F);
                 hold = 45;
@@ -468,10 +468,10 @@ public final class EntitySandWorm extends EntityLiving implements IEntityMultiPa
         }
         if (passed(2.05F, 1)) {
             Vec3d spot = strikeSpot();
-            sandBurst(spot, 200, 3);
+            sandBurst(spot, 120, 3);
             sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 2F, .7F);
             if (flat(prey, spot) < 4.5 && Math.abs(prey.posY - spot.y) < 5) {
-                prey.attackEntityFrom(DamageSource.causeMobDamage(this), 6);
+                prey.attackEntityFrom(DamageSource.causeMobDamage(this), 9);
                 held = prey.isEntityAlive();
             } else {
                 clock(2.5F);
@@ -486,7 +486,7 @@ public final class EntitySandWorm extends EntityLiving implements IEntityMultiPa
         Vec3d way = new Vec3d(prey.posX - posX, 0, prey.posZ - posZ);
         if (way.lengthVector() > 34 || way.normalize().dotProduct(ahead) < .88 || sheltered(prey, mouth())) return;
         if (ticksExisted % 10 == 0) {
-            prey.attackEntityFrom(DamageSource.causeMobDamage(this), 3);
+            prey.attackEntityFrom(DamageSource.causeMobDamage(this), 5);
             prey.addPotionEffect(new net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.SLOWNESS, 60, 1));
             prey.motionX = ahead.x * .7;
             prey.motionZ = ahead.z * .7;

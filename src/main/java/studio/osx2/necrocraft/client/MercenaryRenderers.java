@@ -91,7 +91,11 @@ final class MercenaryRenderers {
                 Playing now = playing.computeIfAbsent(entity, key -> new Playing());
                 String name = "idle";
                 double time = (age + hunter.getEntityId() * 7) / 20.0;
-                if (hunter.act() != EntityMercenary.NONE) {
+                if (hunter.getRidingEntity() instanceof studio.osx2.necrocraft.EntityTavernSeat && data.animation("sit") != null
+                        && hunter.act() == EntityMercenary.NONE) {
+                    // a resident on a chair or bench sits like a player: thighs forward, knees bent, hips on the seat
+                    name = "sit";
+                } else if (hunter.act() != EntityMercenary.NONE) {
                     name = hunter.act() == EntityMercenary.ATTACK2 && data.animation("attack2") != null ? "attack2" : "attack";
                     time = hunter.actTicks(partial) / 20.0;
                     if (hunter.kind() == EntityMercenary.Kind.HEALER) {

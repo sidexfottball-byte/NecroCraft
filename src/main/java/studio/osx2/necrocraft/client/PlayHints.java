@@ -119,10 +119,11 @@ public final class PlayHints {
         for (String step : I18n.format("necrocraft.hint." + current, keys).split("\\|"))
             lines.addAll(f.listFormattedStringToWidth(step.trim(),wrap));
         int height=27+lines.size()*10;
-        int x=screenW-width-5+pose.dx;
-        // Leave room above for the tracker and its sliding task announcement, and below for the game HUD.
-        int top=Math.max(5,Math.max(QuestNoticeOverlay.glassBossBottom()+5,QuestNoticeOverlay.glassStackBottom(screenH)+8));
-        int y=Math.max(3,Math.min(Math.max(top,(screenH-height)/2),screenH-height-25))+pose.dy;
+        // Same place as every other notice: centred under the top of the screen, clear of the tracker and the boss bar.
+        int x=(screenW-width)/2+pose.dx;
+        int top=SystemNotice.reserveTop(mc,event.getResolution(),x,width);
+        top=SystemNotice.avoidGlass(x,width,top,height,screenH/2-height);
+        int y=top+pose.dy;
         if(!sounded) {sounded=true; if(mc.world==hintWorld)NoticeAudioClient.popup();}
         GlassNotice.popup(x,y,width,height,ACCENT,pose);
         GlassNotice.glyph("hint",x+13,y+11,ACCENT,pose.alpha);

@@ -24,6 +24,9 @@ public final class EntityTavernSeat extends Entity {
         setPosition(x, y, z);
     }
 
+    /** The block this seat belongs to. */
+    BlockPos anchor() { return anchor; }
+
     public static void register(Object mod) {
         EntityRegistry.registerModEntity(new ResourceLocation(NecroCraft.ID, "tavern_seat"), EntityTavernSeat.class, "tavern_seat", 141, mod, 64, 20, false);
     }

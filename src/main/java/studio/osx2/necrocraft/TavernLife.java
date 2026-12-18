@@ -67,6 +67,10 @@ public final class TavernLife {
                 d.setLong("TLNext", now + 200 + m.getRNG().nextInt(400));
                 return;
             }
+            // face the way the chair faces, back against the backrest
+            net.minecraft.block.state.IBlockState under = w.getBlockState(((EntityTavernSeat) mount).anchor());
+            if (under.getPropertyKeys().contains(net.minecraft.block.BlockHorizontal.FACING))
+                m.rotationYaw = m.renderYawOffset = under.getValue(net.minecraft.block.BlockHorizontal.FACING).getHorizontalAngle();
             if (m.getRNG().nextInt(4) == 0) drink(m);
             if (m.getRNG().nextInt(18) == 0) chatter(m);
             return;
@@ -183,22 +187,46 @@ public final class TavernLife {
         e.setCanceled(true);
         EntityPlayerMP p = (EntityPlayerMP) e.getEntityPlayer();
         EntityMercenary m = (EntityMercenary) e.getTarget();
-        int id = m.getEntityId();
-        p.sendMessage(new TextComponentString("<" + m.getCustomNameTag() + ">").setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true)));
-        if (TavernRep.rank(p) > 0) p.sendMessage(new TextComponentTranslation("necrocraft.rep.hello." + TavernRep.rank(p), p.getName()).setStyle(new Style().setColor(TextFormatting.AQUA)));
-        ITextComponent menu = option("necrocraft.tavern.talk.chat", "/necro_talk " + id + " talk", TextFormatting.AQUA);
-        menu.appendText("  ");
-        menu.appendSibling(option("necrocraft.tavern.talk.treat", "/necro_talk " + id + " treat", TextFormatting.GREEN));
-        menu.appendText("  ");
-        menu.appendSibling(option("necrocraft.tavern.talk.work", "/necro_talk " + id + " work", TextFormatting.YELLOW));
-        menu.appendText("  ");
-        menu.appendSibling(option("necrocraft.tavern.talk.hire", "/necro_talk " + id + " hire", TextFormatting.LIGHT_PURPLE));
-        p.sendMessage(menu);
+        int rank = TavernRep.rank(p);
+        String hello = rank > 0 ? new TextComponentTranslation("necrocraft.rep.hello." + rank, p.getName()).getUnformattedText() : "";
+        TavernTalk.open(p, m.getEntityId(), m.getCustomNameTag(), rank, TavernRep.hireCost(p), TavernFestival.on(p.world), hello);
     }
 
-    private static ITextComponent option(String key, String command, TextFormatting color) {
-        return new TextComponentTranslation(key).setStyle(new Style().setColor(color).setBold(true).setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command)));
+    /** What a button of the talk window does. 0 chat, 1 treat to a drink, 2 ask for work, 3 hire. The answer goes to the window. */
+    static void act(EntityPlayerMP player, EntityMercenary m, int action) {
+        switch (action) {
+            case 0: reply(player, new TextComponentTranslation("necrocraft.tavern.rumor." + player.getRNG().nextInt(8))); break;
+            case 3: {
+                int result = MercenaryCompany.hireResident(player, m, TavernRep.hireCost(player));
+                reply(player, new TextComponentTranslation(result == 0 ? "necrocraft.tavern.hire.done" : result == 1 ? "necrocraft.tavern.hire.have"
+                        : result == 2 ? "necrocraft.tavern.hire.pending" : "necrocraft.tavern.hire.poor", TavernRep.hireCost(player)));
+                break;
+            }
+            case 2:
+                reply(player, new TextComponentTranslation(TavernRaid.underRaid(m.world, m) ? "necrocraft.tavern.talk.raid" : "necrocraft.tavern.talk.board"));
+                break;
+            case 1: {
+                boolean free = TavernFestival.on(player.world);
+                int slot = -1;
+                for (int i = 0; i < player.inventory.mainInventory.size() && !free; i++)
+                    if (player.inventory.mainInventory.get(i).getItem() == Items.EMERALD) { slot = i; break; }
+                if (slot < 0 && !free) { reply(player, new TextComponentTranslation("necrocraft.tavern.talk.poor")); break; }
+                if (!free) player.inventory.mainInventory.get(slot).shrink(1);
+                drink(m);
+                m.getLookHelper().setLookPositionWithEntity(player, 30, 30);
+                player.addPotionEffect(new PotionEffect(MobEffects.REGENERATION, free ? 900 : 300, 0));
+                int treats = m.getEntityData().getInteger("TLTreats") + 1;
+                m.getEntityData().setInteger("TLTreats", treats);
+                ITextComponent line = new TextComponentTranslation("necrocraft.tavern.talk.thanks");
+                if (treats % 3 == 0) { line.appendText(" "); line.appendSibling(new TextComponentTranslation("necrocraft.tavern.tip." + (treats / 3 - 1) % TIPS)); }
+                reply(player, line);
+                break;
+            }
+            default: break;
+        }
     }
+
+    private static void reply(EntityPlayerMP player, ITextComponent text) { TavernTalk.say(player, text); }
 
     /** The command behind the dialogue buttons. */
     static final class TalkCommand extends CommandBase {
@@ -215,43 +243,9 @@ public final class TavernLife {
             if (args.length != 2) throw new CommandException("commands.generic.usage", getUsage(sender));
             Entity e = player.world.getEntityByID(parseInt(args[0]));
             if (!resident(e) || player.getDistanceSq(e) > 64) throw new CommandException("necrocraft.tavern.talk.far");
-            EntityMercenary m = (EntityMercenary) e;
-            String name = m.getCustomNameTag();
-            switch (args[1]) {
-                case "talk": say(player, name, new TextComponentTranslation("necrocraft.tavern.rumor." + player.getRNG().nextInt(8))); break;
-                case "hire": {
-                    int result = MercenaryCompany.hireResident(player, m, TavernRep.hireCost(player));
-                    say(player, name, new TextComponentTranslation(result == 0 ? "necrocraft.tavern.hire.done" : result == 1 ? "necrocraft.tavern.hire.have"
-                            : result == 2 ? "necrocraft.tavern.hire.pending" : "necrocraft.tavern.hire.poor", TavernRep.hireCost(player)));
-                    break;
-                }
-                case "work":
-                    say(player, name, new TextComponentTranslation(TavernRaid.underRaid(m.world, m) ? "necrocraft.tavern.talk.raid" : "necrocraft.tavern.talk.board"));
-                    break;
-                case "treat": {
-                    boolean free = TavernFestival.on(player.world);
-                    int slot = -1;
-                    for (int i = 0; i < player.inventory.mainInventory.size() && !free; i++)
-                        if (player.inventory.mainInventory.get(i).getItem() == Items.EMERALD) { slot = i; break; }
-                    if (slot < 0 && !free) { say(player, name, new TextComponentTranslation("necrocraft.tavern.talk.poor")); break; }
-                    if (!free) player.inventory.mainInventory.get(slot).shrink(1);
-                    drink(m);
-                    m.getLookHelper().setLookPositionWithEntity(player, 30, 30);
-                    player.addPotionEffect(new PotionEffect(MobEffects.REGENERATION, free ? 900 : 300, 0));
-                    int treats = m.getEntityData().getInteger("TLTreats") + 1;
-                    m.getEntityData().setInteger("TLTreats", treats);
-                    say(player, name, new TextComponentTranslation("necrocraft.tavern.talk.thanks"));
-                    if (treats % 3 == 0) say(player, name, new TextComponentTranslation("necrocraft.tavern.tip." + (treats / 3 - 1) % TIPS));
-                    break;
-                }
-                default: throw new CommandException("commands.generic.usage", getUsage(sender));
-            }
-        }
-
-        private static void say(EntityPlayerMP player, String name, ITextComponent text) {
-            ITextComponent line = new TextComponentString("<" + name + "> ");
-            line.appendSibling(text);
-            player.sendMessage(line);
+            int action = args[1].equals("talk") ? 0 : args[1].equals("treat") ? 1 : args[1].equals("work") ? 2 : args[1].equals("hire") ? 3 : -1;
+            if (action < 0) throw new CommandException("commands.generic.usage", getUsage(sender));
+            act(player, (EntityMercenary) e, action);
         }
     }
 

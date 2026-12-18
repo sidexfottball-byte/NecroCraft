@@ -9,7 +9,6 @@ import studio.osx2.necrocraft.GoblinCartographyMenu;
 public final class GoblinCartographyScreen extends GuiContainer {
     private static final String KEY = "goblin.cartography.";
     private final GoblinCartographyMenu menu;
-    private GuiButton draw;
 
     public GoblinCartographyScreen(GoblinCartographyMenu menu) {
         super(menu);
@@ -20,18 +19,6 @@ public final class GoblinCartographyScreen extends GuiContainer {
 
     @Override public void initGui() {
         super.initGui();
-        draw = addButton(new SurveySeal(guiLeft+43, guiTop+79));
-        draw.enabled = menu.canDraw();
-    }
-
-    @Override public void updateScreen() {
-        super.updateScreen();
-        draw.enabled = menu.canDraw();
-    }
-
-    @Override protected void actionPerformed(GuiButton button) {
-        if (button.id == GoblinCartographyMenu.DRAW && button.enabled)
-            mc.playerController.sendEnchantPacket(menu.windowId, GoblinCartographyMenu.DRAW);
     }
 
     @Override public void drawScreen(int mouseX, int mouseY, float partialTicks) {
@@ -52,6 +39,11 @@ public final class GoblinCartographyScreen extends GuiContainer {
         rect(6,114,xSize-6,116,0xffab8b5f);
         rect(18,126,xSize-18,205,0xffc7aa7d);
         for (int x : new int[]{18,66,114,178}) well(x,52);
+        for (int i=0; i<3; ++i) rect(138+i*4,59,140+i*4,60,0xff9a754c);
+        rect(150,59,157,60,0xff705033);
+        rect(155,57,156,62,0xff705033);
+        rect(154,56,155,57,0xff705033);
+        rect(154,62,155,63,0xff705033);
         for (int row=0; row<3; ++row)
             for (int col=0; col<9; ++col) well(24+col*18,129+row*18);
         for (int col=0; col<9; ++col) well(24+col*18,187);
@@ -60,19 +52,20 @@ public final class GoblinCartographyScreen extends GuiContainer {
     @Override protected void drawGuiContainerForegroundLayer(int x, int y) {
         center("title",105,9,0xfff9dfaa);
         center("subtitle",105,21,0xffe6cea2);
-        center("map",26,40,0xff493220);
-        center("ink",74,40,0xff493220);
-        center("gold",122,40,0xff493220);
-        center("result",186,40,0xff493220);
-        for (int i=0; i<3; ++i) rect(144+i*4,59,146+i*4,60,0xff9a754c);
-        rect(156,59,163,60,0xff705033);
-        rect(161,57,162,62,0xff705033);
-        rect(160,56,161,57,0xff705033);
-        rect(160,62,161,63,0xff705033);
+        small("map",26,40,0xff493220);
+        small("ink",74,40,0xff493220);
+        small("gold",122,40,0xff493220);
+        small("result",186,40,0xff493220);
         String s = menu.hasResult() ? "ready" : menu.getStatus() == GoblinCartographyMenu.NO_RAVINE ? "none"
                 : menu.getStatus() == GoblinCartographyMenu.WRONG_DIMENSION ? "dimension"
+                : menu.getStatus() == GoblinCartographyMenu.NO_TEMPLE ? "no_temple"
                 : menu.hasDraft() ? "draft" : "hint";
-        center(s,105,104,0xff493220);
+        java.util.List<String> lines = fontRenderer.listFormattedStringToWidth(tr(s), xSize-36);
+        int row = 79;
+        for (String line : lines) {
+            fontRenderer.drawString(line,105-fontRenderer.getStringWidth(line)/2,row,0xff493220);
+            row += 10;
+        }
         fontRenderer.drawString(I18n.format("container.inventory"),24,119,0xff493220);
     }
 
@@ -85,8 +78,8 @@ public final class GoblinCartographyScreen extends GuiContainer {
     }
 
     private static final class SurveySeal extends GuiButton {
-        SurveySeal(int x, int y) {
-            super(GoblinCartographyMenu.DRAW, x, y, 124, 21, tr("draw"));
+        SurveySeal(int id, int x, int y, int w, String label) {
+            super(id, x, y, w, 21, label);
         }
 
         @Override public void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks) {
@@ -116,7 +109,7 @@ public final class GoblinCartographyScreen extends GuiContainer {
             drawRect(cx-2,cy-2,cx+3,cy-1,mark);
             drawRect(cx,cy-1,cx+1,cy+2,mark);
             mc.fontRenderer.drawString(displayString,
-                    x+70-mc.fontRenderer.getStringWidth(displayString)/2,y+7,
+                    x+width/2+6-mc.fontRenderer.getStringWidth(displayString)/2,y+7,
                     !enabled ? 0xff5d4a3b : 0xff492b1c);
         }
     }
@@ -127,6 +120,18 @@ public final class GoblinCartographyScreen extends GuiContainer {
         rect(x,y,x+16,y+16,0xffb7a18a);
     }
     private void rect(int a,int b,int c,int d,int color) { drawRect(guiLeft+a,guiTop+b,guiLeft+c,guiTop+d,color); }
+    /** A short caption over a slot: a little smaller, in as many lines as it takes to stay inside its own 46 pixels. */
+    private void small(String key,int x,int y,int color) {
+        java.util.List<String> lines = fontRenderer.listFormattedStringToWidth(tr(key), 60);
+        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        net.minecraft.client.renderer.GlStateManager.scale(.75F,.75F,1F);
+        int row = 0;
+        for (String line : lines) {
+            fontRenderer.drawString(line,(int)(x/.75F)-fontRenderer.getStringWidth(line)/2,(int)((y-(lines.size()-1)*4)/.75F)+row*10,color);
+            ++row;
+        }
+        net.minecraft.client.renderer.GlStateManager.popMatrix();
+    }
     private static String tr(String key) { return I18n.format(KEY+key); }
     private void center(String key,int x,int y,int color) {
         String text = tr(key);

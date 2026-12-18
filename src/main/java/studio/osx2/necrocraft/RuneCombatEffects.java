@@ -211,7 +211,7 @@ public final class RuneCombatEffects {
             float heal=bloodHeal(loss,owner.getMaxHealth()-owner.getHealth());
             if(heal>0F){
                 float prior=owner.getHealth();
-                if(BLOOD_RANDOM.nextFloat()<.35F)owner.heal(heal);
+                if(BLOOD_RANDOM.nextFloat()<(RuneInserts.isWorn(progress,BLOOD)?.5F:.35F))owner.heal(heal);
                 boolean healed=owner.getHealth()>prior;
                 progress.system.setLong(BLOOD_READY,now+(healed?40:8));
                 if(healed)RuneCombatFx.blood(w,target,owner);
@@ -225,7 +225,7 @@ public final class RuneCombatEffects {
             if(FrostSocketStorage.isWorn(progress)) frostFlanks(w,owner,target,now);
         }
         if(live(target)&&has(progress,FLAME)&&ready(progress,FLAME_READY,now)
-                &&ignite(w,state,owner,target))progress.system.setLong(FLAME_READY,now+FLAME_CD);
+                &&ignite(w,state,owner,target))progress.system.setLong(FLAME_READY,now+(RuneInserts.isWorn(progress,FLAME)?50:FLAME_CD));
     }
 
     private static void frostFlanks(WorldServer world,EntityPlayerMP owner,EntityLivingBase primary,long now) {
@@ -398,7 +398,7 @@ public final class RuneCombatEffects {
                 burns.remove();continue;
             }
             if(now>=burn.pulse){
-                target.attackEntityFrom(new RuneDamage(FLAME_DAMAGE,owner,true),FLAME_HIT);
+                target.attackEntityFrom(new RuneDamage(FLAME_DAMAGE,owner,true),RuneInserts.isWorn(BestiaryProgress.get(owner),FLAME)?2F:FLAME_HIT);
                 burn.pulse=now+20L;
             }
         }

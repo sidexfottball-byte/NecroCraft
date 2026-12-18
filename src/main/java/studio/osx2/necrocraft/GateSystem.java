@@ -107,14 +107,7 @@ public final class GateSystem {
             gate.stage=0;
             data.markDirty();
         }
-        if (gate.rank == 4) {
-            gate.frostFinal = true;
-            data.markDirty();
-        }
-        if (gate.rank == GateRules.COUNT - 1 && world.rand.nextInt(100) < 40) {
-            gate.elven = true;
-            data.markDirty();
-        }
+        // A gates are held by the elves of this mod (EntityElf.slot); S gates are Igris's alone.
         if (world.rand.nextInt(100) < 12) {
             gate.red = true;
             data.markDirty();
@@ -467,6 +460,8 @@ public final class GateSystem {
         hideBar(gate.id);
         GateDungeon.reward(world, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, (room[0] + room[1]) / 2), gate.rank);
         if (gate.red) GateDungeon.reward(world, GateDungeon.at(gate.id, 3, GateRules.FLOOR + 1, (room[0] + room[1]) / 2), gate.rank);
+        if (gate.rank == 0 && gate.metro && !gate.private_())
+            GateDungeon.partyBonus(world, GateDungeon.at(gate.id, 0, GateRules.FLOOR + 1, (room[0] + room[1]) / 2), encounterParty(players, gate, room) - 1);
         if (gate.rescue) TavernRescue.cleared(world, gate);
         for (EntityPlayerMP player : players) {
             if (gate.marshal) {
@@ -768,8 +763,13 @@ public final class GateSystem {
         }
         // A B watcher has no escort. Only his fresh final gets this rule: no archers to flush a player
         // out of a correct freeze, and no touching already spawned or cleared saved encounters.
-        int count = metroFinal(gate,boss) || watcherFinal(gate,boss) || gate.royal() ? 1 : gate.goblin() ? Math.min(7, 3 + others) : Math.min(6, 1 + gate.rank / 3 + (customEncounter(gate) ? encounterBonus(hunters) : others));
+        int escorts = metroFinal(gate,boss) ? (hunters >= 5 ? 2 : hunters >= 3 ? 1 : 0) : 0;
+        int count = metroFinal(gate,boss) ? 1 + escorts : watcherFinal(gate,boss) || gate.royal() ? 1 : gate.goblin() ? Math.min(7, 3 + others) : Math.min(6, 1 + gate.rank / 3 + (customEncounter(gate) ? encounterBonus(hunters) : others));
         spawn(world, gate, room, true, target, count);
+        if (escorts > 0)
+            for (EntityPlayer p : world.playerEntities)
+                if (p instanceof EntityPlayerMP && frostParticipant((EntityPlayerMP) p, gate, room))
+                    p.sendMessage(new TextComponentTranslation("necrocraft.metro.works.asps"));
         // Watcher locks his HP at the start of the actual fight, not when the first guest spawns him.
         if (watcherFinal(gate,boss)) return;
         // The master of the hall: half as much health again for every other hunter inside, up to four hunters.
@@ -812,7 +812,8 @@ public final class GateSystem {
             boolean chief = boss && i == 0;
             boolean starter = !boss && gate.rank==0 && gate.stage==1 && !gate.private_() && !gate.trial && !gate.marshal;
             EntityLiving elf = EntityElf.slot(world, gate, boss, chief, i);
-            EntityLiving mob = elf != null ? elf : metroFinal(gate,boss) ? new EntityRailAsp(world)
+            EntityLiving crew = gate.goblin() && !chief ? GateDungeon.goblinSlot(world, gate, boss, i) : null;
+            EntityLiving mob = elf != null ? elf : crew != null ? crew : metroFinal(gate,boss) ? new EntityRailAsp(world)
                     : gate.metro && !boss ? gate.waiting==0 && i==0 ? new EntityStoneIdol(world) : new EntityTrailFang(world)
                     : chief && watcherFinal(gate,boss) ? new EntityStoneWatcher(world)
                     : chief && frostFinal(gate,boss) ? new EntityFrostElf(world)
@@ -850,6 +851,7 @@ public final class GateSystem {
             }
             mob.getEntityData().setInteger(GateDungeon.TAG, gate.id);
             if (chief) mob.getEntityData().setBoolean("NecroCraftGateBoss", true);
+            else if (boss && mob instanceof EntityRailAsp) ((EntityRailAsp) mob).makeEscort(i == 1 ? 1 : 2);
             mob.enablePersistence();
             if (world.spawnEntity(mob)) {
                 if(chief && mob instanceof EntityRailAsp) {

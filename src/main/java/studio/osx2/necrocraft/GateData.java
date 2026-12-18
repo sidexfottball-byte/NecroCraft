@@ -133,7 +133,7 @@ public final class GateData extends WorldSavedData {
             gate.runeWing = tag.getBoolean("RuneWing");
             gate.red = tag.getBoolean("Red");
             gate.rescue = tag.getBoolean("Rescue");
-            gate.elven = tag.getBoolean("Elven");
+            gate.elven = false; // S gates are Igris's alone: an old elven one becomes his too
             gate.rescueSpawned = tag.getBoolean("RescueSpawned");
             gate.raceStart=tag.getLong("RaceStart");
             gate.spawned = tag.getBoolean("Spawned");
@@ -142,7 +142,7 @@ public final class GateData extends WorldSavedData {
             gate.broken = tag.getBoolean("Broken");
             gate.trial = tag.getBoolean("Trial");
             gate.marshal = tag.getBoolean("Marshal");
-            gate.frostFinal = gate.rank == 4 && !gate.private_() && tag.getBoolean("FrostElfFinal");
+            gate.frostFinal = false; // gates saved with the old Frost Elf boss get the new elves instead
             if (gate.frostFinal && tag.hasUniqueId("FrostElfBoss")) {
                 gate.frostBoss = tag.getUniqueId("FrostElfBoss");
                 gate.frostDefeated = tag.getBoolean("FrostElfDefeated");

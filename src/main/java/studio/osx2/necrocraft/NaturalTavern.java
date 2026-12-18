@@ -265,11 +265,20 @@ public final class NaturalTavern {
         set(x,y,z,TavernFurniture.place(name,face,!shut && !name.equals("shutters") && !name.equals("mug") && !name.equals("plate")));
         if(TavernFootprint.isLargeName("tavern_"+name)) large.add(p(x,y,z));
       }
+      /** A two by two shutter leaf on the inside of a window, if the four cells in front of the glass are free. */
+      void shutterAt(int x,int y,int z,EnumFacing face){
+        EnumFacing right=face.rotateY();
+        for(int dy=0;dy<2;dy++)for(int s=0;s<2;s++)
+          if(!w.isAirBlock(p(x+right.getFrontOffsetX()*s,y+dy,z+right.getFrontOffsetZ()*s)))return;
+        furn("shutters",x,y,z,face);
+      }
       /** A table of three joined tables, a bench on each long side, a chair at each end and a few things on top. */
       void table(int x,int z, int y){
         for(int i=0;i<3;i++){
           furn("table",x+i,y,z,EnumFacing.NORTH);
-          furn("bench",x+i,y,z-1,EnumFacing.NORTH);furn("bench",x+i,y,z+1,EnumFacing.NORTH);
+          // on the gallery the row at z=5 would run into the timber posts at x=-14 and 14: no bench there
+          if(!(y>1&&z-1==5))furn("bench",x+i,y,z-1,EnumFacing.NORTH);
+          furn("bench",x+i,y,z+1,EnumFacing.NORTH);
         }
         furn("chair",x-1,y,z,EnumFacing.EAST);furn("chair",x+3,y,z,EnumFacing.WEST);
         furn("mug",x,y+1,z,EnumFacing.EAST);furn("mug",x+2,y+1,z,EnumFacing.WEST);
@@ -324,7 +333,7 @@ public final class NaturalTavern {
           for(int z=-6;z<=-2;z++)railFree(inner,6,z);
           railFree(near,6,-7);railFree(far,6,-7);
         }
-        for(int i=-2;i<=4;i++)set(0,1,i,CARPET);
+        // no carpet runner down the aisle any more
         for(int x:new int[]{-8,5})for(int z:new int[]{-4,1,6})table(x,z,1);
         for(int x:new int[]{-16,13})for(int z:new int[]{1,6})table(x,z,6);
         for(int x:new int[]{-14,-10,10,14})for(int z:new int[]{-3,6})furn("sconce",x,4,z,EnumFacing.SOUTH);
@@ -357,38 +366,44 @@ public final class NaturalTavern {
         furn("plate",-9,2,8,N);furn("plate",-3,2,8,N);furn("lute",-5,2,8,N);furn("apple_basket",-7,2,8,N);
         furn("candle_plate",1,2,8,N);furn("candle_plate",-12,2,8,N);
         furn("sign_mug",-6,4,10,N);furn("wall_clock",-2,4,10,N);furn("antlers",-11,4,10,N);furn("sign_sword",0,4,10,N);furn("menu_board",2,1,8,N);
-        // By the door: the notice board, weapons, a straw dummy to try a blow on, lamps and flags.
-        furn("quest_board",-6,2,-9,S);furn("tapestry",6,3,-9,S);furn("shield_wall",-12,3,-9,S);furn("shield_wall",12,3,-9,S);
-        furn("weapon_rack",-9,1,-9,S);furn("armor_stand",9,1,-9,S);furn("training_dummy",-4,1,-7,N);
-        furn("banner_pole",-2,1,-8,N);furn("banner_pole",2,1,-8,N);furn("candle_stand",-8,1,-8,N);furn("candle_stand",8,1,-8,N);
-        furn("floor_lamp",-3,1,-9,N);furn("floor_lamp",3,1,-9,N);furn("brazier",-5,1,-9,N);furn("brazier",5,1,-9,N);
+        // By the door: the notice board, weapons and braziers.
+        furn("quest_board",-6,2,-9,S);furn("tapestry",6,3,-9,S);
+        furn("weapon_rack",-9,1,-9,S);furn("armor_stand",9,1,-9,S);
+        furn("candle_stand",-8,1,-8,N);furn("candle_stand",8,1,-8,N);
         // Centre: the owner's throne at the end of the carpet, a map table with a globe, a lectern, chess, a cart.
-        furn("throne",0,1,5,N);furn("serving_cart",3,1,0,N);furn("map_table",-3,1,-6,N);furn("globe",-3,2,-6,N);furn("lectern",-5,1,3,N);
-        furn("chess_table",2,1,-5,N);furn("chair",1,1,-5,E);furn("chair",3,1,-5,W);
+        furn("throne",0,1,5,N);furn("serving_cart",3,1,0,N);
         furn("rug",-3,1,3,N);furn("rug",3,1,3,N);
         // The hearth corner.
-        furn("armchair",9,1,6,S);furn("side_table",10,1,6,N);furn("mug",10,2,6,W);furn("brazier",8,1,3,N);
+        furn("armchair",9,1,6,S);furn("side_table",10,1,6,N);furn("mug",10,2,6,W);
         // Storage in the nooks under the west gallery, the wall behind each piece.
         String[] west={"wardrobe","cupboard","wine_rack","chest","keg","keg_stack","bookshelf","crate","shelf","barrel_open"};
         for(int i=0;i<west.length;i++)furn(west[i],-18,1,i,E);
         furn("round_table",-16,1,3,N);furn("stool",-17,1,3,N);furn("stool",-15,1,3,N);furn("stool",-16,1,4,N);furn("mug",-16,2,3,N);
         furn("sack_pile",-17,1,-9,N);furn("firewood_stack",-17,1,-8,N);furn("wash_basin",-17,1,10,N);
         // The workshop and kitchen under the east gallery.
-        String[] east={"forge","anvil","grindstone","loom","spinning_wheel","alchemy_table","hearth","bread_oven","spit_roast","cooking_pot"};
-        for(int i=0;i<east.length;i++)furn(east[i],18,1,i,W);
-        furn("hay_bale",17,1,-9,N);furn("butcher_block",17,1,-8,N);furn("meat_rack",18,1,-9,W);furn("bath_tub",17,1,10,N);
+        // (the workshop row, the hay bale, the butcher block, the meat rack and the bath tub no longer stand here)
+        // wall lights where the braziers and the workshop row were: by the door and along the east wall
+        for(int x:new int[]{-8,-3,3,8})furn("sconce",x,3,-9,S);
+        for(int z:new int[]{1,4,7})furn("sconce",18,3,z,W);
         for(int z=0;z<4;z++)furn("herb_bundle",-9+z*6,9,z%2==0?-4:5,N);
         // The gallery: guest beds along the west wall, books and chests on both sides.
         furn("bed",-18,6,-9,E);furn("bed",-18,6,-8,E);furn("hay_bed",-18,6,-7,E);furn("chest",-18,6,-4,E);
         furn("bed",18,6,-9,W);furn("bed",18,6,-8,W);furn("hay_bed",18,6,-7,W);furn("wardrobe",18,6,-4,W);furn("side_table",17,6,-9,N);
         for(int i=0;i<3;i++){furn("bookshelf",-18,6,5+i,E);furn("bookshelf",18,6,5+i,W);}
         furn("wardrobe",-18,6,9,E);furn("cupboard",18,6,9,W);furn("candelabra",-17,6,9,N);furn("candelabra",17,6,9,N);
-        furn("tapestry",-18,8,3,E);furn("tapestry",18,8,3,W);furn("shutters",-18,7,-3,E);furn("shutters",18,7,-2,W);
+        furn("tapestry",-18,8,3,E);furn("tapestry",18,8,3,W);
         furn("antlers",0,8,-9,S);
         for(int x:new int[]{-14,-10,10,14})for(int z:new int[]{-3,6})furn("torch_bracket",x,2,z,S);
         // Light from the rafters: great iron crowns over the aisle, smaller candle wheels over tables.
         for(int x:new int[]{-7,0,7})for(int z:new int[]{-4,5})furn(x==0?"iron_chandelier":"chandelier",x,9,z,N);
         for(int x:new int[]{-12,12})for(int z:new int[]{-4,5})furn("hanging_lantern",x,9,z,N);
+        // Shutters on every window of both floors that has the room in front of it.
+        for(int y:new int[]{2,7}){
+          for(int z:new int[]{-8,-3,2,7})shutterAt(-18,y,z,E);
+          for(int z:new int[]{-7,-2,3,8})shutterAt(18,y,z,W);
+          for(int x:new int[]{-16,-11,-6,4,9,14})shutterAt(x,y,-9,S);
+          for(int x:new int[]{-17,-12,-7,-2,3,8,13})shutterAt(x,y,10,N);
+        }
         for(BlockPos P:large)TavernFootprint.grow(w,P,w.getBlockState(P));
         lights();
         approach();
@@ -418,28 +433,16 @@ public final class NaturalTavern {
         }
       }
       /**
-       * Nothing may spawn inside: the chandeliers hang high, so a grid of floor lamps (light 14) is set on the floor and on the
-       * galleries, one for every five blocks, nudged to a free cell when the spot is taken. Worst corner stays above light 9.
+       * No lamps stand on the floor any more: the light comes from the rafters, the torch brackets and the braziers, and the
+       * mod keeps hostile mobs from spawning inside (see TavernRaid.insideAny). Behind the bar a lantern lights the host's place.
        */
       void lights(){
-        int[][] nudge={{0,0},{1,0},{-1,0},{0,1},{0,-1},{1,1},{-1,-1},{1,-1},{-1,1}};
-        for(int level=0;level<2;level++){
-          int y=level==0?1:6;
-          for(int x=-17;x<=18;x+=5)for(int z=-8;z<=9;z+=5){
-            for(int[] n:nudge){
-              int px=x+n[0],pz=z+n[1];
-              if(Math.abs(px)>17||pz<-8||pz>9)continue;
-              if(!w.isAirBlock(p(px,y,pz))||!w.isAirBlock(p(px,y+1,pz))||!w.getBlockState(p(px,y-1,pz)).isTopSolid())continue;
-              if(px==0&&pz<=-8)continue; // keep the doorway clear
-              furn("floor_lamp",px,y,pz,EnumFacing.NORTH);break;
-            }
-          }
-        }
-        // The back gallery is only two blocks deep and the grid never lands on it: a row of lamps along its wall.
-        for(int x:new int[]{-10,-5,0,4,11})
-          if(w.isAirBlock(p(x,6,10))&&w.isAirBlock(p(x,7,10))&&w.getBlockState(p(x,5,10)).isTopSolid())furn("floor_lamp",x,6,10,EnumFacing.NORTH);
-        // Behind the bar the counter and the gallery shade the host's place.
         if(w.isAirBlock(p(-6,4,9)))furn("hanging_lantern",-6,4,9,EnumFacing.NORTH);
+        // the dim corners: under both galleries and along the gallery rafters
+        for(int x:new int[]{-16,16}){
+          for(int z:new int[]{-7,-1,4,8})if(w.isAirBlock(p(x,4,z)))furn("hanging_lantern",x,4,z,EnumFacing.NORTH);
+          for(int z:new int[]{-4,5})if(w.isAirBlock(p(x,9,z)))furn("hanging_lantern",x,9,z,EnumFacing.NORTH);
+        }
       }
       void residents(String key){
         int[][] pos={{-6,1,9},{-9,1,-1},{9,1,2},{-10,1,3},{11,1,-1},{-13,6,3},{17,6,3},{8,1,4}};

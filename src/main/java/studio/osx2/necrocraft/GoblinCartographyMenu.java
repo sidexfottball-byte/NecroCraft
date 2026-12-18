@@ -16,26 +16,44 @@ import studio.osx2.necrocraft.client.GoblinShopScreen;
 /** Each open table window has its own temporary ingredients and result. Only the server draws a real map. */
 public final class GoblinCartographyMenu extends Container {
     public static final int ID = 0;
-    public static final int DRAW = 0;
-    public static final int NO_RAVINE = 1, WRONG_DIMENSION = 2;
+    public static final int DRAW = 0, RUNE = 1;
+    public static final int NO_RAVINE = 1, WRONG_DIMENSION = 2, NO_TEMPLE = 3;
     private static final int OUT = 3, PLAYER_START = 4;
     private final EntityGoblinProp table;
     private final InventoryBasic materials = new InventoryBasic("goblin.cartography", false, 4);
     private int status, lastStatus = -1;
+    private final EntityPlayer owner;
 
     private GoblinCartographyMenu(EntityPlayer player, EntityGoblinProp table) {
         this.table = table;
-        int[] x = {18, 66, 114, 178};
+        this.owner = player;
+        int[] x = {18, 66, 114};
         for (int i = 0; i < x.length; ++i) {
             final int index = i;
             addSlotToContainer(new Slot(materials, i, x[i], 52) {
                 @Override public boolean isItemValid(ItemStack stack) { return accepts(index, stack); }
                 @Override public void onSlotChanged() {
                     super.onSlotChanged();
-                    if (index != OUT && !table.world.isRemote) status = 0;
+                    if (!table.world.isRemote) refresh();
                 }
             });
         }
+        addSlotToContainer(new Slot(materials, OUT, 178, 52) {
+            @Override public boolean isItemValid(ItemStack stack) { return false; }
+            // The slot shows a cheap stand-in; the real map is only drawn at the moment somebody takes it.
+            @Override public ItemStack decrStackSize(int amount) {
+                if (!table.world.isRemote) {
+                    ItemStack real = build();
+                    if (real.isEmpty()) { refresh(); return ItemStack.EMPTY; }
+                    materials.setInventorySlotContents(OUT, real);
+                }
+                return super.decrStackSize(amount);
+            }
+            @Override public ItemStack onTake(EntityPlayer taker, ItemStack stack) {
+                if (!table.world.isRemote) { consume(); refresh(); }
+                return super.onTake(taker, stack);
+            }
+        });
         for (int row = 0; row < 3; ++row)
             for (int col = 0; col < 9; ++col)
                 addSlotToContainer(new Slot(player.inventory, 9 + row * 9 + col, 24 + col * 18, 129 + row * 18));
@@ -47,11 +65,15 @@ public final class GoblinCartographyMenu extends Container {
         if (stack.isEmpty()) return false;
         switch (slot) {
             case 0: return stack.getItem() == Items.MAP || stack.getItem() == GoblinDecor.RAVINE_MAP_DRAFT;
-            case 1: return stack.getItem() == Items.DYE && stack.getMetadata() == 0;
+            case 1: return ink(stack) || amethyst(stack);
             case 2: return stack.getItem() == Items.GOLD_NUGGET;
             default: return false;
         }
     }
+
+    private static boolean ink(ItemStack stack) { return stack.getItem() == Items.DYE && stack.getMetadata() == 0; }
+
+    private static boolean amethyst(ItemStack stack) { return stack.getItem() == RuneAmethyst.ITEM; }
 
     public boolean hasDraft() { return materials.getStackInSlot(0).getItem() == GoblinDecor.RAVINE_MAP_DRAFT; }
 
@@ -59,7 +81,13 @@ public final class GoblinCartographyMenu extends Container {
 
     public boolean canDraw() {
         return !hasResult() && accepts(0, materials.getStackInSlot(0))
-                && (hasDraft() || accepts(1, materials.getStackInSlot(1)) && accepts(2, materials.getStackInSlot(2)));
+                && (hasDraft() || ink(materials.getStackInSlot(1)) && accepts(2, materials.getStackInSlot(2)));
+    }
+
+    /** A rune temple map: a blank map, a rune amethyst and a gold nugget. */
+    public boolean canRune() {
+        return !hasResult() && materials.getStackInSlot(0).getItem() == Items.MAP
+                && amethyst(materials.getStackInSlot(1)) && accepts(2, materials.getStackInSlot(2));
     }
 
     public int getStatus() { return status; }
@@ -69,27 +97,61 @@ public final class GoblinCartographyMenu extends Container {
                 && player.world == table.world && player.getDistanceSq(table) <= 64;
     }
 
-    @Override public boolean enchantItem(EntityPlayer player, int action) {
-        if (table.world.isRemote || action != DRAW || !canInteractWith(player) || !canDraw()) return false;
-        if (table.world.provider.getDimension() != 0) {
-            status = WRONG_DIMENSION;
-        } else {
-            ItemStack result = GoblinFurnishingUses.makeRavineMap(table);
-            if (result.isEmpty()) {
-                status = NO_RAVINE;
+    private boolean usedDraft, usedRune;
+    private Boolean ravineKnown;
+
+    /** The plain stand-in for the map that will be drawn on taking. */
+    private ItemStack preview() {
+        ItemStack stand = new ItemStack(Items.FILLED_MAP);
+        stand.setTranslatableName(usedRune ? "necrocraft.rune_map.name" : "goblin.cartography.map.ravine.name");
+        return stand;
+    }
+
+    /** The real map, drawn once, when it is taken. */
+    private ItemStack build() {
+        if (!(owner instanceof net.minecraft.entity.player.EntityPlayerMP) || table.world.provider.getDimension() != 0) return ItemStack.EMPTY;
+        return usedRune
+                ? RuneTempleLocator.makeMap((net.minecraft.world.WorldServer) table.world, (net.minecraft.entity.player.EntityPlayerMP) owner, table.getPosition())
+                : GoblinFurnishingUses.makeRavineMap(table);
+    }
+
+    /** Like a workbench: whenever the ingredients change the finished map lies in the result slot. Taking it pays for it. */
+    private void refresh() {
+        if (table.world.isRemote) return;
+        materials.setInventorySlotContents(OUT, ItemStack.EMPTY);
+        ItemStack result = ItemStack.EMPTY;
+        int state = 0;
+        usedRune = canRune();
+        usedDraft = hasDraft();
+        if (usedRune || canDraw()) {
+            if (table.world.provider.getDimension() != 0 || !(owner instanceof net.minecraft.entity.player.EntityPlayerMP)) {
+                state = WRONG_DIMENSION;
+            } else if (usedRune) {
+                if (RuneTempleLocator.available((net.minecraft.world.WorldServer) table.world,
+                        (net.minecraft.entity.player.EntityPlayerMP) owner, table.getPosition())) result = preview();
+                else state = NO_TEMPLE;
             } else {
-                boolean oldDraft = hasDraft();
-                materials.decrStackSize(0, 1);
-                if (!oldDraft) {
-                    materials.decrStackSize(1, 1);
-                    materials.decrStackSize(2, 1);
-                }
-                materials.setInventorySlotContents(OUT, result);
-                status = 0;
+                if (ravineKnown == null) ravineKnown = GoblinCommand.findVillage(table.world, table.getPosition(), 150) != null;
+                if (ravineKnown) result = preview();
+                else state = NO_RAVINE;
             }
         }
-        detectAndSendChanges();
-        return true;
+        status = state;
+        materials.setInventorySlotContents(OUT, result);
+    }
+
+    private void consume() {
+        if (usedRune) {
+            materials.decrStackSize(0, 1);
+            materials.decrStackSize(1, 1);
+            materials.decrStackSize(2, 1);
+        } else {
+            materials.decrStackSize(0, 1);
+            if (!usedDraft) {
+                materials.decrStackSize(1, 1);
+                materials.decrStackSize(2, 1);
+            }
+        }
     }
 
     @Override public void detectAndSendChanges() {
@@ -106,6 +168,11 @@ public final class GoblinCartographyMenu extends Container {
         if (index < 0 || index >= inventorySlots.size()) return ItemStack.EMPTY;
         Slot slot = inventorySlots.get(index);
         if (!slot.getHasStack()) return ItemStack.EMPTY;
+        if (index == OUT && !table.world.isRemote) {
+            ItemStack real = build();
+            if (real.isEmpty()) { refresh(); return ItemStack.EMPTY; }
+            slot.putStack(real);
+        }
         ItemStack source = slot.getStack();
         ItemStack original = source.copy();
         if (index < PLAYER_START) {
@@ -123,7 +190,10 @@ public final class GoblinCartographyMenu extends Container {
 
     @Override public void onContainerClosed(EntityPlayer player) {
         super.onContainerClosed(player);
-        if (!table.world.isRemote) clearContainer(player, table.world, materials);
+        if (!table.world.isRemote) {
+            materials.setInventorySlotContents(OUT, ItemStack.EMPTY); // a map nobody paid for is never handed out
+            clearContainer(player, table.world, materials);
+        }
     }
 
     public static final class Handler implements IGuiHandler {

@@ -148,6 +148,7 @@ public final class NecroCraft {
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"metro_clicker"),EntityMetroClicker.class,"metro_clicker",190,this,80,1,true);
         EntityRegistry.registerModEntity(new ResourceLocation(ID,"metro_coupler"),EntityMetroCoupler.class,"metro_coupler",191,this,96,1,true);
         EntityTavernSeat.register(this);
+        EntityCryptLanternkeeper.register(this);
         net.minecraftforge.fml.common.registry.GameRegistry.registerWorldGenerator(new SpiderNests.Generator(), 20);
         // The Necromancer's tower no longer rises in the ordinary world: it stands in the world of the lairs.
         // (NecromancerTower.Generator is kept for old worlds' sake but not registered.)
@@ -167,6 +168,7 @@ public final class NecroCraft {
             studio.osx2.necrocraft.client.SealPressRender.register();
             studio.osx2.necrocraft.client.SealTriptychRender.register();
             studio.osx2.necrocraft.client.MetroMobRender.register();
+            studio.osx2.necrocraft.client.CryptLanternkeeperRender.register();
         }
     }
 
@@ -175,6 +177,7 @@ public final class NecroCraft {
         net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(this, new GoblinCartographyMenu.Handler());
         InfectedSwamp.enableGeneration();
         GoblinWilds.enableGeneration();
+        EntityCryptLanternkeeper.addNaturalSpawns();
         GoblinVeins.smelting();
         GoblinSlate.recipes();
         BestiaryProgressNetwork.register();

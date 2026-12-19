@@ -632,7 +632,7 @@ public final class GateSystem {
         if(fighter==null)return;
         EntityRailAsp boss=new EntityRailAsp(w);
         if(gate.metroState!=null) boss.readFromNBT(gate.metroState.copy());
-        else scaleGateBoss(boss,encounterParty(players,gate,room)-1);
+        else { boss.getEntityData().setBoolean("NecroCraftGateBoss",true); scaleGateBoss(boss,encounterParty(players,gate,room)-1); }
         if(gate.metroBoss!=null)boss.setUniqueId(gate.metroBoss);
         BlockPos at=GateDungeon.at(gate.id,0,GateRules.FLOOR+1,room[1]-11);
         boss.setLocationAndAngles(at.getX()+.5,at.getY(),at.getZ()+.5,180,0);
@@ -790,7 +790,10 @@ public final class GateSystem {
 
     private static void scaleGateBoss(EntityLiving boss,int others) {
         float more=1+.5F*Math.min(3,others);
-        boss.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH).setBaseValue(Math.min(1024,boss.getMaxHealth()*more));
+        double wanted=boss.getMaxHealth()*more;
+        // Health stops at 1024; what does not fit becomes toughness (bosses that have some; Igris and the elves are as before).
+        if(wanted>1024) BossToughness.addExtra(boss,wanted/1024);
+        boss.getEntityAttribute(net.minecraft.entity.SharedMonsterAttributes.MAX_HEALTH).setBaseValue(Math.min(1024,wanted));
         boss.setHealth(boss.getMaxHealth());
     }
 

@@ -324,6 +324,9 @@ public final class LairRoomEncounters {
         int count = nest ? 8 + world.rand.nextInt(2) : expanded ? (room == 3 ? 5 : 4 + 2 * room) + world.rand.nextInt(2)
                 : room == 0 ? 4 : 5 + world.rand.nextInt(2);
         SpiderLairLayout.Section section = data.layout.rooms[room];
+        // Two more spiders for every other hunter in the room, up to six more; the nest eggs and the guard room stay as they are.
+        int base = count;
+        if (!nest && !guardRoom) count += Math.min(6, 2 * Math.max(0, hunters(world, data, section) - 1));
         List<Entity> wave = new ArrayList<>(count);
         BlockPos a = at(data, section.left + 1, section.start + 1);
         BlockPos b = at(data, section.right - 1, section.end - 1).up(5);
@@ -351,7 +354,7 @@ public final class LairRoomEncounters {
             }
             if (wave.size() == count) break;
         }
-        if (wave.size() < count) return;
+        if (wave.size() < base) return;
         Set<UUID> occupants = occupants(data, room + 1);
         for (Entity entity : wave) {
             occupants.add(entity.getUniqueID());
@@ -375,6 +378,18 @@ public final class LairRoomEncounters {
             world.playSound(null, at(data, 0, (section.start + section.end) / 2), SoundEvents.ENTITY_SPIDER_AMBIENT,
                     SoundCategory.HOSTILE, 1.05F, .85F - room * .09F);
         }
+    }
+
+    /** Hunters who are with the room: inside it or close to its door, in this world, alive and not in spectator mode. */
+    private static int hunters(WorldServer world, LairEntranceData data, SpiderLairLayout.Section section) {
+        BlockPos middle = at(data, 0, (section.start + section.end) / 2);
+        int n = 0;
+        for (net.minecraft.entity.player.EntityPlayer p : world.playerEntities) {
+            if (p.isSpectator() || !p.isEntityAlive() || p instanceof net.minecraftforge.common.util.FakePlayer) continue;
+            double dx = p.posX - middle.getX(), dz = p.posZ - middle.getZ();
+            if (dx * dx + dz * dz <= 48 * 48 && Math.abs(p.posY - middle.getY()) <= 24) n++;
+        }
+        return n;
     }
 
     private static void prepareGuardEggs(WorldServer world, LairEntranceData data, SpiderLairLayout.Section room,

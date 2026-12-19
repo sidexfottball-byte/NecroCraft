@@ -151,13 +151,18 @@ public final class RealPlaces {
                 return 63.2 + 1.8 * n.fbm(DETAIL, x, z, 55, 3);
             case 134: // Swampland M: the Everglades, sawgrass flats with tree islands
                 return 63.0 + 1.2 * n.fbm(DETAIL, x, z, 95, 3) + bumps(x, z, 42, 0.5, 134, 6, 12, 1.5, 3, DOME);
-            case 21:  // Jungle: the interior of Kauai, Hawaii, fluted green ridges
-                return 70 + 62 * Math.pow(n.ridged(RIDGE, x + 50 * n.fbm(WARP_X, x, z, 200, 2), z, 160, 5), 1.2)
+            case 21: { // Jungle: Kauai's lowland forest, mostly level like an ordinary forest;
+                       // the island's fluted green ridges rise only in some places
+                double ridges = 58 * Math.pow(n.ridged(RIDGE, x + 50 * n.fbm(WARP_X, x, z, 200, 2), z, 160, 5), 1.2)
                         + 6 * n.ridged(FINE, x, z, 24, 2);
-            case 22:  // Jungle Hills: the Na Pali coast, sheer green cliffs
-                return 78 + 104 * Math.pow(sharpRidge(x, z, 175), 1.05);
-            case 149: // Jungle M: Iriomote, Okinawa
-                return 69 + 52 * Math.pow(n.unit(BASE, x, z, 190, 5), 1.3);
+                return jungleFloor(x, z) + jungleHills(x, z) * ridges;
+            }
+            case 22:  // Jungle Hills: low wooded hills; the sheer Na Pali cliffs only where the ridges rise
+                return jungleFloor(x, z) + 1 + 16 * Math.pow(n.unit(BASE, x + 300, z, 150, 3), 1.4)
+                        + jungleHills(x, z) * 96 * Math.pow(sharpRidge(x, z, 175), 1.05);
+            case 149: // Jungle M: Iriomote, Okinawa, level forest with hills in places
+                return jungleFloor(x, z) + 1 + 5 * n.unit(BASE, x, z, 190, 3)
+                        + jungleHills(x, z) * 46 * Math.pow(n.unit(BASE, x, z, 190, 5), 1.3);
             case 23:  // Jungle Edge: the Hawaiian lowland near Hilo
                 return 66 + 9 * n.unit(BASE, x, z, 160, 3);
             case 151: // Jungle Edge M: the Hamakua coast, plateau cut by gulches
@@ -205,6 +210,20 @@ public final class RealPlaces {
     }
 
     // ---- shared shapes
+
+    /** The level jungle floor: a few blocks of gentle swell, easy to walk, build and settle on. */
+    private double jungleFloor(double x, double z) {
+        return 66 + 4 * n.unit(BASE, x, z, 220, 3) + 1.2 * n.fbm(DETAIL, x, z, 50, 2);
+    }
+
+    /**
+     * Where the jungle rises into hills and mountains: a low-frequency mask in [0, 1] that is 0 over most
+     * of the jungle and reaches 1 in patches a few hundred blocks wide. The same for every jungle biome,
+     * so hills continue across their borders.
+     */
+    private double jungleHills(double x, double z) {
+        return smooth(0.6, 0.82, n.unit(MASK, x + 1300, z - 900, 900, 3));
+    }
 
     /**
      * Plateau cut by canyons: {@code rise} blocks of terraced rock above a canyon floor at {@code floor},

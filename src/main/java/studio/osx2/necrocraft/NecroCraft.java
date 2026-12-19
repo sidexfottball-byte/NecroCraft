@@ -184,6 +184,7 @@ public final class NecroCraft {
         EntityCryptLanternkeeper.addNaturalSpawns();
         EntityGraveDigger.addNaturalSpawns();
         GoblinVeins.smelting();
+        studio.osx2.necrocraft.nature.NatureBlocks.smelting();
         GoblinSlate.recipes();
         BestiaryProgressNetwork.register();
         SystemShop.register();

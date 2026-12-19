@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "kind=red_maple": {
+      "model": "necrocraft:sapling_red_maple"
+    },
+    "kind=orange_maple": {
+      "model": "necrocraft:sapling_orange_maple"
+    },
+    "kind=redwood": {
+      "model": "necrocraft:sapling_redwood"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "variants": {
+    "top=false": [
+      {
+        "model": "necrocraft:bamboo_stalk"
+      },
+      {
+        "model": "necrocraft:bamboo_stalk",
+        "y": 90
+      }
+    ],
+    "top=true": [
+      {
+        "model": "necrocraft:bamboo_top"
+      },
+      {
+        "model": "necrocraft:bamboo_top",
+        "y": 90
+      },
+      {
+        "model": "necrocraft:bamboo_top",
+        "y": 180
+      }
+    ]
+  }
+}

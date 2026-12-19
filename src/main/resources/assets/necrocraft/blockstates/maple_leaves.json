@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "color=red": {
+      "model": "necrocraft:maple_leaves_red"
+    },
+    "color=orange": {
+      "model": "necrocraft:maple_leaves_orange"
+    }
+  }
+}

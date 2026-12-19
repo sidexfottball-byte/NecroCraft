@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "axis=y": {
+      "model": "necrocraft:redwood_log"
+    },
+    "axis=z": {
+      "model": "necrocraft:redwood_log",
+      "x": 90
+    },
+    "axis=x": {
+      "model": "necrocraft:redwood_log",
+      "x": 90,
+      "y": 90
+    },
+    "axis=none": {
+      "model": "necrocraft:redwood_bark"
+    }
+  }
+}

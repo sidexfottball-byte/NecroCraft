@@ -1,0 +1,6 @@
+{
+  "parent": "block/cube_all",
+  "textures": {
+    "all": "necrocraft:blocks/maple_leaves_orange"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "block/cube_column",
+  "textures": {
+    "end": "necrocraft:blocks/redwood_log_top",
+    "side": "necrocraft:blocks/redwood_log"
+  }
+}

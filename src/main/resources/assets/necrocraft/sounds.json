@@ -1470,5 +1470,8 @@
   "role_idol_guard": {"sounds":["necrocraft:roles/idol_guard"]},
   "role_idol_throw": {"sounds":["necrocraft:roles/idol_throw"]},
   "role_asp_scout": {"sounds":["necrocraft:roles/asp_scout"]},
-  "role_asp_bruiser": {"sounds":["necrocraft:roles/asp_bruiser"]}
+  "role_asp_bruiser": {"sounds":["necrocraft:roles/asp_bruiser"]},
+  "nature.wind": {"sounds": ["necrocraft:nature/wind1", "necrocraft:nature/wind2", "necrocraft:nature/wind3"]},
+  "nature.birds.forest": {"sounds": ["necrocraft:nature/birds_forest1", "necrocraft:nature/birds_forest2", "necrocraft:nature/birds_forest3"]},
+  "nature.birds.spruce": {"sounds": ["necrocraft:nature/birds_spruce1", "necrocraft:nature/birds_spruce2", "necrocraft:nature/birds_spruce3"]}
 }

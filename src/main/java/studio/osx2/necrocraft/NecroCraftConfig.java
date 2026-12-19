@@ -82,6 +82,18 @@ public final class NecroCraftConfig {
         public boolean inVanillaTerrainWorlds = false;
     }
 
+    @Config.Name("ambientSounds")
+    public static final AmbientSounds AMBIENT_SOUNDS = new AmbientSounds();
+
+    public static final class AmbientSounds {
+        @Config.Comment("Client: wind in the mountains and birdsong in forests by day.")
+        public boolean enabled = true;
+        @Config.Comment("Client: loudness of the mountain wind, in percent.")
+        @Config.RangeInt(min = 0, max = 200) public int windVolume = 100;
+        @Config.Comment("Client: loudness of the birds, in percent.")
+        @Config.RangeInt(min = 0, max = 200) public int birdVolume = 100;
+    }
+
     @Config.Name("gates")
     public static final Gates GATES = new Gates();
 

@@ -72,6 +72,16 @@ public final class NecroCraftConfig {
         public boolean enabled = true;
     }
 
+    @Config.Name("realisticFlora")
+    public static final RealisticFlora REALISTIC_FLORA = new RealisticFlora();
+
+    public static final class RealisticFlora {
+        @Config.Comment("Trees and plants of the real places (tall spruces of the North American forests and more) in newly generated chunks of worlds with the realistic terrain. Roofed Forest and savannas keep vanilla trees.")
+        public boolean enabled = true;
+        @Config.Comment("Also grow them in new chunks of worlds that keep the vanilla terrain (worlds made before the realistic terrain). The border with older chunks will show.")
+        public boolean inVanillaTerrainWorlds = false;
+    }
+
     @Config.Name("gates")
     public static final Gates GATES = new Gates();
 

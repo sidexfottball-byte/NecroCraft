@@ -119,8 +119,11 @@ public final class RealPlaces {
                 return shield(x, z, 66, 30);
             case 133: // Taiga M: the hills of interior Alaska and the Yukon river
                 return 68 + 46 * Math.pow(n.ridged(RIDGE, x, z, 230, 4), 1.4);
-            case 30:  // Cold Taiga: the Yukon plateau
-                return 66 + 16 * n.unit(BASE, x, z, 260, 4) - 6 * smooth(0.6, 0.8, n.unit(LAKE, x, z, 110, 2));
+            case 30: { // Cold Taiga: the Yukon flats, wide level spruce country with low knolls here and there
+                double knolls = 7 * smooth(0.55, 0.85, n.unit(MASK, x, z, 340, 3)) * n.unit(BASE, x + 700, z, 120, 3);
+                return 66.5 + 2.5 * n.fbm(BASE, x, z, 380, 3) + 1.2 * n.fbm(DETAIL, x, z, 70, 2) + knolls
+                        - 5 * smooth(0.64, 0.8, n.unit(LAKE, x, z, 110, 2));
+            }
             case 31:  // Cold Taiga Hills: the Yukon ranges
                 return 74 + 72 * Math.pow(n.ridged(RIDGE, x, z, 250, 5), 1.5);
             case 158: { // Cold Taiga M: the Coast Mountains of northern British Columbia
@@ -133,7 +136,7 @@ public final class RealPlaces {
                 return 72 + 62 * Math.pow(n.ridged(RIDGE, x, z, 230, 5), 1.4);
             case 160: // Mega Spruce Taiga: Redwood National Park, coastal hills cut by ravines
                 return 68 + 36 * Math.pow(n.unit(BASE, x, z, 180, 5), 1.4) - 9 * Math.pow(n.ridged(CANYON, x, z, 90, 2), 3);
-            case 12:  // Ice Plains: the tundra of Nunavut, ponds and long winding eskers
+            case 12:  // Ice Plains: the tundra and the taiga edge of the Northwest Territories, ponds and long winding eskers
                 return tundra(x, z);
             case 140: // Ice Plains Spikes: Tuktoyaktuk, pingos rising from the tundra
                 return tundra(x, z) + bumps(x, z, 70, 0.45, 140, 10, 18, 7, 15, PINGO);

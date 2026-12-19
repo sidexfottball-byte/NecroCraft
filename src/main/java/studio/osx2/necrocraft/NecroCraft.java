@@ -34,6 +34,7 @@ public final class NecroCraft {
     public void preInit(FMLPreInitializationEvent event) {
         BestiaryProgress.register();
         studio.osx2.necrocraft.terrain.RealisticOverworld.install();
+        studio.osx2.necrocraft.nature.NatureDecor.register();
         PenaltyZone.register();
         GateSystem.register();
         LairWorld.register();

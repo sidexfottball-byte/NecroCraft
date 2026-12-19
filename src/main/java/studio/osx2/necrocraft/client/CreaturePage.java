@@ -299,13 +299,14 @@ final class CreaturePage {
         } else if (type != null && !type.isNamed()) {
             section(lines, leveling("hunt_title"), leveling(type == ServantType.COW ? "hunt_cow" : "hunt"));
             section(lines, leveling("party_title"), leveling("party"));
-            if (type == ServantType.CRYPT_LANTERNKEEPER) {
+            if (type == ServantType.CRYPT_LANTERNKEEPER || type == ServantType.GRAVE_DIGGER) {
                 // Its five skills open by soul level alone and it uses them by itself.
+                String key = type == ServantType.GRAVE_DIGGER ? "grave_digger" : "crypt_lanternkeeper";
                 List<String> skills = new ArrayList<>();
                 for (int i = 0; i < SoulProgress.SKILL_COUNT; i++)
                     skills.add(I18n.format("necrocraft.crypt_lanternkeeper.skill_line", SoulProgress.requiredLevel(i),
-                            I18n.format("necrocraft.bestiary.skill.crypt_lanternkeeper." + (i + 1)),
-                            I18n.format("necrocraft.bestiary.skill.crypt_lanternkeeper." + (i + 1) + ".description")));
+                            I18n.format("necrocraft.bestiary.skill." + key + "." + (i + 1)),
+                            I18n.format("necrocraft.bestiary.skill." + key + "." + (i + 1) + ".description")));
                 section(lines, I18n.format("necrocraft.crypt_lanternkeeper.skills_title"), String.join("\n", skills));
             } else
             section(lines, leveling("points_title"), selected.showsSkills() ? leveling("points", SoulProgress.requiredLevel(0),

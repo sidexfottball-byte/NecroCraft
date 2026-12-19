@@ -163,7 +163,8 @@ public enum ServantType {
     DARK_ELF(new ResourceLocation(NecroCraft.ID,"dark_elf"),Category.BOSS,130,1,1,false,EntityElf.Dark::new,null),
     ELF_KING(new ResourceLocation(NecroCraft.ID,"elf_king"),Category.BOSS,160,1,1,false,EntityElf.King::new,null),
     // Appended at the end so saved ordinals stay the same.
-    CRYPT_LANTERNKEEPER(EntityCryptLanternkeeper.ID,Category.MONSTER,45,1,1,false,EntityCryptLanternkeeper::new,null);
+    CRYPT_LANTERNKEEPER(EntityCryptLanternkeeper.ID,Category.MONSTER,45,1,1,false,EntityCryptLanternkeeper::new,null),
+    GRAVE_DIGGER(EntityGraveDigger.ID,Category.MONSTER,50,1,1,false,EntityGraveDigger::new,null);
 
     static boolean catalogMob(ResourceLocation id) {
         ServantType type = id == null ? null : byId(id);
@@ -171,7 +172,7 @@ public enum ServantType {
             || type == CATALOG_ROYAL_HERALD || type == CATALOG_TRAIL_FANG || type == CATALOG_BELL_MANE || type == CATALOG_STONE_IDOL
             || type == CATALOG_SEAL_LAMP || type == CATALOG_SEAL_PRESS || type == CATALOG_SEAL_TRIPTYCH
             || type == STONE_WATCHER || type == FROST_ELF || type == RAIL_ASP || type == ELF_ARCHER || type == DARK_ELF || type == ELF_KING
-            || type == CRYPT_LANTERNKEEPER;
+            || type == CRYPT_LANTERNKEEPER || type == GRAVE_DIGGER;
     }
 
     static boolean usesOwnCombat(ResourceLocation id) {

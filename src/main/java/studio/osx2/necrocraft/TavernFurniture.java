@@ -255,7 +255,17 @@ public final class TavernFurniture {
 
         // Keep the original block and item IDs so existing worlds still load.
         boolean legacyOnly() {
-            return name.equals("tavern_cradle") || name.equals("tavern_wall_mirror");
+            return name.equals("tavern_cradle") || name.equals("tavern_wall_mirror") || retired();
+        }
+
+        /** Taken out of the game: gone from the creative tab, the recipes and new taverns, and the old ones in the world melt away. */
+        boolean retired() {
+            return name.equals("tavern_throne") || name.equals("tavern_armor_stand");
+        }
+
+        /** Light on a wall bracket: it needs a wall to hang on, never a window. */
+        boolean wallLight() {
+            return name.endsWith("sconce") || name.endsWith("torch_bracket");
         }
 
         boolean wall() {
@@ -349,6 +359,25 @@ public final class TavernFurniture {
         }
         @Override public AxisAlignedBB getSelectedBoundingBox(IBlockState s,World w,BlockPos p){return getBoundingBox(s,w,p).offset(p);}
         @Override public void onBlockAdded(World w,BlockPos p,IBlockState s){super.onBlockAdded(w,p,s);}
+
+        /** Only the retired pieces and the wall lights tick, a few times in a while, to go away or fall off a window. */
+        @Override public boolean getTickRandomly(){return def.retired() || def.wallLight();}
+
+        @Override public void updateTick(World w,BlockPos p,IBlockState s,java.util.Random random){
+            if(w.isRemote)return;
+            if(def.retired()) w.setBlockToAir(p);
+            else if(def.wallLight() && onGlass(w,p,s)) w.destroyBlock(p,true);
+        }
+
+        private boolean onGlass(IBlockAccess w,BlockPos p,IBlockState s){
+            if(!s.getPropertyKeys().contains(BlockHorizontal.FACING)) return false;
+            return w.getBlockState(p.offset(s.getValue(BlockHorizontal.FACING).getOpposite())).getMaterial()==Material.GLASS;
+        }
+
+        @Override public boolean canPlaceBlockOnSide(World w,BlockPos p,EnumFacing side){
+            if(def.wallLight() && side.getAxis().isHorizontal() && w.getBlockState(p.offset(side.getOpposite())).getMaterial()==Material.GLASS) return false;
+            return super.canPlaceBlockOnSide(w,p,side);
+        }
 
 
         @Override public AxisAlignedBB getCollisionBoundingBox(IBlockState state, IBlockAccess world, BlockPos pos) {

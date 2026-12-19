@@ -16,7 +16,9 @@ import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
+import net.minecraft.entity.MoverType;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
@@ -41,13 +43,17 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 @Mod.EventBusSubscriber(modid = NecroCraft.ID)
 public final class EntityStoneWatcher extends EntityMob {
-    public static final int IDLE=0, COUNT=1, EXPOSE=2, WARN=3, WATCH=4, RETURN=5, BREAK=6, HUNT=7, SWEEP=8, QUAKE=9, JAWS=10;
+    public static final int IDLE=0, COUNT=1, EXPOSE=2, WARN=3, WATCH=4, RETURN=5, BREAK=6, HUNT=7, SWEEP=8, QUAKE=9, JAWS=10, SLAB=11, RAM=12, RAIN=13;
+    /** The broken Watcher's newer blows: a hurled slab, a charge, a rain of stone. */
+    public static final int SLAB_HIT=26, SLAB_FLIGHT=9, SLAB_TIME=46, RAM_GO=20, RAM_RUSH=8, RAM_TIME=60,
+            RAIN_MARK=26, RAIN_FALL=50, RAIN_TIME=74;
+    public static final double SLAB_HALF=1.05, RAM_HALF=1.5, RAIN_R=2.0;
     public static final int SWEEP_HIT=20, QUAKE_HIT=26, JAWS_HIT=32, JAWS_JAM=34, JAWS_TIME=62;
     public static final double JAWS_HALF_WIDTH=1.65, JAWS_HALF_LENGTH=3.0;
     public static final double SWEEP_MIN=.35, SWEEP_MAX=4.7, SWEEP_HALF_ANGLE=65, QUAKE_MIN=1.65, QUAKE_MAX=6.4;
     private static final int COUNT_TIME=68, OPEN_TIME=24, WARN_TIME=24, WATCH_TIME=48, RETURN_TIME=18,
             BREAK_TIME=54, SWEEP_TIME=36, QUAKE_TIME=46;
-    private static final float CRACK_AT=.55F, JAWS_AT=.25F, SOLO_HP=380F;
+    private static final float CRACK_AT=.55F, JAWS_AT=.30F, SOLO_HP=380F;
     static final int B_RANK=3;
     private static final int[][] ROOMS=GateRules.rooms(B_RANK);
     private static final int[] FINAL=ROOMS[ROOMS.length-1];
@@ -73,8 +79,13 @@ public final class EntityStoneWatcher extends EntityMob {
     private final Set<UUID> strikes=new HashSet<>();
     private boolean shadowReady, jawsRevealed, partyLocked, partyMeasured;
     private int pursuitTurns, attacksSinceJaws, largestParty=1, traceRotation, lastMove, sameMove;
-    private boolean hasted(){return phaseTwo() && getHealth()<=getMaxHealth()*.4F;}
-    private long nextAttack, approachUntil;
+    /** The last third of his life: the fury. Jaws open, the pauses shrink, the stone rain begins. */
+    private boolean hasted(){return phaseTwo() && getHealth()<=getMaxHealth()*JAWS_AT;}
+    private long nextAttack, approachUntil, slabAfter, ramAfter, rainAfter;
+    private int forcedMove;
+    private boolean chained, rageSeen, rageTold, ramStopped;
+    private double slabLength, ramLength;
+    private final Set<UUID> struck=new HashSet<>();
     @Nullable private UUID shadowTarget, pursuitTarget, telegraphedTarget;
 
     private static final class Witness {
@@ -215,10 +226,10 @@ public final class EntityStoneWatcher extends EntityMob {
         dataManager.set(MODE,next);
         dataManager.set(AT,(int)world.getTotalWorldTime());
         if (next!=COUNT) dataManager.set(BEAT,0);
-        if(next!=COUNT && next!=EXPOSE && next!=JAWS && !trialVisual().hasNoTags())
+        if(next!=COUNT && next!=EXPOSE && next!=JAWS && next!=SLAB && next!=RAM && next!=RAIN && !trialVisual().hasNoTags())
             dataManager.set(TRIAL,new NBTTagCompound());
-        if(next!=COUNT && next!=JAWS && next!=SWEEP && next!=QUAKE)warned.clear();
-        if(next!=JAWS && next!=SWEEP && next!=QUAKE)telegraphedTarget=null;
+        if(next!=COUNT && next!=JAWS && next!=SWEEP && next!=QUAKE && next!=SLAB && next!=RAM && next!=RAIN)warned.clear();
+        if(next!=JAWS && next!=SWEEP && next!=QUAKE && next!=SLAB && next!=RAM && next!=RAIN)telegraphedTarget=null;
     }
 
     private void yaw(float heading) {
@@ -316,7 +327,8 @@ public final class EntityStoneWatcher extends EntityMob {
             case WARN: return BossInfo.Color.YELLOW;
             case WATCH: return BossInfo.Color.RED;
             case BREAK: return BossInfo.Color.PURPLE;
-            case HUNT: case SWEEP: case QUAKE: return BossInfo.Color.BLUE;
+            case HUNT: case SWEEP: case QUAKE: case SLAB: return hasted() ? BossInfo.Color.RED : BossInfo.Color.BLUE;
+            case RAM: case RAIN: return BossInfo.Color.RED;
             default: return BossInfo.Color.WHITE;
         }
     }
@@ -384,6 +396,12 @@ public final class EntityStoneWatcher extends EntityMob {
             remember(data,gate);
             return;
         }
+        if(!rageSeen) { rageSeen=true; rageTold=hasted(); }
+        if(hasted() && !rageTold) {
+            rageTold=true;
+            tell(people,"rage",true);
+            soundAll(people,"crack",1.0F);
+        }
         if(!inRoom(this) || posY<GateRules.FLOOR+.55) {
             BlockPos safe=GateDungeon.at(arenaId(),0,GateRules.FLOOR+1,FINAL[1]-12);
             setPositionAndUpdate(safe.getX()+.5,safe.getY(),safe.getZ()+.5);
@@ -410,7 +428,7 @@ public final class EntityStoneWatcher extends EntityMob {
         if(age()>=BREAK_TIME) { state(HUNT); nextAttack=now+22; }
     }
 
-    private static boolean heavy(int p) { return p==SWEEP || p==QUAKE || p==JAWS; }
+    private static boolean heavy(int p) { return p==SWEEP || p==QUAKE || p==JAWS || p==SLAB || p==RAM || p==RAIN; }
 
     private EntityPlayerMP choosePursuit(List<EntityPlayerMP> people,long now) {
         if(people.size()==1)return people.get(0);
@@ -706,6 +724,9 @@ public final class EntityStoneWatcher extends EntityMob {
         }
         if(pose()==JAWS && age()>=JAWS_JAM && origin instanceof EntityPlayerMP)
             amount*=1.24F;
+        // after the charge he is wedged in the floor and the wall: the open moment of that blow
+        if(pose()==RAM && age()>=RAM_GO+RAM_RUSH+2 && age()<RAM_TIME-4 && origin instanceof EntityPlayerMP)
+            amount*=1.24F;
         float before=getHealth()+getAbsorptionAmount();
         boolean hurt=super.attackEntityFrom(source,amount);
         if(hurt) {
@@ -759,6 +780,7 @@ public final class EntityStoneWatcher extends EntityMob {
     private void chase(@Nullable EntityLivingBase t,List<? extends EntityLivingBase> people,long now,boolean shadow) {
         int mode=pose(), age=age();
         if(mode==JAWS && !shadow) { jaws(people,now,age); return; }
+        if(!shadow && (mode==SLAB || mode==RAM || mode==RAIN)) { performSpecial(people,now,mode,age); return; }
         if(mode==SWEEP||mode==QUAKE) {
             stop();
             int lock=mode==SWEEP?6:4, hit=mode==SWEEP?SWEEP_HIT:QUAKE_HIT;
@@ -775,7 +797,12 @@ public final class EntityStoneWatcher extends EntityMob {
                 if(!shadow && committedRetaliation!=null && retaliationAllowed(committedRetaliation))
                     strike(committedRetaliation,mode,false);
             }
-            if(age>=(mode==SWEEP?SWEEP_TIME:QUAKE_TIME)) { state(HUNT); nextAttack=now+(hasted()?13:24); }
+            if(age>=(mode==SWEEP?SWEEP_TIME:QUAKE_TIME)) {
+                state(HUNT);
+                // the broken Watcher often follows one blow with the other at once
+                if(!shadow && !chained && rand.nextInt(100)<(hasted()?60:35)) { forcedMove=mode==SWEEP?QUAKE:SWEEP; chained=true; nextAttack=now+6; }
+                else { chained=false; nextAttack=now+(hasted()?13:24); }
+            }
             return;
         }
         if(mode!=HUNT)state(HUNT);
@@ -785,8 +812,9 @@ public final class EntityStoneWatcher extends EntityMob {
         if(d>3.1*3.1 && ticksExisted%6==0)
             getNavigator().tryMoveToEntityLiving(t,shadow?.96:1.04);
         else if(d<=3.1*3.1)stop();
-        if(now<nextAttack || !onGround || d>5.9*5.9 || !canEntityBeSeen(t))return;
-        if(!shadow && t instanceof EntityPlayer && getHealth()<=getMaxHealth()*JAWS_AT && (!jawsRevealed || attacksSinceJaws>=2)) {
+        if(now<nextAttack || !onGround || !canEntityBeSeen(t))return;
+        boolean near=d<=5.9*5.9;
+        if(near && !shadow && t instanceof EntityPlayer && getHealth()<=getMaxHealth()*JAWS_AT && (!jawsRevealed || attacksSinceJaws>=2)) {
             NBTTagCompound lane=WatcherTrials.selectJaws(this,t,people);
             if(lane!=null) {
                 stop();
@@ -802,8 +830,11 @@ public final class EntityStoneWatcher extends EntityMob {
                 return;
             }
         }
+        if(!shadow && t instanceof EntityPlayerMP && forcedMove==0 && startSpecial((EntityPlayerMP)t,people,now,d))return;
+        if(!near)return;
         // no fixed rhythm: the blow is chosen by how far the prey stands, never the same one three times running
-        int move=d>4.7*4.7 ? QUAKE : d<2.6*2.6 && rand.nextInt(3)>0 ? QUAKE : rand.nextInt(100)<55 ? SWEEP : QUAKE;
+        int move=forcedMove!=0 ? forcedMove : d>4.7*4.7 ? QUAKE : d<2.6*2.6 && rand.nextInt(3)>0 ? QUAKE : rand.nextInt(100)<55 ? SWEEP : QUAKE;
+        forcedMove=0;
         if(move==lastMove) { if(++sameMove>=3) { move=move==SWEEP?QUAKE:SWEEP; sameMove=1; } } else sameMove=1;
         lastMove=move;
         pursuitTurns++;
@@ -816,6 +847,176 @@ public final class EntityStoneWatcher extends EntityMob {
         state(move);
         WatcherSounds.spatial(world,getPositionVector(),move==SWEEP?"sweep_windup":"quake_windup",.99F);
         if(!shadow)tell(people,move==SWEEP?"sweep":"quake",true);
+    }
+
+    // ------------------------------------------------------------------ the newer blows of the broken Watcher
+
+    private float headingTo(EntityLivingBase t) {
+        return (float)Math.toDegrees(Math.atan2(-(t.posX-posX),t.posZ-posZ));
+    }
+
+    private static Vec3d forward(float yawDegrees) {
+        double r=Math.toRadians(yawDegrees);
+        return new Vec3d(-Math.sin(r),0,Math.cos(r));
+    }
+
+    /** How far a straight line from him stays on the arena floor and clear of walls. */
+    private double laneLength(float yawDegrees,double max) {
+        Vec3d dir=forward(yawDegrees);
+        double y=posY+.5;
+        for(double s=1.0;s<=max;s+=.5) {
+            double x=posX+dir.x*s,z=posZ+dir.z*s;
+            if(!arenaFloor(arenaId(),x,y,z))return s-.5;
+            if(world.getBlockState(new BlockPos(x,y,z)).getMaterial().blocksMovement()
+                    || world.getBlockState(new BlockPos(x,y+.9,z)).getMaterial().blocksMovement())return s-.5;
+        }
+        return max;
+    }
+
+    /** Picks one of the new blows, if the prey stands where it fits. */
+    private boolean startSpecial(EntityPlayerMP t,List<? extends EntityLivingBase> people,long now,double d) {
+        if(!phaseTwo() || pose()!=HUNT || !realArena())return false;
+        boolean fury=hasted();
+        if(fury && now>=rainAfter && rand.nextInt(100)<45) {
+            rainAfter=now+300+rand.nextInt(120);
+            beginSpecial(RAIN,t,people,now);
+            return true;
+        }
+        float heading=headingTo(t);
+        if(d>=4.2*4.2 && d<=9.6*9.6 && now>=ramAfter && rand.nextInt(100)<55) {
+            double len=laneLength(heading,MathHelper.clamp(Math.sqrt(d)+2.6,5.5,9.2));
+            if(len>=4.5) {
+                ramAfter=now+(fury?170:240)+rand.nextInt(70);
+                ramLength=len;
+                beginSpecial(RAM,t,people,now);
+                return true;
+            }
+        }
+        if(d>=5.5*5.5 && d<=15*15 && now>=slabAfter && rand.nextInt(100)<70) {
+            double len=laneLength(heading,15);
+            if(len>=5.5) {
+                slabAfter=now+(fury?120:180)+rand.nextInt(60);
+                slabLength=len;
+                beginSpecial(SLAB,t,people,now);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void beginSpecial(int pose,EntityLivingBase t,List<? extends EntityLivingBase> people,long now) {
+        pursuitTurns++;
+        attacksSinceJaws=Math.min(2,attacksSinceJaws+1);
+        forcedMove=0;chained=false;ramStopped=false;
+        commitAttack(t,people,now);
+        stop();
+        dataManager.set(ATTACK_YAW,rotationYaw);
+        struck.clear();
+        state(pose);
+        WatcherSounds.spatial(world,getPositionVector(),pose==SLAB?"slab_windup":pose==RAM?"ram_windup":"rain_windup",1.05F);
+        tell(people,pose==SLAB?"slab":pose==RAM?"ram":"rain",true);
+    }
+
+    private NBTTagCompound lane(int mode,int stamp) {
+        NBTTagCompound n=new NBTTagCompound();
+        n.setInteger("Mode",mode);
+        n.setInteger("At",stamp);
+        n.setFloat("Yaw",attackYaw());
+        n.setDouble("OX",posX);n.setDouble("OY",posY);n.setDouble("OZ",posZ);
+        return n;
+    }
+
+    /** Every warned player inside a strip in front of him, once per blow. */
+    private void sweepLane(List<? extends EntityLivingBase> people,Vec3d dir,double from,double to,double half,float damage,double knock) {
+        for(EntityLivingBase e:people) {
+            if(!(e instanceof EntityPlayerMP) || !heard(e) || !containsPlayer((EntityPlayer)e))continue;
+            double dx=e.posX-posX,dz=e.posZ-posZ,along=dx*dir.x+dz*dir.z,side=Math.abs(dx*dir.z-dz*dir.x),dy=e.posY-posY;
+            if(along<Math.max(.4,from-1.0) || along>to || side>half || dy<-1.2 || dy>2.4 || !struck.add(e.getUniqueID()))continue;
+            e.attackEntityFrom(DamageSource.causeMobDamage(this),damage);
+            e.motionX+=dir.x*knock;e.motionZ+=dir.z*knock;e.motionY=Math.max(e.motionY,.28);e.velocityChanged=true;
+        }
+    }
+
+    private void performSpecial(List<? extends EntityLivingBase> people,long now,int mode,int age) {
+        stop();
+        yaw(attackYaw());
+        int stamp=poseStamp();
+        Vec3d dir=forward(attackYaw());
+        if(mode==SLAB) {
+            if(age==1) {
+                NBTTagCompound n=lane(3,stamp);
+                n.setFloat("Len",(float)slabLength);
+                dataManager.set(TRIAL,n);
+            }
+            if(age==SLAB_HIT)WatcherSounds.spatial(world,getPositionVector(),"slab",1.12F);
+            if(age>=SLAB_HIT && age<=SLAB_HIT+SLAB_FLIGHT) {
+                double s0=slabLength*(age-1-SLAB_HIT)/(double)SLAB_FLIGHT,s1=slabLength*(age-SLAB_HIT)/(double)SLAB_FLIGHT;
+                sweepLane(people,dir,age==SLAB_HIT?0:s0,Math.max(s1,1.7),SLAB_HALF,10F,.55);
+            }
+            if(age>=SLAB_TIME) { state(HUNT); nextAttack=now+(hasted()?14:26); }
+        } else if(mode==RAM) {
+            if(age==1) {
+                NBTTagCompound n=lane(4,stamp);
+                n.setFloat("Len",(float)ramLength);
+                dataManager.set(TRIAL,n);
+            }
+            if(age>=RAM_GO && age<RAM_GO+RAM_RUSH && !ramStopped) {
+                double step=ramLength/RAM_RUSH;
+                move(MoverType.SELF,dir.x*step,0,dir.z*step);
+                for(EntityLivingBase e:people) {
+                    if(!(e instanceof EntityPlayerMP) || !heard(e) || !containsPlayer((EntityPlayer)e)
+                            || getDistance(e)>2.4 || Math.abs(e.posY-posY)>2.2 || !struck.add(e.getUniqueID()))continue;
+                    e.attackEntityFrom(DamageSource.causeMobDamage(this),12F);
+                    e.motionX+=dir.x*1.1;e.motionZ+=dir.z*1.1;e.motionY=Math.max(e.motionY,.4);e.velocityChanged=true;
+                }
+                if(collidedHorizontally && age>=RAM_GO+2)ramStopped=true;
+            }
+            if(age==RAM_GO)WatcherSounds.spatial(world,getPositionVector(),"ram",1.1F);
+            if(age==RAM_GO+RAM_RUSH) {
+                WatcherSounds.spatial(world,getPositionVector(),"quake",1.2F);
+                tell(people,"ram_stuck",true);
+            }
+            if(age>=RAM_TIME) { state(HUNT); nextAttack=now+(hasted()?14:28); }
+        } else {
+            if(age==RAIN_MARK) {
+                List<Vec3d> spots=new ArrayList<>();
+                for(EntityLivingBase e:people)
+                    if(e instanceof EntityPlayerMP && containsPlayer((EntityPlayer)e) && spots.size()<4)
+                        spots.add(new Vec3d(e.posX,e.posY,e.posZ));
+                // stone also falls where nobody stands, so the whole floor has to be read
+                for(int i=0,extra=hasted()?4:2;i<extra*3 && spots.size()<4+extra;i++) {
+                    double a=rand.nextDouble()*Math.PI*2,r=3+rand.nextDouble()*6;
+                    double x=posX+Math.cos(a)*r,z=posZ+Math.sin(a)*r;
+                    if(arenaFloor(arenaId(),x,posY+.5,z))spots.add(new Vec3d(x,posY,z));
+                }
+                NBTTagCompound n=lane(5,stamp);
+                NBTTagList list=new NBTTagList();
+                for(Vec3d v:spots) {
+                    NBTTagCompound m=new NBTTagCompound();
+                    m.setDouble("X",v.x);m.setDouble("Y",v.y);m.setDouble("Z",v.z);m.setFloat("R",(float)RAIN_R);
+                    list.appendTag(m);
+                }
+                n.setTag("Marks",list);
+                n.setInteger("MarkAt",stamp+RAIN_MARK);
+                n.setInteger("FallAt",stamp+RAIN_FALL);
+                dataManager.set(TRIAL,n);
+                WatcherSounds.spatial(world,getPositionVector(),"quake",1.0F);
+            }
+            if(age==RAIN_FALL) {
+                NBTTagList list=trialVisual().getTagList("Marks",10);
+                for(int i=0;i<list.tagCount();i++) {
+                    NBTTagCompound m=list.getCompoundTagAt(i);
+                    Vec3d v=new Vec3d(m.getDouble("X"),m.getDouble("Y"),m.getDouble("Z"));
+                    WatcherSounds.spatial(world,v,"rain",1.0F);
+                    for(EntityLivingBase e:people) {
+                        if(!(e instanceof EntityPlayerMP) || !heard(e) || !containsPlayer((EntityPlayer)e))continue;
+                        double dx=e.posX-v.x,dz=e.posZ-v.z;
+                        if(dx*dx+dz*dz<=RAIN_R*RAIN_R && Math.abs(e.posY-v.y)<1.3)trapHurt((EntityPlayer)e,"watcherRain",10F);
+                    }
+                }
+            }
+            if(age>=RAIN_TIME) { state(HUNT); nextAttack=now+(hasted()?14:22); }
+        }
     }
 
     private void jaws(List<? extends EntityLivingBase> people,long now,int t) {

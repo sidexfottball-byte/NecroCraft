@@ -24,7 +24,7 @@ final class StoneWatcherRenderer extends RenderLiving<EntityStoneWatcher> {
     private static final ResourceLocation EMBERS = texture("_embers");
     private static final ResourceLocation BODY = new ResourceLocation(NecroCraft.ID, "models/entity/stone_watcher.bbmodel");
     private static final String[] CLIPS = {"idle", "count", "expose", "warn", "watch", "return",
-            "break", "hunt", "sweep", "quake", "jaws"};
+            "break", "hunt", "sweep", "quake", "jaws", "quake", "sweep", "quake"};
     private static BlockbenchModel model;
     private static boolean tried;
 

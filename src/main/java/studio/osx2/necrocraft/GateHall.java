@@ -12,13 +12,16 @@ final class GateHall {
     private final World world;
     private final int id;
     private final IBlockState wall, fence, accent;
+    private final boolean snowy;
 
     private GateHall(World world, int id, int rank) {
         this.world = world;
         this.id = id;
         wall = GateDungeon.wall(rank);
-        fence = (rank < 2 ? Blocks.COBBLESTONE_WALL : rank < 4 ? Blocks.NETHER_BRICK_FENCE : Blocks.IRON_BARS).getDefaultState();
-        accent = (rank < 2 ? Blocks.MOSSY_COBBLESTONE : rank < 4 ? Blocks.RED_NETHER_BRICK : Blocks.END_BRICKS).getDefaultState();
+        snowy = rank == GateDungeon.SNOW_RANK;
+        fence = snowy ? Blocks.STAINED_GLASS_PANE.getStateFromMeta(3)
+                : (rank < 2 ? Blocks.COBBLESTONE_WALL : rank < 4 ? Blocks.NETHER_BRICK_FENCE : Blocks.IRON_BARS).getDefaultState();
+        accent = (snowy ? Blocks.QUARTZ_BLOCK : rank < 2 ? Blocks.MOSSY_COBBLESTONE : rank < 4 ? Blocks.RED_NETHER_BRICK : Blocks.END_BRICKS).getDefaultState();
     }
 
     private void set(int x, int y, int z, IBlockState state) {
@@ -46,6 +49,28 @@ final class GateHall {
             hall.shell(rooms[i]);
             if (last) hall.throne(rooms[i]);
             else hall.hall(rooms[i], i);
+        }
+        if (hall.snowy) for (int[] room : rooms) hall.frost(room);
+    }
+
+    /** The snow hall: drifts of snow on the floor and icicles under the vault, the same places for the same gate. */
+    private void frost(int[] room) {
+        java.util.Random random = new java.util.Random(id * 131L + room[0]);
+        int half = room[2], from = room[0], to = room[1], top = GateRules.CEILING - GateRules.FLOOR;
+        int drifts = (half * 2 + 1) * (to - from) / 9;
+        for (int i = 0; i < drifts; i++) {
+            int x = random.nextInt(half * 2 - 1) - half + 1, z = from + 1 + random.nextInt(Math.max(1, to - from - 1)), layers = 1 + random.nextInt(3);
+            if (world.isAirBlock(GateDungeon.at(id, x, GateRules.FLOOR + 1, z))
+                    && world.getBlockState(GateDungeon.at(id, x, GateRules.FLOOR, z)).isFullBlock())
+                set(x, 1, z, Blocks.SNOW_LAYER.getDefaultState().withProperty(net.minecraft.block.BlockSnow.LAYERS, layers));
+        }
+        int icicles = (half * 2 + 1) * (to - from) / 22;
+        for (int i = 0; i < icicles; i++) {
+            int x = random.nextInt(half * 2 - 1) - half + 1, z = from + 1 + random.nextInt(Math.max(1, to - from - 1)), length = 1 + random.nextInt(3);
+            for (int y = top - 1; y > top - 1 - length; y--) {
+                if (!world.isAirBlock(GateDungeon.at(id, x, GateRules.FLOOR + y, z))) break;
+                set(x, y, z, Blocks.PACKED_ICE.getDefaultState());
+            }
         }
     }
 

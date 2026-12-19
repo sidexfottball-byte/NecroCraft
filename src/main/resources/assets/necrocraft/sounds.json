@@ -1157,6 +1157,36 @@
       "necrocraft:watcher/quake"
     ]
   },
+  "watcher.slab_windup": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.slab_windup",
+    "sounds": [{"name": "necrocraft:watcher/quake_windup", "pitch": 0.75}]
+  },
+  "watcher.slab": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.slab",
+    "sounds": [{"name": "necrocraft:watcher/sweep", "pitch": 0.6}]
+  },
+  "watcher.ram_windup": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.ram_windup",
+    "sounds": [{"name": "necrocraft:watcher/sweep_windup", "pitch": 0.55}]
+  },
+  "watcher.ram": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.ram",
+    "sounds": [{"name": "necrocraft:watcher/quake", "pitch": 0.7}]
+  },
+  "watcher.rain_windup": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.rain_windup",
+    "sounds": [{"name": "necrocraft:watcher/quake_windup", "pitch": 0.55}]
+  },
+  "watcher.rain": {
+    "category": "hostile",
+    "subtitle": "subtitles.necrocraft.watcher.rain",
+    "sounds": [{"name": "necrocraft:watcher/quake", "pitch": 1.15}]
+  },
   "watcher.hurt": {
     "category": "hostile",
     "subtitle": "subtitles.necrocraft.watcher.hurt",

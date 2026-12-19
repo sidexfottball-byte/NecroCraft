@@ -50,7 +50,10 @@ public final class RestorationCircle {
         if (!rune) progress.changeMana(-COST);
         progress.circleReadyAt = now + COOLDOWN_SECONDS * 20L;
         progress.circle = new RestorationCircle(world, center, rune);
-        if (rune) RestorationDomeFx.open(world, center);
+        if (rune) {
+            RestorationDomeFx.open(world, center);
+            RuneCombatFx.shape(world, RuneShapes.RECOVERY, RuneInserts.isWorn(progress, 14), player.getEntityId(), center, Vec3d.ZERO, 0);
+        }
         else BestiaryProgressNetwork.rune(world,PersonalSkill.CIRCLE,center,-1,DURATION,(float)RADIUS,0);
         RitualSounds.play(world, center, PersonalSkill.CIRCLE);
         BestiaryProgressNetwork.sendProgress(player);

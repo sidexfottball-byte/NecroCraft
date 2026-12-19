@@ -29,11 +29,16 @@ final class GateDungeon {
 
     static BlockPos at(int id, int dx, int y, int z) { return new BlockPos(id * GateRules.SPACING + dx, y, z); }
 
+    /** The A gate is the hall of the snow elves: ice and snow instead of nether brick and soul sand. */
+    static final int SNOW_RANK = 4;
+
     static IBlockState wall(int rank) {
+        if (rank == SNOW_RANK) return Blocks.PACKED_ICE.getDefaultState();
         return (rank < 2 ? Blocks.STONEBRICK : rank < 4 ? Blocks.NETHER_BRICK : Blocks.OBSIDIAN).getDefaultState();
     }
 
     private static IBlockState floor(int rank) {
+        if (rank == SNOW_RANK) return Blocks.SNOW.getDefaultState();
         return (rank < 2 ? Blocks.COBBLESTONE : rank < 4 ? Blocks.SOUL_SAND : Blocks.PURPUR_BLOCK).getDefaultState();
     }
 
@@ -83,9 +88,10 @@ final class GateDungeon {
         // Goblins hold all of their own rank and a quarter of the ranks above it.
         if (rank == 0) mob = idol || pick == 0 ? new EntityStoneIdol(world) : new EntityTrailFang(world);
         else if (rank == 1) mob = new EntityTrailFang(world);
-        else if (rank == GateRules.GOBLIN || world.rand.nextInt(4) == 0) mob = goblin(world);
+        else if (rank == GateRules.GOBLIN || rank != 3 && world.rand.nextInt(4) == 0) mob = goblin(world);
         else switch (rank) {
-            case 3: mob = pick == 0 ? new EntityWitherSkeleton(world) : pick == 1 ? new EntityVindicator(world) : new EntityAcidSpider(world); break;
+            // B: the crypt. Only Grave Diggers and Lanternkeepers, half and half.
+            case 3: mob = world.rand.nextBoolean() ? new EntityGraveDigger(world) : new EntityCryptLanternkeeper(world); break;
             case 4: mob = pick == 0 ? new EntityWitherSkeleton(world) : pick == 1 ? new EntityShieldbearerSpider(world) : new EntityScorpionSpider(world); break;
             default: mob = pick == 0 ? new EntityVindicator(world) : pick == 1 ? new EntityHammerSpider(world) : new EntityScorpionSpider(world);
         }
@@ -136,7 +142,7 @@ final class GateDungeon {
             case 0: mob = new EntityThreshold(world); break;
             case 1: mob = new EntityBellMane(world); break;
             case GateRules.GOBLIN: mob = new EntityGoblinKing(world); break;
-            case 3: mob = new EntityWitherSkeleton(world); break;
+            case 3: mob = new EntityGraveDigger(world); break;
             case 4: mob = new EntityHammerSpider(world); break;
             default: mob = new EntityIgris(world);
         }

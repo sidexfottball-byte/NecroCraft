@@ -8,6 +8,7 @@ import net.minecraft.inventory.IContainerListener;
 import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.play.server.SPacketSetSlot;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.network.IGuiHandler;
 import studio.osx2.necrocraft.client.GoblinCartographyScreen;
@@ -138,6 +139,10 @@ public final class GoblinCartographyMenu extends Container {
         }
         status = state;
         materials.setInventorySlotContents(OUT, result);
+        // Like the workbench: the game holds back slot updates while it answers a click, so the result is sent by hand,
+        // and the finished map shows up the moment the ingredients are in.
+        if (owner instanceof net.minecraft.entity.player.EntityPlayerMP)
+            ((net.minecraft.entity.player.EntityPlayerMP) owner).connection.sendPacket(new SPacketSetSlot(windowId, OUT, result));
     }
 
     private void consume() {
@@ -215,6 +220,7 @@ public final class GoblinCartographyMenu extends Container {
         @Override public Object getServerGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
             if (id == GoblinKitchenMenu.ID) return GoblinKitchenMenu.open(player, world, x);
             if (id == GoblinBannerMenu.ID) return GoblinBannerMenu.open(player, world, x);
+            if (id == RuneTableMenu.ID) return RuneTableMenu.open(player, world, x, y, z);
             return id==GoblinShopMenu.ID?shop(player,world,x):open(id, player, world, x);
         }
 
@@ -222,6 +228,10 @@ public final class GoblinCartographyMenu extends Container {
             if (id == GoblinKitchenMenu.ID) {
                 GoblinKitchenMenu menu = GoblinKitchenMenu.open(player, world, x);
                 return menu == null ? null : new studio.osx2.necrocraft.client.GoblinKitchenScreen(menu);
+            }
+            if (id == RuneTableMenu.ID) {
+                RuneTableMenu menu = RuneTableMenu.open(player, world, x, y, z);
+                return menu == null ? null : new studio.osx2.necrocraft.client.RuneTableScreen(menu);
             }
             if (id == GoblinBannerMenu.ID) {
                 GoblinBannerMenu menu = GoblinBannerMenu.open(player, world, x);

@@ -26,7 +26,7 @@ import org.lwjgl.opengl.GL11;
 
 /** Procedural meshes only; this channel has no serverbound message. */
 final class RuneCombatFx {
-    private static final int BLOOD=0, FROST=1, FLAME=2, THORNS=3;
+    private static final int BLOOD=0, FROST=1, FLAME=2, THORNS=3, THUNDER=4, SHAPE=5;
     private static final SimpleNetworkWrapper NET=NetworkRegistry.INSTANCE.newSimpleChannel("necro_rune_fx");
     private static boolean registered;
 
@@ -40,8 +40,14 @@ final class RuneCombatFx {
         return new Vec3d(e.posX,e.posY+e.height*.58,e.posZ);
     }
 
-    static void blood(WorldServer world, EntityLivingBase victim, EntityPlayerMP owner) {
-        send(world,new Wire(BLOOD,12,victim.getEntityId(),owner.getEntityId(),center(victim),center(owner),0,false));
+    static void blood(WorldServer world, EntityLivingBase victim, EntityPlayerMP owner, boolean plated) {
+        // the thread follows both bodies: the owner's id is the seed slot, the victim's id sits above the rune number
+        send(world,new Wire(SHAPE,RuneShapes.life(RuneShapes.BLOOD),owner.getEntityId(),RuneShapes.BLOOD|victim.getEntityId()<<4,
+                center(victim),center(owner),0,plated));
+    }
+    /** A rune's own picture (see {@link RuneShapes}); {@code a} is the place, {@code delay} waits that many ticks first. */
+    static void shape(WorldServer world,int rune,boolean plated,int seed,Vec3d a,Vec3d b,int delay) {
+        send(world,new Wire(SHAPE,RuneShapes.life(rune),seed,rune,a,b,Math.max(0,Math.min(delay,8)),plated));
     }
     static void frost(WorldServer world, EntityLivingBase victim) {
         send(world,new Wire(FROST,16,victim.getEntityId(),-1,
@@ -59,6 +65,10 @@ final class RuneCombatFx {
             && center(victim).squareDistanceTo(from)<=16*16;
         send(world,new Wire(FLAME,Math.max(0,Math.min(durationTicks,60)),victim.getEntityId(),link?origin.getEntityId():-1,center(victim),link?from:Vec3d.ZERO,
                 (float)Math.max(.27, Math.min(1.2,victim.width*.59)),false));
+    }
+    /** One stroke of the Thunder rune: {@code a} is the ground (or the start of a chain link), {@code b} the sky (or its end). */
+    static void thunder(WorldServer world,Vec3d a,Vec3d b,int style,boolean plated,int seed,int delay) {
+        send(world,new Wire(THUNDER,ThunderShape.LIFE,seed,Math.max(0,Math.min(delay,60)),a,b,style,plated));
     }
     static void thorns(WorldServer world,Vec3d ground,float radius,int durationTicks,boolean burst) {
         send(world,new Wire(THORNS,Math.max(1,Math.min(durationTicks,80)),-1,-1,ground,Vec3d.ZERO,
@@ -96,7 +106,7 @@ final class RuneCombatFx {
             return Math.abs(v.x)<=3.1e7 && Math.abs(v.y)<=4096 && Math.abs(v.z)<=3.1e7;
         }
         private boolean valid() {
-            return kind>=BLOOD && kind<=THORNS && ticks>=(kind==FLAME?0:1) && ticks<=80 && radius>=0 && radius<=8f
+            return kind>=BLOOD && kind<=SHAPE && (kind!=SHAPE || (target&15)<RuneShapes.KINDS && target>=0) && ticks>=(kind==FLAME?0:1) && ticks<=80 && radius>=0 && radius<=8f
                     && pos(a) && pos(b) && (kind!=BLOOD || a.squareDistanceTo(b)<=48*48);
         }
     }
@@ -143,7 +153,7 @@ final class RuneCombatFx {
             long tick=current.getTotalWorldTime();
             for (Iterator<Fx> it=ACTIVE.iterator();it.hasNext();) {
                 Fx fx=it.next();
-                if (tick<fx.start || tick-fx.start>=fx.p.ticks+(fx.p.kind==FROST?5:0)) it.remove();
+                if (tick<fx.start || tick-fx.start>=fx.p.ticks+(fx.p.kind==FROST?5:fx.p.kind==THUNDER?fx.p.target:fx.p.kind==SHAPE?(int)fx.p.radius:0)) it.remove();
             }
             if (ACTIVE.isEmpty()) return;
             Vec3d eye=new Vec3d(camera.lastTickPosX+(camera.posX-camera.lastTickPosX)*q,
@@ -235,6 +245,10 @@ final class RuneCombatFx {
                 if (p.radius>=0) frostMesh(bb,fx,time,eye,q,false);
             } else if (p.kind==FLAME) {
                 flameMesh(bb,p,time,eye,q);
+            } else if (p.kind==THUNDER) {
+                thunderMesh(bb,p,time,eye);
+            } else if (p.kind==SHAPE) {
+                shapeMesh(bb,p,time,eye,q);
             } else {
                 Vec3d a=p.a.subtract(eye).addVector(0,.045,0);
                 boolean wide=p.radius>3;
@@ -264,7 +278,7 @@ final class RuneCombatFx {
                                 (int)(189*Math.sin(u*Math.PI)),i+9);
                         }
                     }
-                    int count=Math.min(18,Math.max(7,(int)(area*5)));
+                    int count=wide?Math.min(26,(int)(area*6.5)):Math.min(18,Math.max(7,(int)(area*5)));
                     for (int i=0;i<count;i++) {
                         double angle=i*2.399963, r=Math.max(0,area-.38)*Math.sqrt((i+.45)/count);
                         double height=(.72+(i%5)*.32)*rise*fall;
@@ -322,6 +336,39 @@ final class RuneCombatFx {
             quad(bb,e,a,A,E,color,alpha);
             quad(bb,A,B,D,E,0xd45364,alpha);
             quad(bb,a,e,d,b,0x73152b,alpha);
+        }
+
+        /** Draws a rune's own picture from {@link RuneShapes}; the delay rides in {@code radius}. */
+        private static void shapeMesh(BufferBuilder bb,Wire p,float time,Vec3d eye,float q) {
+            double t=time-p.radius;
+            int rune=p.target&15, seed=p.source;
+            if (t<0 || t>=RuneShapes.life(rune)) return;
+            Vec3d a=p.a,b=p.b;
+            if (rune==RuneShapes.BLOOD) { // follow both bodies
+                a=track(p.target>>4,p.a,q,false);
+                b=track(p.source,p.b,q,false);
+                seed=5;
+            }
+            RuneShapes.build(rune,p.burst,seed,a.x,a.y,a.z,b.x,b.y,b.z,t,
+                (x0,y0,z0,x1,y1,z1,half,rgb,alpha)->{
+                    Vec3d from=new Vec3d(x0,y0,z0).subtract(eye),to=new Vec3d(x1,y1,z1).subtract(eye);
+                    Vec3d side=to.subtract(from).crossProduct(from.add(to)).normalize();
+                    if (side.lengthSquared()<.01) side=new Vec3d(0,1,0);
+                    ribbon(bb,from,to,side.scale(half),rgb,alpha);
+                });
+        }
+
+        /** Draws the same segments the preview GIFs show; the strike's delay is carried in {@code target}. */
+        private static void thunderMesh(BufferBuilder bb,Wire p,float time,Vec3d eye) {
+            double t=time-p.target;
+            if (t<0 || t>=ThunderShape.LIFE) return;
+            ThunderShape.build(p.source,(int)p.radius,p.burst,p.a.x,p.a.y,p.a.z,p.b.x,p.b.y,p.b.z,t,
+                (x0,y0,z0,x1,y1,z1,half,rgb,alpha)->{
+                    Vec3d from=new Vec3d(x0,y0,z0).subtract(eye),to=new Vec3d(x1,y1,z1).subtract(eye);
+                    Vec3d side=to.subtract(from).crossProduct(from.add(to)).normalize();
+                    if (side.lengthSquared()<.01) side=new Vec3d(0,1,0);
+                    ribbon(bb,from,to,side.scale(half),rgb,alpha);
+                });
         }
 
         private static void frostMesh(BufferBuilder bb,Fx fx,float time,Vec3d eye,float q,boolean body) {

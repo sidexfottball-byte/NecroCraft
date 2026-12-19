@@ -63,6 +63,7 @@ public final class RuneCombatEffects {
         final LivingDamageEvent event;
         final float before, oldAmount;
         final boolean frost,retaliate;
+        float extra=FROST_EXTRA;
         Impact(EntityPlayerMP player,EntityLivingBase subject,EntityLivingBase aggressor,LivingDamageEvent event,
                 float oldAmount,boolean frost,boolean retaliate){
             this.player=player;this.subject=subject;this.aggressor=aggressor;this.event=event;
@@ -107,7 +108,10 @@ public final class RuneCombatEffects {
     private static boolean live(EntityLivingBase e){
         return e!=null&&!e.isDead&&e.isEntityAlive()&&(!(e instanceof EntityPlayerMP)||!((EntityPlayerMP)e).isSpectator());
     }
-    private static boolean hostile(EntityPlayerMP owner,EntityLivingBase other) {
+    /** The damage source of a rune's own secondary hits; other runes ignore it, so nothing triggers itself. */
+    static DamageSource damage(String kind,EntityPlayerMP owner){return new RuneDamage(kind,owner,false);}
+
+    static boolean hostile(EntityPlayerMP owner,EntityLivingBase other) {
         if(other==null||other==owner||other.world!=owner.world||other instanceof EntityPlayerMP
                 ||owner.isOnSameTeam(other)||other.isOnSameTeam(owner)||Servants.ownerOf(other)!=null
                 ||other instanceof IEntityOwnable&&((IEntityOwnable)other).getOwnerId()!=null
@@ -163,6 +167,12 @@ public final class RuneCombatEffects {
         if(!(target.world instanceof WorldServer)||!live(target)||!(amount>0F)||!Float.isFinite(amount)
                 ||from==null||from==target||ownDamage(src))return;
         WorldServer w=(WorldServer)target.world;
+        // A plate on a rune that has no attack of its own makes every melee hit one point stronger.
+        if(from instanceof EntityPlayerMP && from==src.getImmediateSource() && "player".equals(src.getDamageType())
+                && hostile((EntityPlayerMP)from,target)){
+            int bonus=plateBonus(BestiaryProgress.get((EntityPlayerMP)from));
+            if(bonus>0){e.setAmount(amount+bonus);amount=e.getAmount();}
+        }
         Runtime state=RUNNING.get(w);
         if(from instanceof EntityPlayerMP && from==src.getImmediateSource() && "player".equals(src.getDamageType())
                 &&state!=null && state.waiting.size()<128){
@@ -177,8 +187,11 @@ public final class RuneCombatEffects {
                         &&RuneRules.ready(now,target.getEntityData().getLong(FROST_TARGET));
                 if(icy)for(Impact before:state.waiting)
                     if(before.frost&&(before.player==player||before.subject==target)){icy=false;break;}
-                if(icy)e.setAmount(amount+FROST_EXTRA);
-                state.waiting.add(new Impact(player,target,null,e,amount,icy,false));
+                float extra=FrostSocketStorage.isWorn(progress)?FROST_EXTRA*2F:FROST_EXTRA;
+                if(icy)e.setAmount(amount+extra);
+                Impact hit=new Impact(player,target,null,e,amount,icy,false);
+                hit.extra=extra;
+                state.waiting.add(hit);
             }
         }
         if(target instanceof EntityPlayerMP&&from instanceof EntityLivingBase){
@@ -214,27 +227,42 @@ public final class RuneCombatEffects {
                 if(BLOOD_RANDOM.nextFloat()<(RuneInserts.isWorn(progress,BLOOD)?.5F:.35F))owner.heal(heal);
                 boolean healed=owner.getHealth()>prior;
                 progress.system.setLong(BLOOD_READY,now+(healed?40:8));
-                if(healed)RuneCombatFx.blood(w,target,owner);
+                if(healed)RuneCombatFx.blood(w,target,owner,RuneInserts.isWorn(progress,BLOOD));
             }
         }
-        if(impact.frost && has(progress,FROST)&&live(target)&&impact.event.getAmount()>=impact.oldAmount+FROST_EXTRA){
+        if(impact.frost && has(progress,FROST)&&live(target)&&impact.event.getAmount()>=impact.oldAmount+impact.extra){
             progress.system.setLong(FROST_READY,now+FROST_CD);
             target.getEntityData().setLong(FROST_TARGET,now+FROST_CD);
             target.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS,FROST_WINDOW,1,false,false));
             RuneCombatFx.frost(w,target);
-            if(FrostSocketStorage.isWorn(progress)) frostFlanks(w,owner,target,now);
+            // the ice star opens where the first icicle lands
+            RuneCombatFx.shape(w,RuneShapes.FROST,FrostSocketStorage.isWorn(progress),target.getEntityId(),
+                    new Vec3d(target.posX,target.posY,target.posZ),Vec3d.ZERO,6);
+            frostFlanks(w,owner,target,now,FrostSocketStorage.isWorn(progress));
         }
         if(live(target)&&has(progress,FLAME)&&ready(progress,FLAME_READY,now)
                 &&ignite(w,state,owner,target))progress.system.setLong(FLAME_READY,now+(RuneInserts.isWorn(progress,FLAME)?50:FLAME_CD));
     }
 
-    private static void frostFlanks(WorldServer world,EntityPlayerMP owner,EntityLivingBase primary,long now) {
+    private static int plateBonus(BestiaryProgress progress){
+        if(progress==null)return 0;
+        int n=0;
+        for(int kind:new int[]{BLOOD,13,14,15})if(has(progress,kind)&&RuneInserts.isWorn(progress,kind))n++;
+        return n;
+    }
+
+    /** Frost drops one more icicle beside the target; with its plate it drops three more. Each flank hits another enemy. */
+    private static void frostFlanks(WorldServer world,EntityPlayerMP owner,EntityLivingBase primary,long now,boolean plated) {
         Vec3d at=primary.getPositionVector();
         double dx=at.x-owner.posX,dz=at.z-owner.posZ,len=Math.hypot(dx,dz);
         if(len<.05 || !Double.isFinite(len))return;
         UUID primaryId=primary.getUniqueID(), hit=null;
-        for(int side=-1;side<=1;side+=2){
-            double x=at.x-dz*side*1.85/len,z=at.z+dx*side*1.85/len;
+        double[][] spots={{-dz/len,dx/len},{dz/len,-dx/len},{dx/len,dz/len}};
+        int placed=0,want=plated?3:1;
+        float flank=plated?FROST_EXTRA*2F:FROST_EXTRA;
+        for(double[] spot:spots){
+            if(placed>=want)break;
+            double x=at.x+spot[0]*1.85,z=at.z+spot[1]*1.85;
             Vec3d point=frostGround(world,x,z,at.y);
             if(point==null || !frostSight(world,at.addVector(0,.22,0),point.addVector(0,.22,0)))continue;
             net.minecraft.util.math.RayTraceResult roof=world.rayTraceBlocks(
@@ -242,6 +270,7 @@ public final class RuneCombatEffects {
             float fallHeight=(float)(roof==null?3.55:Math.min(3.55,roof.hitVec.y-point.y-.86));
             if(fallHeight<.57F)continue; // neither a side shard nor its hit crosses a low ceiling.
             RuneCombatFx.frostAt(world,point,fallHeight);
+            placed++;
             final UUID previous=hit;
             List<EntityLivingBase> candidates=world.getEntitiesWithinAABB(EntityLivingBase.class,
                 new AxisAlignedBB(point.x-1.10,point.y-.55,point.z-1.10,
@@ -264,7 +293,7 @@ public final class RuneCombatEffects {
                 hit=enemy.getUniqueID();
                 float hp=enemy.getHealth();
                 DamageSource source=new RuneDamage("necroRuneFrostFlank",owner,false).setDamageBypassesArmor();
-                if(enemy.attackEntityFrom(source,FROST_EXTRA) && enemy.getHealth()<hp){
+                if(enemy.attackEntityFrom(source,flank) && enemy.getHealth()<hp){
                     enemy.getEntityData().setLong(FROST_TARGET,now+FROST_CD);
                     if(live(enemy))enemy.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS,FROST_WINDOW,1,false,false));
                 }
@@ -297,6 +326,8 @@ public final class RuneCombatEffects {
         if(!flammable(victim)||state.burns.size()>=128||state.burns.containsKey(id))return false;
         state.burns.put(id,new Burn(owner,victim,w.getTotalWorldTime()));
         RuneCombatFx.flame(w,victim,FLAME_WINDOW,ignition);
+        RuneCombatFx.shape(w,RuneShapes.FLAME,RuneInserts.isWorn(BestiaryProgress.get(owner),FLAME),victim.getEntityId(),
+                new Vec3d(victim.posX,victim.posY,victim.posZ),Vec3d.ZERO,0);
         return true;
     }
     private static boolean ignite(WorldServer w,Runtime state,EntityPlayerMP owner,EntityLivingBase center) {
@@ -308,7 +339,7 @@ public final class RuneCombatEffects {
         around.sort(Comparator.comparingDouble((EntityLivingBase a)->center.getDistanceSq(a)).thenComparingInt(Entity::getEntityId));
         int lit=0;
         for(EntityLivingBase other:around) {
-            if(lit>=3)break;
+            if(lit>=(RuneInserts.isWorn(BestiaryProgress.get(owner),FLAME)?5:3))break;
             if(visible(w,at,other)&&addBurn(w,state,owner,other,center)){lit++;applied=true;}
         }
         return applied;
@@ -355,6 +386,7 @@ public final class RuneCombatEffects {
         AxisAlignedBB solid=w.getBlockState(pulse.floor).getCollisionBoundingBox(w,pulse.floor);
         if(solid==null||Math.abs(pulse.floor.getY()+solid.maxY+.035-pulse.at.y)>.3)return;
         RuneCombatFx.thorns(w,pulse.at,pulse.radius,13,true);
+        RuneCombatFx.shape(w,RuneShapes.THORN_CRACKS,pulse.radius>RANGE,(int)(pulse.at.x*31+pulse.at.z),pulse.at,Vec3d.ZERO,0);
         AxisAlignedBB area=new AxisAlignedBB(pulse.at.x-pulse.radius,pulse.at.y-1,pulse.at.z-pulse.radius,
                 pulse.at.x+pulse.radius,pulse.at.y+1.45,pulse.at.z+pulse.radius);
         List<EntityLivingBase> near=w.getEntitiesWithinAABB(EntityLivingBase.class,area,
@@ -364,10 +396,10 @@ public final class RuneCombatEffects {
                 .thenComparingInt(Entity::getEntityId));
         int hits=0;
         for(EntityLivingBase v:near){
-            if(hits>=6)break;
+            if(hits>=(pulse.radius>RANGE?8:6))break;
             double dx=v.posX-pulse.at.x,dz=v.posZ-pulse.at.z;
             if(dx*dx+dz*dz>pulse.radius*pulse.radius||Math.abs(v.posY-pulse.at.y)>1.35||!visible(w,pulse.at,v))continue;
-            v.attackEntityFrom(new RuneDamage(SPIKES_DAMAGE,owner,false),SPIKES_HIT);
+            v.attackEntityFrom(new RuneDamage(SPIKES_DAMAGE,owner,false),pulse.radius>RANGE?SPIKES_HIT+1F:SPIKES_HIT);
             hits++;
         }
     }

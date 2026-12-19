@@ -62,6 +62,11 @@ final class GoblinFurnishingUses {
 
     static void touchRunes(EntityPlayer player, net.minecraft.entity.Entity stone) {
         if (player instanceof net.minecraft.entity.player.EntityPlayerMP) {
+            ItemStack held = player.getHeldItemMainhand();
+            if (TemplePortals.isTempleMap(held)) {
+                TemplePortals.use((net.minecraft.entity.player.EntityPlayerMP) player, stone, held);
+                return;
+            }
             RunePortals.open((net.minecraft.entity.player.EntityPlayerMP) player, stone);
             return;
         }

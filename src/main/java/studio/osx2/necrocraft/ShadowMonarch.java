@@ -24,6 +24,8 @@ public final class ShadowMonarch {
     /** What the class gives. */
     public static final int POWER_PERCENT = 25, MANA_PERCENT = 50, EXTRACTION_BONUS = 20;
     private static final String KEY = "Monarch";
+    /** The Keeper's trial gate is shut for now (set back to true to open it again). Bellion's hall is not affected. */
+    static final boolean TRIAL_OPEN = false;
 
     private ShadowMonarch() {}
 
@@ -63,6 +65,10 @@ public final class ShadowMonarch {
     static void begin(EntityPlayerMP player, boolean forced) {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null || is(progress.system)) return;
+        if (!TRIAL_OPEN) {
+            tell(player, "closed");
+            return;
+        }
         if (!forced && !ready(progress)) {
             tell(player, "not_ready");
             return;

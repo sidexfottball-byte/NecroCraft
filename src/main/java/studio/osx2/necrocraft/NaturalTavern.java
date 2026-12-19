@@ -262,6 +262,8 @@ public final class NaturalTavern {
       /** A furniture piece from TavernFurniture; cupboards and chests start shut, everything else lit or full. */
       void furn(String name,int x,int y,int z,EnumFacing face){
         boolean shut=name.equals("cupboard")||name.equals("wardrobe")||name.equals("chest");
+        // a wall light hangs on a wall, never on a window
+        if((name.equals("sconce")||name.equals("torch_bracket"))&&w.getBlockState(p(x,y,z).offset(face.getOpposite())).getMaterial()==net.minecraft.block.material.Material.GLASS)return;
         set(x,y,z,TavernFurniture.place(name,face,!shut && !name.equals("shutters") && !name.equals("mug") && !name.equals("plate")));
         if(TavernFootprint.isLargeName("tavern_"+name)) large.add(p(x,y,z));
       }
@@ -368,10 +370,10 @@ public final class NaturalTavern {
         furn("sign_mug",-6,4,10,N);furn("wall_clock",-2,4,10,N);furn("antlers",-11,4,10,N);furn("sign_sword",0,4,10,N);furn("menu_board",2,1,8,N);
         // By the door: the notice board, weapons and braziers.
         furn("quest_board",-6,2,-9,S);furn("tapestry",6,3,-9,S);
-        furn("weapon_rack",-9,1,-9,S);furn("armor_stand",9,1,-9,S);
+        furn("weapon_rack",-9,1,-9,S);
         furn("candle_stand",-8,1,-8,N);furn("candle_stand",8,1,-8,N);
         // Centre: the owner's throne at the end of the carpet, a map table with a globe, a lectern, chess, a cart.
-        furn("throne",0,1,5,N);furn("serving_cart",3,1,0,N);
+        furn("serving_cart",3,1,0,N);
         furn("rug",-3,1,3,N);furn("rug",3,1,3,N);
         // The hearth corner.
         furn("armchair",9,1,6,S);furn("side_table",10,1,6,N);furn("mug",10,2,6,W);

@@ -31,7 +31,7 @@ final class GateTracking {
     }
 
     static boolean lairOpen(EntityLairPortal portal) {
-        return !portal.back() && !portal.isHomeward() && portal.linked() && portal.available();
+        return !portal.back() && !portal.isHomeward() && portal.templeMode() == 0 && portal.linked() && portal.available();
     }
 
     static Target validate(EntityPlayerMP player, int kind, int id) {

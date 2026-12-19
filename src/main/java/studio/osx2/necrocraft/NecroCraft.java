@@ -33,6 +33,7 @@ public final class NecroCraft {
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         BestiaryProgress.register();
+        studio.osx2.necrocraft.terrain.RealisticOverworld.install();
         PenaltyZone.register();
         GateSystem.register();
         LairWorld.register();

@@ -64,6 +64,14 @@ public final class NecroCraftConfig {
         @Config.RangeInt(min = 0, max = 100) public int nightChance = 20;
     }
 
+    @Config.Name("realisticTerrain")
+    public static final RealisticTerrain REALISTIC_TERRAIN = new RealisticTerrain();
+
+    public static final class RealisticTerrain {
+        @Config.Comment("New Default and Large Biomes worlds get relief modelled on real places of the USA, Canada and Japan. Worlds created earlier keep their terrain. Blocks, ores, caves and structures are unchanged.")
+        public boolean enabled = true;
+    }
+
     @Config.Name("gates")
     public static final Gates GATES = new Gates();
 

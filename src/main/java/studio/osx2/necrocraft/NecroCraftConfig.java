@@ -94,6 +94,20 @@ public final class NecroCraftConfig {
         @Config.RangeInt(min = 0, max = 200) public int birdVolume = 100;
     }
 
+    @Config.Name("weather")
+    public static final Weather WEATHER = new Weather();
+
+    public static final class Weather {
+        @Config.Comment("Regional weather in the Overworld: when it rains (vanilla /weather still decides when), each region gets rain, snow or a foggy downpour drawn anew for every spell of weather, so any weather can come anywhere, even snow in the desert. Snow settles and water freezes where it snows. Off: vanilla weather by biome.")
+        public boolean enabled = true;
+        @Config.Comment("Size of a weather region in blocks.")
+        @Config.RangeInt(min = 64, max = 8192) public int regionSize = 640;
+        @Config.Comment("Chance of snow in biomes that are not snowy, in percent of the default (about 15-30% of spells). 0 = snow only in cold biomes and on high peaks.")
+        @Config.RangeInt(min = 0, max = 300) public int warmSnowPercent = 100;
+        @Config.Comment("Snow that fell in a warm biome melts again (and ice on its water thaws) once it stops snowing there. Note: this also melts snow layers placed by players in warm biomes.")
+        public boolean meltInWarmBiomes = true;
+    }
+
     @Config.Name("gates")
     public static final Gates GATES = new Gates();
 

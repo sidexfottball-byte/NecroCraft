@@ -6,6 +6,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.DimensionType;
 import net.minecraft.world.WorldProviderSurface;
 import net.minecraft.world.WorldType;
@@ -13,11 +14,13 @@ import net.minecraft.world.gen.IChunkGenerator;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import studio.osx2.necrocraft.NecroCraftConfig;
+import studio.osx2.necrocraft.weather.WeatherServer;
 
 /**
  * The ordinary Overworld, except that new worlds of the Default and Large Biomes types get
  * {@link RealisticChunkGenerator}. A small marker file in the save remembers the choice, so a
  * world never switches generator halfway (that would leave walls where old and new chunks meet).
+ * It also carries the regional weather's snow and ice rules, for every Overworld (old worlds too).
  */
 public class RealisticOverworld extends WorldProviderSurface {
     private static final Logger LOG = LogManager.getLogger("NecroCraft/terrain");
@@ -30,6 +33,19 @@ public class RealisticOverworld extends WorldProviderSurface {
             return new RealisticChunkGenerator(world, world.getSeed(), world.getWorldInfo().isMapFeaturesEnabled(),
                     world.getWorldInfo().getGeneratorOptions());
         return super.createChunkGenerator();
+    }
+
+    /** Regional weather: snow settles wherever it snows, not only in cold biomes (see weather/RegionalWeather). */
+    @Override
+    public boolean canSnowAt(BlockPos pos, boolean checkLight) {
+        Boolean regional = WeatherServer.canSnowAt(world, pos, checkLight);
+        return regional != null ? regional : super.canSnowAt(pos, checkLight);
+    }
+
+    @Override
+    public boolean canBlockFreeze(BlockPos pos, boolean byWater) {
+        Boolean regional = WeatherServer.canBlockFreeze(world, pos, byWater);
+        return regional != null ? regional : super.canBlockFreeze(pos, byWater);
     }
 
     private boolean useRealistic() {

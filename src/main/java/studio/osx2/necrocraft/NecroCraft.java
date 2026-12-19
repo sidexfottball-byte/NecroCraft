@@ -194,6 +194,7 @@ public final class NecroCraft {
         TavernTalk.register();
         SquadCombat.register();
         NecroSounds.network();
+        studio.osx2.necrocraft.weather.WeatherNet.register();
         NecromancerFx.network();
         WatcherInput.network();
         RailAspInput.register();
@@ -236,6 +237,7 @@ public final class NecroCraft {
         event.registerServerCommand(new GoblinCommand());
         event.registerServerCommand(new MercenaryCompany.Command());
         event.registerServerCommand(new HunterTeam());
+        event.registerServerCommand(new studio.osx2.necrocraft.weather.WeatherCommand());
     }
 
     @Mod.EventHandler

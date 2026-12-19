@@ -49,20 +49,7 @@ public final class FrostSocketTable extends Block {
             EnumHand hand,EnumFacing face,float x,float y,float z){
         if(hand!=EnumHand.MAIN_HAND)return false;
         if(!w.isRemote&&p instanceof EntityPlayerMP){
-            EntityPlayerMP user=(EntityPlayerMP)p;
-            ItemStack rune=p.getHeldItemMainhand();
-            RuneInserts.cancelFor(user);
-            if(RuneInserts.eligible(rune)){
-                ThornsSocketMenu.cancelFor(user);
-                RuneInserts.open(user,pos);
-            }
-            else if(ThornsSocketStorage.isThorns(rune))ThornsSocketMenu.open(user,pos);
-            else {
-                ThornsSocketMenu.cancelFor(user);
-                if(FrostSocketStorage.isFrost(rune))FrostSocketMenu.open(user,pos);
-                else user.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation(
-                    "necrocraft.thorns_socket.hold_either"),true);
-            }
+            p.openGui(NecroCraft.instance,RuneTableMenu.ID,w,pos.getX(),pos.getY(),pos.getZ());
         }
         return true;
     }

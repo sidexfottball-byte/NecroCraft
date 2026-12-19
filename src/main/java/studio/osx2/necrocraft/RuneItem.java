@@ -15,6 +15,7 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.init.Items;
 import net.minecraft.util.DamageSource;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.WorldServer;
 import net.minecraft.entity.ai.attributes.AttributeModifier;
 import net.minecraft.entity.ai.attributes.IAttribute;
@@ -72,6 +73,15 @@ public final class RuneItem extends Item {
         setCreativeTab(CreativeTabs.COMBAT);
         setHasSubtypes(true);
         setMaxStackSize(1);
+    }
+
+    /** A rune can take any enchantment at the enchanting table (it has no durability, so they only mark it for now). */
+    @Override public boolean isEnchantable(ItemStack stack) { return active(kind(stack)) && stack.getCount() == 1 && !stack.isItemEnchanted(); }
+
+    @Override public int getItemEnchantability() { return 15; }
+
+    @Override public boolean canApplyAtEnchantingTable(ItemStack stack, net.minecraft.enchantment.Enchantment enchantment) {
+        return active(kind(stack));
     }
 
     public static boolean active(int kind) {
@@ -297,9 +307,10 @@ public final class RuneItem extends Item {
             int blows=from.getEntityData().getInteger(BLOWS)+1;
             from.getEntityData().setInteger(BLOWS,blows%every);
             if (blows>=every) {
-                // The existing strike is augmented; the weather bolt is visual/sound only.
-                hurt.world.addWeatherEffect(new EntityLightningBolt(hurt.world,hurt.posX,hurt.posY,hurt.posZ,true));
-                event.setAmount(event.getAmount()+7);
+                // The hit gets its bonus; the strike itself (pillar, chain or bolts) is the rune's own, no vanilla lightning.
+                boolean plated = from instanceof EntityPlayerMP && RuneInserts.isWorn(BestiaryProgress.get((EntityPlayerMP)from),THUNDER);
+                event.setAmount(event.getAmount()+(plated?8:7));
+                if (from instanceof EntityPlayerMP && hurt.world instanceof WorldServer) RuneThunder.strike((EntityPlayerMP)from,hurt,plated);
                 sparks(hurt,PersonalSkill.EXCHANGE);
             }
         }
@@ -336,6 +347,9 @@ public final class RuneItem extends Item {
         event.setCanceled(true);
         progress.system.setLong("RuneEscapeReady",now+(RuneInserts.isWorn(progress,SHADOW)?RuneRules.SHADOW_CD_INSERT:RuneRules.SHADOW_CD));
         sparks(player, PersonalSkill.STEP);
+        boolean plated = RuneInserts.isWorn(progress,SHADOW);
+        RuneCombatFx.shape(w,RuneShapes.SHADOW,plated,player.getEntityId(),new Vec3d(player.posX,player.posY,player.posZ),Vec3d.ZERO,0);
+        RuneCombatFx.shape(w,RuneShapes.SHADOW,plated,best.getEntityId(),new Vec3d(best.posX,best.posY,best.posZ),Vec3d.ZERO,0);
         player.connection.setPlayerLocation(best.posX,best.posY,best.posZ,player.rotationYaw,player.rotationPitch);
         player.fallDistance=0;
         player.motionX=player.motionY=player.motionZ=0;
@@ -353,6 +367,8 @@ public final class RuneItem extends Item {
         boolean rich = from instanceof EntityPlayerMP && RuneInserts.isWorn(BestiaryProgress.get((EntityPlayerMP) from), GREED);
         if (dead.world.rand.nextInt(rich ? 2 : 4) != 0) return;
         event.getDrops().add(new EntityItem(dead.world, dead.posX, dead.posY + .5, dead.posZ, new ItemStack(Items.EMERALD)));
+        if (dead.world instanceof WorldServer)
+            RuneCombatFx.shape((WorldServer) dead.world, RuneShapes.GREED, rich, dead.getEntityId(), new Vec3d(dead.posX, dead.posY, dead.posZ), Vec3d.ZERO, 0);
     }
 
     @SubscribeEvent

@@ -58,6 +58,9 @@ public final class EntityCryptLanternkeeper extends EntityMob {
     /** Animation lengths in ticks; the client model plays the Blockbench keyframes over these. */
     public static final int ATTACK_TICKS = 16, ATTACK_HIT = 9, HARVEST_TICKS = 48;
 
+    /** Off: they stay in the B gates; a broken gate lets them out. Turn on to have them roam the Overworld at night again. */
+    public static final boolean WILD_SPAWN = false;
+
     // draft numbers
     static final float HEALTH = 26, DAMAGE = 5, ARMOR = 2;
     static final int ATTACK_PAUSE = 30, WISP_PAUSE = 100, HARVEST_PAUSE = 600;
@@ -310,7 +313,7 @@ public final class EntityCryptLanternkeeper extends EntityMob {
             return;
         }
         // Wild ones melt away at dawn under the open sky, leaving nothing behind.
-        if (!servant() && world.isDaytime() && !world.isRaining() && ticksExisted % 20 == 0
+        if (!servant() && !getEntityData().hasKey(GateDungeon.TAG) && !getEntityData().hasKey("NecroCraftSiege") && world.isDaytime() && !world.isRaining() && ticksExisted % 20 == 0
                 && world.canSeeSky(new BlockPos(posX, posY + getEyeHeight(), posZ))) {
             sparks(posX, posY + 1, posZ, 20);
             playSound(SoundEvents.ENTITY_STRAY_DEATH, 0.6F, 1.4F);
@@ -344,7 +347,7 @@ public final class EntityCryptLanternkeeper extends EntityMob {
     public static void nearLairs(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)) return;
         WorldServer world = (WorldServer) event.world;
-        if (world.provider.getDimension() != 0 || world.isDaytime() || world.getTotalWorldTime() % 400 != 0
+        if (!WILD_SPAWN || world.provider.getDimension() != 0 || world.isDaytime() || world.getTotalWorldTime() % 400 != 0
                 || world.getDifficulty() == net.minecraft.world.EnumDifficulty.PEACEFUL) return;
         for (EntityPlayer player : world.playerEntities) {
             if (player.isSpectator() || world.rand.nextInt(3) != 0) continue;

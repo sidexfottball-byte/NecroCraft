@@ -21,7 +21,7 @@ final class WatcherTrapVisual {
         if (!boss.inArenaFight()) return;
         NBTTagCompound trial = boss.trialVisual();
         int mode = trial.getInteger("Mode");
-        if (mode != 1 && mode != 2) return;
+        if (mode < 1 || mode > 5) return;
         int now = (int) boss.world.getTotalWorldTime();
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT
                 | GL11.GL_CURRENT_BIT | GL11.GL_POLYGON_BIT);
@@ -53,6 +53,12 @@ final class WatcherTrapVisual {
                     lever(b, point(trial, "Lever"), elapsed(now,trial.getInteger("LeverAt"),partial),
                             trial.getBoolean("LeverUsed"));
                 }
+            } else if (mode == 3) {
+                slab(b, trial, now, partial);
+            } else if (mode == 4) {
+                ram(b, trial, now, partial);
+            } else if (mode == 5) {
+                rain(b, trial, now, partial);
             } else {
                 double age = elapsed(now,trial.getInteger("JawAt"),partial);
                 if (age >= 0 && age < EntityStoneWatcher.JAWS_TIME) {
@@ -149,6 +155,91 @@ final class WatcherTrapVisual {
                 tri(b,left,right,tip,BRONZE,.93*fade);
                 tri(b,right,spine,tip,AMBER,.96*fade);
                 tri(b,spine,left,tip,LIGHT,.93*fade);
+            }
+        }
+    }
+
+    /** The hurled slab: a lane, chevrons running down it, and a stone block that rises and flies out along it. */
+    private static void slab(BufferBuilder b, NBTTagCompound t, int now, float partial) {
+        double age = elapsed(now, t.getInteger("At"), partial);
+        double hit = EntityStoneWatcher.SLAB_HIT, flight = EntityStoneWatcher.SLAB_FLIGHT;
+        if (age < 0 || age > hit + flight + 6) return;
+        double len = t.getFloat("Len"), yaw = Math.toRadians(t.getFloat("Yaw")), w = EntityStoneWatcher.SLAB_HALF;
+        Vec3d o = point(t, "O");
+        double fade = 1 - clamp((age - (hit + flight)) / 6);
+        double warn = age < hit ? .62 + .22 * Math.sin(age * .5) : .22;
+        stroke(b, local(o,yaw,-w,.8,.05), local(o,yaw,-w,len,.05), .08, RED, fade * warn);
+        stroke(b, local(o,yaw,w,.8,.05), local(o,yaw,w,len,.05), .08, RED, fade * warn);
+        stroke(b, local(o,yaw,-w,len,.05), local(o,yaw,w,len,.05), .08, RED, fade * warn);
+        for (int i = 1; i * 1.7 < len; i++) {
+            double u = i * 1.7, glow = Math.max(0, .30 + .35 * Math.sin(age * .45 - i * .8));
+            tri(b, local(o,yaw,-w * .7,u - .32,.05), local(o,yaw,w * .7,u - .32,.05), local(o,yaw,0,u + .32,.05),
+                    AMBER, glow * fade * warn);
+        }
+        double rise = clamp((age - 6) / (hit - 6));
+        double pos = age < hit ? 1.5 : 1.5 + (len - 1.5) * clamp((age - hit) / flight);
+        Vec3d base = local(o, yaw, 0, pos, age < hit ? -.95 * (1 - rise) : .25);
+        box(b, base, yaw, .62, .17, .95, SLATE, BRONZE, .96 * fade);
+        box(b, base.addVector(0,.95,0), yaw, .5, .12, .08, BRONZE, LIGHT, .9 * fade);
+    }
+
+    /** The charge: a wide strip that fills in with amber, an arrow rushing down it. */
+    private static void ram(BufferBuilder b, NBTTagCompound t, int now, float partial) {
+        double age = elapsed(now, t.getInteger("At"), partial);
+        double go = EntityStoneWatcher.RAM_GO, rush = EntityStoneWatcher.RAM_RUSH;
+        if (age < 0 || age > go + rush + 5) return;
+        double len = t.getFloat("Len"), yaw = Math.toRadians(t.getFloat("Yaw")), w = EntityStoneWatcher.RAM_HALF;
+        Vec3d o = point(t, "O");
+        double fade = 1 - clamp((age - (go + rush)) / 5), k = clamp(age / go);
+        double pulse = age < go ? .55 + .25 * Math.sin(age * .6) : .5;
+        stroke(b, local(o,yaw,-w,0,.05), local(o,yaw,-w,len + .6,.05), .10, RED, fade * pulse);
+        stroke(b, local(o,yaw,w,0,.05), local(o,yaw,w,len + .6,.05), .10, RED, fade * pulse);
+        stroke(b, local(o,yaw,-w,len + .6,.05), local(o,yaw,w,len + .6,.05), .10, RED, fade * pulse);
+        for (int i = 0; i * .9 < len; i++) {
+            if (i % 2 != 0) continue;
+            double u = .4 + i * .9;
+            quad(b, local(o,yaw,-w,u,.045), local(o,yaw,w,u,.045), local(o,yaw,w,u + .6,.045), local(o,yaw,-w,u + .6,.045),
+                    AMBER, (.10 + .30 * k) * fade);
+        }
+        for (int i = 0; i < 3; i++) {
+            double u = ((age * .22 + i * len / 3) % len) + .4;
+            tri(b, local(o,yaw,-w * .6,u - .4,.06), local(o,yaw,w * .6,u - .4,.06), local(o,yaw,0,u + .5,.06),
+                    LIGHT, (.25 + .35 * k) * fade);
+        }
+    }
+
+    /** The stone rain: rings that fill, a rock dropping out of the dark above each, rubble when it lands. */
+    private static void rain(BufferBuilder b, NBTTagCompound t, int now, float partial) {
+        double age = elapsed(now, t.getInteger("MarkAt"), partial), fall = elapsed(now, t.getInteger("FallAt"), partial);
+        double span = t.getInteger("FallAt") - t.getInteger("MarkAt");
+        if (age < 0 || fall > 9) return;
+        NBTTagList marks = t.getTagList("Marks", 10);
+        double fade = fall < 2 ? 1 : 1 - clamp((fall - 2) / 7);
+        for (int i = 0; i < Math.min(8, marks.tagCount()); i++) {
+            NBTTagCompound m = marks.getCompoundTagAt(i);
+            Vec3d p = point(m, ""), top;
+            double r = m.getFloat("R"), k = clamp(age / span);
+            if (fall < 0) {
+                double warm = .55 + .25 * Math.sin(age * .5);
+                for (int s = 0; s < 24; s++) {
+                    double a = TAU * s / 24, n = TAU * (s + 1) / 24;
+                    quad(b, radial(p,r - .08,a,.04), radial(p,r,a,.04), radial(p,r,n,.04), radial(p,r - .08,n,.04), RED, warm);
+                    quad(b, radial(p,r * (1 - k),a,.035), radial(p,0,a,.035), radial(p,0,n,.035), radial(p,r * (1 - k),n,.035),
+                            AMBER, .10 + .22 * k);
+                }
+                double h = 7 * Math.pow(clamp(-fall / 7), 2);
+                if (fall > -7) box(b, p.addVector(0,h,0), 0, .62, .62, 1.0, SLATE, BRONZE, .95);
+            } else {
+                for (int s = 0; s < 7; s++) {
+                    double a = TAU * s / 7 + i, d = r * (.35 + .1 * (s % 3));
+                    Vec3d c = radial(p, d, a, .04);
+                    double up = .55 * (1 - clamp(fall / 9)) * (.6 + .4 * (s % 2));
+                    tri(b, c.addVector(-.2,0,-.15), c.addVector(.2,0,-.15), c.addVector(0,up,.1), s % 2 == 0 ? SLATE : BRONZE, .95 * fade);
+                }
+                for (int s = 0; s < 24; s++) {
+                    double a = TAU * s / 24, n = TAU * (s + 1) / 24;
+                    quad(b, radial(p,r - .08,a,.04), radial(p,r,a,.04), radial(p,r,n,.04), radial(p,r - .08,n,.04), AMBER, .5 * fade);
+                }
             }
         }
     }

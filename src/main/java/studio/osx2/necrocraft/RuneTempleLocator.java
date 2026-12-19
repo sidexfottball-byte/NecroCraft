@@ -32,7 +32,11 @@ final class RuneTempleLocator {
         final int meta;
         final String state;
         final boolean fresh;
-        Target(BlockPos pos, int meta, String state, boolean fresh) { this.pos = pos; this.meta = meta; this.state = state; this.fresh = fresh; }
+        /** The temple's north-west corner (y 0 until it is built) and the open ground south of its gate, y 0. */
+        final BlockPos origin, approach;
+        Target(BlockPos pos, int meta, String state, boolean fresh, BlockPos origin, BlockPos approach) {
+            this.pos = pos; this.meta = meta; this.state = state; this.fresh = fresh; this.origin = origin; this.approach = approach;
+        }
     }
 
     /**
@@ -52,11 +56,13 @@ final class RuneTempleLocator {
         for (int dx = -RINGS; dx <= RINGS; dx++) {
             for (int dz = -RINGS; dz <= RINGS; dz++) {
                 int cellX = cellX0 + dx, cellZ = cellZ0 + dz;
-                RuneTemplePlacement.Candidate c = RuneShrineGenerator.candidate(w, cellX, cellZ);
-                if (c == null || RuneItem.decommissioned(c.meta) || !RuneItem.active(c.meta)) continue;
-                if (only >= 0 && c.meta != only) continue;
-                if (skipKnown && (known & (1 << c.meta)) != 0) continue;
-                Target t = describe(w, index, c, cellX, cellZ);
+                List<RuneTemplePlacement.Candidate> zone = RuneShrineGenerator.zone(w, cellX, cellZ);
+                if (zone.isEmpty()) continue;
+                int meta = zone.get(0).meta;
+                if (RuneItem.decommissioned(meta) || !RuneItem.active(meta)) continue;
+                if (only >= 0 && meta != only) continue;
+                if (skipKnown && (known & (1 << meta)) != 0) continue;
+                Target t = describe(w, index, zone, meta, cellX, cellZ);
                 if (t == null) continue;
                 double dist = t.pos.distanceSq(from);
                 if (dist < nearest) { nearest = dist; best = t; }
@@ -65,24 +71,48 @@ final class RuneTempleLocator {
         return best;
     }
 
-    @Nullable private static Target describe(WorldServer w, RuneTempleIndex index, RuneTemplePlacement.Candidate c, int cellX, int cellZ) {
+    @Nullable private static Target describe(WorldServer w, RuneTempleIndex index, List<RuneTemplePlacement.Candidate> zone,
+                                              int meta, int cellX, int cellZ) {
         int span = RuneTempleBigBuilder.SPAN, side = span >> 4;
-        BlockPos middle = new BlockPos(c.cx * 16 + span / 2, 64, c.cz * 16 + span / 2);
         if (index.occupiedCell(cellX, cellZ)) {
             RuneTempleIndex.Site site = index.wideSite(cellX, cellZ);
             if (site == null || !TavernRumors.available(w, site)) return null;
-            return new Target(site.at(site.plan().entry), c.meta, "built", false);
+            return new Target(site.at(site.plan().entry), site.meta, "built", false, site.origin,
+                    new BlockPos(site.origin.getX() + site.plan().entry.getX(), 0, site.origin.getZ() + span + 5));
         }
-        if (index.buildAt(c.cx, c.cz) != null) return new Target(middle, c.meta, "building", false);
-        if (index.surveyed(c.cx, c.cz) < 0) return null; // the terrain or an old structure refused it
-        boolean old = false;
-        if (w.getChunkProvider() instanceof ChunkProviderServer) {
-            ChunkProviderServer provider = (ChunkProviderServer) w.getChunkProvider();
-            old = (provider.isChunkGeneratedAt(c.cx, c.cz) || provider.isChunkGeneratedAt(c.cx + side - 1, c.cz + side - 1))
-                    && index.surveyed(c.cx, c.cz) == 0;
+        RuneTempleIndex.WideBuild work = index.buildingInCell(cellX, cellZ);
+        if (work != null) {
+            RuneTempleArchitecture.Plan plan = RuneShrineGenerator.constructionPlan(work.meta, work.decoration);
+            int entryX = plan == null ? span / 2 : plan.entry.getX();
+            return new Target(work.origin.add(span / 2, 0, span / 2), meta, "building", false, work.origin,
+                    new BlockPos(work.origin.getX() + entryX, 0, work.origin.getZ() + span + 5));
         }
-        if (old) return null; // chunks generated before the temples existed never get one
-        return new Target(middle, c.meta, "planned", true);
+        // The first spot of the ranked list that the builder has not refused and that is not already old ground.
+        ChunkProviderServer provider = w.getChunkProvider() instanceof ChunkProviderServer ? (ChunkProviderServer) w.getChunkProvider() : null;
+        int looked = 0;
+        for (RuneTemplePlacement.Candidate c : zone) {
+            if (index.rejected(c.cx, c.cz)) continue;
+            if (provider != null && !index.footprintFresh(c.cx, c.cz)
+                    && (provider.isChunkGeneratedAt(c.cx, c.cz) || provider.isChunkGeneratedAt(c.cx + side - 1, c.cz + side - 1))) {
+                if (++looked >= 12) return null; // chunks generated before the temples existed never get one
+                continue;
+            }
+            RuneTempleArchitecture.Plan plan = RuneShrineGenerator.constructionPlan(meta,
+                    meta == 8 ? RuneTempleIndex.WideBuild.GOTHIC_FLAME : RuneTempleIndex.WideBuild.CLASSIC);
+            int entryX = plan == null ? span / 2 : plan.entry.getX();
+            return new Target(new BlockPos(c.cx * 16 + span / 2, 64, c.cz * 16 + span / 2), meta, "planned", true,
+                    new BlockPos(c.cx * 16, 0, c.cz * 16), new BlockPos(c.cx * 16 + entryX, 0, c.cz * 16 + span + 5));
+        }
+        return null;
+    }
+
+    /** The temple of one cell as it stands now (built, going up, or still to be placed), or null when nothing is left to go to. */
+    @Nullable static Target forCell(WorldServer w, int cellX, int cellZ) {
+        List<RuneTemplePlacement.Candidate> zone = RuneShrineGenerator.zone(w, cellX, cellZ);
+        if (zone.isEmpty()) return null;
+        int meta = zone.get(0).meta;
+        if (RuneItem.decommissioned(meta) || !RuneItem.active(meta)) return null;
+        return describe(w, RuneTempleIndex.get(w), zone, meta, cellX, cellZ);
     }
 
     /** True when a map could be drawn from here. Cheap: nothing is generated and no map is created. */
@@ -98,10 +128,26 @@ final class RuneTempleLocator {
         int known = progress == null ? 0 : TavernRumors.knownRunes(player, progress);
         Target t = nearest(w, from, known, -1);
         if (t == null) return ItemStack.EMPTY;
+        // The map is drawn around the nearest temple; the whole list, one temple of every rune, is written on it.
+        net.minecraft.nbt.NBTTagList runes = new net.minecraft.nbt.NBTTagList();
+        for (int kind : TemplePortals.KINDS) {
+            Target k = nearest(w, from, 0, kind);
+            if (k == null) continue;
+            net.minecraft.nbt.NBTTagCompound e = new net.minecraft.nbt.NBTTagCompound();
+            e.setInteger("Meta", k.meta);
+            e.setInteger("CellX", RuneTemplePlacement.cellForChunk(k.pos.getX() >> 4));
+            e.setInteger("CellZ", RuneTemplePlacement.cellForChunk(k.pos.getZ() >> 4));
+            runes.appendTag(e);
+        }
         ItemStack map = ItemMap.setupNewMap(w, t.pos.getX(), t.pos.getZ(), (byte) 2, true, true);
         ItemMap.renderBiomePreviewMap(w, map);
         MapData.addTargetDecoration(map, t.pos, "necrocraft_rune_temple", MapDecoration.Type.TARGET_X);
-        return map.setTranslatableName("necrocraft.rune_map.name");
+        map.setTranslatableName("necrocraft.rune_map.name");
+        // What the map leads to: the cells of the temples. The rune stone reads them when the map is used on it.
+        net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
+        tag.setTag("Runes", runes);
+        map.setTagInfo(TemplePortals.TAG, tag);
+        return map;
     }
 
     // ------------------------------------------------------------------------------------------------ test command

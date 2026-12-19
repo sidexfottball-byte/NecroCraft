@@ -98,6 +98,9 @@ public final class EntityGraveDigger extends EntityMob {
         EntityRegistry.registerModEntity(EntityCoffinDweller.ID, EntityCoffinDweller.class, "coffin_dweller", 203, mod, 64, 2, true);
     }
 
+    /** Off: they stay in the B gates; a broken gate lets them out. Turn on to have them roam the Overworld at night again. */
+    public static final boolean WILD_SPAWN = false;
+
     /** Night spawn on plains and in forests; villages and lair entrances add more, see {@link #nearPlaces}. */
     static void addNaturalSpawns() {
         for (Biome biome : Biome.REGISTRY) {
@@ -194,6 +197,9 @@ public final class EntityGraveDigger extends EntityMob {
 
     boolean servant() { return Servants.ownerOf(this) != null; }
 
+    /** One of a gate's own: it stays and fights in its hall, it does not go back under the earth at dawn. */
+    boolean ofGate() { return getEntityData().hasKey(GateDungeon.TAG) || getEntityData().hasKey("NecroCraftSiege"); }
+
     boolean enemy(EntityLivingBase e) {
         if (e == null || e == this || !e.isEntityAlive() || e.world != world || isOnSameTeam(e)) return false;
         if (e instanceof EntityCoffinDweller && ((EntityCoffinDweller) e).digger() == this) return false;
@@ -242,7 +248,7 @@ public final class EntityGraveDigger extends EntityMob {
         if (attack >= 0) { swinging(attack + 1, target); return; }
         if (shouldLetDwellerOut()) letDwellerOut(target);
         if (!enemy(target)) {
-            if (!servant() && world.isDaytime() && world.canSeeSky(new BlockPos(posX, posY + 1.5, posZ)) && ticksExisted % 40 == 0) beginSleep();
+            if (!servant() && !ofGate() && world.isDaytime() && world.canSeeSky(new BlockPos(posX, posY + 1.5, posZ)) && ticksExisted % 40 == 0) beginSleep();
             else if (servant() && knows(DIGGER)) digForOwner();
             return;
         }
@@ -446,7 +452,7 @@ public final class EntityGraveDigger extends EntityMob {
     public static void nearPlaces(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.world instanceof WorldServer)) return;
         WorldServer world = (WorldServer) event.world;
-        if (world.provider.getDimension() != 0 || world.isDaytime() || world.getTotalWorldTime() % 400 != 200
+        if (!WILD_SPAWN || world.provider.getDimension() != 0 || world.isDaytime() || world.getTotalWorldTime() % 400 != 200
                 || world.getDifficulty() == net.minecraft.world.EnumDifficulty.PEACEFUL) return;
         for (EntityPlayer player : world.playerEntities) {
             if (player.isSpectator() || world.rand.nextInt(4) != 0) continue;

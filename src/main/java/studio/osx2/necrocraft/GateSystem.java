@@ -183,6 +183,11 @@ public final class GateSystem {
     private static void update(MinecraftServer server, WorldServer overworld, GateData data, GateData.Gate gate) {
         List<EntityPlayerMP> players = inside(server, gate.id);
         long now = overworld.getTotalWorldTime();
+        // The trial gate is shut for now: one left standing in an old save closes as soon as nobody is inside.
+        if (gate.trial && !ShadowMonarch.TRIAL_OPEN && players.isEmpty()) {
+            close(data, gate);
+            return;
+        }
         if (!gate.cleared) {
             // The countdown stands while somebody is fighting inside.
             if (!players.isEmpty()) gate.deadline += STEP;

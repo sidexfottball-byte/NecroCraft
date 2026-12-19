@@ -38,7 +38,7 @@ public final class MercenaryCompany {
     /** How the traitors among a squad mean to do it. */
     static final int ABANDON = 0, AMBUSH = 1, LOOT = 2;
     static final String[] WAYS = {"abandon", "ambush", "loot"};
-    private static final String BOOK = "Mercs", ASKED = "MercAskedGate";
+    private static final String BOOK = "Mercs", ASKED = "MercAskedGate", ASKED_ALL = "MercAskedGates";
     private static final String[] NAMES = {"Aron", "Bren", "Kaid", "Lorne", "Mira", "Nyx", "Orin", "Petra", "Rhea", "Silas", "Tov", "Vera"};
 
     private MercenaryCompany() {}
@@ -129,16 +129,35 @@ public final class MercenaryCompany {
         BestiaryProgress progress = BestiaryProgress.get(player);
         if (progress == null || player.isCreative()) return;
         for (EntityGate tear : player.world.getEntitiesWithinAABB(EntityGate.class, player.getEntityBoundingBox().grow(20, 8, 20))) {
-            if (tear.exit() || tear.penalty() || progress.system.getInteger(ASKED) == tear.gateId + 1) continue;
+            if (tear.exit() || tear.penalty() || asked(progress, tear.gateId)) continue;
             GateData.Gate gate = GateData.get(player.getServer().getWorld(0)).gates.get(tear.gateId);
             if (gate == null || gate.cleared || gate.private_() || gate.marshal || gate.rescue) continue;
+            // one gate is asked about once, however many gates stand close together
             progress.system.setInteger(ASKED, tear.gateId + 1);
+            remember(progress, tear.gateId);
             if (player.getRNG().nextInt(100) < 45) gather(player, tear.getPosition(), gate.rank);
         }
     }
 
+    private static boolean asked(BestiaryProgress progress, int gateId) {
+        for (int id : progress.system.getIntArray(ASKED_ALL)) if (id == gateId + 1) return true;
+        return progress.system.getInteger(ASKED) == gateId + 1;
+    }
+
+    private static void remember(BestiaryProgress progress, int gateId) {
+        int[] old = progress.system.getIntArray(ASKED_ALL);
+        int keep = Math.min(old.length, 63);
+        int[] now = new int[keep + 1];
+        System.arraycopy(old, old.length - keep, now, 0, keep);
+        now[keep] = gateId + 1;
+        progress.system.setIntArray(ASKED_ALL, now);
+    }
+
     /** Three to five hunters of different trades, standing beside {@code at}. */
     static void gather(EntityPlayerMP player, BlockPos at, int rank) {
+        // a party already waits here: no second one on top of it
+        if (player.world.getEntitiesWithinAABB(EntityMercenary.class, new net.minecraft.util.math.AxisAlignedBB(at).grow(24, 12, 24),
+                m -> m != null && !m.wild()).size() >= 3) return;
         muster(player, at, rank, 3 + player.getRNG().nextInt(3), false, false);
     }
 

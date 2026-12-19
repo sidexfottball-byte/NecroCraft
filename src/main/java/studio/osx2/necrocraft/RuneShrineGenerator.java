@@ -1,8 +1,10 @@
 package studio.osx2.necrocraft;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.WeakHashMap;
@@ -37,17 +39,20 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-/** Large temples are placed only inside fresh, already populated chunks. No stage requests a chunk. */
+/**
+ * Large temples are placed only inside fresh, already populated chunks. No stage requests a chunk.
+ * Each cell has a zone and a ranked list of spots in it; the first spot whose ground suits the temple gets it.
+ */
 @Mod.EventBusSubscriber(modid=NecroCraft.ID)
 public final class RuneShrineGenerator implements IWorldGenerator {
     private static final Logger LOG=LogManager.getLogger("NecroCraft/RuneTemples");
     private static final String NEW="NecroTempleEpoch";
-    private static final int MIN_OLD_DISTANCE=192, SPAN=RuneTempleBigBuilder.SPAN, SIDE=SPAN>>4, FULL=(1<<(SIDE*SIDE))-1;
+    private static final int MIN_OLD_DISTANCE=192, SPAN=RuneTempleBigBuilder.SPAN, SIDE=SPAN>>4;
     private static final int EPOCH=2, PROBE_COLUMNS=108, DRAW_COLUMNS=84, CHANGES_PER_TICK=720;
     private static final Map<WorldServer,Survey> READYING=new WeakHashMap<>();
     // ChunkDataEvent.Load can run during asynchronous disk IO. Identity keys live as long as the loaded chunk.
     private static final Map<Chunk,Boolean> LEGACY=Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<WorldServer,Map<Long,RuneTemplePlacement.Candidate>> CACHE=new WeakHashMap<>();
+    private static final Map<WorldServer,Map<Long,List<RuneTemplePlacement.Candidate>>> CACHE=new WeakHashMap<>();
 
     private static final class GothicFlamePlan {
         static final RuneTempleArchitecture.Plan PLAN=RuneTempleGothicFlame.plan().finish();
@@ -81,15 +86,22 @@ public final class RuneShrineGenerator implements IWorldGenerator {
         if(overworld(e.getWorld())&&band(c.x,c.z)&&!LEGACY.containsKey(c))e.getData().setInteger(NEW,EPOCH);
     }
 
-    static RuneTemplePlacement.Candidate candidate(WorldServer w,int cellX,int cellZ) {
-        Map<Long,RuneTemplePlacement.Candidate> cp=CACHE.computeIfAbsent(w,key->new LinkedHashMap<Long,RuneTemplePlacement.Candidate>(32,.75F,true){
-            @Override protected boolean removeEldestEntry(Map.Entry<Long,RuneTemplePlacement.Candidate> eldest){return size()>128;}
+    /** The ranked spots of a cell, best first; empty when the whole zone is sea or swamp. */
+    static List<RuneTemplePlacement.Candidate> zone(WorldServer w,int cellX,int cellZ) {
+        Map<Long,List<RuneTemplePlacement.Candidate>> cp=CACHE.computeIfAbsent(w,key->new LinkedHashMap<Long,List<RuneTemplePlacement.Candidate>>(32,.75F,true){
+            @Override protected boolean removeEldestEntry(Map.Entry<Long,List<RuneTemplePlacement.Candidate>> eldest){return size()>128;}
         });
         long key=ChunkPos.asLong(cellX,cellZ);
-        if(cp.containsKey(key))return cp.get(key);
+        List<RuneTemplePlacement.Candidate> known=cp.get(key);
+        if(known!=null)return known;
         BiomeProvider bp=w.getBiomeProvider();
-        RuneTemplePlacement.Candidate c=RuneTemplePlacement.pick(w.getSeed(),cellX,cellZ,(meta,cx,cz)->climate(w,bp,meta,cx,cz));
-        cp.put(key,c);return c;
+        List<RuneTemplePlacement.Candidate> all=Collections.unmodifiableList(
+            RuneTemplePlacement.pickAll(w.getSeed(),cellX,cellZ,(meta,cx,cz)->climate(w,bp,meta,cx,cz)));
+        cp.put(key,all);return all;
+    }
+    static RuneTemplePlacement.Candidate candidate(WorldServer w,int cellX,int cellZ) {
+        List<RuneTemplePlacement.Candidate> all=zone(w,cellX,cellZ);
+        return all.isEmpty()?null:all.get(0);
     }
     private static boolean type(Biome b,Type t){return BiomeDictionary.hasType(b,t);}
     private static boolean sea(Biome b){return type(b,Type.OCEAN)||type(b,Type.RIVER)||type(b,Type.WATER);}
@@ -145,14 +157,9 @@ public final class RuneShrineGenerator implements IWorldGenerator {
     @Override public void generate(Random ignored,int cx,int cz,World world,IChunkGenerator generator,IChunkProvider provider) {
         if(!overworld(world)||!band(cx,cz))return;
         WorldServer w=(WorldServer)world;
-        RuneTemplePlacement.Candidate c=candidate(w,RuneTemplePlacement.cellForChunk(cx),RuneTemplePlacement.cellForChunk(cz));
-        if(!contains(c,cx,cz)||RuneItem.decommissioned(c.meta))return;
         Chunk actual=w.getChunkProvider().getLoadedChunk(cx,cz);
-        if(actual==null)return; // Never cause cascading world generation.
-        RuneTempleIndex index=RuneTempleIndex.get(w);
-        if(index.occupiedCell(RuneTemplePlacement.cellForChunk(c.cx),RuneTemplePlacement.cellForChunk(c.cz)))return;
-        if(LEGACY.containsKey(actual)){index.reject(c.cx,c.cz);return;}
-        index.observe(c.cx,c.cz,1<<((cx-c.cx)+SIDE*(cz-c.cz)),c.meta==8);
+        if(actual==null||LEGACY.containsKey(actual))return; // Never cause cascading world generation.
+        RuneTempleIndex.get(w).markFresh(cx,cz);
     }
     private static boolean contains(RuneTemplePlacement.Candidate c,int x,int z) {
         return c!=null&&x>=c.cx&&x<c.cx+SIDE&&z>=c.cz&&z<c.cz+SIDE;
@@ -174,11 +181,13 @@ public final class RuneShrineGenerator implements IWorldGenerator {
         int cx=at.getX()>>4,cz=at.getZ()>>4;
         if(!overworld(world)||!band(cx,cz))return false;
         WorldServer w=(WorldServer)world;
-        RuneTemplePlacement.Candidate c=candidate(w,RuneTemplePlacement.cellForChunk(cx),RuneTemplePlacement.cellForChunk(cz));
-        if(!contains(c,cx,cz))return false;
         RuneTempleIndex data=RuneTempleIndex.get(w);
-        if(data.buildAt(c.cx,c.cz)!=null)return true;
-        if(!RuneItem.decommissioned(c.meta))data.reject(c.cx,c.cz);
+        RuneTempleIndex.WideBuild work=data.buildingInCell(RuneTemplePlacement.cellForChunk(cx),RuneTemplePlacement.cellForChunk(cz));
+        if(work!=null){
+            int bx=work.origin.getX()>>4,bz=work.origin.getZ()>>4;
+            if(cx>=bx&&cx<bx+SIDE&&cz>=bz&&cz<bz+SIDE)return true;
+        }
+        data.unfresh(cx,cz); // a player's own work: no temple will ever be built over it
         return false;
     }
     private static boolean closeBand(int chunk) {
@@ -201,30 +210,53 @@ public final class RuneShrineGenerator implements IWorldGenerator {
             int cx=px>>4,cz=pz>>4;
             if(!closeBand(cx)||!closeBand(cz))continue;
             int cellX=RuneTemplePlacement.cellForChunk(cx),cellZ=RuneTemplePlacement.cellForChunk(cz);
-            RuneTemplePlacement.Candidate c=candidate(w,cellX,cellZ);
-            if(c==null||!near(c,px,pz))continue;
             RuneTempleIndex data=RuneTempleIndex.get(w);
-            RuneTempleIndex.WideBuild work=data.buildAt(c.cx,c.cz);
+            RuneTempleIndex.WideBuild work=data.buildingInCell(cellX,cellZ);
             if(work!=null){
+                RuneTemplePlacement.Candidate site=new RuneTemplePlacement.Candidate(work.origin.getX()>>4,work.origin.getZ()>>4,work.meta);
                 RuneTempleArchitecture.Plan plan=constructionPlan(work.meta,work.decoration);
-                if(plan!=null&&ready(w,c,plan,false)&&draw(w,data,work,plan))return;
+                if(near(site,px,pz)&&plan!=null&&ready(w,site,plan,false)&&draw(w,data,work,plan))return;
                 continue;
             }
-            if(RuneItem.decommissioned(c.meta))continue;
-            if(w.getTotalWorldTime()%10!=0||data.occupiedCell(cellX,cellZ)||data.surveyed(c.cx,c.cz)!=FULL)continue;
-            int deco=c.meta==8&&data.freshFlameFootprint(c.cx,c.cz)
-                ?RuneTempleIndex.WideBuild.GOTHIC_FLAME:RuneTempleIndex.WideBuild.CLASSIC;
-            RuneTempleArchitecture.Plan plan=constructionPlan(c.meta,deco);
-            if(plan==null||!ready(w,c,plan,true))continue;
-            BlockPos corner=new BlockPos(c.cx<<4,0,c.cz<<4);
-            if(RunePuzzleRooms.nearLegacyTemple(w,corner.add(SPAN/2-1,0,SPAN/2-1),MIN_OLD_DISTANCE)){
-                reject(data,c,"legacy-nearby");return;
+            if(w.getTotalWorldTime()%10!=0||data.occupiedCell(cellX,cellZ))continue;
+            // Walk down the cell's ranked spots: the first one that is clean, loaded, close and level enough wins.
+            int looked=0;
+            for(RuneTemplePlacement.Candidate c:zone(w,cellX,cellZ)){
+                if(RuneItem.decommissioned(c.meta)||!near(c,px,pz)||data.rejected(c.cx,c.cz)||!data.footprintFresh(c.cx,c.cz))continue;
+                int deco=c.meta==8?RuneTempleIndex.WideBuild.GOTHIC_FLAME:RuneTempleIndex.WideBuild.CLASSIC;
+                RuneTempleArchitecture.Plan plan=constructionPlan(c.meta,deco);
+                if(plan==null||!ready(w,c,plan,true))continue;
+                if(++looked>8)break; // the rest next time: a quick look costs a few hundred block reads each
+                BlockPos corner=new BlockPos(c.cx<<4,0,c.cz<<4);
+                if(RunePuzzleRooms.nearLegacyTemple(w,corner.add(SPAN/2-1,0,SPAN/2-1),MIN_OLD_DISTANCE)){
+                    data.reject(c.cx,c.cz);continue;
+                }
+                Survey next=look(w,c,corner,plan,deco);
+                if(next==null){
+                    data.reject(c.cx,c.cz);
+                    LOG.debug("RUNE_TEMPLE_SPOT_REFUSED meta={} cx={} cz={} reason={}",c.meta,c.cx,c.cz,why);
+                    continue;
+                }
+                LOG.info("RUNE_TEMPLE_SPOT meta={} cx={} cz={} floor={}",c.meta,c.cx,c.cz,next.origin.getY());
+                READYING.put(w,next);
+                return;
             }
-            Survey next=begin(w,c,corner,plan,deco);
-            if(next==null){reject(data,c,"unsafe-approach");return;}
-            READYING.put(w,next);
-            return;
         }
+    }
+    /** The approach and a coarse grid of the ground, read from the loaded chunks; the full survey follows only for a spot that passes. */
+    private static Survey look(WorldServer w,RuneTemplePlacement.Candidate c,BlockPos nw,
+                               RuneTempleArchitecture.Plan model,int decoration) {
+        Survey s=begin(w,c,nw,model,decoration);
+        if(s==null||model.buried)return s;
+        int floor=s.origin.getY();
+        for(int x=0;x<SPAN;x+=4)for(int z=0;z<SPAN;z+=4){
+            int base=bottom(model,x,z);
+            if(base==Integer.MAX_VALUE||base>6)continue; // overhangs rest on the building, not on the ground
+            int surface=surface(w,nw.add(x,0,z));
+            if(surface<0){why="water";return null;}
+            if(surface<floor-18||surface>floor+20){why="slope:"+(surface-floor);return null;}
+        }
+        return s;
     }
     private static boolean near(RuneTemplePlacement.Candidate c,int x,int z){
         return Math.abs((c.cx<<4)+SPAN/2-1-x)<=106 && Math.abs((c.cz<<4)+SPAN/2-1-z)<=106;
@@ -252,6 +284,9 @@ public final class RuneShrineGenerator implements IWorldGenerator {
         for(int x=x0;x<=x1;x++)if(w.getChunkProvider().getLoadedChunk(x,c.cz+SIDE)==null)return false;
         return true;
     }
+
+    /** Why the last begin()/depth() said no; read by the caller for the log. Server thread only. */
+    private static String why="";
 
     private static boolean rock(IBlockState s) {
         Block b=s.getBlock();
@@ -296,29 +331,31 @@ public final class RuneShrineGenerator implements IWorldGenerator {
     }
     private static Survey begin(WorldServer w,RuneTemplePlacement.Candidate c,BlockPos nw,
                                 RuneTempleArchitecture.Plan model,int decoration) {
-        if(!w.getWorldBorder().contains(nw)||!w.getWorldBorder().contains(nw.add(SPAN-1,0,SPAN+1)))return null;
+        if(!w.getWorldBorder().contains(nw)||!w.getWorldBorder().contains(nw.add(SPAN-1,0,SPAN+1))){why="border";return null;}
         int[] lane=new int[3]; int open=0;
         for(int i=-1;i<=1;i++){
             BlockPos end=nw.add(model.entry.getX()+i,0,SPAN);
             int h=surface(w,end);
-            if(h<5)return null;
+            if(h<5){why="approach-no-ground";return null;}
             lane[i+1]=h;
             if(passable(w.getBlockState(end.up(h+1)))&&passable(w.getBlockState(end.up(h+2))))open++;
         }
         Arrays.sort(lane);
         int floor=lane[1];
-        if(open==0||lane[2]-lane[0]>4||floor+model.minY<6||floor+model.maxY>=w.getActualHeight()-2)return null;
+        if(open==0){why="approach-blocked";return null;}
+        if(lane[2]-lane[0]>4){why="approach-steep";return null;}
+        if(floor+model.minY<6||floor+model.maxY>=w.getActualHeight()-2){why="height";return null;}
         return new Survey(c,model,nw.up(floor),decoration);
     }
     private static boolean advance(WorldServer w,Survey s){
         RuneTempleIndex data=RuneTempleIndex.get(w);
         RuneTemplePlacement.Candidate c=s.course;
-        if(RuneItem.decommissioned(c.meta)||!watching(w,c)||data.surveyed(c.cx,c.cz)!=FULL||!ready(w,c,s.model,true))return false;
+        if(RuneItem.decommissioned(c.meta)||!watching(w,c)||!data.footprintFresh(c.cx,c.cz)||!ready(w,c,s.model,true))return false;
         int stop=Math.min(SPAN*SPAN,s.cursor+PROBE_COLUMNS);
         for(;s.cursor<stop;s.cursor++){
             int x=s.cursor/SPAN,z=s.cursor%SPAN;
             int depth=depth(w,s.origin,s.model,x,z);
-            if(depth<0){reject(data,c,"unsafe-grade-or-obstruction");return false;}
+            if(depth<0){reject(data,c,"unsafe-grade-or-obstruction("+why+")");return false;}
             s.foundation[s.cursor]=(byte)depth;
         }
         if(s.cursor==SPAN*SPAN){
@@ -343,8 +380,8 @@ public final class RuneShrineGenerator implements IWorldGenerator {
             BlockPos b=column.up(y);
             IBlockState old=w.getBlockState(b);
             // Fluid may be sealed behind an underground foundation, but cannot remain in carved walkways.
-            if(old.getMaterial().isLiquid()&&(!model.buried||!future.getMaterial().blocksMovement()))return -1;
-            if(!old.getMaterial().isLiquid()&&!natural(w,b,old))return -1;
+            if(old.getMaterial().isLiquid()&&(!model.buried||!future.getMaterial().blocksMovement())){why="water";return -1;}
+            if(!old.getMaterial().isLiquid()&&!natural(w,b,old)){why="foreign:"+old.getBlock().getRegistryName();return -1;}
             if(base==Integer.MAX_VALUE&&future.getMaterial().blocksMovement())base=y;
         }
         // Eaves and canopy overhangs are supported by the actual building, not filled with pillars.
@@ -352,7 +389,7 @@ public final class RuneShrineGenerator implements IWorldGenerator {
         BlockPos foot=column.up(base);
         if(!model.buried){
             int surface=surface(w,column);
-            if(surface<origin.getY()-18||surface>origin.getY()+20)return -1;
+            if(surface<origin.getY()-18||surface>origin.getY()+20){why="slope:"+(surface-origin.getY());return -1;}
         }
         for(int d=1;d<=24;d++){
             BlockPos b=foot.down(d);
@@ -362,7 +399,9 @@ public final class RuneShrineGenerator implements IWorldGenerator {
             if(!natural(w,b,old))break;
         }
         // A roof spanning a natural underground pocket is safe; no freestanding sky platforms.
-        return model.buried?0:-1;
+        if(model.buried)return 0;
+        why="no-ground";
+        return -1;
     }
     private static boolean occupied(WorldServer w,BlockPos column,RuneTempleArchitecture.Plan model,int x,int z,int depth){
         for(EntityPlayer p:w.playerEntities){
@@ -450,6 +489,9 @@ public final class RuneShrineGenerator implements IWorldGenerator {
         unseal(w,build,model);
         index.built(site);
         BlockPos entry=site.at(model.entry);
+        for(EntityPlayer p:w.getEntitiesWithinAABB(EntityPlayer.class,new AxisAlignedBB(build.origin).grow(200,300,200)))
+            p.sendStatusMessage(new net.minecraft.util.text.TextComponentTranslation("necrocraft.rune_temple.built",
+                site.at(model.entry).getX(),site.at(model.entry).getZ()),true);
         LOG.info("RUNE_TEMPLE_NATURAL seed={} meta={} origin={},{},{} entry={},{},{} rooms=4 layout=2 span=64",
             w.getSeed(),build.meta,site.origin.getX(),site.origin.getY(),site.origin.getZ(),entry.getX(),entry.getY(),entry.getZ());
         if(build.decoration==RuneTempleIndex.WideBuild.GOTHIC_FLAME)

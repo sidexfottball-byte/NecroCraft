@@ -26,6 +26,8 @@ public final class EntityLairPortal extends Entity {
     private static final String TICKETS = "necrocraft.lair_portal_tickets";
     private static final DataParameter<Integer> KIND = EntityDataManager.createKey(EntityLairPortal.class, DataSerializers.VARINT);
     private static final DataParameter<Boolean> BACK = EntityDataManager.createKey(EntityLairPortal.class, DataSerializers.BOOLEAN);
+    /** 0 an ordinary portal, 1 the one a rune map opens beside a rune stone, 2 its twin at the temple that leads home. */
+    private static final DataParameter<Integer> TEMPLE = EntityDataManager.createKey(EntityLairPortal.class, DataSerializers.VARINT);
     private EnumFacing facing = EnumFacing.NORTH;
     private EnumFacing arrivalFacing = EnumFacing.NORTH;
     @Nullable private BlockPos landing;
@@ -39,6 +41,10 @@ public final class EntityLairPortal extends Entity {
     private int targetDim = HERE;
     /** Opened where a boss fell: it takes everyone straight back to the overworld, to where they came in from. */
     private boolean homeward;
+    /** A temple portal whose temple is not finished yet: the one who comes through is told to wait. */
+    private boolean rising;
+
+    void rising(boolean value) { rising = value; }
 
     public EntityLairPortal(World world) {
         super(world);
@@ -87,6 +93,10 @@ public final class EntityLairPortal extends Entity {
     }
 
     boolean linked() { return landing != null; }
+
+    void temple(int mode) { dataManager.set(TEMPLE, mode); }
+
+    public int templeMode() { return dataManager.get(TEMPLE); }
 
     void toDimension(int dimension) { targetDim = dimension; }
 
@@ -199,8 +209,18 @@ public final class EntityLairPortal extends Entity {
                 }
                 destination = landing;
             }
+            // The road to a temple is paid for at every crossing, in both directions.
+            boolean fare = templeMode() != 0 && !player.isCreative();
+            if (fare && RuneAmethyst.count(player) < TemplePortals.FARE) {
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune_portal.temple_fare", TemplePortals.FARE), true);
+                continue;
+            }
             playSound(SoundEvents.BLOCK_PORTAL_TRAVEL, .42F, .93F);
             send(player, destWorld, destination, destinationFacing.getHorizontalAngle());
+            if (fare) RuneAmethyst.take(player, TemplePortals.FARE);
+            if (templeMode() != 0)
+                player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune_portal.temple_" + (templeMode() == 1 ? (rising ? "rising" : "arrived") : "home"),
+                        fare ? TemplePortals.FARE : 0), true);
             if (outbound && serverWorld.provider.getDimension() == 0 && player.world == destWorld)
                 BestiaryProgressNetwork.enteredTrackedGate(player, 1, getEntityId());
             player.motionX = player.motionY = player.motionZ = 0;
@@ -259,6 +279,7 @@ public final class EntityLairPortal extends Entity {
     protected void entityInit() {
         dataManager.register(KIND, LairPortalKind.STANDARD.ordinal());
         dataManager.register(BACK, false);
+        dataManager.register(TEMPLE, 0);
     }
 
     @Override
@@ -275,7 +296,9 @@ public final class EntityLairPortal extends Entity {
         returnLanding = nbt.hasKey("ReturnLanding", NBT.TAG_LONG) ? BlockPos.fromLong(nbt.getLong("ReturnLanding")) : null;
         returnFacing = EnumFacing.getHorizontal(nbt.getInteger("ReturnFacing"));
         homeward = nbt.getBoolean("Homeward");
+        rising = nbt.getBoolean("Rising");
         if (homeward) dataManager.set(BACK, true);
+        temple(nbt.getInteger("Temple"));
     }
 
     @Override
@@ -291,6 +314,8 @@ public final class EntityLairPortal extends Entity {
             nbt.setBoolean("Outbound", outbound);
         }
         if (homeward) nbt.setBoolean("Homeward", true);
+        if (templeMode() != 0) nbt.setInteger("Temple", templeMode());
+        if (rising) nbt.setBoolean("Rising", true);
         if (returnLanding != null) {
             nbt.setLong("ReturnLanding", returnLanding.toLong());
             nbt.setInteger("ReturnFacing", returnFacing.getHorizontalIndex());

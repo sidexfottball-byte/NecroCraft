@@ -1,1 +1,0 @@
-{"type":"minecraft:crafting_shaped","pattern":["III"," S ","LLL"],"key":{"I":{"item":"minecraft:iron_ingot"},"S":{"item":"minecraft:stick"},"L":{"item":"minecraft:log","data":32767}},"result":{"item":"necrocraft:tavern_armor_stand"}}

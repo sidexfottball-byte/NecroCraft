@@ -54,7 +54,7 @@ public final class RunePortals {
         channel.sendTo(new State(stone.getEntityId(), RuneAmethyst.count(player), true), player);
     }
 
-    private static void say(EntityPlayerMP player, String key, Object... args) {
+    static void say(EntityPlayerMP player, String key, Object... args) {
         player.sendStatusMessage(new TextComponentTranslation("necrocraft.rune_portal." + key, args), true);
     }
 
@@ -176,6 +176,8 @@ public final class RunePortals {
         channel.registerMessage(Ask.Handler.class, Ask.class, 0, Side.SERVER);
         channel.registerMessage(StateHandler.class, State.class, 1, Side.CLIENT);
         channel.registerMessage(RitualHandler.class, Ritual.class, 2, Side.CLIENT);
+        channel.registerMessage(TempleAsk.Handler.class, TempleAsk.class, 3, Side.SERVER);
+        channel.registerMessage(TempleListHandler.class, TempleList.class, 4, Side.CLIENT);
     }
 
     private static final java.util.concurrent.ConcurrentLinkedQueue<Ritual> CLIENT_RITUALS =
@@ -255,6 +257,63 @@ public final class RunePortals {
 
         @Override public void fromBytes(ByteBuf buffer) { stone = buffer.readInt(); amethyst = buffer.readInt(); open = buffer.readBoolean(); }
         @Override public void toBytes(ByteBuf buffer) { buffer.writeInt(stone); buffer.writeInt(amethyst); buffer.writeBoolean(open); }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the temple list
+
+    /** Server: show this player the temples of the map in the hand; each row is {entry, rune, state, blocks}. */
+    static void sendTempleList(EntityPlayerMP player, int stone, java.util.List<int[]> rows) {
+        channel.sendTo(new TempleList(stone, RuneAmethyst.count(player), rows), player);
+    }
+
+    /** Client: the entry picked in the temple window. */
+    public static void askTemple(int stone, int entry) { channel.sendToServer(new TempleAsk(stone, entry)); }
+
+    /** What the temple window shows: rows of {entry, rune, state (0 built, 1 rising, 2 to come), blocks away}. */
+    public static volatile int[][] templeRows = new int[0][];
+    public static volatile int templeOpenFor = -1;
+
+    public static final class TempleAsk implements IMessage {
+        private int stone, entry;
+        public TempleAsk() {}
+        private TempleAsk(int stone, int entry) { this.stone = stone; this.entry = entry; }
+        @Override public void fromBytes(ByteBuf b) { stone = b.readInt(); entry = b.readInt(); }
+        @Override public void toBytes(ByteBuf b) { b.writeInt(stone); b.writeInt(entry); }
+
+        public static final class Handler implements IMessageHandler<TempleAsk, IMessage> {
+            @Override public IMessage onMessage(TempleAsk message, MessageContext context) {
+                EntityPlayerMP player = context.getServerHandler().player;
+                player.getServerWorld().addScheduledTask(() -> TemplePortals.open(player, message.stone, message.entry));
+                return null;
+            }
+        }
+    }
+
+    public static final class TempleList implements IMessage {
+        private int stone, amethyst;
+        private int[][] rows = new int[0][];
+        public TempleList() {}
+        private TempleList(int stone, int amethyst, java.util.List<int[]> rows) {
+            this.stone = stone; this.amethyst = amethyst; this.rows = rows.toArray(new int[0][]);
+        }
+        @Override public void fromBytes(ByteBuf b) {
+            stone = b.readInt(); amethyst = b.readInt();
+            rows = new int[Math.min(16, b.readUnsignedByte())][];
+            for (int i = 0; i < rows.length; i++) rows[i] = new int[] {b.readUnsignedByte(), b.readUnsignedByte(), b.readUnsignedByte(), b.readInt()};
+        }
+        @Override public void toBytes(ByteBuf b) {
+            b.writeInt(stone); b.writeInt(amethyst); b.writeByte(rows.length);
+            for (int[] r : rows) { b.writeByte(r[0]); b.writeByte(r[1]); b.writeByte(r[2]); b.writeInt(r[3]); }
+        }
+    }
+
+    public static final class TempleListHandler implements IMessageHandler<TempleList, IMessage> {
+        @Override public IMessage onMessage(TempleList message, MessageContext context) {
+            shownAmethyst = message.amethyst;
+            templeRows = message.rows;
+            templeOpenFor = message.stone;
+            return null;
+        }
     }
 
     /** What the client last heard; the window reads it, and a client tick opens the window when {@link #openFor} is set. */

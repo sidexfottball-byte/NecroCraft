@@ -19,7 +19,8 @@ public final class WatcherSounds {
     static {
         for (String key : new String[]{"count_one","count_two","count_three","open","warning","look","penalty","crack",
                           "step","sweep_windup","sweep","quake_windup","quake","hurt","death",
-                "floor_mark","floor_impact","lever","jaws_click","jaws_snap"}) {
+                "floor_mark","floor_impact","lever","jaws_click","jaws_snap",
+                "slab_windup","slab","ram_windup","ram","rain_windup","rain"}) {
             ResourceLocation id = new ResourceLocation(NecroCraft.ID,"watcher."+key);
             EVENTS.put(key,new SoundEvent(id).setRegistryName(id));
         }

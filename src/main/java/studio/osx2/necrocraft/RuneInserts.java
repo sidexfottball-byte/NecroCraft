@@ -33,7 +33,6 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
-import studio.osx2.necrocraft.client.RuneInsertScreen;
 
 /**
  * One removable insert for each of the six runes that had none: Blood, Thunder, Flame, Shadow, Greed and Recovery.
@@ -47,12 +46,6 @@ public final class RuneInserts {
     public static final String[] NAMES={"blood","thunder","flame","shadow","greed","recovery"};
     public static final Item ITEM=new InsertItem();
     private static final String INSTALLED="NecroCraftInsert", ROOT="RuneInsertSlots", VERSION="V", TAG="Tag";
-    private static final SimpleNetworkWrapper NET=NetworkRegistry.INSTANCE.newSimpleChannel("necro_rune_insert");
-    private static final Map<EntityPlayerMP,Session> LIVE=new WeakHashMap<>();
-    public static final int INSERT=0, EXTRACT=1, CANCEL=2;
-    public static final int OPEN=0, DONE_INSTALL=1, DONE_EXTRACT=2, NO_INSERT=3, NO_SPACE=4, CLOSED=5;
-    private static final long WINDOW=1200L;
-    private static boolean registered;
 
     private RuneInserts(){}
 
@@ -153,171 +146,5 @@ public final class RuneInserts {
     }
     static boolean material(ItemStack s,int kind){
         return !s.isEmpty()&&s.getItem()==ITEM&&s.getMetadata()==index(kind)&&!s.hasTagCompound();
-    }
-
-    // ---------------------------------------------------------------------------- the window at the rune table
-
-    static void register(){
-        if(registered)return;
-        NET.registerMessage(IntentHandler.class,Intent.class,0,Side.SERVER);
-        NET.registerMessage(ViewHandler.class,View.class,1,Side.CLIENT);
-        registered=true;
-    }
-    private static final class Session {
-        final WorldServer world;
-        final BlockPos table;
-        final int slot,kind;
-        long nonce,until;
-        ItemStack preview;
-        Session(WorldServer world,BlockPos table,int slot,int kind){
-            this.world=world;this.table=table.toImmutable();this.slot=slot;this.kind=kind;
-        }
-        void renew(EntityPlayerMP p){
-            long next;
-            do next=ThreadLocalRandom.current().nextLong();while(next==0L||next==nonce);
-            nonce=next;until=world.getTotalWorldTime()+WINDOW;
-            preview=p.getHeldItemMainhand().copy();
-        }
-    }
-    private static boolean near(EntityPlayerMP p,WorldServer world,BlockPos pos){
-        if(p.world!=world||!p.isEntityAlive()||p.isSpectator()||!world.isBlockLoaded(pos)
-                ||world.getBlockState(pos).getBlock()!=FrostSocketTable.BLOCK)return false;
-        Vec3d point=new Vec3d(pos.getX()+.5,pos.getY()+.52,pos.getZ()+.5);
-        if(p.getDistanceSq(point.x,point.y,point.z)>36)return false;
-        net.minecraft.util.math.RayTraceResult ray=world.rayTraceBlocks(p.getPositionEyes(1),point,false,true,false);
-        return ray==null||pos.equals(ray.getBlockPos());
-    }
-    static void open(EntityPlayerMP p,BlockPos table){
-        if(!registered||p.openContainer!=p.inventoryContainer||!near(p,p.getServerWorld(),table))return;
-        ItemStack held=p.getHeldItemMainhand();
-        if(!eligible(held)){
-            p.sendStatusMessage(new TextComponentTranslation("necrocraft.rune_insert.hold"),true);
-            return;
-        }
-        Session s=new Session(p.getServerWorld(),table,p.inventory.currentItem,RuneItem.kind(held));
-        s.renew(p);LIVE.put(p,s);
-        send(p,s,OPEN,0);
-    }
-    /** Switching to another socket window revokes this one and its nonce. */
-    static void cancelFor(EntityPlayerMP p){
-        Session s=LIVE.remove(p);
-        if(s!=null)send(p,s,CLOSED,s.nonce);
-    }
-    public static void choose(long nonce,int operation){
-        if(registered&&nonce!=0&&operation>=INSERT&&operation<=CANCEL)NET.sendToServer(new Intent(nonce,operation));
-    }
-    private static void send(EntityPlayerMP p,Session s,int result,long previous){
-        int index=index(s.kind);
-        if(result==CLOSED){NET.sendTo(new View(result,p.dimension,previous,0,false,0,index),p);return;}
-        NET.sendTo(new View(result,p.dimension,previous,s.nonce,installed(s.preview),supplies(p.inventory,s.kind),index),p);
-    }
-    private static void handle(EntityPlayerMP p,Intent in){
-        Session s=LIVE.get(p);
-        if(s==null||s.nonce!=in.nonce)return;
-        if(in.operation==CANCEL){LIVE.remove(p);return;}
-        ItemStack now=p.getHeldItemMainhand();
-        long tick=s.world.getTotalWorldTime();
-        if(tick>=s.until||tick<s.until-WINDOW||p.inventory.currentItem!=s.slot||p.openContainer!=p.inventoryContainer
-                ||!near(p,s.world,s.table)||!eligible(now)||RuneItem.kind(now)!=s.kind||!ItemStack.areItemStacksEqual(s.preview,now)){
-            LIVE.remove(p);send(p,s,CLOSED,in.nonce);return;
-        }
-        if(installed(now)!=(in.operation==EXTRACT)){
-            LIVE.remove(p);send(p,s,CLOSED,in.nonce);return;
-        }
-        int result=exchange(p.inventory,now,in.operation);
-        s.renew(p);
-        if(result==DONE_INSTALL||result==DONE_EXTRACT)p.inventoryContainer.detectAndSendChanges();
-        send(p,s,result,in.nonce);
-    }
-    static int supplies(InventoryPlayer p,int kind){
-        int n=material(p.offHandInventory.get(0),kind)?p.offHandInventory.get(0).getCount():0;
-        for(ItemStack s:p.mainInventory)if(material(s,kind))n+=s.getCount();
-        return n;
-    }
-    /** Both input and output are planned before any irreversible inventory change. */
-    static int exchange(InventoryPlayer bag,ItemStack rune,int op){
-        if(!eligible(rune))return CLOSED;
-        int kind=RuneItem.kind(rune);
-        if(op==INSERT&&!installed(rune)){
-            ItemStack material=ItemStack.EMPTY;
-            for(ItemStack s:bag.mainInventory)if(material(s,kind)){material=s;break;}
-            if(material.isEmpty()&&material(bag.offHandInventory.get(0),kind))material=bag.offHandInventory.get(0);
-            if(material.isEmpty())return NO_INSERT;
-            material.shrink(1);
-            setInstalled(rune,true);
-            bag.markDirty();return DONE_INSTALL;
-        }
-        if(op==EXTRACT&&installed(rune)){
-            int dest=-1,empty=-1;
-            for(int slot=0;slot<bag.mainInventory.size();slot++){
-                ItemStack s=bag.mainInventory.get(slot);
-                if(s.isEmpty()){if(empty<0)empty=slot;continue;}
-                if(material(s,kind)&&s.getCount()<Math.min(bag.getInventoryStackLimit(),s.getMaxStackSize())){dest=slot;break;}
-            }
-            if(dest<0)dest=empty;
-            if(dest<0)return NO_SPACE;
-            ItemStack at=bag.mainInventory.get(dest);
-            if(at.isEmpty())bag.mainInventory.set(dest,new ItemStack(ITEM,1,index(kind)));
-            else at.grow(1);
-            setInstalled(rune,false);
-            bag.markDirty();return DONE_EXTRACT;
-        }
-        return CLOSED;
-    }
-
-    public static final class Intent implements IMessage{
-        long nonce;int operation=-1;
-        public Intent(){}
-        Intent(long nonce,int operation){this.nonce=nonce;this.operation=operation;}
-        @Override public void fromBytes(ByteBuf b){
-            operation=-1;
-            if(b.readableBytes()!=9){b.skipBytes(b.readableBytes());return;}
-            nonce=b.readLong();operation=b.readUnsignedByte();
-        }
-        @Override public void toBytes(ByteBuf b){b.writeLong(nonce).writeByte(operation);}
-        boolean valid(){return nonce!=0L&&operation>=INSERT&&operation<=CANCEL;}
-    }
-    public static final class IntentHandler implements IMessageHandler<Intent,IMessage>{
-        @Override public IMessage onMessage(Intent in,MessageContext context){
-            if(context.side!=Side.SERVER||!in.valid())return null;
-            NetHandlerPlayServer h=context.getServerHandler();
-            EntityPlayerMP p=h.player;
-            if(p!=null)p.getServerWorld().addScheduledTask(()->{
-                if(p.connection==h&&h.netManager.isChannelOpen())handle(p,in);
-            });
-            return null;
-        }
-    }
-    public static final class View implements IMessage{
-        int code=-1,dimension,stock,kind;
-        long before,after;
-        boolean installed;
-        public View(){}
-        View(int code,int dimension,long before,long after,boolean installed,int stock,int kind){
-            this.code=code;this.dimension=dimension;this.before=before;this.after=after;this.installed=installed;
-            this.stock=stock;this.kind=kind;
-        }
-        @Override public void fromBytes(ByteBuf b){
-            code=-1;
-            if(b.readableBytes()!=27){b.skipBytes(b.readableBytes());return;}
-            code=b.readUnsignedByte();dimension=b.readInt();before=b.readLong();after=b.readLong();
-            installed=b.readBoolean();stock=b.readInt();kind=b.readUnsignedByte();
-        }
-        @Override public void toBytes(ByteBuf b){
-            b.writeByte(code).writeInt(dimension).writeLong(before).writeLong(after).writeBoolean(installed).writeInt(stock).writeByte(kind);
-        }
-        boolean valid(){
-            if(stock<0||stock>4096||kind<0||kind>=NAMES.length)return false;
-            if(code==OPEN)return before==0&&after!=0;
-            if(code==CLOSED)return before!=0&&after==0;
-            return code>=DONE_INSTALL&&code<=NO_SPACE&&before!=0&&after!=0;
-        }
-    }
-    public static final class ViewHandler implements IMessageHandler<View,IMessage>{
-        @Override public IMessage onMessage(View v,MessageContext context){
-            if(context.side==Side.CLIENT&&v.valid())RuneInsertScreen.receive(context.netHandler,v.code,v.dimension,
-                    v.before,v.after,v.installed,v.stock,v.kind);
-            return null;
-        }
     }
 }

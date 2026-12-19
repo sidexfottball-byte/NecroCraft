@@ -180,8 +180,9 @@ public final class NecroCraft {
         net.minecraftforge.fml.common.network.NetworkRegistry.INSTANCE.registerGuiHandler(this, new GoblinCartographyMenu.Handler());
         InfectedSwamp.enableGeneration();
         GoblinWilds.enableGeneration();
-        EntityCryptLanternkeeper.addNaturalSpawns();
-        EntityGraveDigger.addNaturalSpawns();
+        // the crypt mobs live in the B gates and come out only when a gate breaks: no natural spawns in the Overworld
+        if (EntityCryptLanternkeeper.WILD_SPAWN) EntityCryptLanternkeeper.addNaturalSpawns();
+        if (EntityGraveDigger.WILD_SPAWN) EntityGraveDigger.addNaturalSpawns();
         GoblinVeins.smelting();
         GoblinSlate.recipes();
         BestiaryProgressNetwork.register();
@@ -199,9 +200,6 @@ public final class NecroCraft {
         ItemVenomDagger.register();
         TavernDrinkShop.register();
         TavernBoardNet.register();
-        FrostSocketMenu.register();
-        ThornsSocketMenu.register();
-        RuneInserts.register();
         if (event.getSide() == Side.CLIENT) {
             BestiaryClient.registerKey();
             studio.osx2.necrocraft.client.RailAspQteClient.register();

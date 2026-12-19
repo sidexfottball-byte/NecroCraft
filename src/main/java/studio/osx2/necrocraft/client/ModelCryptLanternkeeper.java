@@ -128,13 +128,15 @@ public final class ModelCryptLanternkeeper extends ModelBase {
             rot[i][0] = rot[i][1] = rot[i][2] = 0; pos[i][0] = pos[i][1] = pos[i][2] = 0; scl[i][0] = scl[i][1] = scl[i][2] = 1;
         }
         float partial = ageInTicks - entity.ticksExisted;
-        apply(IDLE, (ageInTicks / 20F) % 2.0F, 1F);
-        float move = Math.min(1F, limbSwingAmount * 2F);
-        if (move > 0.01F) apply(FLOAT, (ageInTicks / 20F) % 1.0F, move);
+        apply(IDLE, (ageInTicks / 20F) % 2.0F, 1F, true);
+        // the walk is faded in and out, not switched by the raw limb speed, which flickers when the mob stops and goes
+        float move = smoothMove(entity, ageInTicks, Math.min(1F, limbSwingAmount * 2F));
+        if (move > 0.01F) apply(FLOAT, (ageInTicks / 20F) % 1.0F, move, true);
         if (entity instanceof EntityCryptLanternkeeper) {
             EntityCryptLanternkeeper k = (EntityCryptLanternkeeper) entity;
-            if (k.harvestTick() >= 0) apply(HARVEST, Math.min(2.4F, (k.harvestTick() + partial) / 20F), 1F);
-            if (k.attackTick() >= 0) apply(ATTACK, Math.min(0.8F, (k.attackTick() + partial) / 20F), 1F);
+            float harvest = clock(entity, 0, k.harvestTick(), ageInTicks), attack = clock(entity, 1, k.attackTick(), ageInTicks);
+            if (harvest >= 0) apply(HARVEST, Math.min(2.4F, harvest), 1F);
+            if (attack >= 0) apply(ATTACK, Math.min(0.8F, attack), 1F);
         }
         for (int i = 0; i < bones.length; i++) {
             ModelRenderer b = bones[i];
@@ -152,38 +154,77 @@ public final class ModelCryptLanternkeeper extends ModelBase {
 
     private static final float DEG = (float) Math.PI / 180F;
 
-    private void apply(float[][][][] anim, float t, float weight) {
+    private final java.util.Map<Entity, float[]> moves = new java.util.WeakHashMap<>();
+
+    /** Follows the wanted value by a fifth of a second at a time; {age, value} per mob. */
+    private float smoothMove(Entity entity, float age, float wanted) {
+        float[] m = moves.computeIfAbsent(entity, e -> new float[] {age, wanted});
+        float dt = Math.max(0F, Math.min(5F, age - m[0]));
+        m[0] = age;
+        float k = 1F - (float) Math.pow(0.82, dt);
+        m[1] += (wanted - m[1]) * k;
+        return m[1] < 0.02F ? 0F : m[1];
+    }
+
+    private void apply(float[][][][] anim, float t, float weight) { apply(anim, t, weight, false); }
+
+    private void apply(float[][][][] anim, float t, float weight, boolean loop) {
         for (int b = 0; b < anim.length; b++) {
             float[][][] chans = anim[b];
             if (chans == null) continue;
             float[] target;
             for (int c = 0; c < 3; c++) {
                 if (chans[c] == null) continue;
-                float[] v = sample(chans[c], t);
+                float[] v = sample(chans[c], t, loop);
                 target = c == 0 ? rot[b] : c == 1 ? pos[b] : scl[b];
                 for (int k = 0; k < 3; k++) target[k] += (v[k] - target[k]) * weight;
             }
         }
     }
 
-    /** keys: {time, x, y, z, linear(1)/catmullrom(0)} */
-    private static float[] sample(float[][] k, float t) {
+    /** keys: {time, x, y, z, linear(1)/catmullrom(0)}. A looping clip is read as a ring, so that its seam is as smooth as the rest. */
+    private static float[] sample(float[][] k, float t, boolean loop) {
         int n = k.length;
+        float period = k[n - 1][0] - k[0][0];
+        boolean ring = loop && n > 2 && period > 0;
+        if (ring) t = k[0][0] + ((t - k[0][0]) % period + period) % period;
         if (t <= k[0][0]) return new float[] {k[0][1], k[0][2], k[0][3]};
         if (t >= k[n - 1][0]) return new float[] {k[n - 1][1], k[n - 1][2], k[n - 1][3]};
         int i = 0;
         while (i < n - 2 && t > k[i + 1][0]) i++;
         float[] a = k[i], b = k[i + 1];
-        float s = (t - a[0]) / (b[0] - a[0]);
+        float dt = b[0] - a[0], s = (t - a[0]) / dt;
         float[] r = new float[3];
-        boolean linear = a[4] > 0.5F && b[4] > 0.5F;
-        float[] p0 = k[Math.max(0, i - 1)], p3 = k[Math.min(n - 1, i + 2)];
+        if (a[4] > 0.5F && b[4] > 0.5F) {
+            for (int c = 1; c <= 3; c++) r[c - 1] = a[c] + (b[c] - a[c]) * s;
+            return r;
+        }
+        // the neighbours, with their times: the speed through a key follows the time between its neighbours, not their count
+        float[] p0 = a, p3 = b;
+        float t0 = a[0], t3 = b[0];
+        if (i > 0) { p0 = k[i - 1]; t0 = p0[0]; } else if (ring) { p0 = k[n - 2]; t0 = p0[0] - period; }
+        if (i < n - 2) { p3 = k[i + 2]; t3 = p3[0]; } else if (ring) { p3 = k[1]; t3 = p3[0] + period; }
+        float s2 = s * s, s3 = s2 * s;
         for (int c = 1; c <= 3; c++) {
-            if (linear) { r[c - 1] = a[c] + (b[c] - a[c]) * s; continue; }
-            float q0 = p0[c], q1 = a[c], q2 = b[c], q3 = p3[c];
-            r[c - 1] = 0.5F * (2 * q1 + (-q0 + q2) * s + (2 * q0 - 5 * q1 + 4 * q2 - q3) * s * s + (-q0 + 3 * q1 - 3 * q2 + q3) * s * s * s);
+            float m1 = (b[c] - p0[c]) / (b[0] - t0), m2 = (p3[c] - a[c]) / (t3 - a[0]);
+            r[c - 1] = (2 * s3 - 3 * s2 + 1) * a[c] + (s3 - 2 * s2 + s) * dt * m1 + (-2 * s3 + 3 * s2) * b[c] + (s3 - s2) * dt * m2;
         }
         return r;
+    }
+
+    private final java.util.Map<Entity, float[]> clocks = new java.util.WeakHashMap<>();
+
+    /**
+     * Seconds into an action, or -1 when it is not playing. The server's tick count reaches the client in uneven bursts, so
+     * the clock runs on the client's own age from the first tick seen, and only drifts gently towards the server's.
+     */
+    private float clock(Entity entity, int slot, int serverTick, float age) {
+        float[] c = clocks.computeIfAbsent(entity, e -> new float[] {Float.NaN, Float.NaN, Float.NaN, Float.NaN});
+        if (serverTick < 0) { c[slot] = Float.NaN; return -1F; }
+        if (Float.isNaN(c[slot])) c[slot] = age - serverTick;
+        else if (Math.abs(age - c[slot] - serverTick) > 6F) c[slot] = age - serverTick;
+        else c[slot] += (age - serverTick - c[slot]) * 0.03F;
+        return Math.max(0F, age - c[slot]) / 20F;
     }
 
     // ---- keyframes (degrees / pixels), bone order: body, hem, chest, head, jaw, right_arm, right_hand, chain, lantern, left_arm, left_hand, cape, wisps ----

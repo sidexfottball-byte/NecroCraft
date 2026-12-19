@@ -73,8 +73,7 @@ public abstract class EntityElf extends EntityMob {
             return middle ? new Dark(world) : new Archer(world);
         }
         if (chief) return null;
-        if (closing && gate.rank == 3) return new Dark(world);
-        if ((gate.rank == 3 || gate.rank == 4) && world.rand.nextInt(3) == 0) return new Archer(world);
+        // B is the crypt now: no elves among its halls.
         return null;
     }
 

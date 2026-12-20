@@ -17,7 +17,9 @@ import studio.osx2.necrocraft.client.BestiaryClient;
 public final class NecroCraft {
     public static final String ID = "necrocraft";
     public static final String NAME = "2OSXStudio's NecroCraft";
-    public static final String VERSION = "0.3.53";
+    // Every build gets its own number. The server and the clients have to carry exactly the same one: a friend with an older
+    // jar is stopped at the join screen with a clear message instead of being thrown out of the game by a packet it cannot read.
+    public static final String VERSION = "0.3.53-N63";
 
     @Mod.Instance(ID)
     public static NecroCraft instance;
